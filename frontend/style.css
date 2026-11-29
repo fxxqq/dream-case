@@ -9984,6 +9984,8 @@ button.install-mini b { display: block; margin-top: 2px; color: var(--primary); 
   align-self: center; font-size: 8px; line-height: 1.35; padding: 1px 3px;
   border-radius: 3px; background: var(--tk96); color: #6b7091; letter-spacing: .04em;
   flex: none; justify-self: start;   /* cols-4 栅格（badge cta 同行）默认 stretch 会把徽标拉成横贯卡片的色条 */
+  /* 2026-11-29 站长截图：「自荐」两字在窄卡片里被挤成上下两行。角标和按钮一样不折行。 */
+  white-space: nowrap;
 }
 /* 积分兑换来的「推荐」用暖色徽标，和运营的「广告」区分开 */
 .ad-badge.is-redeem { background: #ffe9c6; color: #8f5806; }
@@ -10485,6 +10487,7 @@ button.install-mini b { display: block; margin-top: 2px; color: var(--primary); 
 .ad-join { margin-top: 6px; text-align: right; line-height: 1.6; }
 .ad-join a {
   font-size: 12px; color: #a0a4ba; text-decoration: none;
+  white-space: nowrap;
   transition: color .15s ease;
 }
 .ad-join a:hover { color: #a1741a; }
@@ -10531,7 +10534,8 @@ button.install-mini b { display: block; margin-top: 2px; color: var(--primary); 
 /* 详情底栏 PC 半宽并排（每张约 250px）：徽标+标题+按钮挤一行标题只剩两三个字，
    和榜单 4 列一样退成三行：徽标/按钮一行、标题一行、描述一行 */
 .ad-slot-detail .ad-card.ad-compact .ad-body {
-  grid-template-columns: minmax(0, 1fr) auto;
+  /* 徽标列改 max-content：窄右栏里「自荐」不再被 1fr 挤成上下两行；按钮列吃掉剩余宽并右对齐 */
+  grid-template-columns: max-content minmax(0, 1fr);
   grid-template-areas: "badge cta" "title title" "author desc";
   row-gap: 2px;
   padding: 9px 30px 10px 12px;
@@ -10540,6 +10544,14 @@ button.install-mini b { display: block; margin-top: 2px; color: var(--primary); 
 .ad-slot-detail .ad-card.ad-compact .ad-author::after { content: '·'; margin-left: 3px; }
 .ad-slot-detail .ad-card.ad-compact .ad-desc { grid-area: desc; font-size: 11.5px; }
 .ad-slot-detail .ad-card.ad-compact .ad-cta { grid-area: cta; justify-self: end; }
+/* 2026-11-29 站长：详情页右栏自荐位不要底色——去掉淡紫填充和配图纹路，
+   只留发丝边把几条分开；hover 也别再浮出底色块，文字保持干净落在白卡上。 */
+.ad-slot-detail .ad-card.ad-compact,
+.ad-slot-detail .ad-card.ad-compact.has-img {
+  background: transparent; box-shadow: none;
+}
+.ad-slot-detail .ad-card.ad-compact .ad-bg,
+.ad-slot-detail .ad-card.ad-compact::after { display: none; }
 
 /* ---------- 推荐位（用户用灯火兑换的自荐位） ---------- */
 /* 2026-11-10 统一：站内推荐不再做白底小条（原 .ad-work），和外链推荐一起走上面的
@@ -11096,6 +11108,7 @@ button.install-mini b { display: block; margin-top: 2px; color: var(--primary); 
   font-size: 11px; font-weight: 600; line-height: 1.6; color: var(--tk44);
   background: rgba(255, 255, 255, .94); border: 1px solid var(--tk86);
   border-radius: 6px; padding: 0 6px;
+  white-space: nowrap;
 }
 /* 11-18 恢复角标：自荐位伪装成正常作品后，封面左上角原本是「形态」胶囊；
    推荐角标要占这个位，形态胶囊下移让位（同榜单名次角标的做法）。 */
@@ -11153,6 +11166,7 @@ button.install-mini b { display: block; margin-top: 2px; color: var(--primary); 
 .promo-row-flag {
   flex: none; font-size: 11px; font-weight: 600; line-height: 1.6;
   color: var(--tk44); background: var(--tk94); border-radius: 6px; padding: 0 6px;
+  white-space: nowrap;
 }
 .row-thumb-empty {
   display: flex; align-items: center; justify-content: center;

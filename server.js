@@ -2282,23 +2282,24 @@ ads.forEach(a => { if (a && a.slot === 'mini-feat-line') a.slot = 'mini-rank-lin
 // 2 → 3 → 5（2026-11-14 站长定 5）：让一个作者能同时推 5 件作品、五个位置都能占上
 // （手里灯火有去处，也愿意多攒），位置上不设容量上限，谁来都能投，不会因为别人占了就排队。
 //
-// 【定价口径（2026-11-11 全站调价）：单价必须是整数盏/次，showViews 恒为 1】
+// 【定价口径（2026-11-29 点击价按位重定）：单价必须是整数盏/次，showViews 恒为 1】
 //   按次扣额度、撤下退剩余次数 × 单价，单价整数 → 退款天然是整数盏，不会出现 12.5 这种数。
 //   一盏 = 一次曝光 = 一次有效分享来访（SHARE_VISIT_POINTS=1），作者挣来的曝光和买来的曝光同价，
 //   好讲、好算、不会因为零头出现「多退半盏 / 少退半盏」的争议。
-//   曝光单价按端定基准、按位置分层：网页端基准 1 盏/次、小程序端基准 2 盏/次（真机全屏、打开即目标用户，
+//   曝光单价按端、按位置分层：网页基准 1 盏/次、小程序黄金位 4 盏/次（真机全屏、打开即目标用户，
 //   含金量高一档）；同一端内首页第一格是黄金位（每个进首页的人第一眼看到的就是它）收基准 3 倍，
-//   榜单/发现类两处轮展位收 1.5 倍（网页 rank 因 PC 同屏最多 5 条（2026-11-12 右栏竖排）再高半档到 2 倍），详情页是页面最深处、
-//   曝光少但都是真在挑作品的人，收基准价——它的价值在精准，不在量。
-//   点击价 = 曝光价 × 30（2026-11-12 站长定档）：一个点击值 30 次曝光，所以
-//   网页 30 / 60 / 90，小程序 60 / 60 / 90 / 120；网页外链再 ×2（60 / 120 / 180）。
-//   为什么必须跟着曝光分层走（原来一刀切 30 是错的）：曝光 1/2/3 分层、点击却统收 30，
-//   等于「曝光越贵的位置点击越便宜」——首页第一格卖 30 盏/点击、详情页也卖 30，
-//   所有人都会去挤首页（单价一样、位置更好），详情和榜单的点击包卖不动，队列被打爆。
-//   按 ×30 定完，各位置的打平点击率统一是 1/30 = 3.3%，和线上实测（详情 2.0 / 首页格 2.7 /
-//   榜单+酒馆 4.1 / 小程序首页 2.8）同一量级：曝光包/点击包谁更省，取决于该位的实际 CTR，
-//   不再取决于位置贵不贵——作者自己就能算，不用背规则。
-//   CTR 会漂：以后调价先看后台「兑换总览」的位置点击率，别拍脑袋。
+//   榜单/发现两处轮展位收 1.5~2 倍，详情页与酒馆是页面最深处、「顺手多看一眼」的位置，回落到 1 盏——
+//   它的价值在精准，不在量。曝光分层 11-29 不动。
+//   【点击价为什么不再按曝光价 ×30】11-12 定 ×30 时假设「每次展示都扣费」，实际扣的是去重后的
+//   计费曝光（同一访客每天最多 1 次），只占展示 PV 的 7%~39%；重复展示不扣钱，点击照记。
+//   按计费曝光算，首页第一格点击率 12.5%、榜单 6.5%、小程序首页 20.9%，远高于原来的打平点 3.3%：
+//   曝光包买一个点击只要 19~31 盏，点击包却卖 60~120 盏，黄金位的点击包基本卖不动
+//   （具体占比看后台拆列后的「点击包」一列，别拿总消耗倒推：老单锁价和现价不一样）。
+//   11-29 改成按位实测定价：首页第一格 90→40、榜单 60→40、小程序首页 120→40、首屏叠层 90→60；
+//   作品详情页 30、小程序详情页 30 不动——这两处计费口径点击率 2.5%/3.8%，点击包本来就和曝光包相当。
+//   网页外链仍按同位置站内点击 ×2（40→80、60→120），小程序位 internalOnly 不卖外链。
+//   首屏叠层卡只有 4 个点击、小程序一行文字/酒馆埋点存疑，先不动或只小幅调，等样本够了再按同一口径重算。
+//   CTR 和 bill/pv 都会漂：以后调价先看后台「兑换总览」的按位计费点击率，别拍脑袋。
 //
 // 「首页第一格」的刚发布提醒：首页默认排序是「最新发布」，刚上传的作品本来就排在置顶作品之后第一张，
 // 正好是 list-first 这个位置要占的地方——这时买第一格，多出来的主要是一张「推荐」角标，不是位置。
@@ -2320,7 +2321,7 @@ const REDEEM_SLOTS = [
   // 合并后一次购买两处都展示，曝光面更大、池子更满。
   {
     key: 'rank', name: '榜单页 + 造梦酒馆顶部', where: '星梦榜页右栏 + 酒馆页头下方（两处轮展）',
-    showViews: 1, showPoints: 2, clickPoints: 60, extClickPoints: 120,
+    showViews: 1, showPoints: 2, clickPoints: 40, extClickPoints: 80,
     showPacks: [50, 100, 200], clickPacks: [10, 20, 50], showMax: 1000, clickMax: 100,
     exclusive: false, maxActive: 5, maxQueued: 0,
     note: '一次购买、星梦榜页和造梦酒馆两处都展示：PC 上星梦榜右栏一次竖排最多 3 条同屏曝光（酒馆右栏 2 条，手机一条），各家机会均等 · 不占榜单名次/想法排序 · 兑换后 10 分钟内你这边会优先展示自己那条，方便确认效果（自己看不扣灯火）'
@@ -2336,7 +2337,7 @@ const REDEEM_SLOTS = [
   // 仅曝光被均分——若日后觉得不划算可再议价。
   {
     key: 'list-first', name: '首页第一格', where: '首页作品列表第一张卡（置顶作品之后）',
-    showViews: 1, showPoints: 3, clickPoints: 90, extClickPoints: 180,
+    showViews: 1, showPoints: 3, clickPoints: 40, extClickPoints: 80,
     showPacks: [50, 100, 200], clickPacks: [10, 20, 50], showMax: 1000, clickMax: 100,
     exclusive: false, maxActive: 5, maxQueued: 5,
     daysPick: true, maxDays: 14,      // 作者自选投放期限，最长 14 天
@@ -2344,12 +2345,13 @@ const REDEEM_SLOTS = [
     freshHours: PROMO_FRESH_HOURS,   // 刚发布的作品本来就顶在这儿，买之前先劝一句
     note: '同时最多 5 条在投，每次进页面随机展示一条、浏览期间不切换；投放期限可选 1-14 天，到期没投完按原价退回'
   },
-  // 首屏叠层卡（2026-11-26）：和首页第一格同价（站定 3 盏/曝光、90 盏/点击），
+  // 首屏叠层卡（2026-11-26）：曝光价和首页第一格同（3 盏/曝光），点击价按实测 60 盏
+  // （11-29 从 90 下调；只有 4 个点击，比首页格的 40 保守一档，样本够了再重算），
   // 但展示位在首屏右列那叠卡里，跟免费的高光榜前 15 / CPA 作品混在一起等概率轮播。
   // 非独占：多位自荐随机轮展；这里的「等概率」是展示池口径，站长调的升/降权仍生效。
   {
     key: 'hero', name: '首屏叠层卡', where: '首页首屏右列叠层轮播（桌面端，与优秀作品/企业认证作品一起轮展）',
-    showViews: 1, showPoints: 3, clickPoints: 90, extClickPoints: 180,
+    showViews: 1, showPoints: 3, clickPoints: 60, extClickPoints: 120,
     showPacks: [50, 100, 200], clickPacks: [10, 20, 50], showMax: 1000, clickMax: 100,
     exclusive: false, maxActive: 5, maxQueued: 0,
     daysPick: true, maxDays: 14,
@@ -2360,8 +2362,9 @@ const REDEEM_SLOTS = [
   // 手机端是真机访问、打开即目标用户，曝光含金量比网页高，再按位置分层：
   // 首页第一格 4（黄金位）、榜单+发现一行字 3（两处轮展）、详情页与酒馆 1（页面最深处，精准但量小，
   // 2026-11-12 站长拍板从 2 降到 1：这两位本来就是「顺手多看一眼」的位置，便宜才有人试）。
-  // 点击价同样按曝光价 ×30（2026-11-12）：30 / 30 / 90 / 120。不跟曝光分层走的旧价（统收 30）
-  // 会让贵的位点击反而便宜，大家都挤过来，等于自己把首页的位贱卖。
+  // 点击价 11-29 起按实测重定：首页第一格 120→40（曝光包买一个点击实测只要约 19 盏），
+  // 详情页 30、酒馆 30 不动，一行文字 90 先不动（13.2% CTR 但只有 26 次计费曝光，埋点存疑）。
+  // 旧价 ×30 的毛病见上面总口径：黄金位点击包贵 2~6 倍，根本卖不动。
   // 套餐档位压小（20/50/100 次）：详情位 20 次曝光 = 40 盏，签到 + 分享几天就能试一次，不至于一买就是几百盏把人吓走。
   // 小程序里点开外链只能复制到剪贴板，体验差且容易被判导流，所以这四个位只做「跳站内作品详情页」
   // （internalOnly），extClickPoints 与 clickPoints 同价占位，下单接口对外链直接拒单。
@@ -2369,7 +2372,7 @@ const REDEEM_SLOTS = [
   // 要临时收回：给这个位置加回 onSale:false + pendingNote，前端会自动显示「内测中」。
   {
     key: 'mini-home-first', name: '小程序·首页第一格', where: '小程序首页作品流第一张卡',
-    showViews: 1, showPoints: 4, clickPoints: 120, extClickPoints: 120,
+    showViews: 1, showPoints: 4, clickPoints: 40, extClickPoints: 40,
     showPacks: [20, 50, 100], clickPacks: [10, 20, 50], showMax: 500, clickMax: 100,
     exclusive: false, maxActive: 5, maxQueued: 5,
     daysPick: true, maxDays: 14,      // 和网页首页第一格同口径：作者自选 1-14 天
@@ -2402,7 +2405,7 @@ const REDEEM_SLOTS = [
   },
   // 小程序·造梦酒馆：页头下方一张作品推荐卡，手机屏幕一次只展示一条（不并排），
   // 多位投放时随机挑一条，各家机会均等。定位和发现页一致。
-  // 2026-11-09 的「临时价 1/3」已被 2026-11-11 全站调价取代：统一到小程序档 2/60。
+  // 2026-11-09 的「临时价 1/3」、11-11 的小程序档 2/60 都已作废：11-12 起是 1/30，11-29 未动。
   {
     key: 'mini-bar', name: '小程序·造梦酒馆', where: '小程序酒馆页头下方、热搜板上方（每次展示一条）',
     showViews: 1, showPoints: 1, clickPoints: 30, extClickPoints: 30,
@@ -15983,8 +15986,14 @@ function cycleDayOf(streak) { return ((Math.max(1, streak) - 1) % CHECKIN_CYCLE)
 //   ③ 缺口 ≤ 3 天、且剩余次数 ≥ 缺口 才放行——补不满就别让人白看广告（花了额度连签还是断的）。
 // 奖励按「被补那天在连签序列里的第几天」发（与正常签到同一张表），账本 kind='makeup'，
 // 与签到分开可审计；ck.total / ck.days 照样加，签到累计榜口径不变。
-const MAKEUP_LIMIT = 3;               // 最近 7 天最多补 3 次
-const MAKEUP_WINDOW = 7;              // 滑动窗口天数
+//
+// 2026-11-29 站长要把「过去的第 7 天」也补回来（第 7 天是大奖 30 盏，漏了最心疼）：
+// 历史空洞的探测窗口 7 → 14 天，但额度窗口仍是 7 天 3 次。两个窗口必须分开——
+// 直接把 MAKEUP_WINDOW 改成 14 会让额度变成「14 天 3 次」，比原来更紧，
+// 最近补过 3 次的人反而补不了老洞了，跟放宽的本意正好相反。
+const MAKEUP_LIMIT = 3;               // 最近 7 天最多补 3 次（额度窗口，不动）
+const MAKEUP_WINDOW = 7;              // 额度滑动窗口天数（前端「最近 N 天还能补 X 次」也读它）
+const MAKEUP_HISTORY_WINDOW = 14;     // 历史空洞探测窗口：能补多久以前的旧 ✕（2026-11-29 由 7 放宽到 14）
 const MAKEUP_MAX_GAP = MAKEUP_LIMIT;  // 能补的最大缺口（断更久就补不回来了）
 
 // 最近 7 天补过几次：只数「补签发生的那天」，被补的是哪天不影响额度
@@ -16000,17 +16009,18 @@ function makeupGapOf(ck, today) {
   return Math.max(0, Math.round((Date.parse(today) - Date.parse(ck.last)) / 86400e3) - 1);
 }
 
-// 重新签到之后留在周历里的旧 ✕：近 7 天窗口里「前后都有已签日」的连续空洞。
+// 重新签到之后留在周历里的旧 ✕：近 14 天窗口里「前后都有已签日」的连续空洞。
 // 和上面那种「正在断着的缺口」分开算：那种补法把 last 往前推，链子自然接回来；
 // 历史空洞的 last 已经在今天（或昨天），只能往 signedDays 补日子、重算连签，last 绝不能动。
 // 窗口左边界外的日子不知道签没签，不猜；末尾开口的缺口（今天还没签）也不算历史空洞。
+// 探测窗口用 MAKEUP_HISTORY_WINDOW（14），额度窗口仍是 MAKEUP_WINDOW（7），别混成一个。
 function makeupHistoryOf(ck, today) {
   if (!ck || !ck.last) return null;
   const signed = signedDaysSetOf(ck);
-  const from = dateKey(new Date(Date.parse(today) - (MAKEUP_WINDOW - 1) * 86400e3));
+  const from = dateKey(new Date(Date.parse(today) - (MAKEUP_HISTORY_WINDOW - 1) * 86400e3));
   const runs = [];
   let run = [];
-  for (let i = 0; i < MAKEUP_WINDOW; i++) {
+  for (let i = 0; i < MAKEUP_HISTORY_WINDOW; i++) {
     const d = dateKey(new Date(Date.parse(from) + i * 86400e3));
     if (signed.has(d)) { if (run.length) { runs.push(run); run = []; } }
     else run.push(d);
@@ -16398,7 +16408,7 @@ function performMakeup(user) {
   ck.total = (ck.total || 0) + reward;
   // 只有「救正在断的链子」才推进 last；历史空洞要把今日已签原封不动留着
   if (!history) ck.last = day;
-  // 只留最近 30 天的补签记录：7 天窗口要数次数，再往前留着也没人看
+  // 只留最近 30 天的补签记录：7 天额度窗口 + 14 天探测窗口都覆盖得到，再往前留着也没人看
   const keepFrom = dateKey(new Date(Date.parse(today) - 30 * 86400e3));
   ck.fillLog = logs.filter(e => e && e.d && e.d >= keepFrom);
   ck.fillLog.push({ d: today, at: Date.now(), day, reward, baseReward, mode: view.mode });
@@ -26344,7 +26354,14 @@ function redeemOverview(daysRaw) {
       ? Math.max(0, clicksBought - (ad.clickLeft || 0))
       : Math.max(0, r.clickUsed || 0);
     // 已消耗 = 用掉的展示额度 × 锁价 + 用掉的点击额度 × 锁价；不会超过实付
-    const spent = Math.min(r.price || 0, Math.round(used / showViews * showPts + clickUsed * clickPts));
+    const rawView = used / showViews * showPts, rawClick = clickUsed * clickPts, rawSum = rawView + rawClick;
+    const spent = Math.min(r.price || 0, Math.round(rawSum));
+    // 11-29 后台拆列用：按各自锁价把已消耗分摊到曝光包 / 点击包，两者相加恒等于 spent。
+    // 同一位置不同时间锁价不同（11-11 前首页格 5 盏、小程序首页 8 盏、小程序详情 3 盏），
+    // 老口径「总消耗 ÷ 计费曝光」会把老单锁价和点击包的钱一起摊进曝光，不能当现价看：
+    // 比如小程序首页第一格现价 4 盏却显示 5.84，主要是老单 8 盏档拉高的。
+    const spentView = rawSum ? Math.round(spent * rawView / rawSum) : 0;
+    const spentClick = spent - spentView;
     return {
       id: r.id, adId: r.adId || '',
       userId: r.userId || '', userName: u ? (u.nickname || u.username || '未命名') : '（账号已注销）',
@@ -26374,6 +26391,7 @@ function redeemOverview(daysRaw) {
       clicksAll: ad ? (ad.clicks || 0) : 0,       // 累计点击（含 11-04 前没有明细的部分）
       pvAll: ad ? adStatsOf(ad.id).pv : 0,
       price: r.price || 0, spent, refunded: r.refunded || 0,
+      spentView, spentClick,   // 已消耗按包拆开：曝光包花费 / 点击包花费，相加 = spent
       // 这位投放者在本站的全部投放：几单、什么包、多少次（含当前这一单）
       buyer: buyerMap.get(r.userId) || null,
       // 还挂在页面上、没被消耗掉也没退的那部分：在投单才有意义
@@ -26394,11 +26412,15 @@ function redeemOverview(daysRaw) {
     clicksBought: sum('clicksBought'), clickUsed: sum('clickUsed'),
     pv: sum('pv'), uv: sum('uv'), clicks: sum('clicks'), clickUv: sum('clickUv'),
     closePv: sum('closePv'), closeUv: sum('closeUv'),
-    price: sum('price'), spent: sum('spent'), refunded: sum('refunded'), pending: sum('pending')
+    price: sum('price'), spent: sum('spent'), refunded: sum('refunded'), pending: sum('pending'),
+    spentView: sum('spentView'), spentClick: sum('spentClick')
   };
   totals.ctr = totals.pv ? Math.round(totals.clicks / totals.pv * 1000) / 10 : 0;
-  // 实际每次曝光的成本（盏）：跨位置比较谁更划算就看这个
+  // costPerView 是老口径（总消耗 ÷ 计费曝光），会把点击包的钱摊进曝光，只留作兼容；
+  // 跨包比较用下面两个：每计费曝光 / 每计费点击都只算对应包的实付。
   totals.costPerView = totals.used ? Math.round(totals.spent / totals.used * 100) / 100 : 0;
+  totals.costPerViewPack = totals.used ? Math.round(totals.spentView / totals.used * 100) / 100 : 0;
+  totals.costPerClickPack = totals.clickUsed ? Math.round(totals.spentClick / totals.clickUsed * 100) / 100 : 0;
   totals.costPerClick = totals.clicks ? Math.round(totals.spent / totals.clicks * 100) / 100 : 0;
 
   // 按位置：只列有人投过的位，空位不占地方
@@ -26407,6 +26429,7 @@ function redeemOverview(daysRaw) {
     if (!list.length) return null;
     const s2 = k => list.reduce((n, r) => n + (Number(r[k]) || 0), 0);
     const pv = s2('pv'), clicks = s2('clicks'), used = s2('used'), spent = s2('spent');
+    const viewSpent = s2('spentView'), clickSpent = s2('spentClick'), clickUsed = s2('clickUsed');
     return {
       key: cfg.key, name: cfg.name || cfg.key,
       platform: (AD_SLOTS.find(s => s.key === cfg.key) || {}).platform === 'mini' ? 'mini' : 'web',
@@ -26419,7 +26442,11 @@ function redeemOverview(daysRaw) {
       pv, uv: s2('uv'), clicks,
       ctr: pv ? Math.round(clicks / pv * 1000) / 10 : 0,
       price: s2('price'), spent, refunded: s2('refunded'),
-      costPerView: used ? Math.round(spent / used * 100) / 100 : 0
+      spentView: viewSpent, spentClick: clickSpent,
+      costPerView: used ? Math.round(spent / used * 100) / 100 : 0,
+      // 11-29 拆列：只算各自包的实付 ÷ 各自的计费次数；没有该包的位返回 0，前端显示「—」
+      costPerViewPack: used ? Math.round(viewSpent / used * 100) / 100 : 0,
+      costPerClickPack: clickUsed ? Math.round(clickSpent / clickUsed * 100) / 100 : 0
     };
   }).filter(Boolean).sort((a, b) => b.spent - a.spent);
 

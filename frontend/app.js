@@ -1477,6 +1477,8 @@ function ckMakeupHtml(ck) {
   if (!(gap > 0)) return '';
   const md = d => String(d || '').slice(5).replace('-', '/');
   const history = m.mode === 'history';
+  // 周历只画本周 7 格；14 天窗口里上周的洞不会亮在格子上，别让人照着文案去点空处。
+  const cellPatchable = Array.isArray(ck.week) && ck.week.some(c => c && c.patchable);
   if (!m.can) {
     const why = m.reason === 'quota'
       ? `最近 ${Number(m.window) || 7} 天只剩 ${Number(m.left) || 0} 次补签，补不满这段空档`
@@ -1495,7 +1497,7 @@ function ckMakeupHtml(ck) {
   return `
       <div class="ck-makeup">
         <span class="ck-makeup-ico">${ic('clock', 15)}</span>
-        <span class="ck-makeup-txt">${head}<span class="ck-makeup-left">最近 7 天还能补 ${Number(m.left) || 0} 次${history ? ' · 周历里那格也能点' : ''}</span></span>
+        <span class="ck-makeup-txt">${head}<span class="ck-makeup-left">最近 ${Number(m.window) || 7} 天还能补 ${Number(m.left) || 0} 次${history && cellPatchable ? ' · 周历里那格也能点' : ''}</span></span>
         <button type="button" class="ck-makeup-btn" id="ckMakeupBtn">看视频补签</button>
       </div>`;
 }
@@ -5029,6 +5031,7 @@ function adHtml(a, opts) {
     ? (a.workId || decodeURIComponent(String(a.url).slice(3))) : '';
   const newTab = !isBrand && !adWorkId;
   // 自荐位必须露出作者署名（《互联网广告可识别性执法指南》第八条）：运营广告没有作者，留空不渲染。
+  // 2026-11-29 站长：署名只留名字本身，不加「作者」前缀（卡片上已经有「自荐」徽标，读得懂）。
   const adAuthor = a.source === 'redeem' ? (a.authorName || (a.work && a.work.authorName) || '') : '';
   return `<div class="ad-card-wrap">
     <a class="ad-card${hasImg ? ' has-img' : ''}${isText ? ' ad-text-card' : ''}${compact ? ' ad-compact' : ''}" href="${escapeHtml(a.url)}"
@@ -5037,7 +5040,7 @@ function adHtml(a, opts) {
       <span class="ad-body">
         <span class="ad-badge${a.source === 'redeem' ? ' is-redeem' : ''}">${a.source === 'redeem' ? '自荐' : '广告'}</span>
         ${a.title ? `<b class="ad-title">${escapeHtml(a.title)}</b>` : ''}
-        ${adAuthor ? `<span class="ad-author">作者 ${escapeHtml(adAuthor)}</span>` : ''}
+        ${adAuthor ? `<span class="ad-author">${escapeHtml(adAuthor)}</span>` : ''}
         ${a.desc ? `<span class="ad-desc">${escapeHtml(a.desc)}</span>` : ''}
         <span class="ad-cta">${escapeHtml(a.cta || '了解更多')} →</span>
       </span>
@@ -5568,7 +5571,7 @@ function promoCardHtml(a) {
       <div class="row-main">
         <div class="row-title"><span class="promo-row-flag">自荐</span><span class="row-name">${escapeHtml(a.title)}</span></div>
         ${a.desc ? `<div class="row-intro">${escapeHtml(a.desc)}</div>` : ''}
-        <div class="row-meta">${promoAuthor ? `<span class="promo-author">作者 ${escapeHtml(promoAuthor)}</span> · ` : ''}${a.source === 'redeem' ? `<span class="promo-join" data-join-promote title="用灯火给自己的作品换个推荐位">我也想推荐自己的作品</span> · ` : '广告 · '}${a.extUrl ? '打开链接 ↗' : '看看 →'}</div>
+        <div class="row-meta">${promoAuthor ? `<span class="promo-author">${escapeHtml(promoAuthor)}</span> · ` : ''}${a.source === 'redeem' ? `<span class="promo-join" data-join-promote title="用灯火给自己的作品换个推荐位">我也想推荐自己的作品</span> · ` : '广告 · '}${a.extUrl ? '打开链接 ↗' : '看看 →'}</div>
       </div>
       ${xBtn}
     </${internal ? 'div' : 'a'}>`;
@@ -5587,7 +5590,7 @@ function promoCardHtml(a) {
         <div class="card-title">${escapeHtml(a.title)}</div>
         ${a.desc ? `<div class="promo-desc">${escapeHtml(a.desc)}</div>` : ''}
         <div class="card-meta promo-foot">
-          ${promoAuthor ? `<span class="promo-author">作者 ${escapeHtml(promoAuthor)}</span>` : ''}
+          ${promoAuthor ? `<span class="promo-author">${escapeHtml(promoAuthor)}</span>` : ''}
           ${a.source === 'redeem'
             ? `<span class="promo-tip promo-join" data-join-promote title="用灯火给自己的作品换个推荐位">我也想推荐自己的作品</span>`
             : `<span class="promo-tip">广告</span>`}
@@ -21627,12 +21630,13 @@ function renderRedeem() {
   // 近 90 天实测点击率（slots[].realCtr，样本 realBill<200 时不用）标成「这个位的实测点击率」摆出来，按数据分四种口径：
   // 实测明显高于打平点（≥1.2 倍）→ 曝光包更省；明显低于（≤0.8 倍）→ 点击包更稳；
   // 两者咬得紧 → 说清两边成本差不多；没数据 → 退回只报打平点的通用话术。
-  // 2026-11-12 点击价改成「曝光价 × 30」后，各位置打平点统一 3.3%，不再需要「首页 10% 特别唬人」那套特殊口径，
-  // 三个分支纯粹由该位的实际 CTR 说话。
+  // 2026-11-29 点击价改按位实测定（首页格 40 / 榜单 40 / 小程序首页 40 / 首屏 60 / 详情 30），
+  // 不再全站 ×30、打平点也不再统一 3.3%；打平点直接由该位 showPoints ÷ clickPoints 算出来，
+  // 四个分支仍然纯粹由该位的实测 CTR 说话。
   // 2026-11-14 口径统一：realCtr 与打平点都用「人次 PV」（跟效果榜、跟后台同一个尺子）。
-  // 打平点本身是按扣费推的（1 灯火 1 次扣费曝光 / 30 灯火 1 次点击 → 3.3%），换到人次尺子要乘
-  // 该位的 bill/pv（服务端 ctrScale，≈0.53）：100 人次曝光作者只为其中约 53 次付钱，所以
-  // 打平点变成 1.7~1.8%。两个数同乘一个比例，比值不变——四个分支的判断结论跟改之前完全一样。
+  // 打平点本身是按扣费推的（showPoints 盏 1 次计费曝光 / clickPoints 盏 1 次点击），换到人次尺子要乘
+  // 该位的 bill/pv（服务端 ctrScale，各位置 7%~39%）：100 人次曝光作者只为其中一部分付钱。
+  // 两个数同乘一个比例，比值不变——四个分支的判断结论跟计费尺子口径一样。
   // 2026-11-16 位置：整条挪到第 2 步位置卡列表正下方（切位置当场看数值），第 3 步只留套餐选择。
   const ctrScale = cfg.ctrScale > 0 ? cfg.ctrScale : 0.55;
   const equivCtr = Math.round(1000 * (cfg.showPoints || 1) / (cfg.clickPoints || 30) * ctrScale) / 10;

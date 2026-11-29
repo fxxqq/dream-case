@@ -4639,7 +4639,8 @@
         <td>${nf(s.clicks)}</td>
         <td><b>${pct(s.ctr)}</b></td>
         <td>${lamp(s.spent)}</td>
-        <td>${s.costPerView ? s.costPerView + ' 盏' : '—'}</td>
+        <td title="曝光包实付 ÷ 曝光包计费次数，只算买曝光包的订单；11-29 拆列，不再把点击包的钱摊进来"><b>${s.costPerViewPack ? s.costPerViewPack + ' 盏' : '—'}</b></td>
+        <td title="点击包实付 ÷ 点击包计费次数，只算买点击包的订单"><b>${s.costPerClickPack ? s.costPerClickPack + ' 盏' : '—'}</b></td>
       </tr>`).join('');
 
       const maxSpent = Math.max(...authors.map(a => a.spent), 1);
@@ -4664,6 +4665,8 @@
           ${tile(nf(t.clicks), '点击')}
           ${tile(pct(t.ctr), '点击率')}
           ${tile(lamp(t.spent), '实际消耗')}
+          ${tile((t.costPerViewPack || 0) + ' 盏', '曝光包/计费曝光')}
+          ${tile((t.costPerClickPack || 0) + ' 盏', '点击包/计费点击')}
           ${tile(lamp(t.refunded), '已退回')}
         </div>
         <div class="promo-src rd-trend">
@@ -4676,9 +4679,9 @@
         </div>
         <div class="rd-grid">
           <div class="rd-card">
-            <h5>按位置<em>花费都是「已消耗」</em></h5>
+            <h5>按位置<em>花费都是「已消耗」· 最后两列各算各的包</em></h5>
             <div class="rd-scroll"><table class="rd-table">
-              <thead><tr><th>位置</th><th>单数</th><th>展示</th><th>UV</th><th>计费</th><th>点击</th><th>点击率</th><th>消耗</th><th>每次曝光</th></tr></thead>
+              <thead><tr><th>位置</th><th>单数</th><th>展示</th><th>UV</th><th>计费</th><th>点击</th><th>点击率</th><th>消耗</th><th title="曝光包实付 ÷ 曝光包计费次数">曝光包<br>盏/计费曝光</th><th title="点击包实付 ÷ 点击包计费次数">点击包<br>盏/计费点击</th></tr></thead>
               <tbody>${slotRows}</tbody>
             </table></div>
           </div>
