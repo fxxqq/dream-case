@@ -691,8 +691,9 @@ const saveAdGate = () => writeJSON('ad-gate.json', adGateCfg);
 //   rankSide = 星梦榜页右栏竖排卡列最多条数
 //   barSide  = 造梦酒馆页右栏竖排最多条数
 //   crSide   = 造梦者书架页右栏竖排最多条数（2026-11-22 从跟 rankSide 共用改成独立可配）
+//   detailSide = 作品详情页右栏自荐位竖排最多条数（2026-11-29 自荐位挪到右栏，默认 3）
 // 四个容器共用 rank 槽位（一次购买多处轮展），但各有各的条数上限；右栏窄，调太大标题会挤碎。
-const AD_DISPLAY_DEFAULTS = { rankTop: 4, rankSide: 3, barSide: 2, crSide: 3 };
+const AD_DISPLAY_DEFAULTS = { rankTop: 4, rankSide: 3, barSide: 2, crSide: 3, detailSide: 3 };
 const AD_DISPLAY_MAX = 6;
 function readAdDisplay() {
   const raw = readJSON('ad-display.json', null) || {};
@@ -701,7 +702,8 @@ function readAdDisplay() {
     rankTop: num(raw.rankTop, AD_DISPLAY_DEFAULTS.rankTop),
     rankSide: num(raw.rankSide, AD_DISPLAY_DEFAULTS.rankSide),
     barSide: num(raw.barSide, AD_DISPLAY_DEFAULTS.barSide),
-    crSide: num(raw.crSide, AD_DISPLAY_DEFAULTS.crSide)
+    crSide: num(raw.crSide, AD_DISPLAY_DEFAULTS.crSide),
+    detailSide: num(raw.detailSide, AD_DISPLAY_DEFAULTS.detailSide)
   };
 }
 // 投放权重（后台「投放单」页切换，存 data/promo-priority.json，2026-11-13 站长定档）：
@@ -6374,7 +6376,10 @@ app.set('trust proxy', true);
 
 // 环境切换（本地开发专用，线上是空壳）：必须挂在 express.json() 之前，
 // 这样请求体还没被解析，可以直接 pipe 给生产；切到生产时这里就短路返回，后面的路由全不执行
-const devEnv = createDevEnv({ dataDir: DATA_DIR });
+// frontendDir：api 模式下 /w/:id 本地没这件作品时，页面会转发到线上拿 SSR HTML。
+// 那份 HTML 里的详情模板是线上的旧版（没有右栏 .detail-aside），本地新样式套不上去，
+// 于是直链打开还是旧的左右排布。交给 dev-env：转发回来的 HTML 把详情模板换成本地这份。
+const devEnv = createDevEnv({ dataDir: DATA_DIR, frontendDir: path.join(__dirname, 'frontend') });
 app.use(devEnv.middleware());
 
 app.use(express.json({ limit: '1mb' }));
@@ -10394,7 +10399,7 @@ app.get('/api/tasks', (req, res) => {
 
 // 限时任务：交注册截图。图先走 /api/uploads/intro 拿到站内 URL，这里只收 URL 不走 multer，
 // 免得同一张图在两条上传链路上各存一份；服务端再验一次路径与文件是否真在盘上。
-app.post('/api/tasks/limited/submit', (req, res) => {
+app.post('/api/tasks/limited/submit', async (req, res) => {
   const user = requireUser(req, res);
   if (!user) return;
   if (!rateLimit('ltask:' + user.id, 20, 3600e3)) return res.status(429).json({ error: '提交太频繁，稍后再试' });
@@ -10410,7 +10415,7 @@ app.post('/api/tasks/limited/submit', (req, res) => {
   const subs = limitedTaskSubmits();
   const mine = subs.filter(s => s && String(s.uid) === String(user.id));
   if (mine.some(s => s.itemId === item.id && s.status === 'approved')) {
-    return res.status(400).json({ error: '这个任务已经领过灯火了，每个账号每个任务只发一次' });
+    return res.status(400).json({ error: '这个任务已经领过灯火和吉祥物了，每个账号每个任务只发一次' });
   }
   if (mine.some(s => s.itemId === item.id && s.status === 'pending')) {
     return res.status(400).json({ error: '这份截图还在审核中，别重复提交' });
@@ -10420,25 +10425,65 @@ app.post('/api/tasks/limited/submit', (req, res) => {
   if (!used.has(item.id) && used.size >= cfg.dailyLimit) {
     return res.status(400).json({ error: `每天最多做 ${cfg.dailyLimit} 个限时任务，明天再来` });
   }
+  // 从 /mascots 点「体验产品领一只」进来时 URL 带 mascot，这里落库，审核通过就发这一只。
+  // 没带 / 带了非法 id / 带免费的机器人：留空，让发放时自动挑一只没领过的。
+  const wantMascot = String(b.mascot || '').trim().toLowerCase();
+  const mascot = MASCOT_IDS.indexOf(wantMascot) >= 0 && wantMascot !== MASCOT_FREE_ID ? wantMascot : '';
   const rec = {
     id: 'lt-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
     uid: String(user.id), itemId: item.id, itemName: item.name,
-    shot, note: String(b.note || '').slice(0, 100),
+    shot, note: String(b.note || '').slice(0, 100), mascot,
     status: 'pending', at: Date.now(), handledAt: 0, handledBy: '', handleNote: '', points: 0
   };
   subs.push(rec);
-  try {
-    saveLimitedTaskSubmits(subs);
-    addNotice(user.id, {
-      kind: 'system', link: '/tasks',
-      title: `「${item.name}」注册截图已收到`,
-      text: `站长核对通过后，${item.points} 盏灯火会直接到账；届时有消息提醒，也可以回任务页看进度。`
-    });
-  } catch (e) {
+  try { saveLimitedTaskSubmits(subs); }
+  catch (e) {
     const idx = subs.indexOf(rec); if (idx >= 0) subs.splice(idx, 1);
     return res.status(500).json({ error: '提交没存上，请重试' });
   }
-  res.status(201).json({ ok: true, view: limitedTaskView(user.id) });
+  // AI 初审（2026-11-29）：截图像注册证据就当场通过、灯火 + 一只吉祥物一起发；
+  // 看不准 / 接口不可用留 pending 给人工，绝不自动放水。AI 要几秒，先落盘再审核，
+  // 审核完重新读一份文件，免得这几秒里别人提交被旧数组覆盖。
+  const ai = await aiReviewLimitedShot(shot, item.name, cfg.proofText);
+  let autoApproved = false;
+  try {
+    const fresh = limitedTaskSubmits();
+    const target = fresh.find(s => s && s.id === rec.id);
+    if (target) {
+      target.aiReview = ai;
+      if (ai.pass === true) {
+        target.status = 'approved';
+        target.handledAt = Date.now();
+        target.handledBy = 'AI 初审';
+        target.handleNote = 'AI 识别为注册截图';
+        target.points = limitedGrantPoints(cfg, item.id);
+        saveLimitedTaskSubmits(fresh);
+        grantLimitedTaskReward(target);
+        autoApproved = true;
+      } else {
+        saveLimitedTaskSubmits(fresh);
+        addNotice(user.id, {
+          kind: 'system', link: '/tasks',
+          title: `「${item.name}」注册截图已收到`,
+          text: ai.pass === false
+            ? 'AI 初审没能确认这是注册截图，已转人工核对；通过后灯火和一只吉祥物一起到账。'
+            : `${ai.note || 'AI 初审暂不可用'}，已转人工核对；通过后灯火和一只吉祥物一起到账。`
+        });
+      }
+    }
+  } catch (e) {
+    // 发奖失败不能把状态留在 approved：退回 pending，人工后台还能接着处理
+    try {
+      const fresh = limitedTaskSubmits();
+      const target = fresh.find(s => s && s.id === rec.id);
+      if (target && target.status === 'approved') {
+        target.status = 'pending'; target.handledAt = 0; target.handledBy = ''; target.handleNote = ''; target.points = 0;
+        saveLimitedTaskSubmits(fresh);
+      }
+    } catch { /* 回滚也失败就留给后台兜底 */ }
+    autoApproved = false;
+  }
+  res.status(201).json({ ok: true, view: limitedTaskView(user.id), autoApproved });
 });
 
 // 后台：限时任务的待审队列 + 配置。名单本身从作品库现算，后台只改开关/截止/额度/截图要求。
@@ -10454,6 +10499,8 @@ app.get('/api/admin/limited-tasks', requireAdmin, (req, res) => {
     doneByItem,
     pending: all.filter(s => s.status === 'pending').map(s => ({ ...s, grantPoints: limitedGrantPoints(cfg, s.itemId), user: (users.find(u => String(u.id) === String(s.uid)) || {}).username || '' })),
     handled: all.filter(s => s.status !== 'pending').slice(0, 80).map(s => ({ ...s, user: (users.find(u => String(u.id) === String(s.uid)) || {}).username || '' })),
+    // AI 初审意见随记录下发（pending 的 spread 已经带了），后台列表统一显示，人工终审参考
+    aiReviewed: all.filter(s => s && s.aiReview).length,
     stats: {
       pending: all.filter(s => s.status === 'pending').length,
       approved: all.filter(s => s.status === 'approved').length,
@@ -10510,12 +10557,7 @@ app.post('/api/admin/limited-tasks/:id/review', requireAdmin, (req, res) => {
   try { saveLimitedTaskSubmits(limitedTaskSubmits().map(s => s.id === rec.id ? rec : s)); }
   catch (e) { return res.status(500).json({ error: '保存审核结果失败' }); }
   if (action === 'approve') {
-    const total = addPoints(rec.uid, rec.points, 'limitedtask', rec.id);
-    addNotice(rec.uid, {
-      kind: 'points', link: '/tasks', points: rec.points, delta: rec.points,
-      title: `「${rec.itemName || '限时任务'}」奖励 +${rec.points} 盏灯火`,
-      text: `注册截图审核通过，${rec.points} 盏灯火已到账，当前余额 ${total} 盏。这个任务不能再领第二次。`
-    });
+    grantLimitedTaskReward(rec);
   } else {
     addNotice(rec.uid, {
       kind: 'system', link: '/tasks',
@@ -15049,7 +15091,7 @@ function visibleAdsFor(req) {
   const disp = readAdDisplay();
   const need = {
     rank: Math.max(1, disp.rankTop, disp.rankSide, disp.barSide, disp.crSide),
-    detail: 2,
+    detail: disp.detailSide,
     'list-first': 1,
     'home-top': 2,
     'home-bottom': 2,
@@ -21554,6 +21596,56 @@ async function aiReviewGate(text) {
     return { pass: parsed.pass === true, reason: String(parsed.reason || '').slice(0, 200), at };
   } catch (e) {
     return { pass: null, note: 'AI 审核调用失败（' + (e && e.name === 'AbortError' ? '超时' : '网络异常') + '），转人工审核', at };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// ---------- 限时任务注册截图 AI 初审 ----------
+// 站长口径（2026-11-29）：体验任意 CPA 产品回传注册截图 → 领一只吉祥物；截图先过 AI 初审。
+// 视觉模型认图不认文案：只判断「图里是不是这个产品的注册/登录成功证据」，别拿文字审核那套管。
+// 判断不了（没配 key / 图读不到 / 接口超时）一律 pass=null 留人工，不自动放水。
+const LT_VISION_MODEL = String(process.env.LT_VISION_MODEL || 'glm-4v-flash').trim();
+async function aiReviewLimitedShot(shot, productName, proofText) {
+  const at = new Date().toISOString();
+  if (!ZHIPU_API_KEY) return { pass: null, note: '未配置智谱 key，转人工审核', at };
+  let buf;
+  try { buf = await fs.promises.readFile(path.join(UPLOAD_DIR, path.basename(shot))); }
+  catch { return { pass: null, note: '截图读不到，转人工审核', at }; }
+  const ext = (path.extname(shot) || '').toLowerCase();
+  const mime = ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : ext === '.gif' ? 'image/gif' : 'image/jpeg';
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), AI_REVIEW_TIMEOUT);
+  try {
+    const r = await fetch('https://open.bigmodel.cn/api/paas/v4/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ZHIPU_API_KEY },
+      signal: ctrl.signal,
+      body: JSON.stringify({
+        model: LT_VISION_MODEL,
+        temperature: 0.1,
+        max_tokens: 200,
+        messages: [
+          { role: 'system', content: '你是网站限时体验任务的截图审核员。用户要去指定产品注册并回传截图，你只判断这张图是不是该产品的注册成功证据（如注册完成页、账号页、登录后首页、验证邮件/短信等能看到产品名或账号信息的画面）。只输出一个 JSON 对象：{"pass": true 或 false, "reason": "不通过时简述原因，通过时给空字符串"}，不要输出其他内容。拿不准、看不清、跟产品无关的图一律判 false；只认明显的注册证据，别被带文字的无关截图骗过。' },
+          { role: 'user', content: [
+            { type: 'text', text: `目标产品：${String(productName || '').slice(0, 60)}\n截图要求：${String(proofText || '').slice(0, 200)}` },
+            { type: 'image_url', image_url: { url: 'data:' + mime + ';base64,' + buf.toString('base64') } }
+          ] }
+        ]
+      })
+    });
+    if (!r.ok) {
+      return { pass: null, note: 'AI 审核接口异常 ' + r.status + '，转人工审核', at };
+    }
+    const data = await r.json();
+    const content = (((data.choices || [])[0] || {}).message || {}).content || '';
+    const m = String(content).match(/\{[\s\S]*\}/);
+    if (!m) return { pass: null, note: 'AI 审核返回格式异常，转人工审核', at };
+    const parsed = JSON.parse(m[0]);
+    return { pass: parsed.pass === true, reason: String(parsed.reason || '').slice(0, 120), at };
+  } catch (e) {
+    const why = (e && e.name === 'AbortError') ? '超时' : '网络异常';
+    return { pass: null, note: 'AI 审核调用失败（' + why + '），转人工审核', at };
   } finally {
     clearTimeout(timer);
   }
@@ -29543,8 +29635,8 @@ app.post('/api/admin/ad-gate', requireAdmin, (req, res) => {
   res.json(adListJson());
 });
 
-// 推荐位同屏条数（rankTop / rankSide / barSide / crSide）：后台「广告位」页顶部那张卡改这里，
-// 一次请求带全四格统一校验，落 data/ad-display.json，下一次 /api/ads 就带新值。
+// 推荐位同屏条数（rankTop / rankSide / barSide / crSide / detailSide）：后台「广告位」页顶部那张卡改这里，
+// 一次请求带全五格统一校验，落 data/ad-display.json，下一次 /api/ads 就带新值。
 app.get('/api/admin/ad-display', requireAdmin, (req, res) => {
   res.json({ display: readAdDisplay() });
 });
@@ -34140,9 +34232,8 @@ app.get('/creators', (req, res) => {
    但领取时 id 不在名单里会被拒，所以加形象要两边一起改。 */
 const MASCOT_FREE_ID = 'robot';
 const MASCOT_IDS = ['lamp', 'jar', 'box', 'bfly', 'moon', 'door', 'quill', 'boat', 'cloud', 'letter', 'cat', 'robot'];
-// 2026-11-24 站长拍板：除了「扫码看一支广告」，再给一条「500 灯火直接买断」的路。
-// 一个形象一次买断，扣的灯火进账本（kind='mascot_buy'），没有退款口子，所以价格只写这一处。
-const MASCOT_BUY_PRICE = 500;
+// 2026-11-29 站长改口径：灯火买断下掉，吉祥物改成「看广告」或「做完体验产品任务」两条路领。
+// 旧账本里的 mascot_buy 记录仍按原样显示（kind 映射不动），只是不再产生新的扣款。
 
 function mascotOwnedOf(uid, admin) {
   if (admin) return MASCOT_IDS.slice();      // 站长本来就是来看效果的，全开
@@ -34222,9 +34313,6 @@ app.get('/api/mascots/state', (req, res) => {
     loggedIn: !!u,
     name: u ? (u.nickname || displayNameOf(u.username)) : '',
     free: MASCOT_FREE_ID,
-    price: MASCOT_BUY_PRICE,
-    // 灯火余额：前端要在「500 灯火买」按钮旁写清楚够不够，不用再拉一次 /api/me
-    points: u ? (shareRecOf(u.id).points || 0) : 0,
     owned: u ? mascotOwnedOf(u.id, admin) : (admin ? MASCOT_IDS.slice() : []),
     // 试用：{ 形象id: 到期时间戳 }。游客没有账号，服务端这份是空对象，前端用本机记录顶上。
     trials: u ? mascotTrialOf(u.id) : {},
@@ -34259,7 +34347,7 @@ app.post('/api/mascots/trial', (req, res) => {
   }
   if (had) {
     return res.status(409).json({
-      error: '这个形象的 3 天试用已经用完了，看广告或花 500 灯火就能一直留着',
+      error: '这个形象的 3 天试用已经用完了，看广告或做完限时体验任务就能一直留着',
       trialUsed: true, id, expiresAt: had, trials: map
     });
   }
@@ -34301,32 +34389,26 @@ app.post('/api/mascots/claim', (req, res) => {
   res.json({ ok: true, id, owned: rec.mascots.slice() });
 });
 
-// 灯火买断（2026-11-24）：500 灯火一个，领到手就跟看广告领的一样记在账号上。
-// 不用票、不通知：账本本身（mascot_buy）就是凭据，扣款和发放同步完成，不给半吊子状态。
-// 站长本来就看全量，别让他花冤枉钱；余额不足只报差多少，不把余额扣成负数。
-app.post('/api/mascots/buy', (req, res) => {
-  const user = requireUser(req, res);
-  if (!user) return;
-  const id = String((req.body && req.body.id) || '').trim().toLowerCase();
-  if (MASCOT_IDS.indexOf(id) < 0) return res.status(400).json({ error: '没有这个形象' });
-  const owned = mascotOwnedOf(user.id, false);
-  if (id === MASCOT_FREE_ID || isAdmin(req) || owned.indexOf(id) >= 0) {
-    return res.json({ ok: true, already: true, id, owned, price: MASCOT_BUY_PRICE, points: (shareRecOf(user.id).points || 0) });
-  }
-  if (!rateLimit('mbuy:' + user.id, 30, 60e3)) return res.status(429).json({ error: '点得有点快，歇一下' });
-  const rec = shareRecOf(user.id);
-  const balance = rec.points || 0;
-  if (balance < MASCOT_BUY_PRICE) {
-    return res.status(400).json({
-      error: `灯火不够：还差 ${MASCOT_BUY_PRICE - balance} 盏（签到、分享、上传作品都能攒）`,
-      need: MASCOT_BUY_PRICE - balance, balance, price: MASCOT_BUY_PRICE
-    });
-  }
-  const points = addPoints(user.id, -MASCOT_BUY_PRICE, 'mascot_buy', id);
-  rec.mascots = owned.concat(id);
-  saveShareSoon();
-  res.json({ ok: true, id, owned: rec.mascots.slice(), price: MASCOT_BUY_PRICE, points });
-});
+// 限时任务奖励：一份截图审核通过 → 灯火照发，再送一只小住客（2026-11-29 站长口径：一个产品只送一只）。
+// 优先发提交时挑中的那只（rec.mascot，从 /mascots 卡片进来时带上）；没挑或已经有了就按顺序
+// 选一只还没拥有的。全领过了只发灯火，不重复发。只在审核通过那一瞬间调一次，
+// AI 初审通过和人工点通过都走这里，别在两处各写一份发放逻辑。
+function grantLimitedTaskReward(rec) {
+  const total = addPoints(rec.uid, rec.points, 'limitedtask', rec.id);
+  const rec2 = shareRecOf(rec.uid);
+  const owned = Array.isArray(rec2.mascots) ? rec2.mascots.slice() : [];
+  let picked = '';
+  const want = String((rec && rec.mascot) || '').trim().toLowerCase();
+  if (MASCOT_IDS.indexOf(want) >= 0 && want !== MASCOT_FREE_ID && owned.indexOf(want) < 0) picked = want;
+  if (!picked) picked = MASCOT_IDS.find(id => id !== MASCOT_FREE_ID && owned.indexOf(id) < 0) || '';
+  if (picked) { rec2.mascots = owned.concat(picked); saveShareSoon(); }
+  addNotice(rec.uid, {
+    kind: 'points', link: '/tasks', points: rec.points, delta: rec.points,
+    title: `「${rec.itemName || '限时任务'}」奖励 +${rec.points} 盏灯火`,
+    text: `注册截图审核通过，${rec.points} 盏灯火已到账${picked ? '，另外送了你一只小住客' : '，小住客你已经全领过了'}，当前余额 ${total} 盏。这个任务不能再领第二次。`
+  });
+  return { points: total, mascot: picked };
+}
 
 app.get('/rules', (req, res) => {
   const base = seo.baseUrl(req);

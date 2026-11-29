@@ -10332,7 +10332,7 @@
     // 展示频控：每个招商位「每人每天最多看到几次」。只作用于页脚 / 首页底部这类内容位，
     // 作者用灯火买的曝光位（首页顶部、第一格、详情、榜单）不受这里的限制。
     // 推荐位同屏条数：灯火兑换的 rank 位在榜单 / 酒馆一次最多同屏几条，后台可配（data/ad-display.json）
-    let AD_DISPLAY = { rankTop: 4, rankSide: 3, barSide: 2, crSide: 3 };
+    let AD_DISPLAY = { rankTop: 4, rankSide: 3, barSide: 2, crSide: 3, detailSide: 3 };
 
     function adDisplayBoxHtml() {
       const row = (key, label, tip) => `<label style="display:inline-flex;align-items:center;gap:8px;font-size:13px">
@@ -10346,7 +10346,7 @@
           <div class="grow">
             <div class="ad-group-name">推荐位同屏条数<span class="tag">灯火兑换</span>
               <button class="btn btn-primary btn-sm" data-addispsave style="margin-left:12px">保存</button></div>
-            <div class="ad-group-where">作者用灯火投的「推荐」在榜单 / 酒馆 / 造梦者书架页一次最多同屏几条（同屏的每条都真实计费曝光）。改完保存即生效，不用重启。右栏窄，条数太大标题会被挤碎，建议 ≤4。</div>
+            <div class="ad-group-where">作者用灯火投的「推荐」在榜单 / 酒馆 / 造梦者书架 / 作品详情页一次最多同屏几条（同屏的每条都真实计费曝光）。改完保存即生效，不用重启。右栏窄，条数太大标题会被挤碎，建议 ≤4。</div>
           </div>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:12px 26px;padding:2px 18px 16px">
@@ -10354,6 +10354,7 @@
           ${row('rankSide', '星梦榜右栏竖排', '榜单页 PC 宽屏右栏的竖排卡列')}
           ${row('barSide', '酒馆右栏竖排', '造梦酒馆页右栏，窄栏一律竖排不并排')}
           ${row('crSide', '造梦者书架右栏竖排', '造梦者书架页 PC 右栏的竖排卡列')}
+          ${row('detailSide', '作品详情右栏竖排', '作品详情页右栏的自荐位，窄栏竖排；2026-11-29 起默认 3 条')}
         </div>
       </div>`;
     }
@@ -10623,11 +10624,11 @@
         }
         if (t.hasAttribute('data-addispsave')) {
           const next = {};
-          ['rankTop', 'rankSide', 'barSide', 'crSide'].forEach(k => {
+          ['rankTop', 'rankSide', 'barSide', 'crSide', 'detailSide'].forEach(k => {
             next[k] = Number(panel.querySelector(`[data-addisp="${k}"]`) && panel.querySelector(`[data-addisp="${k}"]`).value);
           });
           for (const k of Object.keys(next)) {
-            if (!Number.isInteger(next[k]) || next[k] < 1 || next[k] > 6) return toast('四个条数都要填 1-6 的整数');
+            if (!Number.isInteger(next[k]) || next[k] < 1 || next[k] > 6) return toast('五个条数都要填 1-6 的整数');
           }
           t.disabled = true;
           try {
@@ -10637,7 +10638,7 @@
             });
             AD_DISPLAY = (data && data.display) || AD_DISPLAY;
             notifyAds();
-            toast('已保存：榜单通栏 ' + AD_DISPLAY.rankTop + ' 条 · 榜单右栏 ' + AD_DISPLAY.rankSide + ' 条 · 酒馆右栏 ' + AD_DISPLAY.barSide + ' 条 · 书架右栏 ' + AD_DISPLAY.crSide + ' 条');
+            toast('已保存：榜单通栏 ' + AD_DISPLAY.rankTop + ' 条 · 榜单右栏 ' + AD_DISPLAY.rankSide + ' 条 · 酒馆右栏 ' + AD_DISPLAY.barSide + ' 条 · 书架右栏 ' + AD_DISPLAY.crSide + ' 条 · 详情右栏 ' + AD_DISPLAY.detailSide + ' 条');
           } finally { t.disabled = false; }
         }
         if (t.dataset.adgatesave) {
@@ -13991,6 +13992,7 @@
               ${doneMode ? `<span class="tag ${s.status === 'approved' ? 'ok' : ''}">${s.status === 'approved' ? '已发 ' + (s.points || 0) + ' 盏' : '未通过'}</span>` : ''}
             </div>
             <div class="row-meta">${when(s.at)}${s.note ? ' · 用户备注：' + esc(s.note) : ''}${s.handleNote ? ' · 审核意见：' + esc(s.handleNote) : ''}</div>
+            ${s.aiReview ? `<div class="row-meta" style="color:${s.aiReview.pass === true ? '#2e7d32' : s.aiReview.pass === false ? '#e5484d' : 'var(--muted)'}">AI 初审：${s.aiReview.pass === true ? '认出注册截图' : s.aiReview.pass === false ? '没认出（' + esc(s.aiReview.reason || '请人工核对') + '）' : '不可用 · ' + esc(s.aiReview.note || '转人工')}</div>` : ''}
             ${shotHtml(s)}
           </div>
           ${(doneMode || ro) ? '' : `<div class="row-actions">
@@ -14001,7 +14003,8 @@
       panel.innerHTML = `
         <div class="hint" style="padding:16px 18px;line-height:1.8">
           用户去注册「注册有佣金」的产品（<b>CPA / CPA+CPS</b>，纯 CPS 不算），回传注册截图进这里。
-          审核通过当场发灯火，每个账号每个任务只发一次；每人每天最多 ${cfg.dailyLimit || 2} 个。
+          AI 初审认出注册证据就当场通过，发灯火并送一只吉祥物（用户挑的那只，没挑就自动选一只没领过的）；拿不准或 AI 不可用留在这里人工核对。
+          每个账号每个任务只发一次；每人每天最多 ${cfg.dailyLimit || 2} 个。
           任务名单来自作品库的佣金模式标记，不在这里另填。灯火数按产品单独设：名单里填了就用填的，没填的走上面「默认每单」。
         </div>
         ${ro ? '' : `
@@ -14079,14 +14082,14 @@
       panel.querySelectorAll('[data-lt-approve]').forEach(btn => {
         btn.onclick = async () => {
           const grant = Number(btn.dataset.ltGrant) || 0;
-          if (!confirm('确认截图真实、这个注册有佣金？通过会立刻发 ' + grant + ' 盏，且不可撤销。')) return;
+          if (!confirm('确认截图真实、这个注册有佣金？通过会立刻发 ' + grant + ' 盏灯火和一只吉祥物，且不可撤销。')) return;
           btn.disabled = true;
           try {
             await api('/api/admin/limited-tasks/' + encodeURIComponent(btn.dataset.ltApprove) + '/review', {
               method: 'POST', headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ action: 'approve' })
             });
-            toast('已通过，灯火当场到账'); loadLimitedAdmin();
+            toast('已通过，灯火和一只吉祥物当场到账'); loadLimitedAdmin();
           } catch (e) { toast(e.message); btn.disabled = false; }
         };
       });

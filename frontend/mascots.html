@@ -17,10 +17,11 @@
     本页不引 app.js，导航都是整页跳转。
   - 形象库只有一份：mascots.js（window.MASCOTS），与首页右下角小住客同一套数据。
   - 动效只有一份：mascots.css（首页 style.css 里的形象动效已抽到这里，两边共用）。
-  - 领取口径（2026-11-17）：只有 free 的「机器人」白送，其余每个看一支激励视频才领得到。
+  - 领取口径（2026-11-29 改）：只有 free 的「机器人」白送，其余看广告领，或做任意一个
+    CPA 体验任务回传注册截图、审核通过后领一只（AI 初审 + 人工兜底，见 /api/tasks/limited/submit）。
+    500 灯火买断已下掉（POST /api/mascots/buy 没了），页面上不再有灯火相关文案。
     广告不新造通道——POST /api/ad/ticket 出票 → 扫码进小程序 pages/adview 看完 → 票变成 done
     → 这里调 POST /api/mascots/claim 把形象记到账号上。网页侧不认「用户说看完了」。
-    另有一条并行的买断路（2026-11-24）：POST /api/mascots/buy 直接扣 500 灯火发放，账本 kind='mascot_buy'。
   - 两个本地键：dm_mascot（当前用哪个，只记本机）、dm_mascot_owned（领到哪几个的缓存，
     真账在服务端 share.json 的 mascots 字段，接口回来会覆盖）。
   - 页面不参与收录（私人偏好页），noindex。
@@ -245,17 +246,17 @@ body{
 .claim-btn:hover{background:#4f4fc4}
 .claim-btn[hidden]{display:none}
 .claim-btn[disabled]{background:#c7c9d9;cursor:default}
-/* 2026-11-24：看广告之外再给一条「500 灯火买断」的路。次级按钮用灯火色，别抢主按钮；
+/* 2026-11-29：看广告之外还有「做体验任务领一只」这条路，次级按钮走淡紫，别抢主按钮；
    「或者」小字把两条路分开，别让人以为按钮是同一个动作点两遍。 */
 .claim-or{font-size:11.5px;color:#b0b4c4;margin-top:9px;letter-spacing:.4px}
-.claim-or[hidden],.claim-buy[hidden]{display:none}
-.claim-buy{
-  display:block;width:100%;margin-top:8px;border:1px solid #f0dfb5;border-radius:11px;
-  padding:10px 0;font-size:13.5px;font-weight:600;background:#fffaf0;color:#a8761c;
-  cursor:pointer;font-family:inherit;transition:.16s;
+.claim-or[hidden],.claim-task[hidden]{display:none}
+.claim-task{
+  display:block;width:100%;margin-top:8px;border:1px solid #dedcf6;border-radius:11px;
+  padding:10px 0;font-size:13.5px;font-weight:600;background:#faf9ff;color:#5b5bd6;
+  cursor:pointer;font-family:inherit;transition:.16s;text-decoration:none;
 }
-.claim-buy:hover{background:#fff3d8;border-color:#e6cf94}
-.claim-buy[disabled]{opacity:.5;cursor:default}
+.claim-task:hover{background:#f1efff;border-color:#c9c6f2}
+.claim-task[disabled]{opacity:.5;cursor:default}
 .claim-btn2{
   display:block;width:100%;border:0;background:none;color:#9aa0b8;font-size:12.5px;
   padding:11px 0 3px;cursor:pointer;font-family:inherit;
@@ -302,7 +303,7 @@ body{
 <div class="wrap">
   <header class="hd">
     <h1>换个形象</h1>
-    <p class="sub">橱窗里住着一群小住客，各有一件拿手事 · 默认只有机器人白送 · 其他每个可先试 3 天 · 看广告或花 500 灯火就能领到手</p>
+    <p class="sub">橱窗里住着一群小住客，各有一件拿手事 · 默认只有机器人白送 · 其他每个可先试 3 天 · 看广告领，或体验任意 CPA 产品回传注册截图领一只</p>
   </header>
 
   <section class="hero">
@@ -320,7 +321,7 @@ body{
       <p class="owned-cnt" id="ownedCnt"></p>
       <div class="hero-acts">
         <button type="button" class="btn-ghost" id="keepBtn" hidden>看广告留住它</button>
-        <button type="button" class="btn-ghost" id="buyBtn" hidden>用 500 灯火买下它</button>
+        <button type="button" class="btn-ghost" id="taskBtn" hidden>体验产品领一只</button>
         <button type="button" class="btn-ghost" id="randBtn">随机换一个</button>
         <a class="btn-ghost" href="/">回首页看效果</a>
       </div>
@@ -378,7 +379,7 @@ body{
     <p class="claim-msg" id="claimMsg"></p>
     <button class="claim-btn" type="button" id="claimOk">看广告领取</button>
     <div class="claim-or" id="claimOr">或者</div>
-    <button class="claim-buy" type="button" id="claimBuy">用 500 灯火购买</button>
+    <a class="claim-task" id="claimTask" href="/tasks">去体验一个产品，领一只形象</a>
     <button class="claim-btn2" type="button" id="claimCancel">先不要</button>
   </div>
 </div>
@@ -391,9 +392,7 @@ body{
   var KEY = 'dm_mascot';              // 当前形象：只记本机（换设备跟着账号重新领的走）
   var OWNED_KEY = 'dm_mascot_owned';  // 领到的形象：服务端 share.json 为准，这里只是首屏缓存
   var DEFAULT = 'robot';              // 唯一白送的默认形象（2026-11-17 从「灯火」改成机器人）
-  // 2026-11-24 站长拍板：除看广告外，500 灯火也能买断一个形象（价格以服务端为准）
-  var BUY_PRICE = 500;
-  var points = 0;                     // 自己的灯火余额：/api/mascots/state 顺带给，不用另拉 /api/me
+  // 2026-11-29 改：灯火买断下掉，看广告 / 做 CPA 体验任务两条路（任务审核通过领一只）。
   var ids = Object.keys(M);
   if (!ids.length) return;
   // 机器人排第一（2026-11-18）：它是免费默认形象，放在第一格最顺理成章；其余保持 mascots.js 的原顺序。
@@ -409,7 +408,7 @@ body{
 
   // 站长标识由服务端注入（后台口令 cookie 换来的，前端读不到也不需要读）
   var ADMIN = document.documentElement.getAttribute('data-admin') === '1';
-  // 领取口径（2026-11-24）：free:true 的白送；其余看广告或者 500 灯火买断，二选一，
+  // 领取口径（2026-11-29）：free:true 的白送；其余看广告领，或做 CPA 体验任务审核通过领一只，
   // 领到就记在账号上。站长那边服务端直接回全量，所以下面 canUse 一律放行。
   function isFree(id){ return !!(M[id] && M[id].free) || id === DEFAULT; }
   var cachedOwned = null;
@@ -420,7 +419,7 @@ body{
 
   /* ---------------- 3 天试用（2026-11-18） ----------------
      口径：11 个付费形象各给 3 天，第一次换上桌开始算，一人一个形象只给一次；
-     到期退回机器人，想一直留着看广告或花 500 灯火买断。
+     到期退回机器人，想一直留着看广告领，或做 CPA 体验任务审核通过后领一只。
      登录了以服务端 rec.mascotTrial 为准（换设备也接着算）；游客只能记本机，
      登录后按本机那个开始时间补录一次（见 migrateGuestTrials）。 */
   var TRIAL_KEY = 'dm_mascot_trial';   // { 形象id: 到期时间戳 }，游客的账本，也是登录后的缓存
@@ -470,7 +469,7 @@ body{
   var listTip = document.getElementById('listTip');
   var randBtn = document.getElementById('randBtn');
   var keepBtn = document.getElementById('keepBtn');
-  var buyBtn = document.getElementById('buyBtn');
+  var taskBtn = document.getElementById('taskBtn');
   var footNote = document.getElementById('footNote');
   var toastEl = document.getElementById('toast');
   var cells = [];
@@ -514,14 +513,11 @@ body{
         : st === 'ended' ? '试用已结束'
         : (ADMIN ? '站长可选' : '已领取');
     }
-    // 试用中 / 试用结束的：hero 上直接给「看广告留住」和「灯火买下」两条路；
-    // 没碰过的卡片点了先开试用，不用在 hero 上提前摆按钮（但买了也随时能选）。
+    // 试用中 / 试用结束的：hero 上给「看广告留住」和「体验产品领一只」两条路；
+    // 没碰过的卡片点了先开试用，不用在 hero 上提前摆按钮。
     var st = trialState(id);
     if (keepBtn) keepBtn.hidden = st !== 'trial' && st !== 'ended';
-    if (buyBtn){
-      buyBtn.hidden = ADMIN || st === 'free' || st === 'owned';
-      buyBtn.textContent = '用 ' + BUY_PRICE + ' 灯火买下它';
-    }
+    if (taskBtn) taskBtn.hidden = ADMIN || st === 'free' || st === 'owned';
     cells.forEach(function(c){
       var on = c.getAttribute('data-id') === id;
       c.classList.toggle('on', on);
@@ -545,7 +541,7 @@ body{
     var st = trialState(id);
     // 试用中的：这行留给「还剩多久」——比「几个人领过」更该让人看见（到期就回机器人）
     if (st === 'trial') return '<span class="pc tr-left">还剩 ' + trialLeftText(id) + '</span>';
-    if (st === 'ended') return '<span class="pc tr-left">看广告或 ' + BUY_PRICE + ' 灯火就能留住</span>';
+    if (st === 'ended') return '<span class="pc tr-left">看广告或体验产品领一只</span>';
     if (isFree(id) || !countsReady) return '';
     var n = counts[id] || 0;
     if (n > 0) return '<span class=pc>' + n + ' 人已领取</span>';
@@ -579,7 +575,7 @@ body{
       b.setAttribute('aria-pressed', 'false');
       b.setAttribute('aria-label',
         st === 'locked' ? skin.name + '：还没试过，点开先免费试用 3 天'
-        : st === 'ended' ? skin.name + '：3 天试用已结束，点开看广告或花 ' + BUY_PRICE + ' 灯火买下'
+        : st === 'ended' ? skin.name + '：3 天试用已结束，点开看广告领，或体验产品领一只'
         : '换成' + skin.name + '：' + skin.bubble);
       b.innerHTML =
         (st === 'free' ? '<span class=fr>默认</span>'
@@ -614,8 +610,8 @@ body{
       var st = trialState(cur);
       ownedCnt.innerHTML = st === 'free'
         ? '默认形象免费 · 其余 ' + paidCount + ' 个都能先试 3 天'
-        : st === 'trial' ? '试用中 · 还剩 ' + trialLeftText(cur) + ' · 看广告或 ' + BUY_PRICE + ' 灯火就能一直留着'
-        : st === 'ended' ? '这个形象的 3 天试用结束了 · 看广告或 ' + BUY_PRICE + ' 灯火就能留住'
+        : st === 'trial' ? '试用中 · 还剩 ' + trialLeftText(cur) + ' · 看广告或体验产品领一只'
+        : st === 'ended' ? '这个形象的 3 天试用结束了 · 看广告或体验产品领一只'
         : '已领 <b>' + got + '</b> / ' + paidCount + ' 个 · 换下的形象还在，随时换回来';
     }
     if (listTip){
@@ -627,8 +623,8 @@ body{
     randBtn.textContent = pool.length < 2 ? '先试一个才能随机' : '随机换一个';
     randBtn.title = pool.length < 2 ? '现在只有默认的机器人，试用或领到第二个才能随机换' : '';
     footNote.textContent = loggedIn === false
-      ? '默认的「机器人」免费，其余 ' + paidCount + ' 个各给 3 天试用（点了就开始算，一个形象只给一次）；想一直留着，看一支广告或用 ' + BUY_PRICE + ' 灯火买断，领到的记在账号上，所以最后要登录。'
-      : '默认的「机器人」免费，其余 ' + paidCount + ' 个各给 3 天试用（一个形象只给一次）；想一直留着，看一支广告或用 ' + BUY_PRICE + ' 灯火买断，领到的记在账号上（换设备也在），此刻选中的那个只记在这台设备。';
+      ? '默认的「机器人」免费，其余 ' + paidCount + ' 个各给 3 天试用（点了就开始算，一个形象只给一次）；想一直留着，看一支广告，或体验任意 CPA 产品回传注册截图、审核通过后领一只。领到的记在账号上，所以最后要登录。'
+      : '默认的「机器人」免费，其余 ' + paidCount + ' 个各给 3 天试用（一个形象只给一次）；想一直留着，看一支广告，或体验任意 CPA 产品回传注册截图、审核通过后领一只，记在账号上（换设备也在），此刻选中的那个只记在这台设备。';
   }
 
   /* ---------------- 开试用：点了就开始计 3 天 ----------------
@@ -709,7 +705,7 @@ body{
   var claimQr = document.getElementById('claimQr');
   var claimMsg = document.getElementById('claimMsg');
   var claimOk = document.getElementById('claimOk');
-  var claimBuy = document.getElementById('claimBuy');
+  var claimTask = document.getElementById('claimTask');
   var claimOr = document.getElementById('claimOr');
   var pending = '', ticket = '', pollTimer = null, claimMode = 'watch';
 
@@ -737,13 +733,14 @@ body{
     claimMsg.textContent = text || '';
     claimMsg.className = 'claim-msg' + (warn ? ' is-warn' : '');
   }
-  function buyLabel(){
-    return '用 ' + BUY_PRICE + ' 灯火购买' + (loggedIn ? ' · 我有 ' + points + ' 盏' : ' · 登录后可用');
+  // 体验任务这条路只做引导：点开就是任务页（独立页不接 SPA，整页跳）。
+  // 带上当前选中的形象，审核通过就发这一只；免费的/已经领过的服务端会自动改挑一只。
+  function taskHref(id){
+    return '/tasks' + (id && M[id] && !isFree(id) ? '?mascot=' + encodeURIComponent(id) : '');
   }
-  function showBuy(on){
-    if (claimBuy) claimBuy.hidden = !on;
+  function showTask(on, id){
+    if (claimTask){ claimTask.hidden = !on; claimTask.href = taskHref(id); }
     if (claimOr) claimOr.hidden = !on;
-    if (on && claimBuy) claimBuy.textContent = buyLabel();
   }
   function stopPoll(){ if (pollTimer){ clearTimeout(pollTimer); pollTimer = null; } }
   function closeClaim(){
@@ -753,8 +750,8 @@ body{
     pending = ''; ticket = '';
   }
 
-  // preferBuy=true：从「500 灯火买下它」进来，先不白出一张广告票；两条路都摆在弹层里让人选。
-  function openClaim(id, preferBuy){
+  // 弹层两条路：看广告单领这一个，或去做 CPA 体验任务审核通过领一只。
+  function openClaim(id){
     stopPoll();
     claimMode = 'watch';
     pending = id; ticket = '';
@@ -762,16 +759,12 @@ body{
     claimFigure.innerHTML = M[id].svg;
     claimTitle.textContent = '领取「' + M[id].name + '」';
     claimOk.hidden = false; claimOk.disabled = false; claimOk.textContent = '看广告领取';
-    claimQrWrap.hidden = !!preferBuy;
+    claimQrWrap.hidden = false;
     claimQr.removeAttribute('src');
-    showBuy(true);
+    showTask(true, id);
     cmsg('');
     mask.hidden = false;
     if (loggedIn === false){ guestState(); return; }   // 没登录：先给一条去登录的路，别白出一张码
-    if (preferBuy){
-      claimSub.textContent = '用 ' + BUY_PRICE + ' 灯火买下「' + M[id].name + '」，买完就一直归你；也可以选看广告免费领。';
-      return;
-    }
     if (tryResume(id)) return;                          // 上次出过还没过期的票：接着用，别另出一张
     startTicket();
   }
@@ -793,7 +786,7 @@ body{
     claimQrWrap.hidden = true;
     claimSub.textContent = '领到的形象记在账号上，得先登录一下。不登录只能用默认的机器人。';
     claimOk.textContent = '去登录';
-    showBuy(true);   // 买也要登录；按钮文案里写清楚，点了同样送去登录
+    showTask(true, pending);   // 任务页也要登录领奖，先把登录路摆出来
   }
 
   function startTicket(){
@@ -801,7 +794,7 @@ body{
     claimMode = 'watch';
     claimOk.hidden = false; claimOk.disabled = false; claimOk.textContent = '我已经看完了';
     claimQrWrap.hidden = false;
-    claimSub.textContent = '用微信扫一扫（手机上可长按二维码识别），在小程序里看完这支广告，这个形象就归你了；不想看也可以花 ' + BUY_PRICE + ' 灯火买。';
+    claimSub.textContent = '用微信扫一扫（手机上可长按二维码识别），在小程序里看完这支广告，这个形象就归你了；不想看也可以去做体验任务领一只。';
     cmsg('正在出码…');
     fetch('/api/ad/ticket', {
       method: 'POST',
@@ -889,7 +882,7 @@ body{
         paint(id, true);          // 领到就换上，不用再点一次
         updateMeta();
         claimCard.classList.add('is-done');
-        showBuy(false);
+        showTask(false);
         claimSub.textContent = '「' + M[id].name + '」领到了，已经给你换上。';
         cmsg('');
         setTimeout(closeClaim, 1100);
@@ -902,52 +895,13 @@ body{
       });
   }
 
-  // 「500 灯火购买」：直接扣余额买断，不走广告票。服务端同步扣款 + 发放，前端只做展示。
-  function doBuy(){
-    if (!pending) return;
-    if (loggedIn === false){ location.href = '/?login=1'; return; }
-    if (ADMIN){ toast('站长本来就全开，不用买'); return; }
-    stopPoll();                       // 别让广告票的轮询在扣款途中插进来
-    var id = pending;
-    claimBuy.disabled = true;
-    cmsg('正在扣除 ' + BUY_PRICE + ' 盏灯火…');
-    fetch('/api/mascots/buy', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: id })
-    })
-      .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(d){ return { status: r.status, d: d || {} }; }); })
-      .then(function(res){
-        var d = res.d;
-        claimBuy.disabled = false;
-        if (typeof d.points === 'number'){ points = d.points; claimBuy.textContent = buyLabel(); }
-        if (res.status === 401){ loggedIn = false; guestState(); return; }
-        if (res.status >= 400) throw new Error(d.error || '购买没成功，稍后再试');
-        if (Array.isArray(d.owned)){ owned = d.owned; cacheOwned(); }
-        if (counts[id] !== undefined) counts[id]++;
-        claimRecDrop(id);             // 买到了就不再需要之前那张广告票
-        renderGrid();
-        paint(id, true);
-        updateMeta();
-        claimCard.classList.add('is-done');
-        showBuy(false);
-        claimOk.hidden = true;
-        claimQrWrap.hidden = true;
-        claimSub.textContent = '「' + M[id].name + '」买下了，已经给你换上。';
-        cmsg('');
-        setTimeout(closeClaim, 1100);
-      })
-      .catch(function(err){ cmsg((err && err.message) || '购买没成功，稍后再试', true); });
-  }
-
   claimOk.addEventListener('click', function(){
     if (claimMode === 'login'){ location.href = '/?login=1'; return; }
     if (claimMode === 'retry'){ ticket = ''; startTicket(); return; }
-    if (!ticket){ startTicket(); return; }   // 从「灯火购买」进来又改主意看广告：这时才出票
+    if (!ticket){ startTicket(); return; }
     checkOnce();
   });
-  if (claimBuy) claimBuy.addEventListener('click', doBuy);
+  // 任务入口是 <a href="/tasks">，整页跳，不拦；领一只在服务端审核通过时发。
   document.getElementById('claimX').addEventListener('click', closeClaim);
   document.getElementById('claimCancel').addEventListener('click', closeClaim);
   mask.addEventListener('click', function(e){ if (e.target === mask) closeClaim(); });
@@ -973,7 +927,7 @@ body{
           claimFigure.innerHTML = M[id].svg;
           claimTitle.textContent = '领取「' + M[id].name + '」';
           claimOk.hidden = true; claimOk.disabled = false;
-          showBuy(false);
+          showTask(false);
           claimQrWrap.hidden = false;
           claimQr.src = '/api/qr/ad?t=' + encodeURIComponent(ticket) + '&raw=1';
           cmsg('广告看完啦，正在领取…');
@@ -995,9 +949,9 @@ body{
     updateMeta();
   });
 
-  // 试用中 / 已到期：hero 区两颗按钮分别进「看广告」和「灯火购买」两条路，不用等 3 天到期
+  // 试用中 / 已到期：hero 区「看广告留住」进弹层，「体验产品领一只」直奔任务页
   if (keepBtn) keepBtn.addEventListener('click', function(){ if (cur) openClaim(cur); });
-  if (buyBtn) buyBtn.addEventListener('click', function(){ if (cur) openClaim(cur, true); });
+  if (taskBtn) taskBtn.addEventListener('click', function(){ location.href = taskHref(cur); });
 
   /* —— 站头登录区交给公共脚本（/site-shell.js 拉无副作用的 /api/me/brief）——
      本页的 /api/mascots/state 顺带也能带出登录态，但那是形象页专用数据，
@@ -1013,8 +967,6 @@ body{
     .then(function(r){ return r.json(); })
     .then(function(d){
       loggedIn = !!d.loggedIn;
-      BUY_PRICE = Number(d.price) > 0 ? Number(d.price) : BUY_PRICE;
-      points = Number(d.points) || 0;
       owned = Array.isArray(d.owned) ? d.owned : [];
       /* 试用账本：登录了以服务端为准（换设备接着算）；游客/接口没给就用本机那份。
          本机那份先留一份下来——游客试了两天再登录的，得按原开始时间补录到账号上。 */

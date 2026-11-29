@@ -71,6 +71,28 @@
        这份壳覆盖所有 SPA 页面（首页/榜单/吧/详情/作者页…），实际展示什么广告由 AdSense 后台的自动广告配置决定。 -->
   <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5526491839331555"
      crossorigin="anonymous"></script>
+  <!-- Google 没给创意时（data-ad-status=unfilled）把槽位收起来：ins 自己带着 970×250 / 300×600 的固定尺寸，
+       unfilled 时仍占着位置，就是首页精选下面那块灰色空板。监听放在 head、赶在 async 脚本之前挂上，
+       免得状态变化先发生、后面补挂监听就错过了。filled 时移除标记，广告后来补上还能正常显示。 -->
+  <script>
+    (function () {
+      function syncAdSlot(ins) {
+        var st = ins.getAttribute && ins.getAttribute('data-ad-status');
+        if (st === 'unfilled') ins.classList.add('is-unfilled');
+        else if (st === 'filled') ins.classList.remove('is-unfilled');
+      }
+      var mo = new MutationObserver(function (changes) {
+        for (var i = 0; i < changes.length; i++) {
+          if (changes[i].attributeName === 'data-ad-status') syncAdSlot(changes[i].target);
+        }
+      });
+      mo.observe(document.documentElement, { attributes: true, subtree: true, attributeFilter: ['data-ad-status'] });
+      document.addEventListener('DOMContentLoaded', function () {
+        var ins = document.querySelectorAll('ins.adsbygoogle');
+        for (var i = 0; i < ins.length; i++) syncAdSlot(ins[i]);
+      });
+    })();
+  </script>
 </head>
 <body>
 
@@ -388,13 +410,14 @@
       <!-- 广告位：首页顶部（位置排在「本周精选」下方；内容在后台「广告位」里挂，没有广告时自动隐藏不占位） -->
       <div class="ad-slot" data-ad-slot="home-top"></div>
 
-      <!-- AdSense 固定单元：首页顶部宽幅 970×250（slot 6227529120，≥1024px 显示），
-           窄屏换 320×100 替身（slot 9301249177）。固定尺寸不依赖容器测量，断点切换只是显示/隐藏，
-           隐藏的那个不出图而已。adsense-unit 类是给 app.js renderAdSlot 的排除标记
-           （ins 天然带 data-ad-slot，不标记会被自家广告位系统当空位清掉）。 -->
+      <!-- AdSense 固定单元：首页顶部扁通栏。桌面 ≥768px 出 728×90（slot 3262454437，视觉上就是很矮的一条），
+           窄屏换 320×100 替身（slot 9301249177）。站长 11-29 定：原来的 970×250 一大片太离谱、
+           320×100 居中又占一整行，最后换成矮通栏横幅。unfilled 时由 head 的监听整块收起。
+           adsense-unit 类是给 app.js renderAdSlot 的排除标记（ins 天然带 data-ad-slot，
+           不标记会被自家广告位系统当空位清掉）。 -->
       <div class="adsense-unit" id="adsHomeTop">
-        <ins class="adsbygoogle adsense-970" style="width:970px;height:250px"
-             data-ad-client="ca-pub-5526491839331555" data-ad-slot="6227529120"></ins>
+        <ins class="adsbygoogle adsense-728" style="width:728px;height:90px"
+             data-ad-client="ca-pub-5526491839331555" data-ad-slot="3262454437"></ins>
         <ins class="adsbygoogle adsense-320" style="width:320px;height:100px"
              data-ad-client="ca-pub-5526491839331555" data-ad-slot="9301249177"></ins>
         <script>
@@ -2579,33 +2602,14 @@
   <!-- 作品详情弹窗 -->
   <template id="dm-tpl-detailModal" data-modal-root>
   <div class="modal-mask" id="detailModal" style="display:none">
+    <!-- 整页详情的页头在卡片外面：返回按钮 + 面包屑，和下面的作品卡片彻底分开。
+         弹窗形态整个页头隐藏，别和原来的弹窗头重复。 -->
+    <div class="detail-page-head">
+      <button type="button" class="detail-back" id="detailBack" style="display:none">← 返回</button>
+      <nav class="detail-crumb" id="detailCrumb" aria-label="当前位置" style="display:none"></nav>
+    </div>
     <div class="modal detail">
       <button class="close-btn" id="closeDetail">✕</button>
-      <!-- 竖排操作条（2026-11-18，参考掘金文章页）：互动按钮集中在弹窗最右，
-           左侧内容区专心放主入口和作品介绍。沿用 .detail-actions 的按钮基础样式，
-           竖排形态由 .detail-rail 覆盖（order 排到信息栏之后）；窄屏时整条转横排落回大图下方 -->
-      <div class="detail-actions detail-rail" id="detailRail">
-        <button class="btn-like" id="detailLike" title="给这件作品点个赞"><i class="ico b-ico" data-ico="heart"></i><span class="sr-label" id="detailLikeLabel">点赞</span><span id="detailLikes">0</span></button>
-        <button class="btn-like btn-watch" id="detailWatch" style="display:none"></button>
-        <button class="btn-like btn-fav" id="detailFav" title="收藏后可在顶部「我的收藏」里找到"><i class="ico" data-ico="fav"></i><span class="sr-label">收藏</span><span class="fav-num" id="detailFavNum">0</span></button>
-        <!-- 评论在截图/介绍下面，不往下滚看不到；给一个带数的锚点，点了直接跳过去 -->
-        <button class="btn-like btn-cmt" id="detailCmt" title="跳到评论区：说点什么，或向作者提问"><i class="ico" data-ico="chat"></i><span class="sr-label">评论</span><span id="detailCmtNum">0</span></button>
-        <!-- 送灯火是唯一带「暖意」的动作，保留可见文字，竖排时缩成图标+小字 -->
-        <button class="btn-tip" id="detailTip" title="用灯火支持作者或这件作品"><i class="ico b-ico" data-ico="lamp"></i> <span class="tip-word">送灯火</span></button>
-        <!-- 进作者主页：图标胶囊（文字只给读屏），和点赞/收藏同一列，不抢「送灯火」的主位；
-             2026-11-19 由「私信作者」改成「跳作者主页」——私信入口本来就在作者页上，
-             点名字和点这颗现在去同一个地方，icon 用 user 人形，别和评论的 chat 气泡撞脸 -->
-        <button class="btn-like btn-auhome" id="detailAuHome" title="看作者的主页"><i class="ico" data-ico="user"></i><span class="sr-label">作者主页</span></button>
-        <button class="btn-share" id="shareCardBtn" title="生成一张带二维码的分享图，发朋友圈/小红书都行"><i class="ico b-ico" data-ico="sharecard"></i><span class="sr-label">分享卡片</span></button>
-        <button class="btn-share btn-pack" id="promoKitBtn" title="按平台生成投稿文案，复制就能去外站投"><i class="ico b-ico" data-ico="megaphone"></i> <span class="rail-word">外宣包</span></button>
-        <button class="btn-link btn-code" id="detailRedeem" style="display:none"><i class="ico b-ico" data-ico="gift"></i> <span class="rail-word">兑换码</span></button>
-        <!-- 屏蔽作品（2026-11-19）：底部「屏蔽 / 投诉」小字那排太深没人看见，竖排加一颗图标胶囊；
-             点按走的是和列表行「不看」同一套屏蔽接口（user.blocked），只在别人作品 + 已登录时亮出 -->
-        <button class="btn-like btn-blockwork" id="detailBlock" title="不再看这个作品（只对你生效）" style="display:none"><i class="ico b-ico" data-ico="block"></i><span class="sr-label">屏蔽</span></button>
-        <!-- 投诉作品（2026-11-19 站长提）：底部小字那排的「投诉」也提上来，和屏蔽并排收进竖排；
-             点它只是替你按一下底部的「投诉」按钮（弹投诉表单），逻辑不另起一套 -->
-        <button class="btn-like btn-reportwork" id="detailReport" title="作品违规？投诉给管理员核实处理" style="display:none"><i class="ico b-ico" data-ico="warn"></i><span class="sr-label">投诉</span></button>
-      </div>
       <div class="detail-media" id="detailMedia">
         <img id="detailImg" alt="作品大图" title="点击全屏查看" />
         <button class="gal-arrow gal-prev" id="galPrev" style="display:none" title="上一张">‹</button>
@@ -2616,6 +2620,59 @@
           <button class="thumb-arrow next" id="thumbNext" title="往右滚动">›</button>
         </div>
       </div>
+      <!-- 右栏（2026-11-28）：体验链接、二维码、互动操作集中一处；
+           左栏只放图片、标题简介、介绍和评论/相关作品，整页不再被一排图标和按钮夹在中间 -->
+      <div class="detail-aside">
+        <!-- 作者名片（2026-11-28）：头像/昵称/作品与粉丝数 + 关注按钮，点名字进主页。
+             复用完整页那套 .detail-author-card，渲染走 paintSeoAuthorCard（同一份数据同一个函数）。 -->
+        <div class="detail-author-card seo-author-card" id="detailAuthorCard" aria-label="作者名片">
+          <div class="dac-top">
+            <button type="button" class="dac-ava" data-seo-ava></button>
+            <div class="dac-id"><button type="button" class="dac-name" data-seo-name></button></div>
+          </div>
+          <div class="dac-badges" data-seo-badges></div>
+          <div class="dac-stats" data-seo-stats></div>
+          <button type="button" class="detail-follow dac-follow" data-seo-follow style="display:none"></button>
+        </div>
+
+        <!-- 打开网站/下载等外链入口：详情页的主行动是「去用作品」 -->
+        <span id="detailLinks" class="detail-links"></span>
+
+        <!-- 手机扫码：直接展开，不再折叠（2026-11-13 晚站长定：折叠行让人找不到码）。
+             手机端系统自动码本来就不显示，见 style.css 的 .detail-qr.is-auto 窄屏规则。 -->
+        <div class="detail-qr" id="detailQrBox" style="display:none">
+          <div class="qr-body" id="qrBody">
+            <img id="detailQr" alt="二维码" />
+            <p id="detailQrTip">扫码打开作品</p>
+            <div class="qr-tabs" id="qrTabs"></div>
+            <div class="qr-acts">
+              <button type="button" class="qr-act" id="qrZoom"><i class="ico" data-ico="search"></i> 放大</button>
+              <button type="button" class="qr-act" id="qrSave"><i class="ico" data-ico="image"></i> 保存二维码</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="detail-actions detail-rail" id="detailRail">
+          <button class="btn-like" id="detailLike" title="给这件作品点个赞"><i class="ico b-ico" data-ico="heart"></i><span class="sr-label" id="detailLikeLabel">点赞</span><span id="detailLikes">0</span></button>
+          <button class="btn-like btn-watch" id="detailWatch" style="display:none"></button>
+          <button class="btn-like btn-fav" id="detailFav" title="收藏后可在顶部「我的收藏」里找到"><i class="ico" data-ico="fav"></i><span class="sr-label">收藏</span><span class="fav-num" id="detailFavNum">0</span></button>
+          <!-- 评论在截图/介绍下面，不往下滚看不到；给一个带数的锚点，点了直接跳过去 -->
+          <button class="btn-like btn-cmt" id="detailCmt" title="跳到评论区：说点什么，或向作者提问"><i class="ico" data-ico="chat"></i><span class="sr-label">评论</span><span id="detailCmtNum">0</span></button>
+          <!-- 送灯火是唯一带「暖意」的动作，保留可见文字 -->
+          <button class="btn-tip" id="detailTip" title="用灯火支持作者或这件作品"><i class="ico b-ico" data-ico="lamp"></i> <span class="tip-word">送灯火</span></button>
+          <button class="btn-like btn-auhome" id="detailAuHome" title="看作者的主页"><i class="ico" data-ico="user"></i><span class="sr-label">作者主页</span></button>
+          <button class="btn-share" id="shareCardBtn" title="生成一张带二维码的分享图，发朋友圈/小红书都行"><i class="ico b-ico" data-ico="sharecard"></i><span class="sr-label">分享卡片</span></button>
+          <button class="btn-share btn-pack" id="promoKitBtn" title="按平台生成投稿文案，复制就能去外站投"><i class="ico b-ico" data-ico="megaphone"></i> <span class="rail-word">外宣包</span></button>
+          <button class="btn-link btn-code" id="detailRedeem" style="display:none"><i class="ico b-ico" data-ico="gift"></i> <span class="rail-word">兑换码</span></button>
+          <button class="btn-like btn-blockwork" id="detailBlock" title="不再看这个作品（只对你生效）" style="display:none"><i class="ico b-ico" data-ico="block"></i><span class="sr-label">屏蔽</span></button>
+          <button class="btn-like btn-reportwork" id="detailReport" title="作品违规？投诉给管理员核实处理" style="display:none"><i class="ico b-ico" data-ico="warn"></i><span class="sr-label">投诉</span></button>
+        </div>
+
+        <!-- 灯火自荐位（2026-11-29 站长：从左侧详情栏挪到右栏）：和作者名片/操作区同列；
+             data-ad-stack 让窄栏竖排，不再把两张卡并排挤扁 -->
+        <div class="ad-slot ad-slot-detail" data-ad-slot="detail" data-ad-stack="1"></div>
+      </div>
+
       <div class="detail-info">
         <h2 id="detailTitle"></h2>
         <div class="detail-stage" id="detailStage" style="display:none"></div>
@@ -2657,29 +2714,9 @@
           </div>
         </div>
 
-        <!-- 访客动作区（2026-11-18 重排）：互动按钮（点赞/收藏/评论/灯火/私信/分享）已挪到弹窗
-             最右侧的竖排操作条 .detail-rail（参考掘金），这里只留「打开作品」的主入口——
-             官网 / 各平台下载链接仍是实心主按钮，放内容区顶部保证一眼可见。 -->
-        <!-- 打开网站/下载等外链入口：详情页的主行动是「去用作品」 -->
-        <span id="detailLinks" class="detail-links"></span>
-
         <!-- 数据行：只留按钮里没有的数字（浏览 / 灯火 / 时间）。
              点赞、收藏、评论的数已经在左侧操作条按钮上——同一批数字在相邻两行各说一遍，是最显眼的一处「乱」 -->
         <div class="detail-stats" id="detailStats"></div>
-
-        <!-- 手机扫码：直接展开，不再折叠（2026-11-13 晚站长定：折叠行让人找不到码）。
-             手机端系统自动码本来就不显示，见 style.css 的 .detail-qr.is-auto 窄屏规则。 -->
-        <div class="detail-qr" id="detailQrBox" style="display:none">
-          <div class="qr-body" id="qrBody">
-            <img id="detailQr" alt="二维码" />
-            <p id="detailQrTip">扫码打开作品</p>
-            <div class="qr-tabs" id="qrTabs"></div>
-            <div class="qr-acts">
-              <button type="button" class="qr-act" id="qrZoom"><i class="ico" data-ico="search"></i> 放大</button>
-              <button type="button" class="qr-act" id="qrSave"><i class="ico" data-ico="image"></i> 保存二维码</button>
-            </div>
-          </div>
-        </div>
 
         <!-- 一眼看懂（剩余四件套）：定位句已在标题下当副标题，这里只放补充信息，空则整块隐藏。
              文案/结构与 seo.js 的 quickLookHtml 保持一致，改一处记得改另一处 -->
@@ -2722,8 +2759,6 @@
 
         <!-- 更新记录：只有作者写了说明才会出现，时间线样式沿用编年史那一套 -->
         <div class="detail-updates" id="detailUpdates" style="display:none"></div>
-
-        <div class="ad-slot ad-slot-detail" data-ad-slot="detail"></div>
 
         <!-- 众人小法官：疑似推广众判。默认折叠成一行，有票 / 自己投过 / 已被判下架才自动展开。
              规则与后端一致：净差（像推广 − 不像推广）≥ 5 票 → 下架待整改；

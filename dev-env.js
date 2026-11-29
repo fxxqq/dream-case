@@ -64,7 +64,7 @@ function normalizeTarget(v) {
   try { return new URL(s).origin; } catch { return DEFAULT_TARGET; }
 }
 
-module.exports = function createDevEnv({ dataDir }) {
+module.exports = function createDevEnv({ dataDir, frontendDir }) {
   const STATE_FILE = path.join(dataDir, 'dev-env.json');
   const state = { mode: 'local', write: false, target: DEFAULT_TARGET };
 
@@ -119,6 +119,43 @@ module.exports = function createDevEnv({ dataDir }) {
     return s.startsWith(t.origin) ? localOrigin + s.slice(t.origin.length) : s;
   }
 
+  /** api 模式下 /w/:id 本地没数据 → 转发线上拿 SSR HTML，两个坑：
+   *  1. 线上详情模板是旧的（没有 .detail-aside），新样式套不上 → 换成本地 index.html 那份；
+   *  2. 线上 HTML 里 css/js 的 ?v= 是线上文件的 mtime，和本地的不一样。浏览器拿这个
+   *     旧 URL 命中 1 年强缓存（immutable），本地改了样式/脚本照样显示旧的，看起来「跟没改一样」。
+   *     把 ?v= 换成本地文件 mtime，URL 一变就重新拉本地新文件。
+   *  只动 /w/ 页面、只动 api 模式；site 模式是「故意看线上全站」，不碰。 */
+  const TPL_START = '<template id="dm-tpl-detailModal"';
+  function swapLocalDetailTpl(html, req) {
+    if (!ENABLED || state.mode !== 'api' || !frontendDir) return html;
+    const p = String(req.path || req.originalUrl || req.url || '').split('?')[0];
+    if (!/^\/w\/[^/]+$/.test(p)) return html;
+
+    const a = html.indexOf(TPL_START);
+    if (a >= 0) {
+      const b = html.indexOf('</template>', a);
+      if (b >= 0) {
+        let local;
+        try { local = fs.readFileSync(path.join(frontendDir, 'index.html'), 'utf8'); } catch { /* 读不到就只换版本号 */ }
+        if (local) {
+          const la = local.indexOf(TPL_START);
+          const lb = la < 0 ? -1 : local.indexOf('</template>', la);
+          if (la >= 0 && lb >= 0) {
+            html = html.slice(0, a) + local.slice(la, lb + '</template>'.length) + html.slice(b + '</template>'.length);
+          }
+        }
+      }
+    }
+
+    // ?v=<线上mtime> → ?v=<本地mtime>，让浏览器重新拉本地新 css/js
+    return html.replace(/(src|href)="\/([A-Za-z0-9_\-./]+\.(?:css|js))\?v=\d+"/g, (m, attr, name) => {
+      try {
+        const st = fs.statSync(path.join(frontendDir, name));
+        return `${attr}="/${name}?v=${Math.floor(st.mtimeMs)}"`;
+      } catch { return m; }
+    });
+  }
+
   function doProxy(req, res) {
     const t = new URL(state.target);
     const lib = t.protocol === 'https:' ? https : http;
@@ -159,7 +196,7 @@ module.exports = function createDevEnv({ dataDir }) {
         const chunks = [];
         pres.on('data', (c) => chunks.push(c));
         pres.on('end', () => {
-          const body = injectInto(Buffer.concat(chunks).toString('utf8'));
+          const body = injectInto(swapLocalDetailTpl(Buffer.concat(chunks).toString('utf8'), req));
           delete h['content-length'];     // 注入后长度变了，交给 node 分块
           delete h['content-encoding'];
           res.writeHead(pres.statusCode || 200, h);

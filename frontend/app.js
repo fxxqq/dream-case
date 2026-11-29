@@ -500,6 +500,9 @@ function showModal(el) {
 }
 function hideModal(el) {
   if (!el) return;
+  // 作品详情现在是独立整页（body.on-work）而不是遮罩弹窗：统一从 hideModal 这里摘掉
+  // 页面标记，route() 切走时用 closeAllViews 关详情才不会把「整页态」带到下一页。
+  if (el === detailModal) document.body.classList.remove('on-work');
   const wasHidden = el.style.display === 'none';
   el.style.display = 'none';
   const idx = modalStack.indexOf(el);
@@ -512,6 +515,28 @@ function hideModal(el) {
     const previous = modalReturnFocus.get(el);
     if (previous && previous.isConnected) previous.focus({ preventScroll: true });
   }
+}
+
+// 作品详情的「独立整页」显示：沿用原来的详情 DOM 和所有事件绑定（评论、解锁、认领…
+// 都不用重写），只是不再压进 modalStack、不锁背景滚动、不加遮罩——body.on-work 让
+// CSS 把 #detailModal 铺成页面内容区。display 仍用 flex，兼容全站
+// `detailModal.style.display === 'flex'` 的判定（去重、返回滚动备忘等）。
+function showDetailPage() {
+  if (!detailModal) return;
+  // 从卡片进来时背景还是首页/榜单：收干净，别在整页详情底下露出半截列表。
+  // closeAllViews 会顺手关掉详情自己，所以顺序是「先收 → 再标整页 → 再显示」。
+  closeAllViews();
+  // 详情 DOM 原本是 body 末尾的模板节点（弹窗形态无所谓位置）；整页形态必须挂进
+  // <main>，否则会排在页脚后面，看起来像"页脚下面又粘了一张卡"。
+  const mainEl = document.querySelector('main.container') || document.querySelector('main');
+  if (mainEl && detailModal.parentElement !== mainEl) mainEl.appendChild(detailModal);
+  // 直链 /w/:id 时 SSR 正文先顶着，等详情数据到了再换掉，中间不留白屏。
+  const seoEl = document.querySelector('main > #seoContent');
+  if (seoEl) seoEl.style.display = 'none';
+  document.body.classList.add('on-work');
+  detailModal.style.display = 'flex';
+  hideCollPop();
+  paintDetailBack();   // 返回条文案按当前来源页写（榜单/发现/首页…）
 }
 document.addEventListener('keydown', e => {
   const top = modalStack[modalStack.length - 1];
@@ -4814,7 +4839,7 @@ const AD_GATE_GUEST_DAYS = 3;   // 游客累计到访满 3 天
 let AD_GATE_DAILY = { 'home-bottom': 1, footer: 5 };   // 每天最多展示次数，按槽位分开记；会被 /api/ads 的 gate 覆盖
 // rank 槽四个容器的同屏条数（后台「广告位」页可配，/api/ads 的 display 下发，2026-11-16 起）：
 // rankTop = 星梦榜顶部通栏 / rankSide = 星梦榜右栏竖排 / barSide = 酒馆右栏竖排 / crSide = 造梦者书架右栏竖排；拿不到就用这组默认值
-let AD_DISPLAY = { rankTop: 4, rankSide: 3, barSide: 2, crSide: 3 };
+let AD_DISPLAY = { rankTop: 4, rankSide: 3, barSide: 2, crSide: 3, detailSide: 3 };
 const AD_GATE_GUEST_ONLY = ['home-bottom'];              // 只有这些位对游客设「到访满 3 天」门槛
 
 function adGatePass(slot) {
@@ -5275,7 +5300,9 @@ function renderAdSlot(el, slot, opts = {}) {
   // 服务端有「全封顶也补满」的同款兜底，这里是前端最后一道：不够摆时从本机藏掉的单里
   // 按下发顺序补回来，位置永远摆满配置条数。唯一不补的是被永久屏蔽的作品——那是弹窗
   // 承诺过的「不会再出现在你面前」，频控可以破例，屏蔽不能。
-  const wantFull = slot === 'detail' ? 2
+  // 详情页自荐位的条数也走后台配置（detailSide，默认 3）
+  const detailWant = Math.max(1, Math.round(Number(AD_DISPLAY.detailSide)) || 3);
+  const wantFull = slot === 'detail' ? detailWant
     : (slot === 'rank' && opts.maxCols) ? opts.maxCols : 0;
   if (wantFull > 0 && list.length < wantFull) {
     const hidIds = new Set(list.map(a => a.id));
@@ -5329,15 +5356,21 @@ function renderAdSlot(el, slot, opts = {}) {
     const mine = myAdPreview(slot, list);
     let core = '';
     if (slot === 'detail') {
-      // 详情位（作品详情页底栏）宽屏一次并排 2 条（2026-11-06 由单条改 2 条）：
-      // 每条各自独立曝光/关闭；窄屏或不足 2 条退回单条通栏，保持原观感。
-      if (list.length > 1 && window.innerWidth > 900) {
+      // 详情位一次展示几条由后台「广告位 → detailSide」配置（默认 3，2026-11-29）。
+      // 每条各自独立曝光/关闭；不足配置条数就有几条摆几条。
+      // 推广位挪进右栏（仅 300px），data-ad-stack=1 时竖排——并排会把标题挤成两三个字。
+      const pickN = () => {
         const pick = mine ? [mine] : [];
         const rest = list.filter(a => !mine || a.id !== mine.id).slice();
-        while (pick.length < 2 && rest.length) {
+        while (pick.length < detailWant && rest.length) {
           pick.push(weightedSplice(rest));
         }
-        core = `<div class="ad-row2">${pick.map(a => adHtml(a, { compact: true })).join('')}</div>`;
+        return pick;
+      };
+      if (opts.stack && list.length > 1) {
+        core = `<div class="ad-stack">${pickN().map(a => adHtml(a, { compact: true })).join('')}</div>`;
+      } else if (list.length > 1 && window.innerWidth > 900) {
+        core = `<div class="ad-row2">${pickN().map(a => adHtml(a, { compact: true })).join('')}</div>`;
       } else {
         core = adHtml(mine || weightedPick(list));
       }
@@ -7909,17 +7942,18 @@ function isFullView() {
 // 评论：评论 UI 只在详情弹窗里有一份（9678 起那套），这里借道 openWork 打开它，
 // 不再复制一份评论渲染——两份源迟早打架。
 let seoRailWork = null;
-// 完整页右栏作者名片（2026-11-18）：与详情弹窗同一套 .detail-author-card，
-// 只是挪到宽敞的侧栏里。数据用 bindSeoRail 那次 /api/works/:id 的返回，不另发请求；
-// 未认领 / 匿名作品不出卡，自己作品只出统计不出关注按钮。
-function paintSeoAuthorCard(rail, w) {
-  const card = rail.querySelector('#seoAuthorCard');
+// 右栏作者名片：SSR 完整页 #seoAuthorCard 和整页详情 #detailAuthorCard 共用这一套。
+// 数据都来自 /api/works/:id 的返回，不另发请求；未认领 / 匿名作品不出卡，
+// 自己作品只出统计不出关注按钮。goHome 让调用方决定跳转方式（SSR 整页跳 / 详情 SPA 跳）。
+function paintAuthorCard(card, w, goHome) {
   if (!card) return;
   if (!w.claimed || w.anonymous || !w.authorId) { card.style.display = 'none'; return; }
+  // 详情模板是复用的 DOM：上一次匿名作品把卡藏了，这次切到有作者的作品得把内联 none 清掉
+  card.style.display = '';
   const name = dname(w);
   const ava = card.querySelector('[data-seo-ava]');
   const nameBtn = card.querySelector('[data-seo-name]');
-  const go = () => { location.href = '/u/' + encodeURIComponent(w.authorId || w.author); };
+  const go = goHome || (() => { location.href = '/u/' + encodeURIComponent(w.authorId || w.author); });
   paintAvatar(ava, name, w.authorAvatar);
   ava.title = w.owned ? '查看我的主页' : `访问 @${name} 的主页`;
   ava.onclick = go;
@@ -7944,6 +7978,9 @@ function paintSeoAuthorCard(rail, w) {
     follow.onclick = () => toggleFollow(w.authorId, follow);
   }
   card.classList.add('is-ready');
+}
+function paintSeoAuthorCard(rail, w) {
+  paintAuthorCard(rail.querySelector('#seoAuthorCard'), w);
 }
 function bindSeoRail() {
   const rail = $('seoRail');
@@ -10551,7 +10588,15 @@ function route() {
       if (el && el.style.display === 'block') { keptEnterViewId = id; break; }
     }
   }
-  const keepScrollY = keepList ? window.scrollY : 0; // 视图隐藏再显示会把滚动位置钳回顶部，这里记下来还原
+  // 视图隐藏再显示会把滚动位置钳回顶部，这里记下来还原。整页详情退回时 window.scrollY
+  // 是详情自己的位置，得用打开详情前记下的来源页 y（history.state 被 pop 掉了，读 sessionStorage）。
+  let keepScrollY = keepList ? window.scrollY : 0;
+  if (keepList && !path.startsWith('/w/')) {
+    try {
+      const f = JSON.parse(sessionStorage.getItem('dmDetailFrom') || 'null');
+      if (f && typeof f.y === 'number' && f.path === path) keepScrollY = f.y;
+    } catch { /* 读不到就用当前位置 */ }
+  }
   const restoreScroll = () => { if (keepList) requestAnimationFrame(() => window.scrollTo(0, keepScrollY)); };
   // 先把视图藏干净、删掉 SSR 区块，最后才摘 data-page 标记（顺序不能反）：
   // 旧顺序是先摘标记再收拾视图，中途任何一步抛错，页面就会永远停在
@@ -10609,26 +10654,13 @@ function route() {
   }
 
   if (isWorkPage) {
-    const seoEl = document.querySelector('main > #seoContent');
-    const modalHistory = !!(history.state && history.state.dm === 'work');
-    // 首次直达或从评论弹窗返回完整页：保留服务端正文，不再叠一层详情弹窗。
-    // 评论弹窗内继续切换作品时，后退仍应恢复上一层弹窗；刷新页面则回到正文。
-    if (seoEl && (initialRoute || !modalHistory)) {
-      seoEl.style.display = '';
-      $('homeView').style.display = 'none';
-      document.body.classList.remove('on-work');
-      if (isFullView() && seoEl.dataset.full === '1') {
-        bindSeoRail();
-        bindSeoGallery();
-      }
-      updateNavActive();
-      return;
-    }
-    if (seoEl) seoEl.style.display = 'none';
-    stripForeignSeoBlocks();   // 详情托底要显示首页列表，别把整页 SSR 副本一起带出来
-    $('homeView').style.display = 'block';
-    openWork(decodeURIComponent(path.slice(3)), false);
+    // 作品详情统一走独立整页：服务端正文只留给爬虫 / 无 JS 兜底，真人进来由详情接口
+    // 渲染同一套 DOM（评论、灯火解锁、认领、管理动作都在里面），不再叠遮罩弹窗。
+    // 直接链 /w/:id、浏览器前进后退、详情内换作品，都落在这里，只有 push 与否的差别。
+    // SSR 正文什么时候撤由 showDetailPage 决定：接口慢就先让爬虫版正文顶着，别白屏。
+    stripForeignSeoBlocks();
     updateNavActive();
+    openWork(decodeURIComponent(path.slice(3)), false);
     return;
   }
   if (path.startsWith('/u/')) {
@@ -13636,11 +13668,18 @@ async function openWork(id, push = true, opts = {}) {
       // 记下打开详情前的来源页（pushState.from + sessionStorage 各存一份）：
       // 真机内核可能在详情开着时把页面重载掉、history.state 随之丢失，
       // 关详情时靠这份备份才能回到原来的列表页，而不是兜底回首页
-      const from = { path: location.pathname, search: location.search, at: Date.now() };
+      // y：来源页的滚动位置。整页详情自己滚 window，退回时用这份 y 还原列表，
+      // 否则会把详情里的滚动位置带到列表上（返回后列表跳回顶部/半截）。
+      const from = { path: location.pathname, search: location.search, y: window.scrollY, at: Date.now() };
       history.pushState({ dm: 'work', from }, '', '/w/' + id);
       try { sessionStorage.setItem('dmDetailFrom', JSON.stringify(from)); } catch { /* 隐私模式写不进就算了 */ }
-      // 不再用 on-work 隐藏首页内容（会让页面塌陷、滚动条消失并跳动），
-      // 背景内容保留、由下方 showModal 锁定滚动
+      // 另存一份首页滚动位置：详情里点面包屑「橱窗」回首页时，即使中间串了好几件作品，
+      // 也能还原最初离开首页时看到的位置（dmDetailFrom 会被详情链路上每一跳覆盖）。
+      if (from.path === '/') {
+        try { sessionStorage.setItem('dmHomeScroll', JSON.stringify({ y: from.y, at: Date.now() })); } catch { /* 同上 */ }
+      }
+      // on-work 只在详情内容渲染完成后由 showDetailPage 加上，取数期间背景保持原样，
+      // 不会先塌陷再跳一下；整页形态也不锁背景滚动（页面自己滚）。
     }
     setTitle(w.title);
 
@@ -13671,8 +13710,8 @@ async function openWork(id, push = true, opts = {}) {
       (aTags.length ? tagHtml(aTags[0]) : '') +
       (aTags.length > 1 ? `<i class="author-tag-more" title="全部勋章：${escapeHtml(aTags.join('、'))}">+${aTags.length - 1}</i>` : '');
 
-    // 作者名片卡（2026-11-18）：已撤出详情弹窗——站长定案是「挪到」完整页右栏 #seoAuthorCard（那里宽敞），
-    // 弹窗里不再重复放。作者统计数据仍随详情接口下发（完整页名片卡要用）；弹窗里荣誉章看上面 headrow（+N 悬停看全量）。
+    // 右栏作者名片（2026-11-28）：和完整页 #seoAuthorCard 共用渲染函数，点头像/昵称走 SPA 进主页。
+    // 作者统计随详情接口下发，不另发请求；headrow 那行仍留作者名做上下文。
 
     // 阶段横幅：预告 / 等平台上架审核的作品，先把「为什么现在点不了」讲清楚；
     // 作者自主下架的作品（仅作者本人能打开）给一条专属提示
@@ -14023,6 +14062,15 @@ async function openWork(id, push = true, opts = {}) {
          </a>`).join('');
     } else $('detailTools').style.display = 'none';
 
+    // 右栏作者名片：走和完整页同一份渲染，点头像/昵称进作者主页（记来源，自己的作品也能进）
+    paintAuthorCard($('detailAuthorCard'), w, () => {
+      const sc = document.querySelector('.detail-info');
+      auHomeReturn = { path: location.pathname + location.search, id: w.id, y: window.scrollY, sc: sc ? sc.scrollTop : 0 };
+      hideModal(detailModal);
+      navigate('/u/' + encodeURIComponent(w.authorId || w.author));
+      window.scrollTo(0, 0);
+    });
+
     // 作者的其他作品（2026-11-27）：先渲染（排在相关作品前面），数据来自 /api/works/:id 的 moreByAuthor
     renderDetailAuthorWorks(w);
     // 站内相关作品（关键词重合 + 协同过滤混排）：放在工具推荐位前面渲染，
@@ -14164,17 +14212,22 @@ async function openWork(id, push = true, opts = {}) {
     paintInsight(w);   // 小住客解读：重置评论区顶部的入口（有会话缓存直接出气泡）
     loadComments(w.id);
 
-    showModal(detailModal);
-    // 滚动位置：弹窗内换作品 → 记下上一件滚到哪、回到看过的作品就还原；其余一律从头。
+    showDetailPage();
+    paintDetailCrumb(w);   // 面包屑用本件作品的分类和标题，跟返回按钮、卡片分开
+    // 滚动位置：详情内换作品 → 记下上一件滚到哪、回到看过的作品就还原；其余一律从头。
+    // 整页形态滚的是 window（弹窗形态滚 .detail-info），两种都记在同一个备忘里。
     // prevId === id（登录态刷新/解锁后原地重开）不动滚动，别把用户正在看的位置掐回顶上。
     const scroller = document.querySelector('.detail-info');
-    if (scroller) {
+    const inPage = document.body.classList.contains('on-work');
+    const getScroll = () => inPage ? window.scrollY : (scroller ? scroller.scrollTop : 0);
+    const setScroll = y => { if (inPage) window.scrollTo(0, y); else if (scroller) scroller.scrollTop = y; };
+    if (scroller || inPage) {
       if (cameFromDetailChain && prevId && prevId !== id) {
-        detailScrollMemo.set(prevId, scroller.scrollTop);
+        detailScrollMemo.set(prevId, getScroll());
         const saved = detailScrollMemo.get(id);
-        scroller.scrollTop = typeof saved === 'number' ? saved : 0;
+        setScroll(typeof saved === 'number' ? saved : 0);
       } else if (!cameFromDetailChain) {
-        scroller.scrollTop = 0;   // 从列表/直链新开（哪怕正好是上一件）：一律从头看
+        setScroll(0);   // 从列表/直链新开（哪怕正好是上一件）：一律从头看
       }
       // 原地刷新（cameFromDetailChain 且 prevId === id：登录态刷新/解锁后重开），不动滚动
     }
@@ -17410,6 +17463,74 @@ function setupMdEditor() {
 // 来源按可信度排：同源 referrer（整页打开时它才是真的来源）→ 打开详情前记下的
 // sessionStorage → 都没有才回首页（/w/ 直链落地）。
 const DETAIL_FROM_TTL = 30 * 60e3;   // sessionStorage 里的来源只认半小时，别拿上次停留的旧页面乱回
+// 顶部返回条文案：按来源页路径写出「返回榜单 / 返回发现」这类具体名字，
+// 比一个光秃秃的 ✕ 好认。来源优先级和 leaveDetailNav 一致：state → sessionStorage → referrer。
+function detailFromName() {
+  let from = (history.state && history.state.dm === 'work' && history.state.from) || null;
+  if (!from) { try { from = JSON.parse(sessionStorage.getItem('dmDetailFrom') || 'null'); } catch { from = null; } }
+  let path = from && from.path;
+  if (!path && document.referrer) {
+    try { const u = new URL(document.referrer); if (u.origin === location.origin) path = u.pathname; } catch { /* 忽略畸形 referrer */ }
+  }
+  // 没有来源（/w/ 直链落地）时 leaveDetailNav 兜底回首页，文案就不能写「上一页」
+  if (!path) return '首页';
+  const names = {
+    '/': '首页', '/rank': '榜单', '/discover': '发现', '/bar': '造梦酒馆',
+    '/creators': '创作者', '/mini': '小程序', '/column': '精选专栏', '/chronicle': '造梦编年史',
+    '/favs': '我的收藏', '/likes': '我的点赞', '/following': '我的关注', '/me': '我的',
+    '/guide': '外宣指南', '/tasks': '任务', '/settings': '设置'
+  };
+  if (names[path]) return names[path];
+  if (path.startsWith('/list/')) return '合集';
+  if (path.startsWith('/u/')) return '作者主页';
+  if (path.startsWith('/w/')) return '';   // 从另一件作品点进来，不叫「返回作品」——直接说返回上一页
+  return '上一页';
+}
+function paintDetailBack() {
+  const btn = $('detailBack');
+  if (!btn) return;
+  if (!document.body.classList.contains('on-work')) { btn.style.display = 'none'; return; }
+  const name = detailFromName();
+  btn.textContent = '← 返回' + (name ? name : '上一页');
+  btn.style.display = '';
+}
+// 整页详情的面包屑（11-28）：按钮和卡片之间单独一行「橱窗 › 分类 › 作品名」。
+// 只展示位置，不抢返回按钮的活；点「橱窗」显式回首页。
+function paintDetailCrumb(w) {
+  const el = $('detailCrumb');
+  if (!el) return;
+  if (!document.body.classList.contains('on-work')) { el.style.display = 'none'; return; }
+  const cat = String((w && w.category) || '').trim();
+  const title = String((detailTitleParts(w)[0]) || (w && w.title) || '').trim();
+  el.innerHTML = '<button type="button" class="crumb-home">橱窗</button>' +
+    (cat ? `<span class="crumb-sep">›</span><span>${escapeHtml(cat)}</span>` : '') +
+    `<span class="crumb-sep">›</span><span class="crumb-cur" title="${escapeHtml(title)}">${escapeHtml(title)}</span>`;
+  const home = el.querySelector('.crumb-home');
+  if (home) home.onclick = goCrumbHome;
+  el.style.display = '';
+}
+// 面包屑「橱窗」回首页：走 route 的 keepList 还原路径，把首页滚动位置带回去。
+// dmDetailFrom 在详情链路里会被每一跳覆盖，所以首页 y 另存 dmHomeScroll；没有就回顶部。
+function goCrumbHome() {
+  let y = 0;
+  let prev = null;
+  try {
+    prev = sessionStorage.getItem('dmDetailFrom');
+    const from = JSON.parse(prev || 'null');
+    if (from && from.path === '/' && typeof from.y === 'number') y = from.y;
+    const home = JSON.parse(sessionStorage.getItem('dmHomeScroll') || 'null');
+    if (home && typeof home.y === 'number') y = home.y;
+    sessionStorage.setItem('dmDetailFrom', JSON.stringify({ path: '/', search: '', y, at: Date.now() }));
+  } catch { /* 隐私模式写不进就按顶部处理 */ }
+  skipNextListReload = true;
+  history.pushState({}, '', '/');
+  route();
+  // route 只读一次 dmDetailFrom 算 keepScrollY，算完就恢复原值，别把详情来源改坏。
+  try {
+    if (prev !== null) sessionStorage.setItem('dmDetailFrom', prev);
+    else sessionStorage.removeItem('dmDetailFrom');
+  } catch { /* 同上 */ }
+}
 function leaveDetailNav(keepList) {
   if (!location.pathname.startsWith('/w/')) return;
   if (detailLeaving) return; // 连点 ✕：别把 back() 打两份，多退一页就窜到别的页面了
@@ -17450,13 +17571,19 @@ function setupDetailActions() {
   // 「详情关了、面板还开着但看不见」的滚动锁泄漏。
   if ($('tipPanel') && $('tipPanel').parentElement !== document.body) document.body.appendChild($('tipPanel'));
   $('closeDetail').onclick = () => {
+    // 先记「退回时列表不重拉」，再收详情：hideModal 会把 body.on-work 摘掉，
+    // 但 history.state.dm 还在，leaveDetailNav 照旧 history.back() 回来源页。
+    leaveDetailNav(true);
     hideModal(detailModal);
     hideCollPop();   // 详情关了，贴着竖排条的合集小面板不能孤零零留在页面上
-    // 弹窗是从首页/榜单/作者页打开的（history.state.dm === 'work'）就回退到原页面，
-    // state 丢了就按打开前记下的来源页回去，只有从 /w/xxx 直链打开时才回首页
-    leaveDetailNav(true);
   };
-  bindMaskClose(detailModal, () => $('closeDetail').click());
+  // 顶部返回条：和右上角 ✕ 走同一段返回逻辑，只是更显眼
+  if ($('detailBack')) $('detailBack').onclick = () => $('closeDetail').click();
+  // 整页形态没有遮罩可点：只有弹窗形态（老缓存 / 兼容路径）才让点背景关闭，
+  // 不然页面两侧的留白一碰就退回上一页，很难用。
+  bindMaskClose(detailModal, () => {
+    if (!document.body.classList.contains('on-work')) $('closeDetail').click();
+  });
   // 工具详情弹窗（作品流工具卡点开）：三个关闭口都收在这里
   if ($('closeToolDetail')) $('closeToolDetail').onclick = closeToolDetail;
   if ($('tdClose')) $('tdClose').onclick = closeToolDetail;
@@ -23987,7 +24114,9 @@ function hotSearchWords() {
   const ranked = cats.slice().sort((a, b) => (catCounts[b] || 0) - (catCounts[a] || 0));
   // 2026-11-25 收敛：下拉里 7 个紫色胶囊太满，减到 5 个中性词条
   const out = ranked.filter(c => (catCounts[c] || 0) > 0).slice(0, 5);
-  return out.length ? out : (cats.length ? cats.slice(0, 5) : ['效率工具', '内容创作', '开发工具']);
+  const base = out.length ? out : (cats.length ? cats.slice(0, 5) : ['效率工具', '内容创作', '开发工具']);
+  // 2026-11-29 站长：补一个真实有结果的搜索词，站内有 5 件相关作品
+  return base.includes('短剧生成') ? base : [...base, '短剧生成'];
 }
 
 // 搜索 = 一次全局查询：顺手把场景/形态/分类/开源/时间筛选复位。
@@ -26834,7 +26963,7 @@ function limitedTaskRowHtml(it, d) {
         <span class="task-ico" data-kind="lamp">${ic('lamp')}</span>
         <div class="task-main">
           <div class="task-title"><b>${escapeHtml(it.name || '')}</b>${(state === 'todo' || state === 'rejected') ? pill : ''}</div>
-          <p>${escapeHtml(it.desc || '注册体验后回传截图，审核通过送灯火')}</p>
+          <p>${escapeHtml(it.desc || '注册体验后回传截图，审核通过送灯火和一只吉祥物')}</p>
           ${note}
         </div>
         ${right}
@@ -26852,7 +26981,7 @@ function limitedTaskSectionHtml(d) {
       <ul class="task-list">${items.length
         ? items.map(it => limitedTaskRowHtml(it, lim)).join('')
         : '<li class="task-empty">当前没有可以体验的产品。</li>'}</ul>
-      <p class="lt-sec-foot">${escapeHtml(lim.desc || '体验产品注册并回传截图，人工审核通过后发放灯火')}${lim.endsAt ? ` · 截止 ${escapeHtml(lim.endsAt)}` : ''}</p>
+      <p class="lt-sec-foot">${escapeHtml(lim.desc || '体验任意 CPA 产品注册并回传截图，AI 初审通过后发放灯火和一只吉祥物，拿不准的转人工')}${lim.endsAt ? ` · 截止 ${escapeHtml(lim.endsAt)}` : ''}</p>
     </div>`;
 }
 function limitedTaskGuestHtml() {
@@ -26863,7 +26992,7 @@ function limitedTaskGuestHtml() {
         <li class="task-item"><div class="task-row">
           <span class="task-ico" data-kind="lamp">${ic('lamp')}</span>
           <div class="task-main"><div class="task-title"><b>体验产品，注册回传截图</b><span class="task-pill">+2000 盏</span></div>
-          <p>去产品页注册账号，回传注册截图，人工审核通过后灯火直接到账。登录后就能参加。</p></div>
+          <p>去产品页注册账号，回传注册截图，AI 初审通过灯火和一只吉祥物直接到账，拿不准的转人工。登录后就能参加。</p></div>
           <button type="button" class="task-btn" data-task-login>登录后领取</button>
         </div></li>
       </ul>
@@ -27054,7 +27183,7 @@ function openLimitedTask(id) {
   const m = $('limitedTaskModal');
   if (!m) return;
   $('ltTitle').textContent = it.name || '限时任务';
-  $('ltDesc').textContent = `通过页面里的链接去注册账号，回传注册截图；审核通过后 +${it.points || lim.points || 2000} 盏灯火。`;
+  $('ltDesc').textContent = `通过页面里的链接去注册账号，回传注册截图；AI 初审通过后 +${it.points || lim.points || 2000} 盏灯火和一只吉祥物，拿不准的转人工。`;
   const link = $('ltLink');
   link.href = it.link || '#';
   link.hidden = !it.link;
@@ -27119,6 +27248,12 @@ function bindLimitedTaskModal() {
   const submit = $('ltSubmit');
   if (submit) submit.onclick = submitLimitedTask;
 }
+// 从 /mascots 的某只形象卡片跳过来时 URL 带 ?mascot=<id>，审核通过就发这一只。
+// 服务端还会校验一遍，非法/已领的会自动改挑一只，所以前端这里只管原样带上。
+function limitedTaskMascot() {
+  try { return String(new URLSearchParams(location.search).get('mascot') || '').slice(0, 40); }
+  catch (e) { return ''; }
+}
 async function submitLimitedTask() {
   const it = limitedTaskCurrent;
   const file = $('ltShot') && $('ltShot').files && $('ltShot').files[0];
@@ -27135,14 +27270,14 @@ async function submitLimitedTask() {
     btn.textContent = '提交中…';
     const r = await fetch('/api/tasks/limited/submit', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ itemId: it.id, shot: ud.url, note: ($('ltNote') || {}).value || '' })
+      body: JSON.stringify({ itemId: it.id, shot: ud.url, note: ($('ltNote') || {}).value || '', mascot: limitedTaskMascot() })
     });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.error || '提交失败');
     hideModal($('limitedTaskModal'));
     tasksBoard = d.view ? { ...(tasksBoard || {}), limited: d.view } : null;
     renderTasksPage();
-    showToast('截图已收到，审核通过后灯火直接到账');
+    showToast(d.autoApproved ? '截图通过，灯火和一只吉祥物已到账' : '截图已收到，审核通过后灯火和一只吉祥物一起到账');
   } catch (e) {
     showToast(e.message || '提交失败，请重试', undefined, 'err');
     btn.disabled = false; btn.textContent = '提交审核';
