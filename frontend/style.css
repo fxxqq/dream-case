@@ -1193,10 +1193,12 @@ body.on-work #detailModal {
   user-select: auto; -webkit-user-select: auto;
 }
 /* 页头在卡片外面：返回按钮和面包屑是页面元素，不是卡片内容。
-   弹窗形态整块隐藏，只有 body.on-work 才出现。 */
+   弹窗形态整块隐藏，只有 body.on-work 才出现。
+   11-29 站长要「弄成一行」：按钮在前、面包屑跟在后面同一行；窄屏由面包屑自身省略，
+   不把按钮挤下去。 */
 .detail-page-head { display: none; }
 body.on-work #detailModal .detail-page-head {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 12px;
+  display: flex; flex-direction: row; align-items: center; gap: 12px;
   width: 100%; max-width: 1120px;
 }
 /* 返回按钮：独立小胶囊，和卡片拉开距离，看清它是按钮不是卡片的一部分 */
@@ -1212,6 +1214,7 @@ body.on-work #detailModal .detail-back:hover { color: var(--primary); border-col
 /* 面包屑：橱窗 › 分类 › 作品名，灰字不抢按钮 */
 body.on-work #detailModal .detail-crumb {
   display: flex; align-items: center; gap: 8px; min-width: 0;
+  flex: 1 1 auto; overflow: hidden; white-space: nowrap;
   color: var(--muted); font-size: 13px;
 }
 body.on-work #detailModal .detail-crumb .crumb-home {
@@ -1369,7 +1372,10 @@ body.on-work #detailModal .detail-aside .detail-rail #detailCmtNum {
 }
 @media (max-width: 640px) {
   body.on-work #detailModal { padding: 18px 0 40px; }
-  body.on-work #detailModal .detail-page-head { padding: 0 16px; }
+  body.on-work #detailModal .detail-page-head { padding: 0 16px; gap: 8px; }
+  body.on-work #detailModal .detail-back { padding: 7px 12px; font-size: 13px; }
+  body.on-work #detailModal .detail-crumb { gap: 5px; font-size: 12px; }
+  body.on-work #detailModal .detail-crumb .crumb-cur { max-width: 38vw; }
   body.on-work #detailModal .modal.detail { border-radius: 0; box-shadow: none; }
   body.on-work #detailModal .detail-aside > .detail-qr.is-auto { display: none !important; }
 }
