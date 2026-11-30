@@ -122,6 +122,9 @@
     .ps-sub .tr-3 b { min-width:22px; font-weight:600; color:#9a9ab0; }
     .ps-sub .tr-3 i { min-width:30px; color:#b8b8c8; }
     .ps-sub span { color:#9a9ab0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    /* 来源明细超过 6 条时给个展开口，默认按当前口径把近24小时热点顶上来，老来路仍能展开看 */
+    .ps-more { align-self:flex-start; margin:2px 0 1px; padding:0; border:none; background:none; color:var(--muted); font-size:11px; cursor:pointer; }
+    .ps-more:hover { color:var(--primary); }
     /* 外链点击 · 作品榜：标题/次数一行、条形一行、类型与时间一行，窄列里也不挤成一团 */
     .ol-wrow { padding:8px 0; border-top:1px dashed #eef0f7; }
     /* 支付订单 tab（2026-11-23）：概览小磁贴 / 状态徽标 / 操作按钮 / 提示条 */
@@ -2663,6 +2666,8 @@
     // 访问人数（UV，去重）/ 访问次数（PV，每次打开都算）二选一，默认人数；选择记在本地
     let trMode = 'uv';
     try { if (localStorage.getItem('dm_tr_mode') === 'pv') trMode = 'pv'; } catch {}
+    // 来源明细「展开全部」是本次查看的临时状态：切人数/次数口径重画时保持，刷新页面就收回去
+    const expandedRefHosts = new Set();
     async function loadTraffic() {
       try {
         // loadStats 刚拉过就直接复用；否则自己拉一份（切 tab / 点刷新都走这里）
@@ -2712,7 +2717,8 @@
         </div>`;
       };
       // 来源明细链接：服务端按 host 归好组（与来源榜同名），每条是「对方站内具体页面」+ 四档数字（与主行同口径）。
-      // 每个域名最多展开 6 条；明细数据 2026-11-15 起才记录，之前的日子聚合不出链接，只会少不会错。
+      // 默认显示 6 条、按当前口径（近24小时人数/次数）降序：当天新帖累计还低，不能被老帖挤出榜；
+      // 多出来的点「展开全部」再看，不直接丢数据。明细 2026-11-15 起才记录，之前的日子只会少不会错。
       const refPages = Array.isArray(t.refPages) ? t.refPages : [];
       const pagesByHost = {};
       refPages.forEach(p => {
@@ -2721,13 +2727,20 @@
       });
       const subTip = isUv ? '近24小时 / 7 天 / 30 天 / 累计：从这个页面来的去重人数' : '近24小时 / 7 天 / 30 天 / 累计：从这个页面打开的次数';
       const subNum = p => `<span class="tr-3" title="${subTip}"><b>${val(p.u1, p.c1)}</b><i>${val(p.u7, p.c7)}</i><i>${val(p.u30, p.c30)}</i><i>${val(p.uAll, p.cAll)}</i></span>`;
+      const firstNum = p => isUv ? (p.u1 || 0) : (p.c1 || 0);
+      const totalNum = p => isUv ? (p.uAll || 0) : (p.cAll || 0);
       const subRows = host => {
-        const list = pagesByHost[host] || [];
+        const list = (pagesByHost[host] || []).slice().sort((a, b) =>
+          firstNum(b) - firstNum(a) || totalNum(b) - totalNum(a) || String(a.name).localeCompare(String(b.name)));
         if (!list.length) return '';
-        return '<div class="ps-subs">' + list.slice(0, 6).map(p => p.url
+        const open = expandedRefHosts.has(host);
+        const more = list.length > 6
+          ? `<button type="button" class="ps-more" data-ref-host="${esc(host)}">${open ? '收起' : '展开全部 ' + list.length + ' 条'}</button>`
+          : '';
+        return '<div class="ps-subs">' + (open ? list : list.slice(0, 6)).map(p => p.url
           ? `<div class="ps-sub"><a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer" title="打开来路页面（新窗口）&#10;${esc(p.name)}">${esc(p.name)}</a>${subNum(p)}</div>`
           : `<div class="ps-sub"><span title="单日明细链接过多时溢出合并，不指向具体页面">${esc(p.name)}</span>${subNum(p)}</div>`
-        ).join('') + '</div>';
+        ).join('') + more + '</div>';
       };
       const refsBody = refs.length
         ? refs.map(x => row(x.name, val(x.u1, x.c1), val(x.u7, x.c7), val(x.u30, x.c30), val(x.uAll, x.cAll),
@@ -2766,6 +2779,14 @@
             <span>站内跳转 ${num(val(w1.innerUv, w1.inner), val(w7.innerUv, w7.inner), val(w30.innerUv, w30.inner), val(wAll.innerUv, wAll.inner))}</span>
           </div>
         </div>`;
+      // 来源明细展开/收起：状态只记在本次查看里，重画后仍然展开，刷新页面收回默认 6 条
+      panel.querySelectorAll('.ps-more').forEach(btn => {
+        btn.onclick = () => {
+          const h = btn.dataset.refHost;
+          if (expandedRefHosts.has(h)) expandedRefHosts.delete(h); else expandedRefHosts.add(h);
+          renderTraffic(lastStats);
+        };
+      });
       // 人数 / 次数切换：只重画这一块，不动别的 tab
       panel.querySelectorAll('.tr-mode').forEach(btn => {
         btn.onclick = () => {
@@ -5059,10 +5080,24 @@
         const avgAll = avgPct(retAvg.all), avgWeb = avgPct(retAvg.web), avgMini = avgPct(retAvg.mini);
         const avgSub = avg => avg ? `<span class="rd-total-sub">日均 ${avg}</span>` : '';
         const nextTotalTip = '合计次日回访 ÷ 对应访客（只含次日自然日已结束的日子，今天 / 昨天不计）；人天口径，同一人多天回访会重复计';
+        // 2026-11-30 站长指出三组合计对不上：全部按所有有访客账的天累计，端列只有 11-16 起有拆分账，
+        // 各组实际计入的天数不一样。把日期区间挂到对应数字下面，说明差异来自口径而不是算错。
+        // rows 是新→旧，区间取有效天里的首尾；title 给完整年月日，格子里只显示 MM/DD 跟逐日行一致。
+        const spanText = (list, full) => {
+          if (!list.length) return '';
+          const a = list[list.length - 1].d, b = list[0].d;
+          return full ? a + ' ~ ' + b : a.slice(5).replace('-', '/') + '–' + b.slice(5).replace('-', '/');
+        };
+        const spanSub = list => {
+          const short = spanText(list, false);
+          return short ? `<span class="rd-total-sub" title="该合计实际计入的日期区间：${spanText(list, true)}">${short}</span>` : '';
+        };
+        const allSpan = spanSub(rows.filter(x => x.vis != null));
+        const splitSpan = spanSub(rows.filter(x => x.visMini != null));
         return `
         <tr class="rd-total-row">
           <td${hv(0)}>总计<span style="color:var(--muted);font-weight:400"> · 近 ${rows.length} 天</span></td>
-          <td${hv(1)}><b>${t.vis}</b></td>
+          <td${hv(1)}><b>${t.vis}</b>${spanSub(allSpan)}</td>
           <td${hv(2)}>${t.visNew}</td>
           <td${hv(3)}>${t.visOld}</td>
           <td${hv(4)} title="主数字＝合计回头 ${t.visOld} ÷ 合计访客 ${t.vis}（整体加权口径）${avgAll ? '；日均＝窗口内逐日回头率的算术平均 ' + avgAll + '（各天等权，账前 / 无访客的天不计）' : ''}">${pct(t.visOld, t.vis)}${avgSub(avgAll)}</td>
@@ -5071,7 +5106,7 @@
           <td${hv(7)} title="总计行不打数：逐日相加会把同一账号多天的回访重复计，没有意义；要看人数请按逐日格看">—</td>
           <td${hv(8)} title="窗口内新增非企业账号合计 ${t.n}（其中主账号 ${t.main}、微信辅助号 ${t.aux}，辅助号是小程序真实用户、同样计入）。右边注册率就拿 ${t.n} 做分子">${t.n}</td>
           <td${hv(9)} title="新增账号 ${t.n} ÷ 访客 ${t.vis}：分子就是左边显示的注册合计。账前注册没有对应访客分母，结果仅作参考">${pct(t.n, t.vis)}</td>
-          <td${hv(10)} class="vg-split">${t.hasSplit ? t.webVis : dash}</td>
+          <td${hv(10)} class="vg-split">${t.hasSplit ? t.webVis : dash}${t.hasSplit ? spanSub(splitSpan) : ''}</td>
           <td${hv(11)}>${t.hasSplit ? t.webNew : dash}</td>
           <td${hv(12)}>${t.hasSplit ? t.visOldWeb : dash}</td>
           <td${hv(13)} title="主数字＝合计回头 ${t.hasSplit ? t.visOldWeb : dash} ÷ 合计访客 ${t.hasSplit ? t.webVis : dash}${avgWeb ? '；日均 ' + avgWeb : ''}">${t.hasSplit ? pct(t.visOldWeb, t.webVis) : dash}${avgSub(avgWeb)}</td>
@@ -5080,7 +5115,7 @@
           <td${hv(16)} title="总计行不打数：逐日相加同一账号会重复计，没有意义">—</td>
           <td${hv(17)} title="窗口内网页端新增账号合计 ${t.webReg}；右边注册率就拿这个数做分子">${t.webReg}</td>
           <td${hv(18)} title="网页端新增账号 ${t.webReg} ÷ 网页访客 ${t.hasSplit ? t.webVis : dash}：分子就是左边显示的注册合计；网页访客账从 11-16 才有，账前注册没有分母，仅作参考">${t.hasSplit ? pct(t.webReg, t.webVis) : dash}</td>
-          <td${hv(19)} class="vg-split">${t.hasSplit ? t.miniVis : dash}</td>
+          <td${hv(19)} class="vg-split">${t.hasSplit ? t.miniVis : dash}${t.hasSplit ? spanSub(splitSpan) : ''}</td>
           <td${hv(20)}>${t.hasSplit ? t.miniNew : dash}</td>
           <td${hv(21)}>${t.hasSplit ? t.visOldMini : dash}</td>
           <td${hv(22)} title="主数字＝合计回头 ${t.hasSplit ? t.visOldMini : dash} ÷ 合计访客 ${t.hasSplit ? t.miniVis : dash}${avgMini ? '；日均 ' + avgMini : ''}">${t.hasSplit ? pct(t.visOldMini, t.miniVis) : dash}${avgSub(avgMini)}</td>
@@ -13643,7 +13678,7 @@
       const cfg = __feat.cfg || {}, colors = cfg.tagColors || {};
       const tagDefault = cfg.tagDefaultText || '站长精选';
       // 自动角标文案：与 server.js FEAT_REASONS_SSR / app.js 同一套字，key 来自接口的 featReason
-      const FEAT_REASON_TEXT = { like: '人气最高', fav: '收藏飙升', cmt: '话题热议', tip: '灯火最亮', uv: '本周热看', fresh: '最近新上', new: '新晋上榜', pick: '本周热门' };
+      const FEAT_REASON_TEXT = { like: '人气最高', fav: '收藏飙升', cmt: '话题热议', tip: '灯火最亮', uv: '本周热看', fresh: '新晋上榜', ai: 'AI 标签', new: '新晋上榜', pick: '本周热门' };
       const ro = adminReadOnly();
       let selColor = cfg.tagColor || 'violet';
       const chip = (k, text, extra) => {
@@ -13657,7 +13692,9 @@
         // 前台此刻真正展示的标签（2026-11-18）：单独标签 > 增补件默认标签 > 算法件自动角标
         const shown = own ? chip(tagKey, own.text)
           : (r.manual ? chip(cfg.tagColor || 'violet', cfg.tagText || tagDefault)
-          : `<span class="feat-reason is-${esc(r.featReason || 'new')}" title="按近 14 天数据自动变的角标">${esc(FEAT_REASON_TEXT[r.featReason] || '新晋上榜')}</span>`);
+          : r.featReason === 'ai' && r.featAiTag
+            ? `<span class="feat-reason is-new" title="AI 根据作品详情生成的四字标签">${esc(r.featAiTag)}</span>`
+            : `<span class="feat-reason is-${esc(r.featReason || 'new')}" title="按近 14 天数据自动变的角标">${esc(FEAT_REASON_TEXT[r.featReason] || '新晋上榜')}</span>`);
         // 入选身份（2026-11-19 站长要求标清）：增补件里还有一批「分数本来也够」的——
         // 它们的近 14 天综合分本来就排在算法位以内，增补只是提前占位，所以要双标记。
         const badge = r.manual
@@ -13704,7 +13741,7 @@
       panel.innerHTML = `
         <div class="hint" style="padding:16px 18px;line-height:1.75">
           首页「本周精选」的出榜配置。<strong>个数 N</strong> 默认 25：按分数取前 N 件；<strong>增补</strong>会把作品塞进榜单、并顶掉当前分数最低的一件（从靠后顺位剔除），<strong>移出</strong>的作品由分数榜后一位自动递补（进位）——所以榜单总数始终锁定在 N 件。<br />
-          <strong>标签</strong>是「每件作品一个」：在下面「当前榜单」里点某件右边的「打标签」，就能单独给它写文字 + 选颜色，算法件打了标签也会盖掉自动角标。<strong>没单独打标签的</strong>，增补件用上面的「默认标签」，算法件照旧按数据自动变（人气最高 / 收藏飙升 / 最近新上…）。<br />
+          <strong>标签</strong>是「每件作品一个」：在下面「当前榜单」里点某件右边的「打标签」，就能单独给它写文字 + 选颜色，算法件打了标签也会盖掉自动角标。<strong>没单独打标签的</strong>，增补件用上面的「默认标签」，算法件照旧按数据自动变（人气最高 / 收藏飙升…）；原「最近新上」那格已改成 AI 按作品详情打的四字标签。<br />
           <strong>入选身份</strong>看标题后面的两颗标：「算法入选」= 按分数进来的；「站长增补」= 被增补进来的。增补件如果同时带「<strong>分数也够入选</strong>」，说明它的近 14 天综合分本来就排在算法位以内——不增补它大概也能进榜，增补只是提前给它占了位（这种要撤销增补也照样在榜）。没有任何分数标记的增补件，才是纯靠站长塞进来的。<br />
           顺序照旧每天随机重排一次、当天固定——增补的不会排前面。增补 / 移出 / 标签都长期生效（按作品 ID 记着），作品下架后记录保留但自动失效。
         </div>
@@ -14295,7 +14332,7 @@
             活动兑换码：用户在前台「推荐 → 🎟 有兑换码？点这里领灯火」输入即可，灯火直接到账、进账本并发站内消息。<br />
             <b>批量码</b>：一码一人，适合发给具体用户；<b>公开口令</b>：同一个码可被多人各兑一次，适合发群里/写在作品介绍里。<br />
             <b>渠道</b>（选填）：填 2 个字母，和投放链接的 <code>?fr=</code> 用同一套（<code>vx</code>=V2EX、<code>gz</code>=公众号）。
-            生成的码会用它当前缀（<code>VX-7K3M-9QTP</code>）；兑换成功后这位用户会被打上「来源」标记，后台用户管理可以按来源筛。
+            生成的码会用它当前缀（<code>vx-7k3m-9qtp</code>）；码统一小写，输入时不区分大小写。兑换成功后这位用户会被打上「来源」标记，后台用户管理可以按来源筛。
           </div>
           <div class="form-inline" style="align-items:flex-end">
             <div class="gift-f" style="flex:2;min-width:200px">

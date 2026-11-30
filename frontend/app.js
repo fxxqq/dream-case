@@ -41,6 +41,10 @@ function ensureScript(src, globalName) {
 // 三处「生成分享卡片」入口共用：等脚本真正加载完再开，避免刚改成就点、脚本还没到。
 function openShareCard(w) {
   if (!w) return;
+  // 2026-11-30：弹窗 DOM 改成 template 按需克隆后，sharecard.js 里用的是原生 getElementById，
+  // 它不会像本文件的 $() 那样把模板挂进文档。不先在这里把分享卡片弹窗克隆出来，
+  // ShareCard.open 的 showModal(null)/canvas 空引用会静默失败，表现就是「点分享没反应」。
+  $('shareModal');
   ensureScript('/sharecard.js', 'ShareCard').then(ok => {
     if (ok && window.ShareCard) window.ShareCard.open(w);
     else showToast('分享卡片没加载出来，请刷新页面重试', undefined, 'err');
@@ -1639,12 +1643,13 @@ function switchAuth(mode) {
   $('registerForm').style.display = mode === 'login' ? 'none' : 'block';
   setLoginErr('');                       // 切换视图清掉上一次的报错
   const upgrade = $('loginUpgrade'); if (upgrade) upgrade.style.display = 'none';
-  // 账号名只用于登录，作品上展示的是昵称（可改），别让人以为名字一注册就定死了
+  // 2026-11-30：注册弹窗顶部那句「注册就能投稿 · 昵称先给一个，不满意点「换一个」」去掉——
+  // 投稿入口和昵称旁的「换一个」按钮已经把这两件事说清楚了，重复一遍是废话。
+  // 整块藏掉而不是只清空文字：.form-hint 自带底色和内边距，空着会留一条蓝带。登录弹窗文案保留。
   const hint = $('authHint');
   if (hint) {
-    hint.textContent = mode === 'login'
-      ? '登录后才能投稿 · 作品上显示的是你的昵称，随时能改'
-      : '注册就能投稿 · 昵称先给一个，不满意点「换一个」';
+    hint.textContent = mode === 'login' ? '登录后才能投稿 · 作品上显示的是你的昵称，随时能改' : '';
+    hint.style.display = mode === 'login' ? '' : 'none';
   }
   // 切到注册页就把昵称填上，用户不用再想一个名字
   if (mode === 'register') {
@@ -6098,17 +6103,58 @@ const FEAT_REASONS = {
   cmt: { text: '话题热议', cls: 'is-cmt', tip: '近 14 天被评论最多的作品之一' },
   tip: { text: '灯火最亮', cls: 'is-tip', tip: '近 14 天收到灯火支持最多的作品之一' },
   uv: { text: '本周热看', cls: 'is-uv', tip: '近 14 天打开人数最多的作品之一' },
-  fresh: { text: '最近新上', cls: 'is-new', tip: '近 14 天刚上架的新作品，还没什么人看过' },
+  // 旧缓存里可能还有 fresh；2026-11-30 起不再让用户看到「最近新上」，先按新晋上榜兜底
+  fresh: { text: '新晋上榜', cls: 'is-new', tip: '综合热度不错，本周新进入精选' },
+  ai: { text: '新晋上榜', cls: 'is-new', tip: 'AI 正在根据作品详情生成标签' },
   new: { text: '新晋上榜', cls: 'is-new', tip: '综合热度不错，本周新进入精选' }
 };
+// 2026-11-30：四字标签收 4 个字符（汉字优先，AI/3D 缩写算 1 个）；服务端写入前已校验，这里再守一道
+const FEAT_AI_RE = /^[A-Za-z0-9\u3400-\u9fff]{4}$/;
+function validFeatAiText(v) {
+  const s = String(v || '');
+  return FEAT_AI_RE.test(s) ? s : '';
+}
 function featReasonHtml(w) {
   // 单件作品的独立标签优先（2026-11-17 晚：每件作品一个标签，与 server.js 的 ssrFeatReasonHtml 同一套内联样式，接管时不会闪）
   const t = w.featTag && w.featTag.text ? w.featTag : (w.featManual && FEAT_TAG && FEAT_TAG.text ? FEAT_TAG : null);
   if (t) {
     return `<span class="feat-reason" style="color:${t.color};background:${t.bg};border-color:${t.border}" title="站长推荐">${escapeHtml(t.text)}</span>`;
   }
+  // 原来「最近新上」那一格：有 AI 四字标签就显示它，没生成好时走数据角标兜底
+  const ai = w.featReason === 'ai' ? validFeatAiText(w.featAiTag) : '';
+  if (ai) return `<span class="feat-reason is-new" title="AI 根据作品详情生成的四字标签">${escapeHtml(ai)}</span>`;
   const r = FEAT_REASONS[w.featReason] || FEAT_REASONS.new;
   return `<span class="feat-reason ${r.cls}" title="${r.tip}">${r.text}</span>`;
+}
+// AI 四字标签是后台异步生成的：首屏/接口第一次拿到数据时可能还没好。
+// 只给那几张卡补一次角标，不重画整排 —— 整排替换会让轮播位置和 hover 都抖一下。
+function refreshPendingFeatAi(list) {
+  const pending = (list || []).filter(w => w && w.featFresh && !w.featTag && !validFeatAiText(w.featAiTag));
+  if (!pending.length) return;
+  let tries = 0;
+  const tick = async () => {
+    tries++;
+    try {
+      const data = await (await fetch('/api/featured', { cache: 'no-store' })).json();
+      const byId = new Map((data.list || []).map(w => [w.id, w]));
+      let left = 0;
+      for (const w of pending) {
+        const text = validFeatAiText(byId.get(w.id) && byId.get(w.id).featAiTag);
+        if (!text) { left++; continue; }
+        w.featAiTag = text;
+        w.featReason = 'ai';
+        for (const el of document.querySelectorAll('.featured-card')) {
+          if (el.dataset.id === w.id) {
+            const badge = el.querySelector('.feat-reason');
+            if (badge) badge.outerHTML = featReasonHtml(w);
+          }
+        }
+      }
+      if (!left || tries >= 3) return;
+    } catch { /* 补角标失败就保持兜底文案，不影响卡片点击 */ }
+    setTimeout(tick, 3000);
+  };
+  setTimeout(tick, 2000);
 }
 // 精选卡的作者行：首字母头像 + 昵称（和主列表卡片保持一致的「作者在场」）
 function featAuthorHtml(w) {
@@ -6182,6 +6228,7 @@ function adoptSsrFeatured() {
   setupFeatInfo();
   setupFeatCarousel();
   updateFeatNav();
+  refreshPendingFeatAi(list);
   bootFeatUsed = true;
   bootFeatSkipFetch = true;
   return true;
@@ -6200,7 +6247,7 @@ async function loadFeatured() {
     if (data.tag !== undefined) FEAT_TAG = data.tag || null;
     const tagSig = FEAT_TAG ? FEAT_TAG.text + '|' + FEAT_TAG.color : '';
     // 每件作品的独立标签（featTag）同样进签名：只改某一件的标签也要重画
-    const sig = list.map(w => w.id + (w.featTag && w.featTag.text ? '~' + w.featTag.text + w.featTag.color : '')).join(',') + '|' + tagSig;
+    const sig = list.map(w => w.id + (w.featTag && w.featTag.text ? '~' + w.featTag.text + w.featTag.color : '') + (w.featAiTag ? '~ai' + w.featAiTag : '')).join(',') + '|' + tagSig;
     if (sig === featuredSig) return;
     featuredSig = sig;
     const section = $('featuredSection');
@@ -6218,6 +6265,7 @@ async function loadFeatured() {
     setupFeatCarousel();
     row.scrollLeft = keepLeft;
     updateFeatNav();
+    refreshPendingFeatAi(list);
   } catch {
     // 首次加载失败：骨架卡会一直转下去，首屏看着像卡死。换一行可点的重试，别自动重试刷接口。
     if (!featuredSig) {
@@ -7180,6 +7228,7 @@ async function loadWanderIntoGallery(reset = true, force = true) {
     if (reset) mountToolCards();     // 企业合作工具卡：随便逛逛也插（2026-11-17），随机落在第 3 张以后；看完了不插
     if (reset) easeGalleryShrink(ghBefore);   // 新一批比旧一批矮时把「缩上来」变成缓动，不抖
     $('listTitle').textContent = state.q ? `搜索「${state.q}」` : '全部作品';
+    syncSearchClearBtn();   // 清空搜索按钮跟着标题走：只有搜索结果态才露出
     renderSearchDidYouMean(null);   // 随便逛逛不带关键词，别留着上一次搜索的「你是不是想搜」
     // 排序说明 ⓘ 2026-11-11（二次挪）：常驻挂在「全部作品」计数行（HTML 里随 workCount），
     // 不再按池模式显隐——它解释的排序规则在最新/最热下也成立（一键筛选/搜索会切回最新）。
@@ -7513,6 +7562,7 @@ async function loadWorks(reset = true) {
     $('listTitle').textContent = state.q
       ? `搜索「${state.q}」`
       : (state.scene === '全部' ? catLabel : `${sceneNameOf(state.scene)} · ${catLabel}`);
+    syncSearchClearBtn();   // 清空搜索按钮跟着标题走：只有搜索结果态才露出
     // 「你是不是想搜」的落点：搜 jz 也能出结果，但用户心里想的是「记账」；打错字（记帐）同理。
     // 服务端只在「全靠拼音/同音白字才命中」时给 suggest（搜 ai 命中 AI 写作助手不会提示），
     // 点一下就是换成那个词重搜 —— 比让人从一堆结果里猜哪个是想要的省事。
@@ -9663,6 +9713,87 @@ function renderSettingsPage() {
   $('stBlocked').onclick = () => openBlockedList('works');
 }
 
+// 最近查看弹窗（2026-11-30）：浏览痕迹只存本机，作品标题/封面不落库。
+// 先按 localStorage 里的 id + 时间戳铺一版骨架，再拉一次全量作品按 id 映射填回去——
+// 这样作品改了名 / 换了封面 / 下架了都能跟上，也不会为了十几条记录发十几个请求。
+let recentSeq = 0;       // 连点清空 / 反复开关时，作废在途的那次映射
+let clearRecentTimer = 0; // 「再点一次确认」的 3 秒回退计时
+function openRecentModal() {
+  const mask = $('recentModal');
+  if (!mask) return;
+  const listBox = $('recentList');
+  const clearBtn = $('recentClear');
+  const seq = ++recentSeq;
+  const records = readRecentWorks();
+  const paint = items => {
+    if (seq !== recentSeq) return;
+    if (!records.length) {
+      listBox.innerHTML = '<div class="recent-empty"><b>还没看过作品</b><span>打开任意作品后，就会记在这里，方便下次找回来</span><a class="recent-go" href="/discover" data-nav>去发现页逛逛 ›</a></div>';
+      clearBtn.style.display = 'none';
+      return;
+    }
+    clearBtn.style.display = '';
+    clearBtn.textContent = '清空记录';
+    clearBtn.dataset.armed = '';
+    if (!items.length) {
+      listBox.innerHTML = '<div class="recent-empty"><b>看过的作品暂时都看不到了</b><span>可能都下架了，清掉记录重新逛逛吧</span></div>';
+      return;
+    }
+    listBox.innerHTML = items.map(x => `
+      <button type="button" class="recent-row" data-id="${escapeHtml(x.id)}">
+        <img class="recent-thumb" src="${imgUrl(x.w.thumb, 400)}" alt="" loading="lazy" />
+        <span class="recent-main">
+          <span class="recent-title">${escapeHtml(x.w.title)}</span>
+          <span class="recent-meta">${formatDate(x.at)}</span>
+        </span>
+        <i>›</i>
+      </button>`).join('');
+    listBox.querySelectorAll('.recent-row').forEach(row => {
+      row.onclick = () => {
+        const id = row.dataset.id;
+        hideModal(mask);
+        openWork(id);
+      };
+    });
+  };
+  if (!records.length) paint([]);
+  else {
+    listBox.innerHTML = dmLoadHtml('正在找回看过的作品…');
+    clearBtn.style.display = '';
+    (async () => {
+      try {
+        const all = await (await fetch('/api/works?pageSize=all&sort=latest', { cache: 'no-store' })).json();
+        const map = new Map((all.items || []).map(w => [w.id, w]));
+        const items = records.map(x => ({ ...x, w: map.get(x.id) })).filter(x => x.w);   // 下架的自动消失
+        paint(items);
+      } catch {
+        if (seq !== recentSeq) return;
+        listBox.innerHTML = '<div class="recent-empty"><b>加载失败</b><span>稍后再试，记录还在这台设备上</span></div>';
+      }
+    })();
+  }
+  showModal(mask);
+  bindMaskClose(mask, () => hideModal(mask));
+  $('closeRecent').onclick = () => hideModal(mask);
+  // 清空：点一次亮「再点一次」，3 秒内再点才真清——不弹 confirm，也不用写一套新弹窗
+  clearBtn.onclick = () => {
+    if (clearBtn.dataset.armed !== '1') {
+      clearBtn.dataset.armed = '1';
+      clearBtn.textContent = '再点一次确认';
+      clearTimeout(clearRecentTimer);
+      clearRecentTimer = setTimeout(() => { if (clearBtn.isConnected) { clearBtn.dataset.armed = ''; clearBtn.textContent = '清空记录'; } }, 3000);
+      return;
+    }
+    clearTimeout(clearRecentTimer);
+    clearRecentWorks();
+    ++recentSeq;   // 作废可能还在途的映射
+    clearBtn.dataset.armed = '';
+    clearBtn.textContent = '清空记录';
+    listBox.innerHTML = '<div class="recent-empty"><b>已经清空了</b><span>这台设备上的浏览痕迹都删掉了</span></div>';
+    showToast('最近查看记录已清空');
+  };
+}
+
 function renderMePage() {
   const card = $('meUserCard'), menu = $('meMenu');
   if (!state.user) {
@@ -9685,6 +9816,7 @@ function renderMePage() {
       </div>
       <div class="me-tiles">
         <button type="button" class="me-tile" id="meSubmit"><span class="me-tile-ico">${ic('edit', 20)}</span>提交作品<i class="draft-dot" data-draft-dot hidden></i></button>
+        <button type="button" class="me-tile" id="meRecent"><span class="me-tile-ico">${ic('clock', 20)}</span>最近查看</button>
         <a class="me-tile" href="/howto" data-nav><span class="me-tile-ico">${ic('mail', 20)}</span>投稿指南</a>
         <a class="me-tile me-tile-guide" href="/guide" data-nav><span class="me-tile-ico">${ic('megaphone', 20)}</span>外宣指南</a>
         <a class="me-tile" href="/bar" data-nav><span class="me-tile-ico">${ic('wish', 20)}</span>造梦酒馆</a>
@@ -9693,6 +9825,7 @@ function renderMePage() {
     // 手机端头部已移掉，提交入口收进「我的」页（未登录也允许打开投稿表单，匿名需审核）
     $('meSubmit').onclick = () => $('openUpload').click();
     $('meLogin').onclick = () => openAuth('login');
+    $('meRecent').onclick = openRecentModal;
     // 浮标收起后，游客版「我的」页也要能点装到桌面 / 小程序 / 反馈
     bindMeFabTiles(card);
     // 权益卡点了也是去登录
@@ -9746,6 +9879,7 @@ function renderMePage() {
     </div>
     <div class="me-tiles">
       <button type="button" class="me-tile" id="meSubmit"><span class="me-tile-ico">${ic('edit', 20)}</span>提交作品<i class="draft-dot" data-draft-dot hidden></i></button>
+      <button type="button" class="me-tile" id="meRecent"><span class="me-tile-ico">${ic('clock', 20)}</span>最近查看</button>
       <a class="me-tile" href="/u/${encodeURIComponent(state.user.slug || state.user.id || state.user.username)}" data-nav><span class="me-tile-ico">${ic('home', 20)}</span>我的主页</a>
       <button type="button" class="me-tile" id="meStats"><span class="me-tile-ico">${ic('bars', 20)}</span>作品数据</button>
       <button type="button" class="me-tile" id="meFav"><span class="me-tile-ico">${ic('fav', 20)}</span>我的收藏</button>
@@ -9801,6 +9935,7 @@ function renderMePage() {
   const goFavs = () => toggleFavorites();
   $('meFav').onclick = goFavs;
   $('meStatFavs').onclick = goFavs;
+  $('meRecent').onclick = openRecentModal;
   // 合集收在「我的收藏」页第二栏：这里只留次级入口，不再和收藏平级占一块瓷砖
   const meFavCollections = $('meFavCollections');
   if (meFavCollections) meFavCollections.onclick = () => navigate('/favs?tab=collections');
@@ -13660,6 +13795,10 @@ async function openWork(id, push = true, opts = {}) {
     // 期间用户又点了别的作品（或按了后退触发 route 重开）：这次结果作废，不渲染不压栈不计 PV
     if (seq !== openWorkSeq) return;
     state.currentWork = w;
+    // 最近查看：只要真打开了就记，不管是不是作者自己（这是给自己看的痕迹，不是 PV）。
+    // opts.noTrack 是解锁后原地重渲染——同一次访问不该刷时间戳，跳过。
+    // /w/xxx 直链也走这里，所以本机浏览痕迹不会漏掉直接分享进来的作品。
+    if (!opts.noTrack) pushRecentWork(id);
     // 作品维度 PV：以弹窗方式打开时单独上报一次；/w/xxx 直链已由 trackPageView 计入，不重复
     // 作者自己打开自己的作品不计数（后端同样会拦一道），否则预览几次就把自己的数据刷高了
     // opts.noTrack：解锁后原地重渲染，这种「同一个人同一次访问」不该再计一次
@@ -13751,7 +13890,14 @@ async function openWork(id, push = true, opts = {}) {
     }
     // 数据行只留按钮里没有的数字：点赞 / 收藏 / 评论已经在按钮上，
     // 同一批数字在相邻两行各说一遍，是之前最显眼的一处「乱」（2026-11-13）
-    $('detailStats').innerHTML = `<span class="ico s-ico">${ic('eye')}</span>${w.views} 浏览 · <span class="ico s-ico">${ic('lamp')}</span><span id="detailTipsNum">${w.tipsTotal || 0}</span> 盏灯火 · ${formatDate(w.createdAt)}`;
+    // 2026-11-30：浏览拆成「多少人看过 · 打开多少次」。人数走详情接口 viewsUv（与榜单同源），
+    // 次数仍是 w.views（与卡片/SEO 同口径，老作品数字不会变）；账本没数据（uv=0）的老作品回落成原来的「N 浏览」，
+    // 免得出现「0 人看过」。title 里写清口径，免得站长以为是数据错了。
+    const viewUv = w.viewsUv || 0;
+    const viewText = viewUv > 0
+      ? `<span title="累计 ${viewUv} 人打开过（同一人只算 1 个）；${w.views} 次浏览含同一人反复打开">${viewUv} 人看过 · ${w.views} 次浏览</span>`
+      : `<span title="累计详情页被打开 ${w.views} 次">${w.views} 浏览</span>`;
+    $('detailStats').innerHTML = `<span class="ico s-ico">${ic('eye')}</span>${viewText} · <span class="ico s-ico">${ic('lamp')}</span><span id="detailTipsNum">${w.tipsTotal || 0}</span> 盏灯火 · ${formatDate(w.createdAt)}`;
     // 简介支持 Markdown：接口已把源码渲染成白名单 HTML（introHtml）；
     // 老数据/缓存里没有 introHtml 时退回纯文本，按换行显示
     renderQuickLook(w);   // 「一眼看懂」在简介之前：短句速览比长介绍更适合先看
@@ -14251,13 +14397,15 @@ function commentBadges(c) {
   return out.join('');
 }
 
+// 2026-11-30：评论昵称跟酒馆 @作者用同一套跳转口径——服务端查到站内有这个账号才给链接，
+// 匿名或同名但没账号的仍是纯文字，不给点进去 404 的假入口。brAuthorHtml 在函数声明提升后可用。
 function commentItemHtml(c, replies) {
   return `
     <div class="comment-item${c.kind === 'question' ? ' is-question' : ''}" data-id="${escapeHtml(c.id)}">
       ${avaHtml(cname(c), c.anon ? '' : c.avatar, 'comment-avatar' + (c.anon ? ' anon' : ''), !!c.anon, c.username)}
       <div class="comment-body">
         <div class="comment-meta">
-          <b>@${escapeHtml(cname(c))}</b>${commentBadges(c)}
+          <b>${brAuthorHtml(c.authorRef, cname(c))}</b>${commentBadges(c)}
           <span>${formatDate(c.createdAt)}</span>
           <span class="comment-acts">
             <button type="button" class="comment-reply" data-reply="${escapeHtml(c.id)}" data-rid="${escapeHtml(c.id)}">回复</button>
@@ -14276,7 +14424,7 @@ function commentReplyHtml(r, rootId) {
       ${avaHtml(cname(r), r.anon ? '' : r.avatar, 'comment-avatar sm' + (r.anon ? ' anon' : ''), !!r.anon, r.username)}
       <div class="comment-body">
         <div class="comment-meta">
-          <b>@${escapeHtml(cname(r))}</b>${commentBadges(r)}
+          <b>${brAuthorHtml(r.authorRef, cname(r))}</b>${commentBadges(r)}
           ${r.replyToName ? `<span class="reply-to">回复 @${escapeHtml(r.replyToName)}</span>` : ''}
           <span>${formatDate(r.createdAt)}</span>
           <span class="comment-acts">
@@ -18779,6 +18927,7 @@ function paintBarWatchBtn(btn, watching, count) {
   btn.innerHTML = barWatchLabel(watching, count);
 }
 // 11-17 酒馆 @作者可点：跳作者主页 /u/<id|账号名>（authorRef 由服务端下发，查无此人/匿名就还是纯文字，不给 404 链接）
+// 11-30 作品评论/回复的昵称也复用这一枚：同一套「站内有人才能点」口径，别做一个两个样。
 function brAuthorHtml(ref, name) {
   const n = escapeHtml(name || '');
   return ref
@@ -21316,6 +21465,47 @@ function openRedeem() {
   navigate('/promote');
 }
 
+// 页首三条问答（2026-11-30）：未登录的 /promote 也要先看到「值不值、怎么拿灯火、怎么扣」，
+// 再决定要不要登录。此前这段只写在 renderRedeem() 登录态里，游客页留了一块空白。
+// 第三问末尾那条「看完整口径 ↓」指向登录态才有的「为什么值」详版；游客页没有那块，
+// 露出来就是死链，所以游客态不渲染这一句（2026-11-30）。
+function redeemFaqHtml(guest = false) {
+  const ckSched = (state.user && state.user.checkin && Array.isArray(state.user.checkin.schedule) && state.user.checkin.schedule.length)
+    ? state.user.checkin.schedule : [5, 5, 10, 10, 20, 20, 30];
+  const ckDays = ckSched.length;
+  const ckSum = ckSched.reduce((a, b) => a + b, 0);
+  return `
+    <div class="redeem-faq">
+      <!-- 2026-11-16 站长定调：讲「为什么有推荐位」立意（鼓励还在往前推的作者）放第一问，规则类问题排后面 -->
+      <details class="rfq-item">
+        <summary>为什么开发这个推荐功能？</summary>
+        <div class="rfq-a">
+          <p>为了让还在认真往前走的产品被看见。投放的位置<b>最长挂 14 天就会自动下架</b>，谁也不能买断一个坑——榜上永远是最近还在往前推的作品，新东西永远有位置。</p>
+          <p>愿意把作品放上全站人流量最大的位置，本身就说明这位作者<b>认可自己的产品、还想继续把它打磨得更好</b>。这个位置，就是给这样的人留的。</p>
+          <p>投完发现点击率不太理想？先别急着加量：那多半说明作品页还有能改的地方——回头<b>打磨打磨体验</b>，或者想想<b>有没有更好的新点子</b>。灯火一直在你账上，改好了随时带着更好的作品再来。</p>
+        </div>
+      </details>
+      <details class="rfq-item">
+        <summary>怎么获得灯火？</summary>
+        <div class="rfq-a">
+          <p>最省事的是<b>每天签到</b>：网页右上角「签到」、小程序「我的」页的签到卡，点一下就行，${ckDays} 天一共 <b>${ckSum} 盏</b>。断一天就从第 1 天重新开始，已经拿到的不倒扣。</p>
+          <p>最快的一招是<b>把作品分享给朋友</b>：好友通过你的分享链接访问 <b>+1 盏</b>、<b>扫码打开 +5 盏</b>（每人每天只计一次）、注册 <b>+100 盏</b>。</p>
+          <div class="rh-share-row"><span>一条分享链接就够：</span><button type="button" class="rh-share-btn" id="shareMyWork"><span class="ico">${ic('share')}</span> 去分享作品</button></div>
+          <p>投稿过审也有奖励（首件最多 +200 盏、之后每件 +50 盏），老账号绑定微信一次性 +300 盏。</p>
+          <div class="rh-share-row"><span>拿到活动兑换码：</span><button type="button" class="rh-share-btn" id="faqGiftCode"><span class="ico">${ic('ticket')}</span> 去兑换灯火</button></div>
+        </div>
+      </details>
+      <details class="rfq-item">
+        <summary>怎么扣灯火、能不能退？</summary>
+        <div class="rfq-a">
+          <p><b>曝光包</b>按「被看到」扣、<b>点击包</b>按「被点开」扣，用完自动下线；没投完的随时能撤，剩下的按原价退回。位置都在真实访客每天经过的地方，先投一小档试试水，看数据再加量。</p>
+          <p>一件作品可以同时投几个位置，<b>每个位置单独计</b>：同一个人先在首页看到、点进详情又看到，就是两笔，各扣各自那一单——两块位置确实都露了面，不是同一笔重复收。同一笔投放哪怕在几个展示面都出现，同一个人一天也仍只扣一次。</p>
+          ${guest ? '' : '<p><a class="rfq-jump" href="javascript:void(0)" data-rv-jump>什么才算看见、会不会重复算？看完整说明 ↓</a></p>'}
+        </div>
+      </details>
+    </div>`;
+}
+
 // /promote 页面的内容加载：拉兑换位、作品、我的投放，再整版渲染。
 // 投放效果榜并行拉：登没登录都展示——激励正是要给还没投过的人看
 async function loadRedeemPanel() {
@@ -21331,9 +21521,14 @@ async function loadRedeemPanel() {
       <div class="redeem-hero" style="display:block">
         <p class="rh-tip" style="min-width:0">登录后才能投放：选一件自己的作品，用灯火换首页第一格、榜单、发现页这些位置上的曝光。<br />还没灯火？<b>注册送 100 盏</b>，签到、分享和开源作品的 star 也能攒。</p>
         <div class="rh-links" style="text-align:left"><button type="button" class="btn-primary" id="promoteLoginBtn">先登录</button></div>
-      </div>` + promoBoardHtml(board);
+      </div>` + redeemFaqHtml(true) + promoBoardHtml(board);
     const lb = $('promoteLoginBtn');
     if (lb) lb.onclick = () => openAuth('login');
+    // 游客也能点问答里的两个按钮：都先弹登录，别让他对着「先提交一件作品」的提示发懵
+    const smb = $('shareMyWork');
+    if (smb) smb.onclick = () => openAuth('login');
+    const fgc = $('faqGiftCode');
+    if (fgc) fgc.onclick = () => openGiftCode();   // openGiftCode 内部已有未登录转登录
     bindPromoBoard(body, 'login');
     return;
   }
@@ -21760,17 +21955,23 @@ function renderRedeem() {
     // 投放中：把「已消耗多少 / 撤下能退多少」直接写出来，花了和退的永远对得上账
     const canBack = comp ? 0 : (r.status === 'active' ? redeemRefundOf(r) : (queued ? (r.price || 0) : 0));
     const spent = comp ? 0 : Math.max(0, (r.price || 0) - canBack);
+    // 2026-11-30 站长提：每张投放卡都要写明「什么时候开始投放的」。
+    // 用 startsAt（真正开投的时刻，排队扶正时会重算）而不是 createdAt（下单时刻）——
+    // 独占位排队的人可能等几天才轮到，写下单时间会误导；老单没有这个字段就不显示，不拿下单时间冒充。
+    // 排队中的单子还没开投，startsAt=0，自然不显示。
+    const startNote = r.startsAt ? `${redeemDate(r.startsAt)} 开始投放` : '';
     const foot = comp
       ? (r.status === 'active'
-        ? [r.endsAt ? `最迟 ${redeemDate(r.endsAt)} 下线` : '', '站长代投（不消耗灯火）'].filter(Boolean).join(' · ')
-        : '站长代投 · 不涉及灯火')
+        ? [startNote, r.endsAt ? `最迟 ${redeemDate(r.endsAt)} 下线` : '', '站长代投（不消耗灯火）'].filter(Boolean).join(' · ')
+        : [startNote, '站长代投 · 不涉及灯火'].filter(Boolean).join(' · '))
       : (r.status === 'active'
-      ? [r.paid ? '现金购买(旧) · 用到次数耗尽为止，不设到期' : (r.endsAt ? `${r.daysPicked ? `投 ${r.days} 天 · ` : ''}最迟 ${redeemDate(r.endsAt)} 下线` : ''),
+      ? [startNote,
+          r.paid ? '现金购买(旧) · 用到次数耗尽为止，不设到期' : (r.endsAt ? `${r.daysPicked ? `投 ${r.days} 天 · ` : ''}最迟 ${redeemDate(r.endsAt)} 下线` : ''),
           r.paid ? `已曝光 ${r.used || 0}/${r.views || 0} 次` : `已消耗 ${spent} 盏`,
           r.paid ? '' : (canBack > 0 ? `撤下可退 ${canBack} 盏` : '额度已用完')]
           .filter(Boolean).join(' · ')
       : queued ? (r.paid ? '排队中 · 随时可取消，排在前面那单结束后开始，用到次数耗尽为止' : `随时可撤，全额退回 ${canBack} 盏${r.daysPicked ? ` · 轮到后投 ${r.days} 天` : ''}`)
-        : (r.refunded ? `已消耗 ${(r.price || 0) - (r.refunded || 0)} 盏 · 已退回 ${r.refunded} 盏灯火` : ''));
+        : [startNote, r.refunded ? `已消耗 ${(r.price || 0) - (r.refunded || 0)} 盏 · 已退回 ${r.refunded} 盏灯火` : ''].filter(Boolean).join(' · '));
     return `<div class="redeem-item${queued ? ' is-queued' : ''}">
         <div class="ri-top">
           <span class="ri-title">${escapeHtml(r.workTitle)}${comp ? '<i class="ri-ext" title="站长代投：不消耗灯火，到期自动下线">站长代投</i>' : ''}${r.extLink ? `<i class="ri-ext" title="${escapeHtml(r.link || '')}">外链 ↗</i>` : ''}</span>
@@ -21789,47 +21990,13 @@ function renderRedeem() {
       </div>`;
   }).join('')}</div>` : '<div class="redeem-empty">还没有投放记录。换一次推荐位，作品就会出现在你选的位置上。</div>';
 
-  // 签到这条每天白拿、比分享更省事，放进「怎么获得灯火」第一条；档位跟服务端 schedule 走，不写死数字
-  const ckSched = (state.user && state.user.checkin && Array.isArray(state.user.checkin.schedule) && state.user.checkin.schedule.length)
-    ? state.user.checkin.schedule : [5, 5, 10, 10, 20, 20, 30];
-  const ckDays = ckSched.length;
-  const ckSum = ckSched.reduce((a, b) => a + b, 0);
-
   body.innerHTML = `
     <div class="redeem-topline">
       <span class="rt-bal">可用灯火 <b>${d.points || 0}</b> 盏</span>
       <button type="button" class="rh-link" id="promoStatsLink">看分享成绩与达人榜 →</button>
     </div>
     <p class="rmode-note redeem-disclaimer"><b>付费推广位为作者自荐，非站方背书。</b>卡片会显示作者署名，方便你辨认信息来源；发现违规内容可在作品页底部投诉。</p>
-    <div class="redeem-faq">
-      <!-- 2026-11-16 站长定调：讲「为什么有推荐位」立意（鼓励还在往前推的作者）放第一问，规则类问题排后面 -->
-      <details class="rfq-item">
-        <summary>为什么开发这个推荐功能？</summary>
-        <div class="rfq-a">
-          <p>为了让还在认真往前走的产品被看见。投放的位置<b>最长挂 14 天就会自动下架</b>，谁也不能买断一个坑——榜上永远是最近还在往前推的作品，新东西永远有位置。</p>
-          <p>愿意把作品放上全站人流量最大的位置，本身就说明这位作者<b>认可自己的产品、还想继续把它打磨得更好</b>。这个位置，就是给这样的人留的。</p>
-          <p>投完发现点击率不太理想？先别急着加量：那多半说明作品页还有能改的地方——回头<b>打磨打磨体验</b>，或者想想<b>有没有更好的新点子</b>。灯火一直在你账上，改好了随时带着更好的作品再来。</p>
-        </div>
-      </details>
-      <details class="rfq-item">
-        <summary>怎么获得灯火？</summary>
-        <div class="rfq-a">
-          <p>最省事的是<b>每天签到</b>：网页右上角「签到」、小程序「我的」页的签到卡，点一下就行，${ckDays} 天一共 <b>${ckSum} 盏</b>。断一天就从第 1 天重新开始，已经拿到的不倒扣。</p>
-          <p>最快的一招是<b>把作品分享给朋友</b>：好友通过你的分享链接访问 <b>+1 盏</b>、<b>扫码打开 +5 盏</b>（每人每天只计一次）、注册 <b>+100 盏</b>。</p>
-          <div class="rh-share-row"><span>一条分享链接就够：</span><button type="button" class="rh-share-btn" id="shareMyWork"><span class="ico">${ic('share')}</span> 去分享作品</button></div>
-          <p>投稿过审也有奖励（首件最多 +200 盏、之后每件 +50 盏），老账号绑定微信一次性 +300 盏。</p>
-          <div class="rh-share-row"><span>拿到活动兑换码：</span><button type="button" class="rh-share-btn" id="faqGiftCode"><span class="ico">${ic('ticket')}</span> 去兑换灯火</button></div>
-        </div>
-      </details>
-      <details class="rfq-item">
-        <summary>怎么扣灯火、能不能退？</summary>
-        <div class="rfq-a">
-          <p><b>曝光包</b>按「被看到」扣、<b>点击包</b>按「被点开」扣，用完自动下线；没投完的随时能撤，剩下的按原价退回。位置都在真实访客每天经过的地方，先投一小档试试水，看数据再加量。</p>
-          <p>一件作品可以同时投几个位置，<b>每个位置单独计</b>：同一个人先在首页看到、点进详情又看到，就是两笔，各扣各自那一单——两块位置确实都露了面，不是同一笔重复收。同一笔投放哪怕在几个展示面都出现，同一个人一天也仍只扣一次。</p>
-          <p><a class="rfq-jump" href="javascript:void(0)" data-rv-jump>什么才算看见、会不会重复算？看完整说明 ↓</a></p>
-        </div>
-      </details>
-    </div>
+    ${redeemFaqHtml()}
     ${promoBoardHtml(promoBoardData)}
     <div class="redeem-sec">
       <div class="redeem-sec-head">1. 选作品<span>只能推自己名下、已上线的作品</span></div>
@@ -24083,6 +24250,31 @@ async function loadLikedPage() {
   }
 }
 
+/* ---------- 最近查看过的作品：只存本机，不跟账号走 ----------
+   （2026-11-30）站长要「最近查看过的作品」。跟收藏的区别是：收藏是主动挑的、跟账号跨设备；
+   最近查看是浏览痕迹，谁用这台设备谁看得到，换设备就没有——所以刻意不碰服务端接口。
+   只存 id + 时间戳，作品详情展示时现拉；作品下架后映射不到，自然从列表里消失。 */
+const RECENT_WORKS_KEY = 'dm_recent_works';
+const RECENT_WORKS_MAX = 20;
+function readRecentWorks() {
+  try {
+    const list = JSON.parse(localStorage.getItem(RECENT_WORKS_KEY) || '[]');
+    return Array.isArray(list)
+      ? list.filter(x => x && typeof x.id === 'string').slice(0, RECENT_WORKS_MAX)
+      : [];
+  } catch { return []; }
+}
+function pushRecentWork(id) {
+  if (!id) return;
+  const now = Date.now();
+  const list = readRecentWorks().filter(x => x.id !== id);   // 重复打开只把这条挪到最前
+  list.unshift({ id: String(id), at: now });
+  try { localStorage.setItem(RECENT_WORKS_KEY, JSON.stringify(list.slice(0, RECENT_WORKS_MAX))); } catch { /* 隐私模式存不了，不影响浏览 */ }
+}
+function clearRecentWorks() {
+  try { localStorage.removeItem(RECENT_WORKS_KEY); } catch { /* 隐私模式无视 */ }
+}
+
 /* ---------- 搜索下拉：最近搜索 / 在搜这些 ---------- */
 const SEARCH_HIST_KEY = 'dm_search_hist';
 const SEARCH_HIST_MAX = 8;
@@ -24134,12 +24326,42 @@ function resetListFilters() {
 function applySearch(word) {
   const q = String(word || '').trim();
   state.q = q;
+  syncSearchClearBtn();   // 搜出结果就给「清空搜索」留出口，别让人困在「搜索「XX」共 N 件」里
   // 搜索词同步回头部输入框：从酒馆热搜榜等外部入口发起的搜索不走输入框，
   // 不补这一下的话结果页搜着「多少度」、点开搜索层框里却是空的（手机端尤其明显）
   const searchInp = $('searchInput');
   if (searchInp && searchInp.value.trim() !== q) searchInp.value = q;
   if (q) { resetListFilters(); wanderBreakoutLatest(); }   // 搜索结果按最新排，随便逛逛不认识关键词
   if (location.pathname !== '/') navigate('/'); else loadWorks();
+}
+
+// 列表标题旁的「清空搜索」只在有搜索词时露出；标题在 loadWorks 里改写，那里也各调一次
+function syncSearchClearBtn() {
+  const btn = $('listClearSearch');
+  if (btn) btn.hidden = !state.q;
+}
+
+// 2026-11-30 站长反馈：搜索结果页没法清空；下拉里「最近搜索·清空」又只清历史词条，
+// 下方列表还停在「搜索「女装试穿网站」共 1 件」。两个出口统一走这里——
+// 内存词、输入框、地址栏 ?q=、下方列表一起复位，少一处都会「看着清了其实没清」。
+function clearCurrentSearch(opts = {}) {
+  const input = $('searchInput');
+  const hadUrlQ = new URLSearchParams(location.search).has('q');
+  if (!state.q && !(input && input.value.trim()) && !hadUrlQ) return;
+  state.q = '';
+  if (input) input.value = '';
+  if (hadUrlQ) {
+    try {
+      const u = new URL(location.href);
+      u.searchParams.delete('q');   // ?q= 不清的话一刷新又回到搜索结果
+      history.replaceState({}, '', u.pathname + u.search + u.hash);
+    } catch { /* 地址栏不可写（file:// 等）时不影响内存态 */ }
+  }
+  syncSearchClearBtn();
+  setTitle('');
+  renderSearchDidYouMean(null);
+  if (location.pathname === '/') loadWorks();   // 排序/筛选留着用户当前的选择，只撤掉关键词
+  if (opts.toast) showToast('已清空搜索，列表恢复全部作品');
 }
 
 // 「你是不是想搜「记账」」：服务端在「靠拼音才命中」或「靠同音白字才命中」时给的提示。
@@ -24159,13 +24381,33 @@ function renderSearchDidYouMean(sg) {
   btn.textContent = `你是不是想搜「${text}」`;
 }
 
-// 首页「大家在找」：词条是异步插进来的，绑在容器上（代理一次就够），点一下就是一次站内搜索
+// 2026-11-30 站长：热词/历史词条点一下只把词填进搜索框、把结果列进下拉，
+// 不再走 applySearch 换下方列表——中间隔着「本周精选」，列表悄悄换了用户根本看不见。
+// 跟同一天的「搜索」按钮/回车口径保持一致（见 heroSearchGo 委托）。
+// 真要系统浏览下方带筛选栏的完整列表，走下拉底部的「查看全部结果」（明确切视图）。
+function showKeywordInSuggest(kw) {
+  const input = $('searchInput');
+  const q = String(kw || '').trim();
+  if (!input || !q) return;
+  input.value = q;
+  pushSearchHistory(q);
+  // 手机端输入框收在放大镜覆盖层里，不开覆盖层则下拉跟着一起藏在页面外
+  const inner = document.querySelector('.header-inner');
+  if (inner) inner.classList.add('search-open');
+  if (typeof input._sgOpen === 'function') input._sgOpen(true);
+  else { const panel = $('searchSuggest'); if (panel) panel.hidden = false; }
+  input.focus();
+}
+
+// 首页「大家在找」：词条是异步插进来的，绑在容器上（代理一次就够）
 function setupHeroHot() {
   const box = $('heroHotList');
   if (!box) return;
   box.addEventListener('click', e => {
     const b = e.target.closest('button[data-kw]');
-    if (b) applySearch(b.dataset.kw);
+    if (!b) return;
+    e.stopPropagation();  // 别让「点面板外关闭」把刚打开的下拉又收掉
+    showKeywordInSuggest(b.dataset.kw);
   });
 }
 
@@ -24180,6 +24422,7 @@ function setupSearchSuggest() {
   const resultsBlock = $('sgResultsBlock');
   const resultsBox = $('sgResults');
   const resultCount = $('sgResultCount');
+  const viewAllBlock = $('sgViewAllBlock');
   const histBlock = $('sgHistBlock');
   const hotBlock = $('sgHotBlock');
   let sugTimer = null, sugSeq = 0;
@@ -24222,6 +24465,7 @@ function setupSearchSuggest() {
     if (resultsBlock) resultsBlock.hidden = true;
     if (resultsBox) resultsBox.textContent = '';
     if (resultCount) resultCount.textContent = '';
+    if (viewAllBlock) viewAllBlock.hidden = true;
     const histBox = $('sgHist');
     if (histBox) {
       histBox.textContent = '';
@@ -24266,6 +24510,8 @@ function setupSearchSuggest() {
       if (seq !== sugSeq || panel.hidden) return;
       const items = (d && d.items) || [];
       sgTotal = (d && d.total) || 0;
+      // 有命中才给「查看全部结果」：0 件时这按钮点了也是空列表，白占一行
+      if (viewAllBlock) viewAllBlock.hidden = sgTotal <= 0;
       sgPage = page;
       sgMore = !!(d && d.hasMore) && items.length > 0;
       if (resultCount) resultCount.textContent = sgTotal ? `共 ${sgTotal} 件` : '';
@@ -24338,6 +24584,7 @@ function setupSearchSuggest() {
     clearTimeout(sugTimer);
     if (!resultsBlock) return;
     resultsBlock.hidden = false;
+    if (viewAllBlock) viewAllBlock.hidden = true;   // 换词了，等新结果回来再决定要不要露出来
     if (histBlock) histBlock.hidden = true;
     if (hotBlock) hotBlock.hidden = true;
     if (immediate) fetchResults(q);
@@ -24403,19 +24650,19 @@ function setupSearchSuggest() {
   }
 
   // 2026-11-28 站长：点「搜索」按钮只出下拉、不跳完整结果页（下面隔着「本周精选」看不见结果）。
-  // 把 open 挂到输入框上给全局点击委托调用，避免那边重新实现一份下拉状态。
+  // 2026-11-30 站长再确认：回车也一样只出下拉，下边列表/筛选栏一律不动——中间隔着每日精选，
+  // 下面变了用户根本不知道搜过。把 open 挂到输入框上给全局点击委托调用，避免那边重写一份下拉状态。
   input._sgOpen = open;
   input.addEventListener('focus', () => open(true));
   // 有词就边打边把结果列在框下；清空了回到「最近搜索 / 在搜这些」
   input.addEventListener('input', () => open(false));
   input.addEventListener('keydown', e => {
     if (e.key === 'Enter') {
+      e.preventDefault();          // 别让浏览器顺手提交 form 或把页面滚走
       const q = input.value.trim();
-      pushSearchHistory(q);
-      close();
-      input.blur();
-      collapseMobile(); // 手机端：搜完收起展开的搜索行（有词时按上面的规则不收，键盘先收回去）
-      if (q) applySearch(q);   // 回车仍做一次完整搜索（下方列表也要跟着换，这是明确动作）
+      if (q) pushSearchHistory(q);
+      open(true);                  // 2026-11-30：回车只把结果立刻列进下拉；不 close / 不 blur / 不收覆盖层，
+                                   // 否则搜索反馈又跑到下方列表去了（手机端收覆盖层还会把下拉一起藏掉）
     }
   });
 
@@ -24439,16 +24686,44 @@ function setupSearchSuggest() {
     }
     const btn = e.target.closest('button[data-kw]');
     if (!btn) return;
-    const kw = btn.dataset.kw;
-    input.value = kw;
-    pushSearchHistory(kw);
-    close();
-    collapseMobile(); // 手机端：没词才收起展开的搜索行（有词保持展开，见 collapseMobile）
-    applySearch(kw);
+    // 2026-11-30：下拉里的热词/历史词也只换个词重列结果，面板保持开着；
+    // 原先 close + applySearch 会换掉下方列表，等于把用户刚点开的下拉关掉了。
+    e.preventDefault();
+    showKeywordInSuggest(btn.dataset.kw);
   });
 
+  // 2026-11-30 站长：这里只清历史词条时，下方列表还停在搜索结果，看着像没清干净。
+  // 顺手把当前搜索词一起撤掉（clearCurrentSearch 自己会判重，没在搜索时只清历史）。
   const clearBtn = $('sgClearHist');
-  if (clearBtn) clearBtn.onclick = () => { writeSearchHistory([]); render(); };
+  if (clearBtn) clearBtn.onclick = () => {
+    writeSearchHistory([]);
+    render();
+    clearCurrentSearch({ toast: true });
+  };
+
+  // 列表标题旁的出口：结果页直接点一下回到全部作品，不用再滚回 hero 改输入框
+  const listClearBtn = $('listClearSearch');
+  if (listClearBtn) listClearBtn.addEventListener('click', () => clearCurrentSearch());
+  syncSearchClearBtn();   // 带 ?q= 直进时首屏就要露出，别等列表接口回来
+
+  // 2026-11-30：明确「我要看完整列表」时才走 applySearch。只收下拉不够——
+  // 下方隔着「本周精选」，不滚过去用户又会以为点了没反应（这正是今天的反馈）。
+  const viewAllBtn = $('sgViewAllBtn');
+  if (viewAllBtn) viewAllBtn.addEventListener('click', () => {
+    const q = input.value.trim();
+    if (!q) return;
+    pushSearchHistory(q);
+    close();
+    collapseMobile(true);   // 换了视图，手机端覆盖层也收掉
+    applySearch(q);
+    // 从别的路由过来时首页还在渲染，等 #worksHead 出现再滚，最多等几轮
+    let tries = 0;
+    const goList = () => {
+      if ($('worksHead')) scrollWanderToTop();
+      else if (++tries < 10) setTimeout(goList, 80);
+    };
+    setTimeout(goList, 60);
+  });
 
   // 「你是不是想搜」的点击：换成提示里的中文词重搜（等价于用户自己改输入框再回车）
   const dym = $('searchDidYouMean');
@@ -24460,8 +24735,10 @@ function setupSearchSuggest() {
   // 点面板外关闭；失焦留 150ms，否则点击词条会先被 blur 抢走
   // （手机端收起搜索覆盖层由上面捕获阶段的处理器负责：覆盖层开着时它会 stopPropagation，
   //   根本走不到这里，所以这里不用管覆盖层）
+  // 2026-11-30：「搜索」按钮在下面那条委托里负责开面板，这里不能同一次点击又关掉——
+  // 之前点一下面板闪一下就没了，用户只能再按回车，下方列表就被完整搜索换掉了。
   document.addEventListener('click', e => {
-    if (!panel.hidden && !panel.contains(e.target) && e.target !== input) close();
+    if (!panel.hidden && !panel.contains(e.target) && e.target !== input && !e.target.closest('#heroSearchGo')) close();
   });
   input.addEventListener('blur', () => {
     // 离开输入框视为一次搜索完成：把当前关键词记进历史（点结果、点空白都算）
@@ -24699,7 +24976,8 @@ document.addEventListener('click', e => {
   // hero 搜索组合条里的「搜索」按钮（2026-11-28 站长改）：只展开下拉建议、不跳完整结果页。
   // 输入本来就是防抖自动搜，这颗按钮给习惯点一下的人一个明确动作——把结果列在框下就行，
   // 下方隔着「本周精选」，跳到完整结果页反而看不见刚搜的东西。
-  // 回车 / 点下拉里的热词仍走 applySearch 做一次完整搜索（仍是明确动作，行为不变）。
+  // 2026-11-30：回车、点热词/历史词都只开下拉（见 keydown / showKeywordInSuggest）；
+  // 只有点下拉里的「查看全部结果」才 applySearch 并滚到下方列表。
   if (e.target.closest('#heroSearchGo')) {
     const inp = $('searchInput');
     const v = inp ? inp.value.trim() : '';
@@ -24745,7 +25023,7 @@ function setupHeader() {
   // （找找入口已另行委托，见上方「找找入口委托」，这里挂的只是弹层内部的关闭/发送等）
   // 2026-11-26：输入即搜改在下拉里出结果（setupSearchSuggest 边打边拉 /api/works?q=），
   // 下方「本周精选 + 列表」不再跟着每个字重排——隔着精选根本看不见刚搜的东西。
-  // 回车 / 点「搜索」按钮仍走 applySearch 做一次完整搜索。
+  // 回车 / 点「搜索」按钮都只展开下拉，下方列表不跟着换（2026-11-30 站长确认）。
   [setupSearchSuggest, setupHeroHot, setupFindBot].forEach(fn => {
     try { fn(); } catch (err) { console.error('[setupHeader] ' + fn.name, err); }
   });

@@ -128,6 +128,11 @@
             <div class="sg-head"><span>找到这些</span><span class="sg-result-count" id="sgResultCount"></span></div>
             <div class="sg-result-list" id="sgResults"></div>
           </div>
+          <!-- 2026-11-30：下拉只给即时结果；要用下方筛选栏系统浏览时，走这个明确入口。
+               有结果才出现，点了才算「切视图」，不悄悄换掉首页内容。 -->
+          <div class="sg-block sg-viewall" id="sgViewAllBlock" hidden>
+            <button type="button" class="sg-viewall-btn" id="sgViewAllBtn">查看全部结果 <span aria-hidden="true">→</span></button>
+          </div>
           <div class="sg-block" id="sgHistBlock" hidden>
             <div class="sg-head"><span>最近搜索</span><button type="button" class="sg-clear" id="sgClearHist">清空</button></div>
             <div class="sg-chips" id="sgHist"></div>
@@ -474,6 +479,9 @@
         <span class="list-head-left">
           <span id="listTitle">全部作品</span>
           <span class="list-count" id="workCount">加载中…</span>
+          <!-- 2026-11-30 站长：搜索结果标题旁要有明确的出口，否则搜完只能手动改地址栏/刷新才回得去。
+               只在 state.q 有词时露出；点一下连输入框、地址栏 ?q= 和下方列表一起复位。 -->
+          <button class="list-clear-search" id="listClearSearch" type="button" hidden>清空搜索 ×</button>
           <!-- 拼音搜索的落点提示：搜 jz 时这里显示「你是不是想搜「记账」」，点一下换成中文词重搜 -->
           <button class="list-dym" id="searchDidYouMean" type="button" hidden></button>
           <!-- 排序说明 ⓘ 2026-11-11（二次挪）：贴着「还有 X 件没逛过」计数放，语义对口；常驻显示，
@@ -1984,6 +1992,23 @@
   </div>
   </template>
 
+  <!-- 最近查看过的作品（2026-11-30）：浏览痕迹只存本机，不跟账号走。
+       从「我的」页瓷砖进来；列表里的作品标题/封面不落库，展示时按 id 现拉，
+       这样作品改了名、换了封面、下架了都能跟上，不留旧快照。 -->
+  <template id="dm-tpl-recentModal" data-modal-root>
+  <div class="modal-mask" id="recentModal" style="display:none">
+    <div class="modal modal-recent">
+      <div class="modal-head">
+        <h2>最近查看</h2>
+        <button type="button" class="recent-clear" id="recentClear" title="只清这台设备上的浏览痕迹">清空记录</button>
+        <button class="close-btn" id="closeRecent" title="关闭">✕</button>
+      </div>
+      <p class="recent-tip">只看得见这台设备上看过的作品，不会同步到别的设备。</p>
+      <div id="recentList" class="recent-list"></div>
+    </div>
+  </div>
+  </template>
+
   <!-- 活动兑换码：输入码换灯火（推荐面板 / 个人菜单进来） -->
   <template id="dm-tpl-giftModal" data-modal-root>
   <div class="modal-mask" id="giftModal" style="display:none">
@@ -3142,7 +3167,8 @@
       <form id="registerForm" style="display:none">
         <label>用户名（2-50 位，只用于登录）</label>
         <input type="text" name="username" required maxlength="50" autocomplete="username" />
-        <p class="form-hint">可用中文、字母、数字、下划线，不分大小写。不能用 admin、官方、客服、管理员这类容易被当成站方的名字，也别留微信/QQ/网址。</p>
+        <!-- 2026-11-30：去掉「也别留微信/QQ/网址」——有人就想用微信号当账号名，好记；字符限制本来就写在上一行，不必再劝退。冒充站方的名字仍不能注册（服务端会拦）。 -->
+        <p class="form-hint">可用中文、字母、数字、下划线，不分大小写。不能用 admin、官方、客服、管理员这类容易被当成站方的名字。</p>
         <label for="regNick">昵称（作品上显示这个名字）</label>
         <div class="nick-pick">
           <input type="text" name="nickname" id="regNick" maxlength="16" autocomplete="off" placeholder="不改就先用用户名" />
@@ -3880,6 +3906,10 @@
        生成规则在 musicbox.js，同一个种子 + 同一组参数必然长出同一首，
        所以「分享」= 把这串字符给朋友，他粘回来听到的是一模一样的一首。
        没有服务端、没有作品库：它是一件玩具，不做成内容。 */
+    /* 2026-11-30：弹窗 DOM 改成 template 按需克隆后，原生 getElementById 摸不到模板里的
+       八音盒弹窗（只有 app.js 的 $ 会把模板挂进文档）。不先克隆，下面这一串按钮全是 null，
+       点「挑一首 / 自己生成」就只收起面板、不开弹窗，看着像没反应。 */
+    if (typeof $ === 'function') $('musicModal');
     var genBtn      = document.getElementById('botGen');
     var musicModal  = document.getElementById('musicModal');
     var musicListEl = document.getElementById('musicList');

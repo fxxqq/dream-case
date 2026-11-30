@@ -3593,29 +3593,37 @@ function trafficStats() {
   }));
   // 来源明细链接：每条具体来路页面挂到所属来源域名（host 与来源榜同名，前端嵌在对应行下展开）。
   // 「(其他链接)」是单日超上限的溢出桶，没有归属域名，url 留空、前端不做成链接。
-  // 明细条数远多于域名数，不按「昨天∪7天∪累计」取并集了，直接按累计排前 TRAFFIC_REF_URL_TOP 条。
+  // 明细条数远多于域名数，按「累计 ∪ 近24小时」各取前 TRAFFIC_REF_URL_TOP 条，兼顾长期大户和当天热点。
   const uYes = aYes.refUrls || {}, u7 = a7.refUrls || {}, u30 = a30.refUrls || {}, uAll = aAll.refUrls || {};
-  const refPages = Object.keys(uAll)
-    .filter(k => uAll[k] > 0)
-    .sort((x, y) => uAll[y] - uAll[x] || String(x).localeCompare(String(y)))
-    .slice(0, TRAFFIC_REF_URL_TOP)
-    .map(k => {
-      const isOther = k === TRAFFIC_REF_URL_OTHER;
-      return {
-        url: isOther ? '' : 'https://' + k,          // 跳回对方那个具体页面
-        host: isOther ? '' : normRefHost('https://' + k, new Set()),
-        name: k,                                     // host + path，展示时再去协议
-        count: u7[k] || 0,
-        c1: uYes[k] || 0,
-        c7: u7[k] || 0,
-        c30: u30[k] || 0,
-        cAll: uAll[k] || 0,
-        u1: uvAt(a24.refUrlsUv, k),
-        u7: uvAt(a7.refUrlsUv, k),
-        u30: uvAt(a30.refUrlsUv, k),
-        uAll: uvAt(aAll.refUrlsUv, k)
-      };
-    });
+  // 2026-11-30：名单原来只按累计取前 40 条。当天新帖人数很高、累计还低时进不了明细榜，
+  // 后台每个域名再只显示 6 条，近24小时热点就整段看不见（v2ex 域名 33 人、显示的 6 条加起来才 2 人）。
+  // 现在取「累计前 40 ∪ 近24小时前 40（人数/次数两种口径各取一次）」的并集，仍按累计排好交给前端。
+  const topKeys = (counts, n) => Object.keys(counts || {})
+    .filter(k => (counts[k] || 0) > 0)
+    .sort((x, y) => counts[y] - counts[x] || String(x).localeCompare(String(y)))
+    .slice(0, n);
+  const pageKeys = [...new Set([
+    ...topKeys(uAll, TRAFFIC_REF_URL_TOP),
+    ...topKeys(sizeMapOf(a24.refUrlsUv), TRAFFIC_REF_URL_TOP),
+    ...topKeys(a24.refUrls, TRAFFIC_REF_URL_TOP)
+  ])].sort((x, y) => (uAll[y] || 0) - (uAll[x] || 0) || String(x).localeCompare(String(y)));
+  const refPages = pageKeys.map(k => {
+    const isOther = k === TRAFFIC_REF_URL_OTHER;
+    return {
+      url: isOther ? '' : 'https://' + k,            // 跳回对方那个具体页面
+      host: isOther ? '' : normRefHost('https://' + k, new Set()),
+      name: k,                                       // host + path，展示时再去协议
+      count: u7[k] || 0,
+      c1: uYes[k] || 0,
+      c7: u7[k] || 0,
+      c30: u30[k] || 0,
+      cAll: uAll[k] || 0,
+      u1: uvAt(a24.refUrlsUv, k),
+      u7: uvAt(a7.refUrlsUv, k),
+      u30: uvAt(a30.refUrlsUv, k),
+      uAll: uvAt(aAll.refUrlsUv, k)
+    };
+  });
   // 作品详情页的落地量比首页更有意义：直接标上作品名，不然看一屏 /w/xxx 认不出是谁
   const labelOf = p => {
     const m = p.match(/^\/w\/([A-Za-z0-9_-]+)/);
@@ -3722,17 +3730,18 @@ const FR_CANON = {
   hn: 'hn', tw: 'twitter', twitter: 'twitter',
   wb: 'weibo', weibo: 'weibo', dy: 'douyin', douyin: 'douyin'
 };
-// 生成兑换码时用的前缀（反向映射）：标准 key → 2 个大写字母
+// 生成兑换码时用的前缀（反向映射）：标准 key → 2 个小写字母
+// 2026-11-30 站长口径：码统一小写；校验仍不区分大小写，历史大写码照旧能兑。
 const FR_SHORT = {
-  v2ex: 'VX', wechat: 'GZ', zhihu: 'ZH', xhs: 'XH', bilibili: 'BL', jike: 'JK',
-  sspai: 'SP', appinn: 'XM', producthunt: 'PH', hn: 'HN', twitter: 'TW', weibo: 'WB', douyin: 'DY'
+  v2ex: 'vx', wechat: 'gz', zhihu: 'zh', xhs: 'xh', bilibili: 'bl', jike: 'jk',
+  sspai: 'sp', appinn: 'xm', producthunt: 'ph', hn: 'hn', twitter: 'tw', weibo: 'wb', douyin: 'dy'
 };
 function normFrKey(s) {
   const k = String(s || '').trim().toLowerCase().slice(0, 24);
   if (!/^[a-z0-9_-]{2,24}$/.test(k)) return '';
   return FR_CANON[k] || k;
 }
-function frShortOf(key) { return FR_SHORT[key] || String(key || '').slice(0, 2).toUpperCase(); }
+function frShortOf(key) { return FR_SHORT[key] || String(key || '').slice(0, 2).toLowerCase(); }
 // 从兑换码本身认渠道：只有「XX-」开头的批量码才认，DM 是没配渠道的默认前缀
 function frOfGiftCode(code) {
   const raw = String(code || '').trim();
@@ -7604,6 +7613,8 @@ app.get('/api/admin/featured', requireAdmin, (req, res) => {
       algoOk: !!r.algoOk,
       // 算法件的自动角标 key（人气最高/收藏飙升…），后台「当前榜单」用它画出前台此刻真正展示的角标
       featReason: featuredReasonOf(r, agg),
+      // 2026-11-30：AI 四字标签（原「最近新上」那格），后台列表也要显示成前台同一只胶囊
+      featAiTag: featAiTagOf(r.w),
       // 已经解析好内联样式，后台列表直接画成和前台一样的胶囊；key 留着回填颜色下拉
       tag: featuredTagOf(r.w.id),
       tagKey: (featuredCfg.tags[r.w.id] || {}).color || ''
@@ -18495,7 +18506,14 @@ function featuredPoolRows(agg) {
 // 精选的完整出榜口径：出榜池 + 按人过滤 + 当日洗牌。所有消费点（/api/featured、
 // 首屏直出 featuredBootRows、<head> preload 图）都走这一层，不许各自 slice。
 function featuredDayList(agg, user) {
-  return featuredDayOrder(featuredRankFiltered(agg, user, featuredPoolRows(agg)));
+  const rows = featuredDayOrder(featuredRankFiltered(agg, user, featuredPoolRows(agg)));
+  // 2026-11-30：只给「本来会显示最近新上」的那几件预约 AI 四字标签。
+  // 站长已单独打标签的前端根本不显示自动角标，不烧这个额度；生成走后台队列，不拖慢出榜。
+  for (const r of rows) {
+    if (featuredTagOf(r.w.id)) continue;
+    if (featuredFreshOf(r, agg, featuredTopWhy(r))) scheduleFeatAi(r.w);
+  }
+  return rows;
 }
 
 // 「随便逛逛」取卡（spec §3.3/§3.4）：mode=pool 分层随机；mode=random 洗牌发牌。
@@ -18678,18 +18696,110 @@ const FEAT_REASON_PARTS = [
   ['cmts', 3, 'cmt'],
   ['uv', 2, 'uv']
 ];
-function featuredReasonOf(r, agg) {
+function featuredTopWhy(r) {
   let best = '', bestVal = 0;
   for (const [field, weight, key] of FEAT_REASON_PARTS) {
     const v = (r.parts[field] || 0) * weight;
     if (v > bestVal) { bestVal = v; best = key; }
   }
-  // 近 14 天（精选打分窗口）刚上架的作品：如果还没人认真表态（只被人点开看过），它就标「最近新上」——
-  // 新作品的看点是「新」，写「人多在看」等于什么都没说；
-  // 已经收到灯火/收藏/点赞/评论的照旧显示那一项，那是真实的认可，不该被「新」盖掉。
+  return { best, bestVal };
+}
+function featuredFreshOf(r, agg, why) {
   const born = Date.parse(r.w.createdAt) || 0;
-  if (born >= agg.since && (!best || best === 'uv')) return 'fresh';
-  return best || 'new';
+  return born >= agg.since && (!why.best || why.best === 'uv');
+}
+function featuredReasonOf(r, agg) {
+  const why = featuredTopWhy(r);
+  // 2026-11-30：原来这一支标「最近新上」，站长说这个标签没有意义。
+  // 现在改成 AI 按作品详情打的四字标签：已经生成好就返回 'ai'，还在生成/失败时先回落到
+  // 数据角标（本周热看 / 新晋上榜），绝不再把「最近新上」露给用户。其他入选理由口径不动。
+  if (featuredFreshOf(r, agg, why)) return featAiTagOf(r.w) ? 'ai' : (why.best || 'new');
+  return why.best || 'new';
+}
+
+// —— AI 四字标签（2026-11-30）——
+// 只服务上面那一支：作品进精选且落在「新上架、没人认真表态」这一格时，预约一次生成。
+// 跟 AI 一句话点评共用素材和智谱 key，生成一次写回 works.json，后续所有入口读缓存，
+// 不给每张卡反复打模型；失败只冷却，不写脏标签，也不影响入选/排序。
+const FEAT_AI_TIMEOUT = 10000;
+const FEAT_AI_CONCURRENCY = 3;
+// 四个字符：汉字优先，AI / 3D 这类公认缩写也算一个字符；标点、空格一律不收
+const FEAT_AI_RE = /^[A-Za-z0-9\u3400-\u9fff]{4}$/;
+const featAiBusy = new Map();                 // 同一件作品只跑一次
+const featAiFailAt = new Map();               // 失败冷却，别让每次刷新都重试
+const featAiWait = [];
+let featAiActive = 0;
+function validFeatAiText(v) {
+  const s = String(v || '');
+  return FEAT_AI_RE.test(s) ? s : '';
+}
+function featAiTagOf(w) {
+  return validFeatAiText(w && w.featAiTag && w.featAiTag.text);
+}
+function pumpFeatAi() {
+  while (featAiActive < FEAT_AI_CONCURRENCY && featAiWait.length) runFeatAi(featAiWait.shift());
+}
+function scheduleFeatAi(w) {
+  if (!ZHIPU_API_KEY || !w || featAiTagOf(w) || featAiBusy.has(w.id)) return;
+  if (Date.now() - (featAiFailAt.get(w.id) || 0) < 60 * 60e3) return;
+  featAiBusy.set(w.id, 1);
+  if (featAiActive >= FEAT_AI_CONCURRENCY) { featAiWait.push(w); return; }
+  runFeatAi(w);
+}
+// 模型偶尔会输出「AI编程助手」这种 5 字或「智编」这种 2 字，统一收口到 4 个字符：
+// 超长的截前 4 个（AI编程助手 → AI编程）；不够 4 个的重试一次，仍不够就放弃、走数据角标兜底。
+function cleanFeatAiRaw(raw) {
+  let s = String(raw || '').replace(/[\r\n\t ]+/g, '').replace(/^[「『“"'']+|[」』”"'']+$/g, '').trim();
+  if (s.length > 4) s = s.slice(0, 4);
+  return validFeatAiText(s) ? s : '';
+}
+function featAiSystemPrompt(strict) {
+  return '你是「造梦橱窗」的编辑。读作品信息，为它取一个短标签，用在首页精选卡上，让人一眼看出它是做什么的。'
+    + (strict
+      ? '只输出标签本身，尽量用四个汉字，例如：智能编程、简历工具、游戏空间；不要少于四个字。'
+      : '只输出 4 个字符，汉字优先（AI、3D 这类公认缩写可各算 1 个字符）。')
+    + '不要标点、空格、引号、emoji、前缀或解释；'
+    + '不要用「新上架」「热门」「推荐」「精选」这类空泛词；只根据给出的信息，不编造功能。';
+}
+async function askFeatAiTag(info, strict, signal) {
+  const r = await fetch('https://open.bigmodel.cn/api/paas/v4/chat/completions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ZHIPU_API_KEY },
+    signal,
+    body: JSON.stringify({
+      model: ZHIPU_MODEL,
+      temperature: 0.1,
+      max_tokens: 32,
+      messages: [
+        { role: 'system', content: featAiSystemPrompt(strict) },
+        { role: 'user', content: info }
+      ]
+    })
+  });
+  if (!r.ok) throw new Error('feat ai http ' + r.status);
+  const data = await r.json();
+  return (((data.choices || [])[0] || {}).message || {}).content || '';
+}
+async function runFeatAi(w) {
+  featAiActive++;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), FEAT_AI_TIMEOUT);
+  try {
+    const info = aiTakeMaterial(w);   // 与一句话点评同一份详情素材（标题/简介/分类/关键词/正文纯文本）
+    if (!info) throw new Error('empty material');
+    let text = cleanFeatAiRaw(await askFeatAiTag(info, false, ctrl.signal));
+    if (!text) text = cleanFeatAiRaw(await askFeatAiTag(info, true, ctrl.signal));
+    if (!text) throw new Error('bad feat tag');
+    w.featAiTag = { text, at: new Date().toISOString() };
+    saveWorks();
+  } catch {
+    featAiFailAt.set(w.id, Date.now());
+  } finally {
+    clearTimeout(timer);
+    featAiActive--;
+    featAiBusy.delete(w.id);
+    pumpFeatAi();
+  }
 }
 
 app.get('/api/featured', (req, res) => {
@@ -18711,7 +18821,9 @@ app.get('/api/featured', (req, res) => {
     pvAll: r.pvAll, uvAll: r.uvAll,
     // featScore 前端不显示，留着是给「这件为什么没上」的排查当依据（口径写在规则气泡里，不算秘密）
     featScore: r.score, featReason: reasonOf(r), featManual: !!r.manual,
-    featTag: featuredTagOf(r.w.id)
+    // featFresh 只给前端「AI 标签还在生成中」时补一次角标用，不参与任何渲染口径
+    featFresh: featuredFreshOf(r, agg, featuredTopWhy(r)),
+    featTag: featuredTagOf(r.w.id), featAiTag: featAiTagOf(r.w)
   }));
   res.json({ days: FEATURED_DAYS, tag: featuredTagCss(), list });
 });
@@ -18735,7 +18847,9 @@ const FEAT_REASONS_SSR = {
   cmt: { text: '话题热议', cls: 'is-cmt', tip: '近 14 天被评论最多的作品之一' },
   tip: { text: '灯火最亮', cls: 'is-tip', tip: '近 14 天收到灯火支持最多的作品之一' },
   uv: { text: '本周热看', cls: 'is-uv', tip: '近 14 天打开人数最多的作品之一' },
-  fresh: { text: '最近新上', cls: 'is-new', tip: '近 14 天刚上架的新作品，还没什么人看过' },
+  // 旧缓存里可能还有 fresh；2026-11-30 起不再让用户看到「最近新上」，先按新晋上榜兜底
+  fresh: { text: '新晋上榜', cls: 'is-new', tip: '综合热度不错，本周新进入精选' },
+  ai: { text: '新晋上榜', cls: 'is-new', tip: 'AI 正在根据作品详情生成标签' },
   new: { text: '新晋上榜', cls: 'is-new', tip: '综合热度不错，本周新进入精选' }
 };
 // 图片地址规则同 app.js 的 imgUrl / imgSet（只认站内 /uploads/，档位只有 400/800/1200/1600）
@@ -18771,6 +18885,9 @@ function ssrFeatReasonHtml(w) {
     const t = featuredTagCss();
     return '<span class="feat-reason" style="color:' + t.color + ';background:' + t.bg + ';border-color:' + t.border + '" title="站长推荐">' + seo.esc(t.text) + '</span>';
   }
+  // 2026-11-30：原来那格「最近新上」换成 AI 四字标签；没生成好时走数据角标兜底
+  const ai = w.featReason === 'ai' ? validFeatAiText(w.featAiTag) : '';
+  if (ai) return '<span class="feat-reason is-new" title="AI 根据作品详情生成的四字标签">' + seo.esc(ai) + '</span>';
   const r = FEAT_REASONS_SSR[w.featReason] || FEAT_REASONS_SSR.new;
   return '<span class="feat-reason ' + r.cls + '" title="' + seo.esc(r.tip) + '">' + r.text + '</span>';
 }
@@ -18820,7 +18937,8 @@ function featuredBootRows(user) {
       pvAll: r.pvAll, uvAll: r.uvAll, favs: pw.favs || 0,
       anonymous: !!pw.anonymous, author: pw.author || '', authorName: pw.authorName || '',
       createdAt: r.w.createdAt, featReason: featuredReasonOf(r, agg), featManual: !!r.manual,
-      featTag: featuredTagOf(r.w.id)
+      featFresh: featuredFreshOf(r, agg, featuredTopWhy(r)),
+      featTag: featuredTagOf(r.w.id), featAiTag: featAiTagOf(r.w)
     };
   });
 }
@@ -21109,6 +21227,10 @@ app.get('/api/works/:id', (req, res) => {
   const vid = user ? 'u:' + user.id : 'ip:' + ipKeyOf(req);
   const mineVote = comments.find(c => c.workId === w.id && c.vote && c.vid === vid);
   const out = { ...publicWork(w, user), introHtml: md.render(w.prompt || ''), myVote: mineVote ? mineVote.vote : null };
+  // 详情统计行的「人数」（2026-11-30）：原来只显示 w.views 一个数字，看不出是多少人反复打开。
+  // 这里下发累计去重访客数，与 w.views（累计打开次数）配成「X 人看过 · Y 次浏览」。
+  // 只给详情接口：列表 500 张卡不背这个字段；uv 口径与榜单「访问人数」同源（账号/本机/设备去重）。
+  out.viewsUv = workPvUv(w.id, 36500).uv;
   // 关注作者（2026-11-15）：详情页作者名后面那颗按钮要的两个数。
   // 只在详情接口下发，列表接口不带——500 张卡每人多两个字段，为了一颗按钮不值得。
   out.authorFollowers = w.userId ? followerCount(w.userId) : 0;
@@ -21876,7 +21998,13 @@ const FIND_PLATFORM = /^(mac|macos|osx|windows|win|ios|ipad|iphone|android|安�
 const FIND_EDGE_FILLER = /^[的了在是和上下我把被就都也还这那个些]|[的了在是和上下我把被就都也还]$/;
 // 滑窗切出来的泛动词：「录音转成文字」会切出「转成」，站里凡是「A 转成 B」都中，
 // 等于把画图软件推给想转录音的人。这类只在滑窗里过滤，用户真搜「生成」照样给。
-const FIND_GENERIC = /^(转成|做成|变成|生成|实现|完成|处理|使用|支持|东西|功能|方式|情况|问题|时候|需要|自动|一键|来看|看看)$/;
+// 2026-11-30 补「整理/清理/管理/查找」：访客问「整理电脑里的重复文件」，滑窗切出
+// 「整理」后满屏都中（画布/压缩 PDF/批量改名），真意图「重复文件」反倒没作品命中，
+// 回复还写成「按『整理』翻了 5 件出来」，看着像找到了其实一件都不对。
+const FIND_GENERIC = /^(转成|做成|变成|生成|实现|完成|处理|使用|支持|东西|功能|方式|情况|问题|时候|需要|自动|一键|来看|看看|整理|清理|管理|查找)$/;
+// 动作词词根开头：「整理电脑里」「转成文字」这类滑窗碎片，动词只是动作不是要找的东西，
+// 挑「访客真正在找什么」的短语时要先从段首剥掉（2026-11-30）。
+const FIND_GENERIC_HEAD = /^(转成|做成|变成|生成|实现|完成|处理|使用|支持|整理|清理|管理|查找)/;
 
 function findCondRules(q) {
   const low = String(q || '').toLowerCase();
@@ -21990,7 +22118,9 @@ function findMatch(list, cond) {
     if (!hit && !catHit && !typeHit) continue;
     s += catHit * 6 + typeHit * 5;
     if (!hit) s -= 4;   // 只靠分类蹭上的排后面：那个分类下的东西未必对得上
-    const rec = { w, s: s + Math.min(score(w) / 500, 3), hitWords, titleHit };
+    // titleHay 留给回复的「沾边」判定：访客真想找的词（如「重复文件」）得在标题/关键词里
+    // 正面出现才算 solid，不能靠「整理」这种动作词在标题蹭中过半就冒充当找到（2026-11-30）。
+    const rec = { w, s: s + Math.min(score(w) / 500, 3), hitWords, titleHit, titleHay };
     if (hit) A.push(rec); else B.push(rec);
   }
   const byScore = (a, b) => b.s - a.s;
@@ -22062,24 +22192,44 @@ app.post('/api/find', async (req, res) => {
     if (longest) hits = findMatch(list, { keywords: [longest] });
   }
 
-  // 回复里引用的词＝排第一那件真正命中的词（不是条件里的全部候选）：
-  // 「按『清理垃圾』翻了 1 件」比「按『能、把录音』」可信得多。短词优先，最多两个。
-  const topHits = hits.length ? hits[0].hitWords : [];
+  // 回复里引用的词＝访客原话里的「意图短语」，不是排第一那件作品碰巧命中的词。
+  // 2026-11-30 站长：旧口径只看 hits[0].hitWords，问「整理电脑里的重复文件」时
+  // 只报「按『整理』翻了 5 件」——「整理」是泛动词、且是切词碎片，根本不是他要找的东西。
+  // 新口径：从原话里剥掉口水词后取最长的那段（「重复文件」），没有再退回命中词。
   // 展示时还原访客原话里的大小写（「AI」别变成「ai」），且同一个词只说一次
   const shownKw = k => {
     const at = q.toLowerCase().indexOf(k);
     return at < 0 ? k : q.slice(at, at + k.length);
   };
-  const kwLabel = [...new Set(topHits.filter(k => k.length >= 2))]
+  const intentRest = String(q || '').toLowerCase()
+    .replace(FIND_STOP, ' ').replace(/[^\w\u4e00-\u9fa5]+/g, ' ').trim();
+  // 意图短语只取最长的一段，且不能是泛动词/平台词/形态名；「有没有记账的小程序」→「记账」
+  // 「整理电脑里的重复文件」→ 段有「整理电脑里」「重复文件」，前者剥掉动作词后剩「电脑里」
+  // 是平台碎片，后者干净 → 取「重复文件」。挑不出来才退回命中词兜底。
+  const intentPhrase = intentRest.split(/\s+/)
+    .map(s => s.replace(FIND_GENERIC_HEAD, ''))
+    .filter(s => s.length >= 2 && !FIND_GENERIC.test(s) && !FIND_PLATFORM.test(s)
+      && !FIND_EDGE_FILLER.test(s)
+      && !orderedCategories().some(c => c.toLowerCase() === s)
+      && !WORK_TYPES.some(t => t.toLowerCase() === s))
+    .sort((a, b) => b.length - a.length)[0] || '';
+  const topHits = hits.length ? hits[0].hitWords : [];
+  const hitLabel = [...new Set(topHits.filter(k => k.length >= 2))]
     .filter(k => !topHits.some(o => o !== k && o.length > k.length && o.includes(k)))
     .sort((a, b) => a.length - b.length).slice(0, 2).map(shownKw).join('、');
+  const kwLabel = intentPhrase ? shownKw(intentPhrase) : hitLabel;
   // 纯分类/形态浏览（「小程序」「效率工具」）没有命中词，就用那个名字说一句
   const shapeLabel = cond.types[0] || cond.categories[0] || '';
   // 全都只在简介里提到关键词：不算找到，只能算沾边，得说出来。
   // 门槛用「过半」而不是「有一件」：搜「录音转成文字」时文卡网标题里有「文字」，
   // 但另外两件只是介绍里带过，这一句「按『文字』翻了 3 件」就是在骗人。
+  // 2026-11-30 再加一道：访客真正想找的词（intentPhrase，如「重复文件」）得有作品正面命中。
+  // 否则「整理电脑里的重复文件」里「整理」在标题蹭中过半，也会说成「翻了 5 件出来」。
   const strongCount = hits.filter(h => h.titleHit).length;
-  const solid = hits.length > 0 && strongCount >= Math.ceil(hits.length / 2);
+  const intentLow = intentPhrase.toLowerCase();
+  const intentStrong = intentLow && hits.some(h => h.titleHay.includes(intentLow));
+  const solid = hits.length > 0 && strongCount >= Math.ceil(hits.length / 2)
+    && (!intentLow || intentStrong);
   if (!solid && hits.length > 2) hits = hits.slice(0, 2);
   // 记一笔「大家拿这句话来找过」（只记话不记人，见 logFind）。放在 reply 之前：
   // 回复怎么写都不影响统计，统计别跟文案逻辑绑在一起。
@@ -24699,12 +24849,17 @@ function commentIsAuthor(c, w) {
 function shapeComment(c, w, user, admin, byId, answeredIds) {
   // 匿名评论的 username 就是访客自己填的昵称，不能再拿它去对账号（可能撞名）
   const showName = c.anon ? c.username : displayNameOf(c.username);
+  // 2026-11-30：评论昵称要能点进站内主页，头像/主页同样只认「实名 + 账号还在」，
+  // 匿名昵称撞上账号名也不能乱跳。查一次复用，别让头像和链接的口径分叉。
+  const account = c.anon ? null : userByName(c.username);
   return {
     id: c.id,
     username: c.username,
     displayName: showName,
     // 头像只给实名楼层：匿名楼层的 username 是访客随手填的字，撞上某个账号名就会串头像
-    avatar: c.anon ? '' : avatarUrlOf(userByName(c.username)),
+    avatar: account ? avatarUrlOf(account) : '',
+    // 有账号才给 /u/ 跳板；id 优先（个性地址变了也不会断链），老号没有 id 才退回账号名
+    authorRef: account ? (account.id || account.username) : '',
     text: c.text,
     createdAt: c.createdAt,
     parentId: c.parentId || null,
@@ -31027,12 +31182,13 @@ function saveGiftSoon() {
     writeJSON('gift-codes.json', giftStore);
   }, 500);
 }
-// 去掉空格/连字符并转大写：用户粘「DM-ABCD-EFGH」或「dmabcdefgh」都能兑
-function normGiftCode(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
-// 生成 XX-XXXX-XXXX，去掉易混淆的 I O 0 1；前缀是渠道（VX=V2EX / GZ=公众号），没配渠道用 DM
-const GIFT_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+// 去掉空格/连字符并转小写：用户粘「dm-abcd-efgh」或「DM-ABCD-EFGH」都能兑
+// 2026-11-30 站长口径：后台生成/展示小写，校验不区分大小写；旧大写码归一化后同样能兑。
+function normGiftCode(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
+// 生成 xx-xxxx-xxxx，去掉易混淆的 i o 0 1；前缀是渠道（vx=V2EX / gz=公众号），没配渠道用 dm
+const GIFT_ALPHABET = 'abcdefghjklmnpqrstuvwxyz23456789';
 function newGiftCode(prefix) {
-  const pre = /^[A-Z0-9]{2}$/.test(String(prefix || '')) ? prefix : 'DM';
+  const pre = /^[a-z0-9]{2}$/.test(String(prefix || '')) ? prefix : 'dm';
   const pick = () => GIFT_ALPHABET[crypto.randomInt(GIFT_ALPHABET.length)];
   let s;
   do {
@@ -31101,7 +31257,7 @@ app.post('/api/gift/redeem', (req, res) => {
   usedBy.push({ uid: user.id, at: new Date().toISOString() });
   saveGiftSoon();
   const points = addPoints(user.id, act.points, 'gift');
-  // 渠道＝活动上配的 fr；没配就从码前缀认（VX-… / GZ-…）。两条路都落到用户 acqFr 上
+  // 渠道＝活动上配的 fr；没配就从码前缀认（vx-… / gz-…）。两条路都落到用户 acqFr 上
   const channel = creditFrRedeem(user, act.fr || frOfGiftCode(code.code));
   addNotice(user.id, {
     kind: 'points',
@@ -31159,12 +31315,12 @@ app.post('/api/admin/gift', requireAdmin, (req, res) => {
     if (custom && giftStore.codes.some(c => normGiftCode(c.code) === custom)) {
       return res.status(400).json({ error: '这个口令已经被别的活动占用了，换一个' });
     }
-    const code = custom ? String(b.code).trim().toUpperCase() : newGiftCode(fr ? frShortOf(fr) : 'DM');
+    const code = custom ? String(b.code).trim().toLowerCase() : newGiftCode(fr ? frShortOf(fr) : 'dm');
     giftStore.codes.push({ code, activityId: act.id, maxUses: count, usedBy: [], createdAt: act.createdAt });
     made.push(code);
   } else {
-    // 批量码带上渠道前缀：VX-… 一眼能看出是 V2EX 发的，兑换时也能靠前缀认渠道
-    const prefix = fr ? frShortOf(fr) : 'DM';
+    // 批量码带上渠道前缀：vx-… 一眼能看出是 V2EX 发的，兑换时也能靠前缀认渠道
+    const prefix = fr ? frShortOf(fr) : 'dm';
     for (let i = 0; i < count; i++) {
       const code = newGiftCode(prefix);
       giftStore.codes.push({ code, activityId: act.id, maxUses: 1, usedBy: [], createdAt: act.createdAt });
@@ -31215,7 +31371,8 @@ app.get('/api/admin/gift/:id/codes', requireAdmin, (req, res) => {
   if (!act) return res.status(404).json({ error: '活动不存在' });
   const um = new Map(users.map(u => [u.id, displayNameOf(u.username)]));
   res.json(giftStore.codes.filter(c => c.activityId === act.id).map(c => ({
-    code: c.code,
+    // 2026-11-30：历史数据里的大写码在后台也按小写展示；兑换校验不区分大小写，不影响老码。
+    code: String(c.code || '').toLowerCase(),
     maxUses: c.maxUses || 1,
     used: (c.usedBy || []).length,
     usedBy: (c.usedBy || []).map(u => ({ name: um.get(u.uid) || '(已注销账号)', at: u.at }))
