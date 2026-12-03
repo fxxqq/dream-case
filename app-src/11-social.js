@@ -1,0 +1,2753 @@
+let blockedTab = 'works'; // 当前停在哪个标签：works 作品 / users 作者
+
+async function openBlockedList(tab) {
+  if (!state.user) { openAuth('login'); return; }
+  blockedTab = tab || blockedTab;
+  const box = $('blockedList');
+  const ubox = $('blockedUserList');
+  $('blockedTabWorks').classList.toggle('is-on', blockedTab === 'works');
+  $('blockedTabUsers').classList.toggle('is-on', blockedTab === 'users');
+  $('blockedTabWorks').onclick = () => openBlockedList('works');
+  $('blockedTabUsers').onclick = () => openBlockedList('users');
+  box.style.display = blockedTab === 'works' ? '' : 'none';
+  ubox.style.display = blockedTab === 'users' ? '' : 'none';
+  $('closeBlocked').onclick = () => hideModal(blockedModal);
+  bindMaskClose(blockedModal, () => hideModal(blockedModal));
+  showModal(blockedModal);
+  if (blockedTab === 'works') loadBlockedWorks(box); else loadBlockedUsers(ubox);
+}
+
+async function loadBlockedWorks(box) {
+  box.innerHTML = '<div class="blocked-empty">加载中…</div>';
+  try {
+    const list = await (await fetch('/api/blocked')).json();
+    if (!Array.isArray(list)) { box.innerHTML = '<div class="blocked-empty">加载失败，请稍后重试</div>'; return; }
+    if (!list.length) { box.innerHTML = '<div class="blocked-empty">还没有屏蔽任何作品</div>'; return; }
+    box.innerHTML = list.map(w => `
+      <div class="blocked-item" data-id="${escapeHtml(w.id)}">
+        <img src="${escapeHtml(w.thumb)}" alt="${escapeHtml(w.title)}" loading="lazy" />
+        <div class="blocked-main">
+          <div class="blocked-title">${escapeHtml(w.title)}</div>
+          <div class="blocked-meta">${escapeHtml(typeText(w))} · ${escapeHtml(aname(w))}</div>
+        </div>
+        <button type="button" class="btn-ghost blocked-undo" data-id="${escapeHtml(w.id)}">恢复显示</button>
+      </div>`).join('');
+    box.querySelectorAll('.blocked-undo').forEach(btn => {
+      btn.onclick = () => unblockWork(btn.dataset.id, btn);
+    });
+  } catch {
+    box.innerHTML = '<div class="blocked-empty">加载失败，请稍后重试</div>';
+  }
+}
+
+async function loadBlockedUsers(box) {
+  box.innerHTML = '<div class="blocked-empty">加载中…</div>';
+  try {
+    const list = await (await fetch('/api/blocked-users')).json();
+    if (!Array.isArray(list)) { box.innerHTML = '<div class="blocked-empty">加载失败，请稍后重试</div>'; return; }
+    if (!list.length) { box.innerHTML = '<div class="blocked-empty">还没有拉黑任何作者</div>'; return; }
+    box.innerHTML = list.map(u => `
+      <div class="blocked-item" data-name="${escapeHtml(u.username)}">
+        <span class="blocked-avatar">${ic('user', 22)}</span>
+        <div class="blocked-main">
+          <div class="blocked-title">@${escapeHtml(u.nickname)}</div>
+          <div class="blocked-meta">现有 ${u.works} 件作品对你隐藏（含以后新发的）</div>
+        </div>
+        <button type="button" class="btn-ghost blocked-undo" data-name="${escapeHtml(u.username)}">取消拉黑</button>
+      </div>`).join('');
+    box.querySelectorAll('.blocked-undo').forEach(btn => {
+      btn.onclick = () => unblockUser(btn.dataset.name, btn);
+    });
+  } catch {
+    box.innerHTML = '<div class="blocked-empty">加载失败，请稍后重试</div>';
+  }
+}
+
+async function unblockUser(name, btn) {
+  btn.disabled = true;
+  btn.textContent = '恢复中…';
+  try {
+    const res = await fetch(`/api/users/${encodeURIComponent(name)}/block`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: false })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || '操作失败');
+    state.blockedUsers = Array.isArray(data.blockedUsers) ? data.blockedUsers : state.blockedUsers;
+    renderAuthBox();
+    const item = btn.closest('.blocked-item');
+    if (item) item.remove();
+    const box = $('blockedUserList');
+    if (box && !box.querySelector('.blocked-item')) box.innerHTML = '<div class="blocked-empty">还没有拉黑任何作者</div>';
+    showToast(`已取消拉黑 @${name}，TA 的作品恢复显示`, undefined, 'ok');
+    if (!location.pathname.startsWith('/w/')) route();
+  } catch (err) {
+    btn.disabled = false;
+    btn.textContent = '取消拉黑';
+    showToast(err.message, undefined, 'err');
+  }
+}
+
+async function unblockWork(id, btn) {
+  btn.disabled = true;
+  btn.textContent = '恢复中…';
+  try {
+    const res = await fetch(`/api/works/${id}/block`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: false })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || '操作失败');
+    state.blocked = Array.isArray(data.blocked) ? data.blocked : state.blocked;
+    renderAuthBox();
+    const item = btn.closest('.blocked-item');
+    if (item) item.remove();
+    const box = $('blockedList');
+    if (box && !box.querySelector('.blocked-item')) box.innerHTML = '<div class="blocked-empty">还没有屏蔽任何作品</div>';
+    showToast('已恢复显示', undefined, 'ok');
+    if (!location.pathname.startsWith('/w/')) route();
+  } catch (err) {
+    btn.disabled = false;
+    btn.textContent = '恢复显示';
+    showToast(err.message, undefined, 'err');
+  }
+}
+
+// ---------- 顶部交互 ----------
+// 我的收藏：独立页面 /favs（2026-11-12 从首页「只看收藏」过滤态收编成专属路由）。
+// 收藏跟着账号走，未登录先登录。
+// ---------- 关注创作者（2026-11-15） ----------
+// 一颗按钮在三个地方出现：作者页 / 作品详情作者行 / 「我关注的」列表。
+// 口径：按钮只表达「我和这位作者的关系」，粉丝数一律用服务端回传的 followers 校准——
+// 前端自己加减，两个标签页同时操作就会算错，而且只有服务端知道这期间有没有别人关注/取关。
+function paintFollowBtn(btn, following, followers, label) {
+  if (!btn) return;
+  const n = Number(followers) || 0;
+  const off = escapeHtml(label || '关注');
+  const on = label ? '已' + off : '已关注';
+  btn.classList.toggle('is-on', !!following);
+  btn.setAttribute('aria-pressed', following ? 'true' : 'false');
+  btn.title = following ? '已关注：他发新作品会在站内消息里提醒你，再点一下取消' : '关注后，他发新作品会在站内消息里提醒你';
+  btn.innerHTML = following
+    ? `<i class="ico" data-ico="check"></i> ${on}${n ? `<span class="fb-num">${fmtStatNum(n)}</span>` : ''}`
+    : `<i class="ico" data-ico="plus"></i> ${off}${n ? `<span class="fb-num">${fmtStatNum(n)}</span>` : ''}`;
+  try { if (window.Icons && Icons.hydrate) Icons.hydrate(btn); } catch { /* 图标脚本没加载就裸文字 */ }
+}
+// 关注 / 取关：动作由按钮当前状态决定，界面以服务端返回的 following/followers 为准
+async function toggleFollow(ref, btn, label) {
+  if (!state.user) {
+    openAuth('login');
+    showToast('登录后才能关注创作者');
+    return null;
+  }
+  if (btn && btn.dataset.busy === '1') return null;
+  const on = btn ? btn.classList.contains('is-on') : false;
+  if (btn) btn.dataset.busy = '1';
+  try {
+    const r = await fetch('/api/authors/' + encodeURIComponent(ref) + '/follow', {
+      method: on ? 'DELETE' : 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}'
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      showToast(d.error || '操作失败，稍后再试');
+      return null;
+    }
+    paintFollowBtn(btn, d.following, d.followers, label);
+    // 2026-12-01：作品详情标题行和右栏作者名片各有一颗关注按钮，之前只刷被点的那颗，
+    // 于是出现「右边已关注、左边还是关注」。按 data-follow-ref 把同作者的详情按钮一起校准；
+    // 只认 .detail-follow，作者页/书架上的同名按钮不走这条，免得误刷成另一套样式。
+    if (btn && btn.dataset.followRef) {
+      document.querySelectorAll('.detail-follow[data-follow-ref]').forEach(other => {
+        if (other !== btn && other.dataset.followRef === btn.dataset.followRef) {
+          paintFollowBtn(other, d.following, d.followers);
+        }
+      });
+    }
+    // 个人中心那颗数字跟着动；只在真的变了的时候动（重复关注同一个人的 changed 是 false）
+    if (d.changed && state.user && typeof state.user.followingCount === 'number') {
+      state.user.followingCount = Math.max(0, state.user.followingCount + (d.following ? 1 : -1));
+    }
+    showToast(d.following ? '已关注，他发新作品会通知你' : '已取消关注');
+    return d;
+  } catch (e) {
+    showToast('网络不稳，稍后再试');
+    return null;
+  } finally {
+    if (btn) delete btn.dataset.busy;
+  }
+}
+
+// /following 页：一行一位作者（头像 / 名字 / 粉丝数 / 最近一件作品 / 已关注按钮）。
+// 按「最近更新」排——没有动态流算法，就用排序表达「谁还在更新」，比随机排列有用得多。
+async function loadFollowPage() {
+  const box = $('followList'), empty = $('followEmpty');
+  if (!box || !empty) return;
+  if (!state.user) {
+    box.innerHTML = '';
+    empty.style.display = 'block';
+    return;
+  }
+  box.innerHTML = dmLoadHtml('正在整理你关注的人…');
+  empty.style.display = 'none';
+  try {
+    const d = await (await fetch('/api/me/following', { cache: 'no-store' })).json();
+    const items = Array.isArray(d.items) ? d.items : [];
+    if (!items.length) {
+      box.innerHTML = '';
+      empty.style.display = 'block';
+      return;
+    }
+    box.innerHTML = items.map(it => `
+      <div class="fl-row">
+        ${avaHtml(it.displayName, it.avatar, 'fl-ava', false, it.name)}
+        <a class="fl-main" href="${escapeHtml(it.path)}" data-nav>
+          <span class="fl-name">@${escapeHtml(it.displayName)}${it.followers ? `<span class="fl-fans">${fmtStatNum(it.followers)} 人关注</span>` : ''}</span>
+          <span class="fl-latest">${it.latest
+            ? `最近：《${escapeHtml(it.latest.title)}》· ${fmtNoticeTime(it.latest.createdAt)}`
+            : '还没有公开作品'}</span>
+        </a>
+        <button type="button" class="fl-follow is-on" data-ref="${escapeHtml(it.name)}">已关注</button>
+      </div>`).join('');
+    box.querySelectorAll('.fl-follow').forEach(b => {
+      b.onclick = async () => {
+        const r = await toggleFollow(b.dataset.ref, b);
+        if (!r) return;
+        if (!r.following) {
+          const row = b.closest('.fl-row');
+          if (row) row.remove();
+          if (!box.children.length) empty.style.display = 'block';
+        } else {
+          b.textContent = '已关注';
+        }
+      };
+    });
+  } catch (e) {
+    box.innerHTML = '';
+    empty.style.display = 'block';
+    showToast('没拉到你关注的列表，稍后再试');
+  }
+}
+
+function toggleFavorites() {
+  if (!state.user) {
+    openAuth('login');
+    showToast('登录后可查看你的收藏');
+    return;
+  }
+  // 2026-12-02：从酒馆进收藏直接落「帖子」栏——站长就是在帖子页收藏后找不到入口的；
+  // 其他地方（我的页 tiles、首页）维持默认作品栏，别把老习惯全改掉。
+  const fromBar = location.pathname === '/bar' || /^\/bar\//.test(location.pathname);
+  const tab = fromBar ? 'posts' : 'works';
+  if (location.pathname !== '/favs') navigate('/favs' + (fromBar ? '?tab=posts' : ''));
+  else showFavTab(tab);
+}
+
+// 我的点赞：独立页面 /likes（与 /favs 同一批改造）。
+// 点赞跟身份走（like-dedup），登录后跨设备同步；游客的赞只存本地，服务端不认识
+function toggleLiked() {
+  if (!state.user) {
+    openAuth('login');
+    showToast('登录后可查看你点赞的作品');
+    return;
+  }
+  if (location.pathname !== '/likes') navigate('/likes');
+  else loadLikedPage();
+}
+
+// /favs 页列表：服务端 fav=1 过滤，再按 state.favs 的收藏时间倒序重排（与原首页过滤同一口径）。
+// 卡片/列表行复用首页的 cardHtml / listHtml，收藏星、分享、屏蔽等交互由 bindCards 统一接管
+async function loadFavPage() {
+  const g = $('favGallery'), em = $('favEmpty');
+  if (!g) return;
+  g.innerHTML = dmLoadHtml('正在点亮橱窗…');
+  g.classList.remove('list-mode', 'noimg-mode');
+  em.style.display = 'none';
+  try {
+    let items = [];
+    if (state.user) {
+      const all = await (await fetch('/api/works?fav=1&pageSize=all&sort=latest', { cache: 'no-store' })).json();
+      const map = new Map((all.items || []).map(w => [w.id, w]));
+      items = (state.favs || []).map(id => map.get(id)).filter(Boolean);
+    }
+    g.innerHTML = items.map(w => isRowView()
+      ? listHtml(w, { collPick: true }) : cardHtml(w, { collPick: true })).join('');
+    syncViewClass(g);
+    bindCards(g);
+    em.style.display = items.length ? 'none' : 'block';
+    // 合集浮层的「已加入」态要读完整作品列表；只这张页用，别在初始化时全局拉
+    if (state.user) myCollections(true).catch(() => {});
+  } catch {
+    g.innerHTML = '';
+    em.style.display = 'block';
+    showToast('加载失败，请检查网络或服务状态', undefined, 'err');
+  }
+}
+
+// 我的收藏·帖子栏（2026-12-01）：拉 /api/me/fav-posts，把收藏的闲聊 / 想法铺成紧凑卡片。
+// 跟作品栏不同——帖子没有封面网格，用一列行卡更像酒馆里的阅读感；点卡片进 /bar/:id 阅读页。
+// 卡片右侧一颗 ★ 直接取消收藏（复用 toggleBarFav，取消后本页当场摘掉）。
+function favPostCard(it) {
+  const kind = it.kind === 'idea' ? 'idea' : 'post';
+  const item = it.item || {};
+  const id = escapeHtml(item.id);
+  const who = escapeHtml(item.author || '匿名');
+  const avatar = item.authorAvatar || '';
+  const ref = item.authorRef || item.author || '';
+  const when = item.createdAt ? wishWhen(item.createdAt) : '';
+  const badge = kind === 'idea' ? '<span class="fav-post-tag">想法</span>' : '<span class="fav-post-tag is-chat">闲聊</span>';
+  // 想法有标题；闲聊正文截断一行
+  const title = kind === 'idea' ? escapeHtml(item.title || '') : escapeHtml((item.text || '').slice(0, 80));
+  return `<div class="fav-post" data-id="${id}" data-kind="${kind}">
+    <div class="fav-post-head">
+      ${avaHtml(item.author, avatar, 'fav-post-ava', false, ref)}
+      <span class="fav-post-who">${who}</span>
+      <span class="fav-post-when">${escapeHtml(when)}</span>
+      ${badge}
+    </div>
+    <button type="button" class="fav-post-title" data-open-post="${id}">${title || '（无正文）'}</button>
+    <div class="fav-post-foot">
+      <button type="button" class="br-stat br-stat-btn br-fav is-on" data-bar-fav="${kind}" data-bar-fav-id="${id}"
+        aria-pressed="true" title="已收藏，再点一次取消">${barFavLabel(true, item.favCount)}</button>
+      <button type="button" class="br-stat br-stat-btn" data-open-post="${id}">打开 ›</button>
+    </div>
+  </div>`;
+}
+function paintFavPostsEmpty() {
+  const list = $('favPostsList'), em = $('favPostsEmpty');
+  if (!em) return;
+  const count = list ? list.querySelectorAll('.fav-post').length : 0;
+  em.style.display = count ? 'none' : 'block';
+}
+async function loadFavPosts() {
+  const list = $('favPostsList'), em = $('favPostsEmpty');
+  if (!list) return;
+  list.innerHTML = '<div class="fav-post-loading">正在翻你的收藏…</div>';
+  if (em) em.style.display = 'none';
+  if (!state.user) {
+    list.innerHTML = '';
+    if (em) em.style.display = 'block';
+    return;
+  }
+  try {
+    const d = await (await fetch('/api/me/fav-posts', { cache: 'no-store' })).json();
+    const items = Array.isArray(d.items) ? d.items : [];
+    list.innerHTML = items.map(favPostCard).join('');
+    paintFavPostsEmpty();
+  } catch {
+    list.innerHTML = '';
+    if (em) em.style.display = 'block';
+    showToast('加载失败，请检查网络或服务状态', undefined, 'err');
+  }
+}
+// 收藏帖子栏的点击：打开 → 进阅读页；取消收藏 → toggleBarFav（内部会摘卡片）。
+// 2026-12-02：同一套行卡现在出现在 /favs 和个人主页收藏 tab 两处，两个容器都绑；
+// 都是静态节点，绑一次即可（_favPostBound 防重），列表重绘不影响委托。
+function bindFavPostsList() {
+  document.querySelectorAll('#favPostsList, #authorFavPostsList').forEach(list => {
+    if (list._favPostBound) return;
+    list._favPostBound = 1;
+    list.addEventListener('click', e => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      if (btn.dataset.barFav) { toggleBarFav(btn.dataset.barFav, btn.dataset.barFavId, btn); return; }
+      if (btn.dataset.openPost) { route('/bar/' + encodeURIComponent(btn.dataset.openPost)); return; }
+    });
+  });
+}
+
+// /likes 页列表：服务端 liked=1 过滤 + 点赞时间倒序（like-dedup 按账号去重，like-log 供排序）
+async function loadLikedPage() {
+  const g = $('likeGallery'), em = $('likeEmpty');
+  if (!g) return;
+  g.innerHTML = dmLoadHtml('正在点亮橱窗…');
+  g.classList.remove('list-mode', 'noimg-mode');
+  em.style.display = 'none';
+  try {
+    let items = [];
+    if (state.user) {
+      const data = await (await fetch('/api/works?liked=1&pageSize=all', { cache: 'no-store' })).json();
+      items = data.items || [];
+    }
+    g.innerHTML = items.map(w => isRowView() ? listHtml(w) : cardHtml(w)).join('');
+    syncViewClass(g);
+    bindCards(g);
+    em.style.display = items.length ? 'none' : 'block';
+  } catch {
+    g.innerHTML = '';
+    em.style.display = 'block';
+    showToast('加载失败，请检查网络或服务状态', undefined, 'err');
+  }
+}
+
+/* ---------- 最近查看过的作品：只存本机，不跟账号走 ----------
+   （2026-11-30）站长要「最近查看过的作品」。跟收藏的区别是：收藏是主动挑的、跟账号跨设备；
+   最近查看是浏览痕迹，谁用这台设备谁看得到，换设备就没有——所以刻意不碰服务端接口。
+   只存 id + 时间戳，作品详情展示时现拉；作品下架后映射不到，自然从列表里消失。 */
+const RECENT_WORKS_KEY = 'dm_recent_works';
+const RECENT_WORKS_MAX = 20;
+function readRecentWorks() {
+  try {
+    const list = JSON.parse(localStorage.getItem(RECENT_WORKS_KEY) || '[]');
+    return Array.isArray(list)
+      ? list.filter(x => x && typeof x.id === 'string').slice(0, RECENT_WORKS_MAX)
+      : [];
+  } catch { return []; }
+}
+function pushRecentWork(id) {
+  if (!id) return;
+  const now = Date.now();
+  const list = readRecentWorks().filter(x => x.id !== id);   // 重复打开只把这条挪到最前
+  list.unshift({ id: String(id), at: now });
+  try { localStorage.setItem(RECENT_WORKS_KEY, JSON.stringify(list.slice(0, RECENT_WORKS_MAX))); } catch { /* 隐私模式存不了，不影响浏览 */ }
+}
+function clearRecentWorks() {
+  try { localStorage.removeItem(RECENT_WORKS_KEY); } catch { /* 隐私模式无视 */ }
+}
+
+/* ---------- 搜索下拉：最近搜索 / 在搜这些 ---------- */
+const SEARCH_HIST_KEY = 'dm_search_hist';
+const SEARCH_HIST_MAX = 8;
+
+function readSearchHistory() {
+  try {
+    const list = JSON.parse(localStorage.getItem(SEARCH_HIST_KEY) || '[]');
+    return Array.isArray(list)
+      ? list.filter(w => typeof w === 'string' && w.trim()).slice(0, SEARCH_HIST_MAX)
+      : [];
+  } catch { return []; }
+}
+
+function writeSearchHistory(list) {
+  try { localStorage.setItem(SEARCH_HIST_KEY, JSON.stringify(list.slice(0, SEARCH_HIST_MAX))); } catch { /* 隐私模式下存不了，不影响搜索 */ }
+}
+
+function pushSearchHistory(word) {
+  const w = String(word || '').trim();
+  if (!w) return;
+  const list = readSearchHistory().filter(x => x !== w);
+  list.unshift(w);
+  writeSearchHistory(list);
+}
+
+// 热词用站点真实分类（按作品数排序），不是拍脑袋编的词，点进去一定有内容
+function hotSearchWords() {
+  const cats = CATEGORIES.filter(c => c && c !== '全部');
+  const ranked = cats.slice().sort((a, b) => (catCounts[b] || 0) - (catCounts[a] || 0));
+  // 2026-11-25 收敛：下拉里 7 个紫色胶囊太满，减到 5 个中性词条
+  const out = ranked.filter(c => (catCounts[c] || 0) > 0).slice(0, 5);
+  const base = out.length ? out : (cats.length ? cats.slice(0, 5) : ['效率工具', '内容创作', '开发工具']);
+  // 2026-11-29 站长：补一个真实有结果的搜索词，站内有 5 件相关作品
+  return base.includes('短剧生成') ? base : [...base, '短剧生成'];
+}
+
+// 搜索 = 一次全局查询：顺手把场景/形态/分类/开源/时间筛选复位。
+// 不复位的话，上次筛着「学习教育」再搜「小程序」会得到 0 条——看着像搜不到，其实是被筛选挡住了。
+function resetListFilters() {
+  state.scene = '全部';
+  state.category = '全部';
+  state.type = '全部';
+  state.openSource = '全部';
+  state.range = '全部';
+  state.payment = '全部';
+  renderFilters();
+}
+
+function applySearch(word) {
+  const q = String(word || '').trim();
+  state.q = q;
+  syncSearchClearBtn();   // 搜出结果就给「清空搜索」留出口，别让人困在「搜索「XX」共 N 件」里
+  // 搜索词同步回头部输入框：从酒馆热搜榜等外部入口发起的搜索不走输入框，
+  // 不补这一下的话结果页搜着「多少度」、点开搜索层框里却是空的（手机端尤其明显）
+  const searchInp = $('searchInput');
+  if (searchInp && searchInp.value.trim() !== q) searchInp.value = q;
+  if (q) { resetListFilters(); wanderBreakoutLatest(); }   // 搜索结果按最新排，随便逛逛不认识关键词
+  if (location.pathname !== '/') navigate('/'); else loadWorks();
+}
+
+// 列表标题旁的「清空搜索」只在有搜索词时露出；标题在 loadWorks 里改写，那里也各调一次
+function syncSearchClearBtn() {
+  const btn = $('listClearSearch');
+  if (btn) btn.hidden = !state.q;
+}
+
+// 2026-11-30 站长反馈：搜索结果页没法清空；下拉里「最近搜索·清空」又只清历史词条，
+// 下方列表还停在「搜索「女装试穿网站」共 1 件」。两个出口统一走这里——
+// 内存词、输入框、地址栏 ?q=、下方列表一起复位，少一处都会「看着清了其实没清」。
+function clearCurrentSearch(opts = {}) {
+  const input = $('searchInput');
+  const hadUrlQ = new URLSearchParams(location.search).has('q');
+  if (!state.q && !(input && input.value.trim()) && !hadUrlQ) return;
+  state.q = '';
+  if (input) input.value = '';
+  if (hadUrlQ) {
+    try {
+      const u = new URL(location.href);
+      u.searchParams.delete('q');   // ?q= 不清的话一刷新又回到搜索结果
+      history.replaceState({}, '', u.pathname + u.search + u.hash);
+    } catch { /* 地址栏不可写（file:// 等）时不影响内存态 */ }
+  }
+  syncSearchClearBtn();
+  setTitle('');
+  renderSearchDidYouMean(null);
+  if (location.pathname === '/') loadWorks();   // 排序/筛选留着用户当前的选择，只撤掉关键词
+  if (opts.toast) showToast('已清空搜索，列表恢复全部作品');
+}
+
+// 「你是不是想搜「记账」」：服务端在「靠拼音才命中」或「靠同音白字才命中」时给的提示。
+// 有就显示在列表标题旁边，没有就藏起来（换分类、翻页、清空搜索时都会走到这里）。
+function renderSearchDidYouMean(sg) {
+  const btn = $('searchDidYouMean');
+  if (!btn) return;
+  const text = sg && sg.text ? String(sg.text) : '';
+  if (!text || text === state.q) {
+    btn.hidden = true;
+    btn.dataset.kw = '';
+    btn.textContent = '';
+    return;
+  }
+  btn.hidden = false;
+  btn.dataset.kw = text;
+  btn.textContent = `你是不是想搜「${text}」`;
+}
+
+// 2026-11-30 站长：热词/历史词条点一下只把词填进搜索框、把结果列进下拉，
+// 不再走 applySearch 换下方列表——中间隔着「本周精选」，列表悄悄换了用户根本看不见。
+// 跟同一天的「搜索」按钮/回车口径保持一致（见 heroSearchGo 委托）。
+// 真要系统浏览下方带筛选栏的完整列表，走下拉底部的「查看全部结果」（明确切视图）。
+function showKeywordInSuggest(kw) {
+  const input = $('searchInput');
+  const q = String(kw || '').trim();
+  if (!input || !q) return;
+  input.value = q;
+  pushSearchHistory(q);
+  // 手机端输入框收在放大镜覆盖层里，不开覆盖层则下拉跟着一起藏在页面外
+  const inner = document.querySelector('.header-inner');
+  if (inner) inner.classList.add('search-open');
+  if (typeof input._sgOpen === 'function') input._sgOpen(true);
+  else { const panel = $('searchSuggest'); if (panel) panel.hidden = false; }
+  input.focus();
+}
+
+// 首页「大家在找」：词条是异步插进来的，绑在容器上（代理一次就够）
+function setupHeroHot() {
+  const box = $('heroHotList');
+  if (!box) return;
+  box.addEventListener('click', e => {
+    const b = e.target.closest('button[data-kw]');
+    if (!b) return;
+    e.stopPropagation();  // 别让「点面板外关闭」把刚打开的下拉又收掉
+    showKeywordInSuggest(b.dataset.kw);
+  });
+}
+
+function setupSearchSuggest() {
+  const input = $('searchInput');
+  const panel = $('searchSuggest');
+  if (!input || !panel) return;
+
+  // 2026-11-25 站长拍板：输入框搬回 hero 后够长，完整提示常驻默认，不再聚焦才换文案。
+  // HTML 里 placeholder 已写全，这里不再改它；下拉建议仍只在聚焦时展开。
+
+  const resultsBlock = $('sgResultsBlock');
+  const resultsBox = $('sgResults');
+  const resultCount = $('sgResultCount');
+  const viewAllBlock = $('sgViewAllBlock');
+  const histBlock = $('sgHistBlock');
+  const hotBlock = $('sgHotBlock');
+  let sugTimer = null, sugSeq = 0;
+  // 2026-11-27：下拉里先给 8 条，滚到底再翻下一页（同一个 /api/works，排序口径不变）。
+  // 切词 / 清空 / 关面板都让旧请求作废，避免慢响应把上一批结果塞回来。
+  const SG_PAGE_SIZE = 8;
+  let sgQuery = '', sgPage = 0, sgTotal = 0, sgMore = false, sgLoading = false, sgSeen = new Set();
+  const resetSg = q => {
+    sgQuery = q || ''; sgPage = 0; sgTotal = 0; sgMore = false; sgLoading = false; sgSeen = new Set();
+  };
+  const sgFoot = () => {
+    let el = resultsBox && resultsBox.querySelector('.sg-r-foot');
+    if (!el && resultsBox) {
+      el = document.createElement('div');
+      el.className = 'sg-r-foot';
+      resultsBox.appendChild(el);
+    }
+    return el;
+  };
+  const clearSgFoot = () => {
+    const el = resultsBox && resultsBox.querySelector('.sg-r-foot');
+    if (el) el.remove();
+  };
+
+  const chip = (word, hot) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.kw = word;
+    b.className = hot ? 'sg-hot' : '';
+    b.textContent = word;
+    return b;
+  };
+
+  // 空框默认态：最近搜索 + 在搜这些，不占位置给结果
+  const render = () => {
+    sugSeq++; resetSg('');   // 清空后，还没回来的旧搜索结果不能再冒出来
+    const hist = readSearchHistory();
+    if (histBlock) histBlock.hidden = !hist.length;
+    if (hotBlock) hotBlock.hidden = false;
+    if (resultsBlock) resultsBlock.hidden = true;
+    if (resultsBox) resultsBox.textContent = '';
+    if (resultCount) resultCount.textContent = '';
+    if (viewAllBlock) viewAllBlock.hidden = true;
+    const histBox = $('sgHist');
+    if (histBox) {
+      histBox.textContent = '';
+      hist.forEach(w => histBox.appendChild(chip(w, false)));
+    }
+    const hotBox = $('sgHot');
+    if (hotBox) {
+      hotBox.textContent = '';
+      hotSearchWords().forEach(w => hotBox.appendChild(chip(w, true)));
+    }
+  };
+
+  // 边打边搜：命中作品一行一件列在输入框下，点一下进详情。
+  // 2026-11-26 站长：下方隔着「本周精选」，搜索结果根本看不见——不再靠下面那张列表。
+  const resultRow = w => {
+    const a = document.createElement('a');
+    a.className = 'sg-result';
+    a.href = '/w/' + encodeURIComponent(w.id);
+    const name = w.titleName || w.title || '';
+    const sub = [w.authorName || '', (w.categories && w.categories[0]) || ''].filter(Boolean).join(' · ');
+    const thumb = w.thumb
+      ? `<img class="sg-r-thumb" src="${escapeHtml(imgUrl(w.thumb, 400))}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()" />`
+      : `<span class="sg-r-thumb sg-r-thumb-empty">${escapeHtml((name || '·').slice(0, 1))}</span>`;
+    a.innerHTML = `${thumb}<span class="sg-r-body"><span class="sg-r-title">${escapeHtml(name)}</span>${sub ? `<span class="sg-r-sub">${escapeHtml(sub)}</span>` : ''}</span><span class="sg-r-arrow" aria-hidden="true">›</span>`;
+    return a;
+  };
+
+  // 拉一页：append=false 是新词（清空旧结果重画），append=true 是触底续页。
+  // 与首页列表同一个接口、同一套搜索排序，别在这里另写一套打分。
+  const requestPage = async (q, page, append, seq) => {
+    if (!resultsBox || seq !== sugSeq || panel.hidden) return;
+    sgLoading = true;
+    let foot = sgFoot();
+    if (foot) {
+      foot.className = 'sg-r-foot sg-r-loading';
+      foot.textContent = append ? '接着翻…' : '翻一翻…';
+      if (append) resultsBox.scrollTop = resultsBox.scrollHeight; // 让加载提示露出来
+    }
+    try {
+      const r = await fetch('/api/works?q=' + encodeURIComponent(q) + '&page=' + page + '&pageSize=' + SG_PAGE_SIZE, { cache: 'no-store' });
+      const d = await r.json();
+      if (seq !== sugSeq || panel.hidden) return;
+      const items = (d && d.items) || [];
+      sgTotal = (d && d.total) || 0;
+      // 有命中才给「查看全部结果」：0 件时这按钮点了也是空列表，白占一行
+      if (viewAllBlock) viewAllBlock.hidden = sgTotal <= 0;
+      sgPage = page;
+      sgMore = !!(d && d.hasMore) && items.length > 0;
+      if (resultCount) resultCount.textContent = sgTotal ? `共 ${sgTotal} 件` : '';
+      clearSgFoot();
+      if (!append) {
+        resultsBox.textContent = '';
+        sgSeen = new Set();
+        if (!items.length) {
+          const em = document.createElement('div');
+          em.className = 'sg-r-empty';
+          em.textContent = '没找到，换个词试试，或让「找找」帮你翻';
+          resultsBox.appendChild(em);
+          return;
+        }
+      }
+      let added = 0;
+      items.forEach(w => {
+        if (!w || !w.id || sgSeen.has(w.id)) return;
+        sgSeen.add(w.id);
+        resultsBox.appendChild(resultRow(w));
+        added++;
+      });
+      if (!sgMore) {
+        foot = sgFoot();
+        if (foot) foot.textContent = sgTotal ? `已经到底了 · 共 ${sgTotal} 件` : '已经到底了';
+        if (append) resultsBox.scrollTop = resultsBox.scrollHeight; // 让「到底了」也露出来
+      } else if (resultsBox.scrollHeight <= resultsBox.clientHeight + 24) {
+        // 面板还装得下就先补一页，否则用户看不到「滚到底」这个触发点
+        await requestPage(q, page + 1, true, seq);
+        return;
+      }
+    } catch {
+      if (seq !== sugSeq || panel.hidden) return;
+      clearSgFoot();
+      foot = sgFoot();
+      if (foot) {
+        foot.className = 'sg-r-foot sg-r-error';
+        foot.textContent = '';
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'sg-r-retry';
+        retry.dataset.sgRetry = String(page);
+        retry.textContent = append ? '没加载出来，点这里接着翻' : '网络不太顺，点这里重试';
+        foot.appendChild(retry);
+      }
+    } finally {
+      if (seq === sugSeq) sgLoading = false;
+    }
+  };
+
+  // 触底翻页：监听结果列表自己的滚动条，不接管页面滚动
+  if (resultsBox) {
+    resultsBox.addEventListener('scroll', () => {
+      if (!sgMore || sgLoading || panel.hidden) return;
+      const remain = resultsBox.scrollHeight - resultsBox.scrollTop - resultsBox.clientHeight;
+      if (remain <= 32) requestPage(sgQuery, sgPage + 1, true, sugSeq);
+    }, { passive: true });
+  }
+
+  const fetchResults = q => {
+    const seq = ++sugSeq;
+    resetSg(q);
+    if (!resultsBox) return;
+    resultsBox.textContent = '';
+    if (resultCount) resultCount.textContent = '';
+    requestPage(q, 1, false, seq);
+  };
+
+  const showResults = (q, immediate) => {
+    clearTimeout(sugTimer);
+    if (!resultsBlock) return;
+    resultsBlock.hidden = false;
+    if (viewAllBlock) viewAllBlock.hidden = true;   // 换词了，等新结果回来再决定要不要露出来
+    if (histBlock) histBlock.hidden = true;
+    if (hotBlock) hotBlock.hidden = true;
+    if (immediate) fetchResults(q);
+    else sugTimer = setTimeout(() => fetchResults(q), 240);
+  };
+
+  // immediate：聚焦时立刻出结果；打字时走 240ms 防抖，别一个字母一趟请求
+  const open = immediate => {
+    panel.hidden = false;
+    const q = input.value.trim();
+    if (q) showResults(q, !!immediate);
+    else { clearTimeout(sugTimer); render(); }
+  };
+  const close = () => {
+    panel.hidden = true;
+    clearTimeout(sugTimer);
+    sgMore = false;   // 关掉后旧列表的 scroll 事件不再触发续页
+  };
+
+  // 手机端头部一行版：搜索框藏进放大镜，点开整条头部变成搜索覆盖层（页面内容不动），取消/再点收起
+  // 这里不能从 input 往上找：桌面首页搜索框会被 syncSearchBoxPlacement 搬进 hero，
+  // 而覆盖层的 search-open 始终挂在头部容器上，直接取头部容器才不会随搬家失效。
+  const inner = document.querySelector('.header-inner');
+  const mBtn = $('mSearchBtn');
+  // 输入框里有词时覆盖层不自动收：手机端一旦收起，当前搜的词就被藏进放大镜，
+  // 结果页看着搜着东西、输入框却是空的。所以点外面 / 回车 / 点词条 / Esc 都不收，
+  // 收起的出口只留「取消」按钮（force）和清空文字（没词了点外面自然能收）。
+  const collapseMobile = force => { if (inner && (force || !input.value.trim())) inner.classList.remove('search-open'); };
+  if (inner && mBtn) {
+    mBtn.addEventListener('click', () => {
+      const show = !inner.classList.contains('search-open');
+      inner.classList.toggle('search-open', show);
+      if (show) input.focus();
+      else { input.blur(); close(); }
+    });
+    // 手机端首页的常驻搜索胶囊：点了打开头部搜索覆盖层（跟放大镜同一个入口）
+    const heroBtn = $('heroSearchBtn');
+    if (heroBtn) heroBtn.addEventListener('click', () => {
+      inner.classList.add('search-open');
+      input.focus();
+    });
+    const cancel = $('searchCancel');
+    if (cancel) cancel.addEventListener('click', () => {
+      collapseMobile(true);  // 「取消」是带词时的唯一手动收起出口，强制收
+      input.blur();
+      close();
+    });
+    // 搜索覆盖层开着时，点它以外的地方收掉下拉、键盘，但不把这一下点透传给底下的卡片/按钮；
+    // 输入框里有词时覆盖层保持展开（collapseMobile 里管），只有「取消」能带词收起
+    const box = panel.closest('.search-box');
+    document.addEventListener('click', e => {
+      if (!inner.classList.contains('search-open')) return;
+      if (box.contains(e.target) || mBtn.contains(e.target)) return;
+      e.stopPropagation();
+      collapseMobile();
+      input.blur();
+      close();
+    }, true);
+    // Esc 也能退出搜索覆盖层（顺便照顾平板横屏）；有词时不收，出口只留「取消」
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Escape') { collapseMobile(); input.blur(); close(); }
+    });
+  }
+
+  // 2026-11-28 站长：点「搜索」按钮只出下拉、不跳完整结果页（下面隔着「本周精选」看不见结果）。
+  // 2026-11-30 站长再确认：回车也一样只出下拉，下边列表/筛选栏一律不动——中间隔着每日精选，
+  // 下面变了用户根本不知道搜过。把 open 挂到输入框上给全局点击委托调用，避免那边重写一份下拉状态。
+  input._sgOpen = open;
+  input.addEventListener('focus', () => open(true));
+  // 有词就边打边把结果列在框下；清空了回到「最近搜索 / 在搜这些」
+  input.addEventListener('input', () => open(false));
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      e.preventDefault();          // 别让浏览器顺手提交 form 或把页面滚走
+      const q = input.value.trim();
+      if (q) pushSearchHistory(q);
+      open(true);                  // 2026-11-30：回车只把结果立刻列进下拉；不 close / 不 blur / 不收覆盖层，
+                                   // 否则搜索反馈又跑到下方列表去了（手机端收覆盖层还会把下拉一起藏掉）
+    }
+  });
+
+  panel.addEventListener('click', e => {
+    const retry = e.target.closest('button[data-sg-retry]');
+    if (retry) {
+      e.preventDefault();
+      const page = Math.max(1, parseInt(retry.dataset.sgRetry, 10) || 1);
+      if (!sgLoading) requestPage(sgQuery, page, page > 1, sugSeq);
+      return;
+    }
+    const result = e.target.closest('a.sg-result');
+    if (result) {
+      e.preventDefault();
+      const href = result.getAttribute('href');
+      pushSearchHistory(input.value);
+      close();
+      collapseMobile();
+      if (href) navigate(href);
+      return;
+    }
+    const btn = e.target.closest('button[data-kw]');
+    if (!btn) return;
+    // 2026-11-30：下拉里的热词/历史词也只换个词重列结果，面板保持开着；
+    // 原先 close + applySearch 会换掉下方列表，等于把用户刚点开的下拉关掉了。
+    e.preventDefault();
+    showKeywordInSuggest(btn.dataset.kw);
+  });
+
+  // 2026-11-30 站长：这里只清历史词条时，下方列表还停在搜索结果，看着像没清干净。
+  // 顺手把当前搜索词一起撤掉（clearCurrentSearch 自己会判重，没在搜索时只清历史）。
+  const clearBtn = $('sgClearHist');
+  if (clearBtn) clearBtn.onclick = () => {
+    writeSearchHistory([]);
+    render();
+    clearCurrentSearch({ toast: true });
+  };
+
+  // 列表标题旁的出口：结果页直接点一下回到全部作品，不用再滚回 hero 改输入框
+  const listClearBtn = $('listClearSearch');
+  if (listClearBtn) listClearBtn.addEventListener('click', () => clearCurrentSearch());
+  syncSearchClearBtn();   // 带 ?q= 直进时首屏就要露出，别等列表接口回来
+
+  // 2026-11-30：明确「我要看完整列表」时才走 applySearch。只收下拉不够——
+  // 下方隔着「本周精选」，不滚过去用户又会以为点了没反应（这正是今天的反馈）。
+  const viewAllBtn = $('sgViewAllBtn');
+  if (viewAllBtn) viewAllBtn.addEventListener('click', () => {
+    const q = input.value.trim();
+    if (!q) return;
+    pushSearchHistory(q);
+    close();
+    collapseMobile(true);   // 换了视图，手机端覆盖层也收掉
+    applySearch(q);
+    // 从别的路由过来时首页还在渲染，等 #worksHead 出现再滚，最多等几轮
+    let tries = 0;
+    const goList = () => {
+      if ($('worksHead')) scrollWanderToTop();
+      else if (++tries < 10) setTimeout(goList, 80);
+    };
+    setTimeout(goList, 60);
+  });
+
+  // 「你是不是想搜」的点击：换成提示里的中文词重搜（等价于用户自己改输入框再回车）
+  const dym = $('searchDidYouMean');
+  if (dym) dym.addEventListener('click', () => {
+    const kw = dym.dataset.kw || '';
+    if (kw) applySearch(kw);
+  });
+
+  // 点面板外关闭；失焦留 150ms，否则点击词条会先被 blur 抢走
+  // （手机端收起搜索覆盖层由上面捕获阶段的处理器负责：覆盖层开着时它会 stopPropagation，
+  //   根本走不到这里，所以这里不用管覆盖层）
+  // 2026-11-30：「搜索」按钮在下面那条委托里负责开面板，这里不能同一次点击又关掉——
+  // 之前点一下面板闪一下就没了，用户只能再按回车，下方列表就被完整搜索换掉了。
+  document.addEventListener('click', e => {
+    if (!panel.hidden && !panel.contains(e.target) && e.target !== input && !e.target.closest('#heroSearchGo')) close();
+  });
+  input.addEventListener('blur', () => {
+    // 离开输入框视为一次搜索完成：把当前关键词记进历史（点结果、点空白都算）
+    if (input.value.trim()) pushSearchHistory(input.value);
+    setTimeout(() => { if (document.activeElement !== input) close(); }, 150);
+  });
+  window.addEventListener('hashchange', close);
+}
+
+// ---------- 找找：用一句话找作品 ----------
+// 搜索框只认字面命中（搜「录音」找不到「语音转文字」），这一层把整句描述交给 /api/find：
+// 服务端把话翻成检索条件，再从真实作品里本地检索。前端不参与筛选——两处各写一套打分，
+// 早晚会跟搜索框不一致。
+const FIND_FALLBACK_CHIPS = ['效率工具', '小程序', '开源'];
+// 首屏示例（2026-11-20）：跟小程序 pages/find 的 SAMPLES 保持同一组三句。
+// 都是具体场景——「找工具」这种抽象话跟上面的搜索框没区别，看不出这是「说人话找作品」。
+const FIND_SAMPLES = ['想把录音转成文字', '整理电脑里的重复文件', '手机上记账'];
+// 2026-11-22 站长要求：上面三句下面再加一组企业产品场景；当晚又补了「办公效率」「ai生成短剧」。
+// 11-25 这组也同步到了小程序 pages/find 的 PRODUCT_SAMPLES，改词两边一起改。
+// 走的是同一个 /api/find，不另开入口；分别落 AI 办公、AI 短剧、学术写作，
+// 都是站里真有的关键词，点了就能翻出东西，不是摆着好看的例句。
+const FIND_PRODUCT_SAMPLES = ['AI办公提效', '办公效率', 'AI短剧制作', 'ai生成短剧', '论文降AI率'];
+const findBotState = { open: false, busy: false };
+
+function fbLog() { return $('fbLog'); }
+
+function fbScrollEnd() {
+  const el = fbLog();
+  if (el) el.scrollTop = el.scrollHeight;
+}
+
+function fbMsg(cls, text) {
+  const box = fbLog();
+  if (!box) return null;
+  const div = document.createElement('div');
+  div.className = 'fb-msg ' + cls;
+  div.textContent = text;
+  box.appendChild(div);
+  fbScrollEnd();
+  return div;
+}
+
+// 空手进来先给几组能直接点的话（前三句小程序同款，后面是企业产品场景）。点一下就等于替他问一次，不是装饰性
+// placeholder——不写清这个，新访客会把弹窗当成另一个关键词搜索框。
+function fbIntro() {
+  const box = fbLog();
+  if (!box) return;
+  const card = document.createElement('div');
+  card.className = 'fb-intro';
+  const title = document.createElement('div');
+  title.className = 'fb-intro-t';
+  title.textContent = '试试这样说';
+  card.appendChild(title);
+  [FIND_SAMPLES, FIND_PRODUCT_SAMPLES].forEach(group => {
+    const chips = document.createElement('div');
+    chips.className = 'fb-chips fb-intro-chips';
+    group.forEach(w => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.fbKw = w;
+      b.textContent = w;
+      chips.appendChild(b);
+    });
+    card.appendChild(chips);
+  });
+  const note = document.createElement('div');
+  note.className = 'fb-intro-note';
+  note.textContent = '它把这句话翻成检索条件，再去站里的作品里真翻一遍。';
+  card.appendChild(note);
+  box.appendChild(card);
+  fbScrollEnd();
+}
+
+function openFindBot(prefill) {
+  const box = $('findBot');
+  if (!box || findBotState.open) return;
+  findBotState.open = true;
+  box.hidden = false;
+  lockScroll();
+  // 手机端：从头部搜索覆盖层进来，先把覆盖层收掉，别两层叠在一起
+  const inner = document.querySelector('.header-inner');
+  if (inner && inner.classList.contains('search-open')) inner.classList.remove('search-open');
+  const panel = $('searchSuggest');
+  if (panel) panel.hidden = true;
+  if (!fbLog().children.length) fbIntro();
+  const inp = $('fbInput');
+  if (inp) { inp.value = prefill || ''; setTimeout(() => inp.focus(), 30); }
+}
+
+function closeFindBot() {
+  const box = $('findBot');
+  if (!box || !findBotState.open) return;
+  findBotState.open = false;
+  box.hidden = true;
+  unlockScroll();
+}
+
+function fbChips(words) {
+  const box = fbLog();
+  if (!box || !words || !words.length) return;
+  const row = document.createElement('div');
+  row.className = 'fb-chips';
+  words.forEach(w => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.fbKw = w;
+    b.textContent = w;
+    row.appendChild(b);
+  });
+  box.appendChild(row);
+  fbScrollEnd();
+}
+
+function fbRenderItems(items) {
+  const box = fbLog();
+  if (!box) return;
+  const wrap = document.createElement('div');
+  wrap.className = 'fb-items';
+  // 2026-11-14 晚 站长改口径：图片带上也行。缩略图 46px 挂回左侧；挂不出来的（没图/加载失败）
+  // 用首字占位补齐，保证每行同高、也不会剩破图图标（img onerror 直接移除，露出底色块）。
+  wrap.innerHTML = items.map(it => {
+    // title 是「名字 + 一句话」拼起来的老字段，两行都放它就会出现同一句话写两遍
+    const name = it.titleName || it.title || '';
+    const desc = it.titleTag || it.cardDesc || '';
+    const meta = (it.categories && it.categories[0]) || (it.types && it.types[0]) || '';
+    const thumb = it.thumb
+      ? `<img class="fb-it-thumb" src="${escapeHtml(imgUrl(it.thumb, 400))}" alt="${escapeHtml(name)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()" />`
+      : `<span class="fb-it-thumb fb-it-thumb-empty">${escapeHtml((name || '·').slice(0, 1))}</span>`;
+    return `<a class="fb-item" href="/w/${encodeURIComponent(it.id)}">
+      ${thumb}
+      <span class="fb-it-body">
+        <span class="fb-it-t">${escapeHtml(name)}</span>
+        ${desc ? `<span class="fb-it-d">${escapeHtml(desc)}</span>` : ''}
+      </span>
+      <span class="fb-it-meta">${escapeHtml(meta)}</span>
+    </a>`;
+  }).join('');
+  box.appendChild(wrap);
+  fbScrollEnd();
+}
+
+// 没真对上时给一条出口：把这句话原话带进酒馆的想法框（/bar?want=…）。
+// 不许它自己编一件作品出来，那就别让人白问一趟——到了酒馆他改两个字就能发出去等认领。
+function fbWishAct(q) {
+  const box = fbLog();
+  if (!box) return;
+  const row = document.createElement('div');
+  row.className = 'fb-acts';
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'fb-wish-btn';
+  b.dataset.fbWish = q;   // dataset 直接赋字符串，不经过 HTML 解析，原话里有引号也不会破
+  b.innerHTML = ic('wish', 15) + '<span>去酒馆许个愿，等作者认领</span>';
+  row.appendChild(b);
+  box.appendChild(row);
+  fbScrollEnd();
+}
+
+async function fbAsk(text) {
+  const q = String(text || '').trim().slice(0, 100);
+  if (!q || findBotState.busy) return;
+  // 2026-11-22 站长改口：示例卡片常驻，真问起来也别把上面的例子删掉；新消息追加在它后面。
+  const inp = $('fbInput');
+  const btn = $('fbSend');
+  if (inp) inp.value = '';
+  fbMsg('me', q);
+  findBotState.busy = true;
+  if (btn) btn.disabled = true;
+  const thinking = fbMsg('tip', '翻一翻…');
+  try {
+    const r = await fetch('/api/find', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ q })
+    });
+    const d = await r.json();
+    if (thinking) thinking.remove();
+    if (!r.ok) { fbMsg('bot', d.error || '找找这会儿不在，先用上面的搜索框试试'); return; }
+    fbMsg('bot', d.reply || '');
+    if (d.items && d.items.length) fbRenderItems(d.items);
+    const chips = d.chips && d.chips.length ? d.chips : (d.empty ? FIND_FALLBACK_CHIPS : []);
+    fbChips(chips);
+    if (!d.solid) fbWishAct(q);
+  } catch {
+    if (thinking) thinking.remove();
+    fbMsg('bot', '网络不太顺，再说一次试试');
+  } finally {
+    findBotState.busy = false;
+    if (btn) btn.disabled = false;
+    if (findBotState.open && inp) inp.focus();
+  }
+}
+
+function setupFindBot() {
+  const box = $('findBot');
+  if (!box) return;
+  box.querySelectorAll('[data-fb-close]').forEach(el => el.addEventListener('click', closeFindBot));
+  const form = $('fbForm');
+  if (form) form.addEventListener('submit', e => {
+    e.preventDefault();
+    fbAsk($('fbInput').value);
+  });
+  const log = fbLog();
+  if (log) log.addEventListener('click', e => {
+    const chip = e.target.closest('[data-fb-kw]');
+    if (chip) { fbAsk(chip.dataset.fbKw); return; }
+    const wish = e.target.closest('[data-fb-wish]');
+    if (wish) {
+      const w = wish.dataset.fbWish || '';
+      closeFindBot();
+      navigate('/bar?want=' + encodeURIComponent(w));
+      return;
+    }
+    const item = e.target.closest('a.fb-item');
+    if (!item) return;
+    e.preventDefault();
+    const href = item.getAttribute('href');
+    closeFindBot();
+    if (href) navigate(href);
+  });
+  // 入口（搜索下拉底部 #sgAsk / 首页 hero #heroFindBtn）不在这里绑：
+  // 已改成脚本加载时就挂上的 document 事件委托（见下方「找找入口委托」）。
+  // 原因：曾有环境里下拉能展开、点「找找」却没反应——setupHeader 是一条直线，
+  // 中途任何一段抛错，排在后面的绑定全部连坐失灵。入口改委托后，前面报错也连坐不到它。
+  document.addEventListener('keydown', e => {
+    if (!findBotState.open || e.key !== 'Escape') return;
+    e.stopPropagation();
+    closeFindBot();
+  }, true);
+}
+
+// 找找入口委托（2026-11-15）：脚本加载到这就挂上，不等 setupHeader / 路由。
+// openFindBot 有 open 幂等闸、fbAsk 有 busy 闸，就算别处也绑过一份也不会重复开/重复问。
+document.addEventListener('click', e => {
+  // hero 搜索组合条里的「搜索」按钮（2026-11-28 站长改）：只展开下拉建议、不跳完整结果页。
+  // 输入本来就是防抖自动搜，这颗按钮给习惯点一下的人一个明确动作——把结果列在框下就行，
+  // 下方隔着「本周精选」，跳到完整结果页反而看不见刚搜的东西。
+  // 2026-11-30：回车、点热词/历史词都只开下拉（见 keydown / showKeywordInSuggest）；
+  // 只有点下拉里的「查看全部结果」才 applySearch 并滚到下方列表。
+  if (e.target.closest('#heroSearchGo')) {
+    const inp = $('searchInput');
+    const v = inp ? inp.value.trim() : '';
+    if (v) pushSearchHistory(v);
+    if (inp) {
+      if (typeof inp._sgOpen === 'function') inp._sgOpen(true);   // 有词立刻出结果，无词出历史/热搜
+      else { const sug = $('searchSuggest'); if (sug) sug.hidden = false; }
+      inp.focus();   // 保持聚焦，别让手机端覆盖层/下拉被收起
+    }
+    return;
+  }
+  if (e.target.closest('#sgAsk') || e.target.closest('#heroFindGo')) {
+    const seed = ($('searchInput') && $('searchInput').value.trim()) || '';
+    openFindBot(seed);
+    if (seed.length >= 2) fbAsk(seed);
+    return;
+  }
+  if (e.target.closest('#heroFindBtn')) openFindBot('');
+});
+
+// 酒馆图文帖的缩略图：捕获阶段截住，点图只放大，不要连带打开帖子详情
+document.addEventListener('click', e => {
+  const z = e.target.closest('[data-bar-img]');
+  if (!z) return;
+  e.preventDefault();
+  e.stopPropagation();
+  openImgZoom(z.getAttribute('data-bar-img') || '');
+}, true);
+
+function setupHeader() {
+  // 首页 hero 的三个动作词：提交作品开投稿弹窗（跟右上角「＋ 提交作品」同一个入口）；
+  // 投递灵感是 /bar、星梦榜是 /rank，都是带 data-nav 的普通链接不用绑；
+  // 点亮灯火未登录先拉登录，已登录提示去作品卡片送灯火（别跳榜，主行动是送灯火）
+  const heroSubmit = $('heroSubmitLink');
+  if (heroSubmit) heroSubmit.onclick = () => $('openUpload').click();
+  const heroLight = $('heroLightLink');
+  if (heroLight) heroLight.onclick = () => {
+    if (state.user) showToast('去作品卡片送出一盏灯火，为喜欢的创作者加油吧');
+    else openAuth('login');
+  };
+
+  // 头部各段初始化互相独立：一段报错只废它自己，不连坐后面的绑定
+  // （找找入口已另行委托，见上方「找找入口委托」，这里挂的只是弹层内部的关闭/发送等）
+  // 2026-11-26：输入即搜改在下拉里出结果（setupSearchSuggest 边打边拉 /api/works?q=），
+  // 下方「本周精选 + 列表」不再跟着每个字重排——隔着精选根本看不见刚搜的东西。
+  // 回车 / 点「搜索」按钮都只展开下拉，下方列表不跟着换（2026-11-30 站长确认）。
+  [setupSearchSuggest, setupHeroHot, setupFindBot].forEach(fn => {
+    try { fn(); } catch (err) { console.error('[setupHeader] ' + fn.name, err); }
+  });
+
+  // PC：最新 / 最热 排序切换（H5 由筛选栏的「最新」tab 承担，这个按钮在 H5 上不显示）
+  // 点一下就把排序记在本机：下次打开首页还是这个排序，不用每次重新点
+  document.querySelectorAll('#sortToggle .st-btn').forEach(btn => {
+    btn.onclick = () => {
+      state.sort = btn.dataset.sort;
+      saveSort(state.sort);
+      syncSortToggle();
+      if (location.pathname !== '/') navigate('/'); else loadWorks();
+    };
+  });
+
+  // 「记住我的选择」开关：PC 筛选行右端 + H5 筛选栏下方两处共用同一状态。
+  // 用 onclick 赋值，setupHeader 重跑也不会重复绑。
+  document.querySelectorAll('[data-remember-filters]').forEach(el => {
+    el.onchange = () => setRememberFilters(el.checked);
+  });
+  syncRememberToggle();
+
+  // 「收藏 / 喜欢」入口（2026-11-14）：头像下拉的两颗已撤，现在走「我的」tiles 和作者主页的
+  // 「收藏 / 喜欢」tab（独立页 /favs、/likes 保留，入口函数见 toggleFavorites / toggleLiked）
+
+  // 造梦酒馆：回首页并平滑滚到造梦酒馆区块，短暂高亮提示位置
+  // 展示方式切换：卡片网格 / 一行一个的列表（选择存 localStorage）
+  document.querySelectorAll('#viewToggle .vt-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.view === state.view);
+    btn.onclick = () => {
+      if (state.view === btn.dataset.view) return;
+      state.view = btn.dataset.view;
+      localStorage.setItem('dm_view', state.view);
+      document.querySelectorAll('#viewToggle .vt-btn').forEach(b =>
+        b.classList.toggle('active', b === btn));
+      syncColsToggle();   // 列数开关只在卡片视图出现（2026-11-18 站长）
+      loadWorks();
+    };
+  });
+
+  // 每行显示 4 / 5 / 6 个（选择存 localStorage；列数变了页大小也变，要按新页大小从头拉，
+  // 否则已加载的分页偏移会重复或漏项）
+  applyGalleryCols();
+  syncColsToggle();
+  document.querySelectorAll('#colsToggle .ct-btn').forEach(btn => {
+    btn.onclick = () => {
+      const n = Number(btn.dataset.cols);
+      if (n === state.cols) return;
+      state.cols = n;
+      localStorage.setItem('dm_cols', String(n));
+      applyGalleryCols();
+      syncColsToggle();
+      if (location.pathname === '/') loadWorks();
+    };
+  });
+
+  // 窗口跨断点时实际列数会变（桌面 4/5 列 ↔ 平板 3 列 ↔ 手机 2 列），页大小跟着变，
+  // 同样需要重载首页；只比较列数，滚动时地址栏伸缩引起的 resize 不会误触发。
+  // 跨 1500 / 1260 断点还要重挂装列数类、重排开关（6 列可能变得可选 / 不可选），
+  // 所以先同步列数类（网格模板跟着变），再量真实列数。容器宽度自 2026-11-16 起固定，
+  // 不再随列数变，量到的列数只跟视口和模板有关。
+  let lastCols = galleryCols(), resizeTimer = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      applyGalleryCols();
+      syncColsToggle();
+      const now = galleryCols();
+      if (now === lastCols) return;
+      lastCols = now;
+      if (location.pathname === '/') loadWorks();
+    }, 250);
+  });
+
+  // 随便逛逛模式：加载更多 = 再取一批（pool 换新面孔 / random 翻下一页），不走 /api/works 分页
+  bindWanderClicks();
+  // 「加载下一页」入口（2026-11-19 起只由用户亲手点击触发）。
+  // autoMoreBusy 防重入：连点两下时第二下直接落空，别把同一页拉两遍。
+  // 随便逛逛另有 wanderBusy 闸（翻到底的收尾逻辑在它内部），这里再套一层不冲突。
+  let autoMoreBusy = false;
+  const loadNextPage = async () => {
+    if (autoMoreBusy || !state.hasMore) return;
+    autoMoreBusy = true;
+    try {
+      if (state.sort === 'wander' && !state.q) {
+        if (wanderMode === 'random') wanderPage += 1;   // 随机翻翻按页发牌，别忘了推进页码
+        await loadWanderIntoGallery(false, true);
+      } else { state.page += 1; await loadWorks(false); }
+    } finally { autoMoreBusy = false; }
+  };
+  $('loadMore').onclick = loadNextPage;
+  // 2026-11-19 站长决定：列表不再「滚到底自动续页」。
+  // 原来这里挂了个 IntersectionObserver（提前 500px 触发），滑到按钮附近就自动拉下一页，
+  // 列表于是无限往下长 —— 首页默认排序还是「随便逛逛」，服务端按页洗牌发牌、翻到头会续新批次，
+  // 等于永远没有尽头：列表末尾那条 home-bottom 广告位和整条页脚（友链 / 编年史 / RSS / 小程序入口）
+  // 谁也看不到。改成「一页到底 + 用户亲手点『加载更多』」，第一页 20 件之后就是底部。
+  // 别再加回自动触发：真要恢复，先想清楚底部广告位的曝光怎么补。
+
+  // 榜单五个下拉（形态/周期/排序/数量/分类）共用一套开合逻辑
+  [['rankTypeBtn', 'rankTypeDD', 'rankTypePanel', 'type'],
+   ['rankPeriodBtn', 'rankPeriodDD', 'rankPeriodPanel', 'period'],
+   ['rankByBtn', 'rankByDD', 'rankByPanel', 'by'],
+   ['rankLimitBtn', 'rankLimitDD', 'rankLimitPanel', 'limit'],
+   ['rankCatBtn', 'rankCatDD', 'rankCatPanel', 'cat']].forEach(([btnId, ddId, panelId, attr]) => {
+    $(btnId).addEventListener('click', e => {
+      e.stopPropagation();
+      const dd = $(ddId);
+      const wasOpen = dd.classList.contains('open');
+      closeAllDD();
+      if (!wasOpen) dd.classList.add('open');
+    });
+    $(panelId).addEventListener('click', e => {
+      const t = e.target.closest('.dd-opt');
+      if (!t || !t.dataset[attr]) return;
+      closeAllDD();
+      loadRank(t.dataset.period || null, t.dataset.by || null,
+        t.dataset.limit ? Number(t.dataset.limit) : null, t.dataset.type || null,
+        t.dataset.cat || null);
+    });
+  });
+
+  // PC 榜单：形态 / 周期 / 排序 / 数量 四个下拉（移动端由 tab 栏承担，这套不显示）
+  // 榜单规则弹窗：图例行里的按钮进出
+  const rankRulesModal = $('rankRulesModal');
+  $('rankRulesBtn').onclick = () => openRankRules();
+  $('closeRankRules').onclick = () => hideModal(rankRulesModal);
+  bindMaskClose(rankRulesModal, () => hideModal(rankRulesModal));
+
+  // 右栏期刊架（星梦期刊）：切周榜/月榜、翻往期、期刊弹窗开关都在这里一次性绑好
+  bindJournalRack();
+
+  // H5 榜单「加载更多」：只追加下一页，筛选条件不变
+  const rankMoreH5 = $('rankMoreH5');
+  if (rankMoreH5) rankMoreH5.onclick = () => { rankPage += 1; loadRankListH5(false); };
+
+  // 酒馆里的作品链接统一走站内详情弹窗：openWork 会记下来源页（/bar），
+  // 关详情 history.back() 回酒馆、列表和滚动位置都还在。之前这些是整页跳转 /w/xxx，
+  // 详情页关掉没有来源记录，只会兜底回首页（2026-11-13 站长反馈「点错就回首页了」）。
+  // 只拦普通左键：Ctrl/Cmd/Shift/Alt+点 和中键保持浏览器默认，想 new tab 的人自己来
+  document.addEventListener('click', e => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const a = e.target.closest('a.br-work, a.bh-card, a.wish-status.is-done');
+    if (!a) return;
+    const m = (a.getAttribute('href') || '').match(/^\/w\/([A-Za-z0-9_-]+)$/);
+    if (!m) return;
+    e.preventDefault();
+    openWork(decodeURIComponent(m[1]));
+  });
+
+  // SPA 链接拦截（只拦普通左键：Ctrl/Cmd/Shift/Alt+点 和中键保持浏览器默认，让人自己决定要不要 new tab）
+  document.addEventListener('click', e => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const a = e.target.closest('a[data-nav]');
+    if (a && a.origin === location.origin) {
+      e.preventDefault();
+      // 指向作品详情的站内链接统一走 openWork(push=true)：它会把来源页写进 history.state.from，
+      // 关详情 ✕ 时 leaveDetailNav 才能 history.back() 回来源页。若任由 navigate()+route() 走
+      // push=false 那条路，既没有 state.dm:'work'、也没记来源，关详情只能兜底回首页——
+      // 造梦者书架「GitHub Star」榜点详情、点 ✕ 跳首页就是这么中招的（2026-11-20 站长反馈）。
+      // 首页卡片、酒馆作品链早已直接调 openWork；这里补齐其余所有 data-nav 的 /w/ 链接。
+      const m = (a.pathname || '').match(/^\/w\/([A-Za-z0-9_-]+)\/?$/);
+      if (m) { openWork(decodeURIComponent(m[1])); return; }
+      // 详情里的限时任务入口带 ?lt=<作品id>：路由得把 query 一起带过去，
+      // 否则 navigate 只 push pathname，任务中心收不到深链参数（2026-11-24）
+      navigate(a.pathname + (a.search || ''));
+    }
+  });
+
+  // 浏览器后退键关闭详情：此时弹窗还开着、地址还是 /w/xxx，同样保留列表不重载
+  window.addEventListener('popstate', () => {
+    if (detailModal && detailModal.style.display === 'flex' && !location.pathname.startsWith('/w/')) {
+      skipNextListReload = true;
+    }
+    route();
+  });
+
+  // 从详情竖排条跳的作者主页后退回来：还原背景页 + 弹窗内的滚动位置（2026-11-19 用户反馈）。
+  // 只有真的落回跳走时那条 /w/ 地址才消费备忘；在作者页上又逛去别处再退回来的，不算。
+  window.addEventListener('popstate', () => {
+    if (!auHomeReturn) return;
+    const m = auHomeReturn;
+    if (location.pathname + location.search !== m.path) return;
+    auHomeReturn = null;
+    // openWork 重开弹窗是异步的（拉完数据才 showModal），图片加载还会顶一顶布局，
+    // 所以还原不是一锤子买卖：盯几十帧，把背景页和弹窗内的滚动位置都摁在跳走时的值上。
+    let tries = 0;
+    const tick = () => {
+      if (location.pathname + location.search !== m.path) return;   // 等待期间又切走了，别乱设
+      if (scrollLockCount) { if (scrollLockY !== m.y) scrollLockY = m.y; }
+      else if (Math.abs(window.scrollY - m.y) > 1) window.scrollTo(0, m.y);
+      const sc = document.querySelector('.detail-info');
+      if (detailModal && detailModal.style.display === 'flex' && sc && state.currentWork && state.currentWork.id === m.id) {
+        if (Math.abs(sc.scrollTop - m.sc) > 1) sc.scrollTop = m.sc;
+        if (++tries < 30) requestAnimationFrame(tick);   // 弹窗已开：再盯半秒，防重渲染把位置洗掉
+      } else if (++tries < 360) requestAnimationFrame(tick);   // 弹窗还没重开：最多等 6 秒
+    };
+    requestAnimationFrame(tick);
+  });
+}
+
+// ---------- 修改昵称 ----------
+// 只改「显示成什么」，登录账号不变：作品归属、收藏、作者主页、作者徽章都不受影响
+function setNickMsg(text, kind) {
+  const el = $('nickMsg');
+  if (!el) return;
+  el.textContent = text || '';
+  el.className = 'nick-msg' + (kind ? ' ' + kind : '');
+}
+
+function openNickModal() {
+  if (!state.user) { openAuth('login'); return; }
+  const inp = $('nickInput');
+  inp.value = state.user.nickname || '';
+  $('nickAccount').textContent = '@' + state.user.username;
+  setNickMsg('');
+  $('closeNick').onclick = () => hideModal(nickModal);
+  bindMaskClose(nickModal, () => hideModal(nickModal));
+  $('nickSave').onclick = () => submitNick(false);
+  $('nickReset').onclick = () => submitNick(true);
+  // 中文输入法组词时敲回车是「选字/上屏」，不是提交。isComposing / keyCode 229 表示还在组词，
+  // 直接放行——否则敲个 "co" 按回车选字，昵称就被存成半个拼音了。组词结束后的回车才保存。
+  inp.onkeydown = e => {
+    if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+    submitNick(false);
+  };
+  showModal(nickModal);
+  setTimeout(() => { inp.focus(); inp.select(); }, 60);
+}
+
+async function submitNick(reset) {
+  const inp = $('nickInput');
+  const val = reset ? '' : inp.value.trim();
+  if (!reset) {
+    if (val.length < 2) return setNickMsg('昵称至少 2 个字', 'err');
+    if (val === state.user.username) return submitNick(true);   // 填回账号名 = 恢复默认
+    if (val === state.user.nickname) return setNickMsg('这就是你现在的昵称');
+  }
+  const btn = $('nickSave');
+  btn.disabled = true;
+  setNickMsg('保存中…');
+  try {
+    const r = await fetch('/api/me/nickname', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nickname: val })
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) { setNickMsg(data.error || '保存失败，稍后再试', 'err'); return; }
+    state.user.nickname = data.nickname || '';
+    renderAuthBox();
+    hideModal(nickModal);
+    showToast(data.nickname ? `昵称已改成「${data.nickname}」` : '已恢复默认，显示账号名', undefined, 'ok');
+    // 自己的作品署名跟着换，重新拉一次当前列表
+    if (location.pathname === '/') loadWorks();
+    // 在自己主页改的：作者页标题同步刷新
+    if (location.pathname.startsWith('/u/')) loadAuthor(decodeURIComponent(location.pathname.slice(3)));
+  } catch {
+    setNickMsg('网络异常，稍后再试', 'err');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ---------- 个性地址（作者页 /u/<自定义>） ----------
+// 校验规则只有一份，在服务端（slugParse）：长度/字符集/保留词/敏感词/与账号名互斥/退役地址保护期。
+// 前端只做三件事——输入折小写、边打字边查重、保存后把地址栏与 state 同步。
+// 「有作品才能设」前端只负责提示文案（state.user.slugEligible 来自 /api/me），
+// 真正的闸门在服务端：作品可能刚好在这一刻下架，不能拿缓存里的布尔值当授权。
+function setSlugMsg(text, kind) {
+  const el = $('slugMsg');
+  if (!el) return;
+  el.textContent = text || '';
+  el.className = 'nick-msg' + (kind ? ' ' + kind : '');
+}
+
+function slugCooldownText(nextAt) {
+  const days = Math.ceil((Number(nextAt) - Date.now()) / 864e5);
+  return days > 0 ? `个性地址 30 天只能改一次，还有 ${days} 天可以再改` : '';
+}
+
+let slugCheckTimer = null;
+let slugCheckSeq = 0;
+
+function openSlugModal() {
+  if (!state.user) { openAuth('login'); return; }
+  const inp = $('slugInput');
+  const cur = state.user.slug || '';
+  inp.value = cur;
+  // 没设过就没有「取消」可言；设过就把它放出来（取消 = 回到 /u/账号id，旧地址仍跳转 90 天）
+  $('slugClear').style.display = cur ? '' : 'none';
+  const cd = slugCooldownText(state.user.slugNextAt);
+  if (state.user.slugEligible) {
+    setSlugMsg(cd || `当前地址：${location.host}/u/${cur || state.user.id}`);
+  } else {
+    setSlugMsg('发布至少 1 件已上线的作品后就能设置个性地址', 'err');
+  }
+  $('closeSlug').onclick = () => hideModal(slugModal);
+  bindMaskClose(slugModal, () => hideModal(slugModal));
+  $('slugSave').onclick = () => submitSlug(false);
+  $('slugClear').onclick = () => submitSlug(true);
+  inp.oninput = () => {
+    // 输入阶段就规范掉：大写折小写、非法字符直接吞掉（粘贴一段网址时尤其明显）
+    inp.value = inp.value.toLowerCase().replace(/[^a-z0-9-]/g, '');
+    scheduleSlugCheck();
+  };
+  inp.onkeydown = e => { if (e.key === 'Enter') submitSlug(false); };
+  showModal(slugModal);
+  setTimeout(() => { inp.focus(); inp.select(); }, 60);
+}
+
+// 查重防抖 400ms：每次按键都打接口既费流量又会让提示乱跳；
+// seq 用来丢弃过期响应——打字快时后发的请求先回，旧结果不能盖掉新结果。
+function scheduleSlugCheck() {
+  const inp = $('slugInput');
+  const val = inp.value.trim();
+  clearTimeout(slugCheckTimer);
+  if (!val) { setSlugMsg(`未设置，作者页还是 /u/${state.user.slug || state.user.id}`); return; }
+  if (val === (state.user.slug || '')) { setSlugMsg('这就是你现在的地址'); return; }
+  if (val.length < 4) { setSlugMsg('至少 4 位', 'err'); return; }
+  if (!state.user.slugEligible) { setSlugMsg('发布至少 1 件已上线的作品后就能设置个性地址', 'err'); return; }
+  setSlugMsg('检查中…');
+  const seq = ++slugCheckSeq;
+  slugCheckTimer = setTimeout(async () => {
+    try {
+      const r = await fetch('/api/me/slug/check?slug=' + encodeURIComponent(val), { cache: 'no-store' });
+      const d = await r.json().catch(() => ({}));
+      if (seq !== slugCheckSeq) return;
+      if (d.ok) setSlugMsg(`${location.host}/u/${d.slug} 可以用`, 'ok');
+      else setSlugMsg(d.error || '这个地址不能用', 'err');
+    } catch {
+      // 网络抖动不拦人：保存时服务端还会再判一次，这里静默让用户自己点保存
+      if (seq === slugCheckSeq) setSlugMsg('');
+    }
+  }, 400);
+}
+
+async function submitSlug(clear) {
+  const inp = $('slugInput');
+  const oldSlug = state.user.slug || '';
+  const val = clear ? '' : inp.value.trim().toLowerCase();
+  if (clear) {
+    if (!oldSlug) return hideModal(slugModal);
+  } else {
+    if (val.length < 4) return setSlugMsg('至少 4 位', 'err');
+    if (val === oldSlug) return setSlugMsg('这就是你现在的地址');
+  }
+  // 当前是不是停在自己的作者页（改完地址要跟着换，不然刷新一下又回旧链接）
+  const ref = location.pathname.startsWith('/u/') ? decodeURIComponent(location.pathname.slice(3)) : '';
+  const onMyPage = !!ref && (ref === state.user.id || ref === oldSlug || ref === state.user.username);
+  const btn = $('slugSave');
+  btn.disabled = true;
+  setSlugMsg('保存中…');
+  try {
+    const r = await fetch('/api/me/slug', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ slug: val })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { setSlugMsg(d.error || '保存失败，稍后再试', 'err'); return; }
+    state.user.slug = d.slug || '';
+    state.user.slugPath = d.path || '';
+    state.user.slugNextAt = d.slugNextAt || 0;
+    hideModal(slugModal);
+    showToast(d.slug ? `个性地址已设为 /u/${d.slug}` : '已取消个性地址，回到 /u/' + state.user.id, undefined, 'ok');
+    if (onMyPage && d.path) {
+      // 用 replaceState 而不是 navigate：改地址是「同一页换了门牌号」，
+      // 不该在浏览器历史里留一条「按返回键回到旧地址」的坑
+      history.replaceState({}, '', d.path);
+      route();
+    } else if (location.pathname === '/settings') {
+      renderSettingsPage();
+    }
+  } catch {
+    setSlugMsg('网络异常，稍后再试', 'err');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+
+// ---------- AI 发布密钥 ----------
+// 一把只管投稿的钥匙：登录后查询接口会把完整密钥回给本人，这里和投稿表单都能直接带出，
+// 不用再翻生成那一刻的备份；泄露了就换一把（旧的立刻作废）。按钮语义随状态变：没钥匙时是「生成」，有钥匙时是「换一把」。
+function setPubKeyMsg(text, kind) {
+  const el = $('pubkeyMsg');
+  if (!el) return;
+  el.textContent = text || '';
+  el.className = 'nick-msg' + (kind ? ' ' + kind : '');
+}
+let PUBKEY_CURRENT = '';   // 仅弹窗内存着本次会话刚生成/刚复制的完整密钥，刷新即失
+async function openPubKeyModal() {
+  if (!state.user) { openAuth('login'); return; }
+  PUBKEY_CURRENT = '';
+  $('pubkeyInput').value = '';
+  $('pubkeyInput').placeholder = '尚未生成密钥';
+  $('pubkeyCopy').style.display = 'none';
+  $('pubkeyRevoke').style.display = 'none';
+  $('pubkeyGen').textContent = '生成密钥';
+  $('closePubKey').onclick = () => hideModal(pubkeyModal);
+  bindMaskClose(pubkeyModal, () => hideModal(pubkeyModal));
+  $('pubkeyGen').onclick = savePubKey;
+  $('pubkeyRevoke').onclick = revokePubKey;
+  $('pubkeyCopy').onclick = copyPubKey;
+  showModal(pubkeyModal);
+  setPubKeyMsg('查询中…');
+  try {
+    const r = await fetch('/api/me/publish-key', { cache: 'no-store' });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { setPubKeyMsg(d.error || '查询失败，稍后再试', 'err'); return; }
+    if (d.enabled) {
+      PUBKEY_CURRENT = /^pk[0-9a-f]{48}$/i.test(d.key || '') ? d.key : '';
+      $('pubkeyInput').value = PUBKEY_CURRENT || d.masked || '';
+      $('pubkeyInput').placeholder = '';
+      $('pubkeyCopy').style.display = PUBKEY_CURRENT ? '' : 'none';
+      $('pubkeyRevoke').style.display = '';
+      $('pubkeyGen').textContent = '换一把新钥匙';
+      setPubKeyMsg(PUBKEY_CURRENT
+        ? '已带出你现有的密钥（' + (d.masked || 'pk…') + '），直接复制就能用；泄露了就换一把，旧的立刻作废。'
+        : '已有密钥在生效（上面是打码版）。没取到完整密钥就换一把新的，旧的立刻作废。');
+    } else {
+      setPubKeyMsg('还没有密钥。生成后点「复制」交给你的 AI 助手，以后登录了随时能在这里或投稿表单带出。');
+    }
+  } catch { setPubKeyMsg('网络异常，稍后再试', 'err'); }
+}
+async function savePubKey() {
+  const btn = $('pubkeyGen');
+  btn.disabled = true;
+  setPubKeyMsg('生成中…');
+  try {
+    const r = await fetch('/api/me/publish-key', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}'
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { setPubKeyMsg(d.error || '生成失败，稍后再试', 'err'); return; }
+    PUBKEY_CURRENT = d.key || '';
+    $('pubkeyInput').value = PUBKEY_CURRENT;
+    $('pubkeyCopy').style.display = '';
+    $('pubkeyRevoke').style.display = '';
+    $('pubkeyGen').textContent = '换一把新钥匙';
+    setPubKeyMsg('已生成！点「复制」交给 AI 助手；以后登录了在这里或投稿表单都会自动带出。', 'ok');
+  } catch { setPubKeyMsg('网络异常，稍后再试', 'err'); }
+  finally { btn.disabled = false; }
+}
+function copyPubKey() {
+  const val = PUBKEY_CURRENT || $('pubkeyInput').value;
+  if (!val || val.indexOf('…') !== -1) return;   // 打码版不给复制，防止误交一把没用的钥匙给 AI
+  navigator.clipboard && navigator.clipboard.writeText(val).then(
+    () => showToast('已复制，粘贴给你的 AI 助手，并配上 zm94.com/skill.md 这份投稿说明书', undefined, 'ok'),
+    () => setPubKeyMsg('复制失败，请手动全选输入框复制', 'err')
+  );
+}
+async function revokePubKey() {
+  if (!confirm('确定吊销？用这把密钥配置过的 AI 助手会立刻投不了稿，吊销后可以随时再生成新的。')) return;
+  try {
+    const r = await fetch('/api/me/publish-key', { method: 'DELETE' });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { setPubKeyMsg(d.error || '吊销失败，稍后再试', 'err'); return; }
+    PUBKEY_CURRENT = '';
+    $('pubkeyInput').value = '';
+    $('pubkeyInput').placeholder = '尚未生成密钥';
+    $('pubkeyCopy').style.display = 'none';
+    $('pubkeyRevoke').style.display = 'none';
+    $('pubkeyGen').textContent = '生成密钥';
+    setPubKeyMsg('已吊销，之前的密钥即刻失效。');
+  } catch { setPubKeyMsg('网络异常，稍后再试', 'err'); }
+}
+
+
+// ---------- 头像 ----------
+// 三个来源都落到服务端（/uploads/av-*.webp）：上传拿文件、GitHub 由服务端回源下载、
+// 微信只能在小程序里用 chooseAvatar 选（网页端没有这个能力，所以这里只给「上传」这条通用路，
+// 用户想用微信头像就把那张图存下来传进来，效果一样）。
+let AVA_BUSY = false;
+
+function setAvaMsg(text, kind) {
+  const el = $('avaMsg');
+  if (!el) return;
+  el.textContent = text || '';
+  el.className = 'nick-msg' + (kind ? ' ' + kind : '');
+}
+
+function paintAvaPreview() {
+  const u = state.user || {};
+  paintAvatar($('avaPreview'), u.nickname || u.username || '', u.avatar);
+  const ghBtn = $('avaGh');
+  if (ghBtn) {
+    // 没配 GitHub 登录的站直接藏掉；配了但没绑定就留着可点——点了给一句「先去绑定」，
+    // 比一个点不动的灰按钮好懂（禁用态连 title 都弹不出来）
+    ghBtn.style.display = (state.providers && state.providers.github) ? '' : 'none';
+    ghBtn.disabled = false;
+    ghBtn.textContent = u.avatarSrc === 'github' ? '重新取一次 GitHub 头像' : '用 GitHub 头像';
+  }
+  // 「恢复首字母」没有头像时无意义：直接藏掉，别摆一个灰按钮让人猜为什么点不动
+  const rs = $('avaReset');
+  if (rs) rs.style.display = u.avatar ? '' : 'none';
+}
+
+function openAvaModal() {
+  if (!state.user) { openAuth('login'); return; }
+  setAvaMsg('');
+  paintAvaPreview();
+  const mask = $('avaModal');
+  $('closeAva').onclick = () => hideModal(mask);
+  bindMaskClose(mask, () => hideModal(mask));
+  $('avaGh').onclick = useGithubAvatar;
+  $('avaReset').onclick = resetAvatar;
+  $('avaFile').onchange = onAvaFile;
+  showModal(mask);
+}
+
+async function onAvaFile(e) {
+  const f = e.target.files && e.target.files[0];
+  e.target.value = '';   // 清掉 value：同一个文件改完再选一次也要能触发 change
+  if (!f || AVA_BUSY) return;
+  if (!/^image\//.test(f.type || '')) return setAvaMsg('只能选图片文件', 'err');
+  if (f.size > 8 * 1024 * 1024) return setAvaMsg('图片不能超过 8MB，先压一下再传', 'err');
+  const fd = new FormData();
+  fd.append('avatar', f);
+  await saveAvatar('/api/me/avatar', { method: 'POST', body: fd }, '上传中…', '头像已更新');
+}
+
+function useGithubAvatar() {
+  if (AVA_BUSY) return;
+  if (!(state.user && state.user.github)) {
+    return setAvaMsg('这个账号还没绑 GitHub——关掉这里，在「GitHub 绑定」那一行绑一下就能用', 'err');
+  }
+  saveAvatar('/api/me/avatar/github', { method: 'POST' }, '正在从 GitHub 取头像…', '已换成 GitHub 头像');
+}
+
+function resetAvatar() {
+  if (AVA_BUSY) return;
+  saveAvatar('/api/me/avatar/reset', { method: 'POST' }, '恢复中…', '已恢复名字首字');
+}
+
+// 头像保存：处理中锁住三个入口（连点没意义），成功后**直接关弹窗 + toast**。
+// 之前在弹窗里留一行小字「头像已更新」，站长看完的原话是「我其实并不知道我这个时候保存成功了没」——
+// 预览图本来就是他刚选的那张，光靠图变不出确认感；关掉弹窗才是最无歧义的完成信号。
+async function saveAvatar(url, init, pendingText, doneText) {
+  AVA_BUSY = true;
+  const actions = document.querySelector('.ava-actions');
+  const pv = $('avaPreview');
+  if (actions) actions.classList.add('is-busy');
+  if (pv) pv.classList.add('is-busy');
+  setAvaMsg(pendingText, 'busy');
+  try {
+    const r = await fetch(url, init);
+    const data = await r.json().catch(() => ({}));
+    // 失败就留在弹窗里：错误贴着按钮显示，人还站在原地能立刻改
+    if (!r.ok) { setAvaMsg(data.error || '保存失败，稍后再试', 'err'); return; }
+    state.user.avatar = data.avatar || '';
+    state.user.avatarSrc = data.avatarSrc || '';
+    state.user.avatarSrcLabel = data.avatarSrcLabel || '';
+    paintAvaPreview();
+    afterAvatarChange();
+    const mask = $('avaModal');
+    if (mask) hideModal(mask);
+    showToast(doneText || '头像已更新', 2200, 'ok');
+  } catch {
+    setAvaMsg('网络异常，稍后再试', 'err');
+  } finally {
+    AVA_BUSY = false;
+    if (actions) actions.classList.remove('is-busy');
+    if (pv) pv.classList.remove('is-busy');
+  }
+}
+
+// 头像变了要刷的地方：站头胶囊、设置页那一行、我的页大图、自己的作者页
+function afterAvatarChange() {
+  renderAuthBox();   // 站头头像同步换掉，别等下次刷新
+  saveMeSnapshot();  // 快照也跟上，下次刷新首绘直接就是新头像
+  if (location.pathname === '/settings') renderSettingsPage();
+  if (location.pathname === '/me') renderMePage();
+  if (location.pathname.startsWith('/u/')) {
+    const who = decodeURIComponent(location.pathname.slice(3));
+    if (state.user && (state.user.id === who || state.user.username === who)) {
+      paintAvatar($('authorAvatar'), state.user.nickname || state.user.username, state.user.avatar);
+    } else {
+      loadAuthor(who);
+    }
+  }
+}
+
+// ---------- 修改密码 ----------
+// 微信验证重设模式：绑了微信的号忘了密码，切到这个模式免旧密码直接设新的
+// （服务端要求当前会话是微信登录签发且 10 分钟内，见 /api/me/password）
+let PASS_WX_RESET = false;
+// 这次打开弹窗时有没有「登录名」栏：网页版正常注册的账号不给这一栏（只改密码），
+// 提交时的提示文案和结果 toast 都按它分叉
+let PASS_CAN_ALIAS = true;
+
+function setPassMsg(text, kind) {
+  const el = $('passMsg');
+  if (!el) return;
+  el.textContent = text || '';
+  el.className = 'nick-msg' + (kind ? ' ' + kind : '');
+}
+
+function openPassModal() {
+  if (!state.user) { openAuth('login'); return; }
+  const noPass = state.user.passSet === false;   // OAuth 建的号：没有密码可填，直接设一个新的
+  const src = state.user.wechat ? '微信' : (state.user.google ? 'Google' : 'GitHub');
+  const isWxAux = /^wx/i.test(String(state.user.username || ''));
+  // 登录名（别名）只给「自动建的临时号」和早就设过登录名的号：
+  // 网页版正常注册的账号，账号名在注册时就定了，这里再让 TA「起一个登录名」等于重复设一次账号
+  // （2026-11-14 站长确认，小程序同一口径）
+  const canAlias = noPass || state.user.tempAcct === true || !!state.user.alias;
+  PASS_CAN_ALIAS = canAlias;
+  ['passCurrent', 'passNew', 'passNew2'].forEach(id => { $(id).value = ''; });
+  PASS_WX_RESET = false;
+  $('passCurrentLabel').style.display = noPass ? 'none' : '';
+  $('passCurrent').style.display = noPass ? 'none' : '';
+  // 绑了微信且已设过密码：提供「忘了密码 → 微信验证重设」入口（没设过密码的号本来就不需要旧密码）
+  const canWxReset = !!(state.user.wechat && state.user.wechat.openid) && !noPass;
+  $('passWxReset').style.display = canWxReset ? '' : 'none';
+  $('aliasInput').style.display = canAlias ? '' : 'none';
+  $('aliasTip').style.display = canAlias ? '' : 'none';
+  document.querySelector('label[for="aliasInput"]').style.display = canAlias ? '' : 'none';
+  $('aliasInput').value = canAlias ? (state.user.alias || '') : '';
+  $('aliasInput').disabled = !!state.user.alias && state.user.aliasNextAt > Date.now();
+  $('aliasTip').textContent = state.user.alias
+    ? `当前登录名：${state.user.alias}。登录时「登录名 + 密码」和「系统账号名 + 密码」都能进。`
+    : '登录时「登录名 + 密码」和「系统账号名 + 密码」都能进。设一次就行，之后 30 天才能改。';
+  $('passModal').querySelector('.modal-head h2').textContent = canAlias ? '账号与密码' : '修改密码';
+  $('passNewLabel').textContent = canAlias ? '新密码（不想改密码就留空）' : '新密码';
+  $('passSave').textContent = '保存';
+  // 这次设置能不能领「完善账号」那一笔（额度与是否领过都由服务端算好下发）
+  // 能领就给一句（不限于 noPass：临时号先设了密码、还没起登录名时也算没设置完，照样能领）
+  const setupPts = (state.user.setupBonus && state.user.setupBonus.available)
+    ? Number(state.user.setupBonus.points || 0) : 0;
+  $('passTip').textContent = !canAlias
+    ? `登录时用「账号名 + 密码」进，账号名注册时就定了，不用另外起登录名。改完密码后其他设备会自动退出登录，当前这台设备不受影响。` + (setupPts ? ` 设置完成一次性送 ${setupPts} 盏灯火，当场到账。` : '')
+    : (noPass
+      ? (isWxAux
+        ? `你这个是微信登录时自动建的辅助账号，设个登录名和密码，换设备也能用「登录名 + 密码」进；想并回自己注册的主号，去小程序「我的 → 绑定已有账号」。` + (setupPts ? ` 设置完成一次性送 ${setupPts} 盏灯火，当场到账。` : '')
+        : `你这个账号是${src}登录时自动创建的，设一个登录名和密码，换设备也能用「登录名 + 密码」进。` + (setupPts ? ` 设置完成一次性送 ${setupPts} 盏灯火，当场到账。` : ''))
+      : '不想改密码就把密码两栏留空；改了密码后，其他设备会自动退出登录，当前这台设备不受影响。' + (setupPts ? ` 设置完成一次性送 ${setupPts} 盏灯火，当场到账。` : ''));
+  setPassMsg('');
+  $('closePass').onclick = () => hideModal($('passModal'));
+  $('passCancel').onclick = () => hideModal($('passModal'));
+  bindMaskClose($('passModal'), () => hideModal($('passModal')));
+  // 忘了密码 → 切到微信验证重设：收起旧密码和登录名，只留新密码两栏
+  $('passWxResetBtn').onclick = () => {
+    PASS_WX_RESET = true;
+    $('passCurrentLabel').style.display = 'none';
+    $('passCurrent').style.display = 'none';
+    $('passWxReset').style.display = 'none';
+    $('aliasInput').style.display = 'none';
+    $('aliasTip').style.display = 'none';
+    document.querySelector('label[for="aliasInput"]').style.display = 'none';
+    $('passTip').textContent = '正在用微信验证重设密码：刚用微信登录过（10 分钟内）就可以不输旧密码直接设新的。如果提示验证过期，退出后重新用微信扫码登录再回来即可。';
+    setPassMsg('');
+    $('passNew').focus();
+  };
+  $('passSave').onclick = submitPass;
+  $('passNew2').onkeydown = e => { if (e.key === 'Enter') submitPass(); };
+  showModal($('passModal'));
+  setTimeout(() => $(noPass && !state.user.alias ? 'aliasInput' : (noPass ? 'passNew' : 'passCurrent')).focus(), 60);
+}
+
+async function submitPass() {
+  const noPass = state.user && state.user.passSet === false;
+  const wxReset = PASS_WX_RESET;   // 微信验证重设：不输旧密码、不改登录名
+  const cur = $('passCurrent').value;
+  const p1 = $('passNew').value;
+  const p2 = $('passNew2').value;
+  const alias = $('aliasInput').value.trim();
+  const aliasChanged = !wxReset && alias && (!state.user.alias || alias.toLowerCase() !== String(state.user.alias).toLowerCase());
+  if (aliasChanged && !NAME_OK(alias)) return setPassMsg('登录名需 2-50 位，可为中文、字母、数字、下划线', 'err');
+  // 密码选填：两栏都空 = 只保存登录名；填了就按改密码校验
+  const wantPass = !!(p1 || p2);
+  if (!aliasChanged && !wantPass) {
+    return setPassMsg(wxReset ? '输入两遍新密码'
+      : (PASS_CAN_ALIAS ? '没有要改的内容，填一下登录名或新密码吧' : '请输入新密码'), 'err');
+  }
+  if (wxReset) {
+    // 微信重设：身份由服务端按会话核验（微信登录签发且 10 分钟内），这里只校验新密码本身
+    if (!wantPass) return setPassMsg('输入两遍新密码', 'err');
+    if (p1.length < 6) return setPassMsg('新密码至少 6 位', 'err');
+    if (p1.length > 64) return setPassMsg('新密码最多 64 位', 'err');
+    if (p1 !== p2) return setPassMsg('两次输入的新密码不一样', 'err');
+  } else if (wantPass || !noPass) {
+    if (!noPass && !cur) return setPassMsg('请先输入当前密码', 'err');
+    if (p1.length < 6) return setPassMsg('新密码至少 6 位', 'err');
+    if (p1.length > 64) return setPassMsg('新密码最多 64 位', 'err');
+    if (p1 !== p2) return setPassMsg('两次输入的新密码不一样', 'err');
+    if (!noPass && p1 === cur) return setPassMsg('新密码不能和当前密码一样', 'err');
+  }
+  const btn = $('passSave');
+  btn.disabled = true;
+  setPassMsg('提交中…');
+  let kicked = 0;
+  let bonusPts = 0;   // 这一趟「完善账号」当场发了多少（服务端只在真发了才带 bonus）
+  try {
+    if (aliasChanged) {
+      const ra = await fetch('/api/me/alias', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ alias, currentPassword: cur })
+      });
+      const da = await ra.json().catch(() => ({}));
+      if (!ra.ok) { setPassMsg(da.error || '登录名保存失败，稍后再试', 'err'); return; }
+      state.user.alias = da.alias || alias;
+      state.user.aliasNextAt = da.aliasNextAt || 0;
+      if (da.bonus && da.bonus.reward) bonusPts += Number(da.bonus.reward) || 0;
+    }
+    if (wantPass || !noPass) {
+      const r = await fetch('/api/me/password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(wxReset ? { wechatReset: true, newPassword: p1 } : { currentPassword: cur, newPassword: p1 })
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) { setPassMsg(data.error || '修改失败，稍后再试', 'err'); return; }
+      if (state.user) state.user.passSet = true;
+      kicked = data.kicked || 0;
+      if (data.bonus && data.bonus.reward) bonusPts += Number(data.bonus.reward) || 0;
+    }
+    hideModal($('passModal'));
+    if (bonusPts) {
+      // 有奖励时这句压过其它提示：到账是用户最在意的那件事。本地状态先按已领处理，角标不会还挂着 +200
+      showToast(`账号已设置，${bonusPts} 盏灯火已到账`, undefined, 'ok');
+      if (state.user) {
+        if (state.user.setupBonus) { state.user.setupBonus.claimed = true; state.user.setupBonus.available = false; }
+        state.user.taskClaimable = 0;
+      }
+      loadMe();   // 余额、任务状态一起校准（别让「我的」页和任务页还显示旧数）
+    } else {
+      showToast(wxReset
+        ? '密码已重设，以后可用「登录名 + 密码」或账号名 + 密码登录'
+        : (aliasChanged && wantPass
+        ? '登录名和密码已保存，以后可用「登录名 + 密码」登录'
+        : (aliasChanged ? '登录名已保存，以后可用「登录名 + 密码」登录' : (noPass
+          ? '密码已设置，以后也能用账号名 + 密码登录'
+          : (kicked ? `密码已修改，${kicked} 台其他设备已退出登录` : '密码已修改')))), undefined, 'ok');
+    }
+  } catch {
+    setPassMsg('网络异常，稍后再试', 'err');
+  } finally {
+    btn.disabled = false;
+  }
+}
+// 登录名的形状校验（与服务端 NAME_RE 一致；进页面时才用，失败服务端还会兜一道）
+function NAME_OK(s) { return /^[\w\u4e00-\u9fa5·]{2,50}$/.test(s); }
+
+// ---------- 注销账号 ----------
+// 双确认（账号名 + 密码）；作品可选「保留（解除归属）」或「一并删除」，成功后本机立即变游客态
+let confirmedWipeWorks = false;   // 勾了「连同作品一起删除」时，需要再点一次才真正提交
+
+function setDelAccMsg(text, kind) {
+  const el = $('delAccMsg');
+  if (!el) return;
+  el.textContent = text || '';
+  el.className = 'nick-msg' + (kind ? ' ' + kind : '');
+}
+
+function openDelAcc() {
+  if (!state.user) { openAuth('login'); return; }
+  const u = state.user;
+  const noPass = u.passSet === false;   // GitHub 建号还没设密码：这一栏不显示，服务端也只校验账号名
+  $('delAccName').textContent = u.username;
+  $('delAccNameHint').textContent = u.username;
+  $('delAccPts').textContent = Number(u.points || 0);
+  $('delAccWorks').textContent = Number(u.worksCount || 0);
+  $('delAccNameInput').value = '';
+  $('delAccPass').value = '';
+  $('delAccPass').style.display = noPass ? 'none' : '';
+  $('delAccPassLabel').style.display = noPass ? 'none' : '';
+  const first = document.querySelector('#delWorkChoice input[name="delWorks"][value="keep"]');
+  if (first) first.checked = true;
+  confirmedWipeWorks = false;
+  setDelAccMsg('');
+  $('delAccSubmit').disabled = false;
+  document.querySelectorAll('#delWorkChoice input[name="delWorks"]').forEach(r => {
+    r.onchange = () => { confirmedWipeWorks = false; setDelAccMsg(''); };
+  });
+  $('closeDelAcc').onclick = () => hideModal($('delAccModal'));
+  $('delAccCancel').onclick = () => hideModal($('delAccModal'));
+  bindMaskClose($('delAccModal'), () => hideModal($('delAccModal')));
+  $('delAccSubmit').onclick = submitDelAcc;
+  $('delAccNameInput').onkeydown = e => { if (e.key === 'Enter') { if (noPass) submitDelAcc(); else $('delAccPass').focus(); } };
+  $('delAccPass').onkeydown = e => { if (e.key === 'Enter') submitDelAcc(); };
+  showModal($('delAccModal'));
+  setTimeout(() => $('delAccNameInput').focus(), 60);
+}
+
+async function submitDelAcc() {
+  if (!state.user) return;
+  const name = $('delAccNameInput').value.trim();
+  const pass = $('delAccPass').value;
+  if (!name) return setDelAccMsg('请先输入账号名确认', 'err');
+  // 账号名或登录别名都行（alias 用户多半不知道自己的 wx_xxx 系统账号名）
+  const nameOk = name === state.user.username
+    || (state.user.alias && name.toLowerCase() === state.user.alias.toLowerCase());
+  if (!nameOk) {
+    return setDelAccMsg('账号名不一致，请完整输入「' + (state.user.alias || state.user.username) + '」', 'err');
+  }
+  if (state.user.passSet !== false && !pass) return setDelAccMsg('请输入登录密码', 'err');
+  const checked = document.querySelector('#delWorkChoice input[name="delWorks"]:checked');
+  const wipe = (checked && checked.value) === 'wipe';
+  if (wipe && !confirmedWipeWorks) {
+    // 删除作品这一步再加一道确认，避免手滑把作品全删了
+    confirmedWipeWorks = true;
+    setDelAccMsg('再点一次「永久注销」确认：作品和图片会一起删除，无法找回', 'err');
+    return;
+  }
+  const btn = $('delAccSubmit');
+  btn.disabled = true;
+  setDelAccMsg('正在注销…');
+  try {
+    const r = await fetch('/api/me/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ confirmName: name, password: pass, deleteWorks: wipe })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { setDelAccMsg(d.error || '注销失败，稍后再试', 'err'); return; }
+    hideModal($('delAccModal'));
+    confirmedWipeWorks = false;
+    state.user = null;
+    state.favs = [];
+    state.blocked = [];
+    state.blockedUsers = [];
+    state.myClaims = [];
+    applySiteWallpaper('');
+    renderAuthBox();
+    if (detailModal && detailModal.style.display === 'flex') hideModal(detailModal);
+    showToast(wipe && d.worksDeleted ? `账号已注销，${d.worksDeleted} 件作品已删除` : '账号已注销，感谢你来过', undefined, 'ok');
+    if (location.pathname === '/') loadWorks();
+  } catch {
+    setDelAccMsg('网络异常，稍后再试', 'err');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+
+function renderCodeButtons(w) {
+  const rb = $('detailRedeem'), mb = $('detailCodes');
+  if (!rb || !mb) return;
+  if (w.codesTotal > 0) {
+    rb.style.display = 'inline-block';
+    rb.textContent = w.codesLeft > 0 ? `兑换码（剩 ${w.codesLeft}）` : '查看我领的码';
+  } else {
+    rb.style.display = 'none';
+  }
+  // 管理入口在作者管理条里：显示时撤掉 inline display，交给 .owner-btn 的 inline-flex；隐藏时仍必须 none
+  mb.style.display = w.owned ? '' : 'none';
+}
+
+// ---------- 意见反馈（用户 ↔ 站长，双向对话） ----------
+// 一条反馈就是一个会话：提交后站长能在这里回复，你也能接着说。
+// 登录用户按账号查；游客把 {id, token} 留在本机，换不了设备但回得来。
+const FB_STORE = 'dm_my_feedback';
+function fbStore() {
+  try { return JSON.parse(localStorage.getItem(FB_STORE) || '[]'); } catch { return []; }
+}
+function fbStoreAdd(rec) {
+  try {
+    const list = fbStore().filter(x => x.id !== rec.id);
+    list.unshift(rec);
+    localStorage.setItem(FB_STORE, JSON.stringify(list.slice(0, 20)));
+  } catch { /* 隐私模式记不住，本次照样能用 */ }
+}
+function fbTokenOf(id) {
+  const it = fbStore().find(x => x.id === id);
+  return it ? it.token : '';
+}
+
+// 拉我的反馈：本机凭证 + 登录账号，两边合并（peek=true 只数未读，不标已读）
+async function fbLoadMine(peek) {
+  const local = fbStore();
+  let items = [];
+  let fetched = false;
+  if (local.length) {
+    try {
+      const r = await fetch('/api/feedback/mine', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: local.map(x => ({ id: x.id, token: x.token })), peek: !!peek })
+      });
+      if (r.ok) { items = (await r.json()).items || []; fetched = true; }
+    } catch { /* 拿不到就只显示账号里的 */ }
+  }
+  if (state.user) {
+    try {
+      const d = await (await fetch('/api/me/feedback' + (peek ? '?peek=1' : ''))).json();
+      const seen = new Set(items.map(x => x.id));
+      (d.items || []).forEach(x => { if (!seen.has(x.id)) items.push(x); });
+    } catch { /* 忽略 */ }
+  }
+  items.sort((a, b) => new Date(b.lastAt || b.createdAt) - new Date(a.lastAt || a.createdAt));
+  // 本机凭证跟着服务端走：反馈被后台删了就把这条凭证一起清掉（只在真拉到结果时做）
+  if (fetched && !peek) {
+    const alive = new Set(items.map(x => x.id));
+    const keep = local.filter(x => alive.has(x.id));
+    if (keep.length !== local.length) { try { localStorage.setItem(FB_STORE, JSON.stringify(keep)); } catch { /* 忽略 */ } }
+  }
+  state.myFeedback = items;
+  return items;
+}
+
+// 反馈悬浮球上的小红点：有站长回复没看就亮着（登录用户 / 本机留过反馈的游客）
+async function fbRefreshDot() {
+  const btn = $('feedbackBtn');
+  if (!btn) return;
+  // 手机端浮标已收进「我的」页宫格，红点要同步到那一格上，不然站长回复没人看见
+  const syncDot = (on) => {
+    btn.classList.toggle('has-new', on);
+    document.querySelectorAll('.me-quick-fab[data-fab="feedbackBtn"]').forEach(t => t.classList.toggle('has-new', on));
+  };
+  if (!state.user && !fbStore().length) { syncDot(false); return; }
+  let unread = 0;
+  try {
+    unread = (await fbLoadMine(true)).reduce((s, x) => s + (Number(x.unread) || 0), 0);
+  } catch { return; }
+  syncDot(unread > 0);
+  btn.title = unread ? `有 ${unread} 条反馈回复，点开看看` : '意见反馈，帮助我们把网站做得更好';
+}
+
+function setupFeedback() {
+  const modal = $('feedbackModal');
+  const form = $('feedbackForm');
+  if (!modal || !form) return;
+  const tabForm = modal.querySelector('[data-fbtab="form"]');
+  const tabMine = modal.querySelector('[data-fbtab="mine"]');
+  let curId = '';   // 当前展开的反馈会话
+
+  function hintText(preset) {
+    if (preset && preset.hint) return escapeHtml(preset.hint);
+    const who = state.user
+      ? `当前身份：<b>@${escapeHtml(state.user.nickname || state.user.username)}</b>，站长回复会推到右上角消息里`
+      : '匿名也能提；之后在「我的反馈」里能看回复、接着聊';
+    return `用着不顺手、想要什么功能、发现 bug，都可以说一句。${who}`;
+  }
+
+  function setView(view) {
+    tabForm.classList.toggle('is-on', view === 'form');
+    tabMine.classList.toggle('is-on', view === 'mine');
+    $('fbViewForm').hidden = view !== 'form';
+    $('fbViewMine').hidden = view !== 'mine';
+    if (view === 'mine') renderList();
+  }
+
+  function openFeedback(preset) {
+    // 标题跟着入口走：招商页点「订这个位置」不该弹「意见反馈」，那样像在让人提 bug
+    const t = $('fbTitle');
+    if (t) t.textContent = (preset && preset.title) || '意见反馈';
+    // 招商入口下「写反馈」不对味，换成「填写需求」；书架提交入口走 tabText，其余保持原样
+    const tabForm1 = modal.querySelector('[data-fbtab="form"]');
+    if (tabForm1) tabForm1.textContent = (preset && preset.tabText) || ((preset && preset.title) ? '填写需求' : '写反馈');
+    $('feedbackHint').innerHTML = hintText(preset);
+    if (preset && preset.type) {
+      const sel = form.querySelector('select[name="type"]');
+      // 预选类型：合作洽谈等入口带过来，找不到对应 option 就落到「合作/其他」（友链申请已独立成弹窗，不再走反馈）
+      const has = Array.from(sel.options).some(o => o.value === preset.type);
+      sel.value = has ? preset.type : '合作/其他';
+    }
+    setView('form');
+    showModal(modal);
+    setTimeout(() => form.content.focus(), 60);
+  }
+  function closeFeedback() { hideModal(modal); }
+
+  function renderList() {
+    const box = $('fbList');
+    $('fbDetail').hidden = true;
+    box.hidden = false;
+    const items = state.myFeedback || [];
+    $('fbMineDot').hidden = !items.some(x => Number(x.unread) > 0);
+    if (!items.length) {
+      box.innerHTML = '<div class="notice-empty">还没有提交过反馈。有什么不顺手的地方，说一句就好。</div>';
+      return;
+    }
+    box.innerHTML = items.map(f => {
+      const last = (f.thread && f.thread.length) ? f.thread[f.thread.length - 1] : null;
+      const lastLine = last && last.from === 'admin' ? '站长：' + last.text : (last ? '我：' + last.text : '');
+      return `
+      <button type="button" class="fb-row" data-fb-open="${escapeHtml(f.id)}">
+        <span class="fb-row-top">
+          <b>${escapeHtml(f.type || '反馈')}</b>
+          <span>${fmtNoticeTime(f.lastAt || f.createdAt)}</span>
+          ${f.status === '已处理' ? '<span class="fb-done">已回复</span>' : ''}
+          ${Number(f.unread) > 0 ? `<span class="fb-new">${Number(f.unread)}</span>` : ''}
+        </span>
+        <span class="fb-row-text">${escapeHtml(f.content || '')}</span>
+        ${lastLine ? `<span class="fb-row-last">${escapeHtml(lastLine.length > 60 ? lastLine.slice(0, 60) + '…' : lastLine)}</span>` : ''}
+      </button>`;
+    }).join('');
+    box.querySelectorAll('[data-fb-open]').forEach(el => {
+      el.onclick = () => openThread(el.dataset.fbOpen);
+    });
+  }
+
+  function renderThread(f) {
+    const box = $('fbThread');
+    const msgs = (f && f.thread) || [];
+    box.innerHTML = msgs.length ? msgs.map(m => `
+      <div class="reply-msg reply-${m.from === 'admin' ? 'admin' : 'user'}">
+        <span class="reply-from">${m.from === 'admin' ? '站长' : '我'}</span>
+        <p class="reply-text">${escapeHtml(m.text)}</p>
+        <span class="reply-time">${fmtNoticeTime(m.at)}</span>
+      </div>`).join('') : '<div class="reply-empty">还没有往来消息</div>';
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function openThread(id) {
+    const f = (state.myFeedback || []).find(x => x.id === id);
+    if (!f) return;
+    curId = id;
+    f.unread = 0;                       // 点开就算看过
+    $('fbMineDot').hidden = true;
+    $('fbList').hidden = true;
+    $('fbDetail').hidden = false;
+    $('fbDetailHead').textContent =
+      `${f.type || '反馈'} · 提交于 ${new Date(f.createdAt).toLocaleString('zh-CN')}` +
+      (f.status === '已处理' ? ' · 站长已回复' : ' · 等待查看');
+    renderThread(f);
+    $('fbReplyText').value = '';
+    setTimeout(() => $('fbReplyText').focus(), 60);
+  }
+
+  tabForm.onclick = () => setView('form');
+  tabMine.onclick = async () => {
+    setView('mine');
+    $('fbList').innerHTML = '<div class="notice-empty">加载中…</div>';
+    await fbLoadMine(false);          // 打开就算看过：未读标记清掉
+    renderList();
+    $('fbMineDot').hidden = true;     // 列表里的「N 条新」还留着提示，标签上的红点可以灭了
+    fbRefreshDot();
+  };
+  $('fbBack').onclick = () => { curId = ''; renderList(); };
+
+  $('feedbackBtn').onclick = () => openFeedback();
+  $('closeFeedback').onclick = closeFeedback;
+  bindMaskClose(modal, closeFeedback);
+
+  // 会话里继续回复
+  $('fbReplySend').onclick = async () => {
+    const ta = $('fbReplyText');
+    const text = ta.value.trim();
+    if (!text || !curId) return;
+    const btn = $('fbReplySend');
+    btn.disabled = true;
+    try {
+      const r = await fetch('/api/feedback/' + encodeURIComponent(curId) + '/reply', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, token: fbTokenOf(curId) })
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || '发送失败');
+      const f = (state.myFeedback || []).find(x => x.id === curId);
+      if (f) {
+        f.thread = d.thread || f.thread;
+        f.lastAt = new Date().toISOString();
+        f.status = '待查看';
+        f.unread = 0;
+      }
+      ta.value = '';
+      renderThread(f || { thread: d.thread });
+      showToast('已发送，站长看到会回你', undefined, 'ok');
+    } catch (e) { showToast(e.message, undefined, 'err'); }
+    btn.disabled = false;
+  };
+  $('fbReplyText').onkeydown = e => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') $('fbReplySend').onclick();
+  };
+
+  // 滚动时收起右下角悬浮球（装到桌面 / 小程序 / 反馈）：它们固定压在右下角，滚动中会盖住卡片右下角的分享/收藏按钮。
+  // 三颗现在同属 .fab-stack，整组一起淡出；没有容器的旧页面退回逐颗隐藏。
+  // 停止滚动 1.2 秒后再浮出；弹窗锁滚动期间不会触发 window scroll，悬浮球保持可见。
+  // 滚动导航（回顶部 / 去底部两颗小圆钮）跟它们共用这套「滚动中淡出」。
+  let fabHideTimer = null;
+  let navHideTimer = null;
+  const scrollNav = $('scrollNav');
+  const updateScrollNav = () => {
+    if (!scrollNav) return;
+    const doc = document.documentElement;
+    const max = doc.scrollHeight - window.innerHeight;
+    const y = window.scrollY || doc.scrollTop || 0;
+    const far = Math.max(window.innerHeight * 1.2, 700);
+    const long = max > far * 1.4;   // 页面不够长就不给按钮，点了也没意义
+    scrollNav.classList.toggle('show-top', long && y > far);
+    scrollNav.classList.toggle('show-bottom', long && max - y > far);
+  };
+  window.addEventListener('scroll', () => {
+    const stack = $('fabStack');
+    const fabs = stack ? [stack] : document.querySelectorAll('.feedback-fab, .mini-fab, .install-fab');
+    if (fabs.length) {
+      fabs.forEach(f => f.classList.add('fab-hidden'));
+      clearTimeout(fabHideTimer);
+      fabHideTimer = setTimeout(() => fabs.forEach(f => f.classList.remove('fab-hidden')), 1200);
+    }
+    if (scrollNav) {
+      scrollNav.classList.add('fab-hidden');
+      clearTimeout(navHideTimer);
+      navHideTimer = setTimeout(() => { scrollNav.classList.remove('fab-hidden'); updateScrollNav(); }, 1200);
+    }
+  }, { passive: true });
+  window.addEventListener('resize', updateScrollNav, { passive: true });
+  if (scrollNav) {
+    updateScrollNav();
+    $('scrollTopBtn').onclick = () => window.scrollTo({ top: 0, behavior: 'smooth' });
+    $('scrollBottomBtn').onclick = () => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' });
+  }
+
+  // 页脚等处的 /?feedback=1 链接：原地开弹窗，不整页跳转（跳转会把滚动位置丢回顶部）
+  document.addEventListener('click', e => {
+    const a = e.target.closest && e.target.closest('a[href*="feedback=1"]');
+    if (!a) return;
+    e.preventDefault();
+    history.replaceState(null, '', '/?feedback=1');
+    openFeedback();
+  });
+
+  // 页脚「合作洽谈」等按钮：打开反馈弹窗并预选类型、替换提示语（「申请友链」独立成弹窗，见 setupFriendApply）
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('[data-fb]');
+    if (!b) return;
+    e.preventDefault();
+    openFeedback({ type: b.dataset.fb, hint: b.dataset.fbHint || '', title: b.dataset.fbTitle || '', tabText: b.dataset.fbTabText || '' });
+  });
+
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const btn = $('feedbackSubmit');
+    const content = form.content.value.trim();
+    if (content.length < 5) { showToast('多写两句吧，至少 5 个字', undefined, 'err'); return; }
+    btn.disabled = true;
+    const old = btn.textContent;
+    btn.textContent = '提交中…';
+    try {
+      const res = await fetch('/api/feedback', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: form.type.value, content, contact: form.contact.value.trim() })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || '提交失败');
+      form.reset();
+      // 本机留底：游客靠它回来看回复（登录用户也会按账号查到）
+      if (data.id && data.token) fbStoreAdd({ id: data.id, token: data.token, createdAt: new Date().toISOString() });
+      await fbLoadMine(true);
+      if (data.id && !(state.myFeedback || []).some(x => x.id === data.id)) {
+        // 服务端还没回来的兜底：先把刚提交的这条摆进列表
+        state.myFeedback.unshift({
+          id: data.id, type: form.type.value || '反馈', content, status: '待查看',
+          createdAt: new Date().toISOString(), lastAt: new Date().toISOString(),
+          thread: [{ from: 'user', fromName: '我', text: content, at: new Date().toISOString() }], unread: 0
+        });
+      }
+      showToast(data.message || '收到啦，谢谢你的反馈！', undefined, 'err');
+      setView('mine');
+      if (data.id) openThread(data.id);
+    } catch (err) {
+      showToast(err.message, undefined, 'err');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = old;
+    }
+  });
+
+  // 支持 /?feedback=1 直接打开（SEO 页底部入口用）
+  if (new URLSearchParams(location.search).get('feedback') === '1') {
+    setTimeout(() => openFeedback(), 300);
+  }
+}
+
+// ---------- 安装到桌面（PWA） ----------
+// Chrome/Edge/安卓会派发 beforeinstallprompt，攒起来给「一键安装」按钮用；
+// iOS Safari 不派发，只能走扫码 + 手动添加到主屏幕的指引
+// 站头「更多」下拉（2026-11-26 参考图复刻）：小程序 / App / 公众号三项。
+// 菜单内容由服务端从 site-shell.html 注入，这里只管开合；小程序和公众号按钮的 onclick
+// 仍由 setupInstall 里的 .hero-mini-open / [data-gzh-open] 委托绑定，二者互不干扰。
+function setupNavMore() {
+  const wrap = $('navMore'), btn = $('navMoreBtn'), menu = $('navMoreMenu');
+  if (!wrap || !btn || !menu) return;
+  const close = (refocus) => {
+    if (menu.hidden) return;
+    menu.hidden = true;
+    btn.setAttribute('aria-expanded', 'false');
+    wrap.classList.remove('is-open');
+    if (refocus) btn.focus();
+  };
+  btn.onclick = (e) => {
+    e.stopPropagation();
+    const open = menu.hidden;
+    menu.hidden = !open;
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    wrap.classList.toggle('is-open', open);
+  };
+  menu.addEventListener('click', e => { if (e.target.closest('.nav-menu-item')) close(); });
+  document.addEventListener('click', e => { if (!wrap.contains(e.target)) close(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') close(true); });
+}
+
+let installPromptEvent = null;
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  installPromptEvent = e;
+});
+
+function setupInstall() {
+  const modal = $('installModal');
+  if (!modal) return;
+
+  // 已经装成 App 在用（桌面 Chrome / 安卓 standalone，或 iOS 主屏打开）就别再打扰：藏起右下角浮标，页脚入口保留
+  if (window.matchMedia('(display-mode: standalone)').matches || navigator.standalone) {
+    const fab = $('installFab');
+    if (fab) fab.style.display = 'none';
+  }
+
+  function openInstall() {
+    // 二维码指向当前站点地址（取 location.origin），扫码直达。
+    // 弹窗立刻出来，二维码库在后台拉——不为了一张码让用户对着空白等网络。
+    const box = $('installQrBox');
+    if (!box.dataset.done) {
+      ensureScript('/vendor/qrcode.js', 'qrcode').then(ok => {
+        if (!ok || typeof qrcode !== 'function') {
+          box.innerHTML = '<div class="install-qr-err">二维码没加载出来，直接复制下面的链接也可以</div>';
+          return;
+        }
+        try {
+          const qr = qrcode(0, 'M');
+          qr.addData(location.origin);
+          qr.make();
+          box.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0 });
+          box.dataset.done = '1';
+        } catch { box.innerHTML = '<div class="install-qr-err">二维码生成失败，直接在浏览器输入网址也可以</div>'; }
+      });
+    }
+    // 一键安装入口下线（2026-11-08）：不再亮「一键安装」，引导改为去小程序（见页脚与弹窗底部横幅）。
+    // beforeinstallprompt 仍照常攒着、onclick 逻辑留着，哪天要恢复只改这一行。
+    const native = $('installNative');
+    native.style.display = 'none';
+    native.onclick = async () => {
+      if (!installPromptEvent) return;
+      installPromptEvent.prompt();
+      try {
+        const { outcome } = await installPromptEvent.userChoice;
+        if (outcome === 'accepted') showToast('装好了，桌面见', undefined, 'ok');
+      } catch { /* 用户关闭选择框，不用管 */ }
+      installPromptEvent = null;
+      native.style.display = 'none';
+    };
+    showModal(modal);
+  }
+  function closeInstall() { hideModal(modal); }
+
+  // 右下角浮标 + 页脚入口，两处都能打开
+  document.addEventListener('click', e => {
+    const a = e.target.closest && e.target.closest('#installEntry, #installFab');
+    if (!a) return;
+    e.preventDefault();
+    openInstall();
+  });
+
+  // 复制链接：发给电脑上的自己 / 微信里长按粘贴，去手机浏览器装
+  $('installCopyLink').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(location.origin);
+      showToast('链接已复制，去手机浏览器打开就能装', undefined, 'ok');
+    } catch {
+      // 剪贴板 API 被拒（非 HTTPS / 旧浏览器）的兜底
+      const ta = document.createElement('textarea');
+      ta.value = location.origin;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); showToast('链接已复制，去手机浏览器打开就能装', undefined, 'ok'); }
+      catch { showToast('复制没成功，直接在浏览器输入网址也可以', undefined, 'err'); }
+      ta.remove();
+    }
+  };
+
+  $('closeInstall').onclick = closeInstall;
+  $('installKnow').onclick = closeInstall;
+  bindMaskClose(modal, closeInstall);
+
+  // 小程序弹窗：和 PWA 指引互切，一次只开一个
+  const mini = $('miniModal');
+  if (mini) {
+    const openMini = () => { hideModal(modal); showModal(mini); };
+    const closeMini = () => hideModal(mini);
+    $('openMiniModal').onclick = openMini;
+    // 页脚「小程序版体验更佳」：同一个小程序弹窗，里面就是本站小程序码
+    const footerMini = $('footerMiniLink');
+    if (footerMini) footerMini.onclick = openMini;
+    // hero 一句话里的「小程序版更顺手」：PC 在副标题、手机在定位文案行，同一个弹窗
+    document.querySelectorAll('.hero-mini-open').forEach(n => { n.onclick = openMini; });
+    // 编年史「小程序正式上架」条目里的「扫码即达」：点了也开这一个小程序弹窗
+    document.querySelectorAll('.chron-mini-open').forEach(n => { n.onclick = openMini; });
+    // 右下角「小程序」浮标：直接开小程序弹窗，不用先经过安装弹窗
+    $('miniFab').onclick = openMini;
+    $('closeMini').onclick = closeMini;
+    $('miniKnow').onclick = closeMini;
+    bindMaskClose(mini, closeMini);
+    $('miniToInstall').onclick = () => { closeMini(); openInstall(); };
+  }
+
+  // 落笔成画（2026-11-23）：header 导航 + 小住客面板共用 .paint-open。
+  // 默认零加载：iframe 平时不带 src，第一次点开才灌 /paint；收起后卸掉，回到零开销。
+  // 纸面层 z-index 低于各弹窗，header 保持可见可点——画是从 header 底下长出来的。
+  const paintLayer = $('paintLayer');
+  // 落笔成画打开提速（2026-11-28）：鼠标悬停/键盘聚焦入口就先把 /paint 和书法字体
+  // 拉进浏览器缓存，点开时 iframe 直接命中，首屏也不会先出楷体再跳成马体。
+  // 桌面才做：移动端没有 hover，不做无谓的 3MB 下载。真正没预取到也不影响，照常加载。
+  let paintPrefetched = false;
+  const prefetchPaint = () => {
+    if (paintPrefetched) return;
+    paintPrefetched = true;
+    const bg = (getComputedStyle(document.documentElement).getPropertyValue('--bg') || '').trim();
+    const url = '/paint' + (/^#[0-9a-f]{6}$/i.test(bg) ? '?paper=' + encodeURIComponent(bg) : '');
+    const html = document.createElement('link');
+    html.rel = 'prefetch'; html.href = url; document.head.appendChild(html);
+    const font = document.createElement('link');
+    font.rel = 'preload'; font.as = 'font'; font.type = 'font/woff2';
+    font.href = '/fonts/MaShanZheng-Regular.woff2'; font.crossOrigin = 'anonymous';
+    document.head.appendChild(font);
+  };
+  document.addEventListener('mouseover', e => {
+    if (e.target.closest && e.target.closest('.paint-open, .decor-btn')) prefetchPaint();
+  });
+  document.addEventListener('focusin', e => {
+    if (e.target.closest && e.target.closest('.paint-open, .decor-btn')) prefetchPaint();
+  });
+  // 装扮菜单（2026-11-28）：落笔成画 + 整站壁纸合成一颗头栏按钮。
+  // 菜单项沿用原来的 .paint-open / #siteWallEntry，开纸和挑壁纸的逻辑都不动。
+  const decorWrap = $('decorWrap'), decorBtn = $('decorBtn'), decorMenu = $('decorMenu');
+  if (decorWrap && decorBtn && decorMenu) {
+    const setDecor = on => {
+      decorMenu.hidden = !on;
+      decorBtn.classList.toggle('is-open', on);
+      decorBtn.setAttribute('aria-expanded', String(on));
+    };
+    decorBtn.onclick = e => { e.stopPropagation(); setDecor(decorMenu.hidden); };
+    document.addEventListener('click', e => {
+      if (!decorMenu.hidden && !decorWrap.contains(e.target)) setDecor(false);
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !decorMenu.hidden) setDecor(false);
+    });
+    decorMenu.querySelectorAll('.decor-item').forEach(el => {
+      el.addEventListener('click', () => setDecor(false));
+    });
+  }
+  // 整站壁纸入口：装扮菜单里第二项；游客点了去登录
+  const siteWallEntry = $('siteWallEntry');
+  if (siteWallEntry) siteWallEntry.onclick = () => openSiteWallpaperModal();
+  // 外观主题（2026-11-28 从头像菜单挪来）：按钮是静态的，绑定不能待在 renderAuthBox 的登录分支里，
+  // 否则游客点了没反应。主题只存在本机，不需要登录。
+  const themeBtn = $('themeBtn');
+  if (themeBtn) themeBtn.onclick = () => openThemeModal();
+  if (paintLayer) {
+    const paintFrame = $('paintFrame'), paintWp = $('paintWp'),
+      paintUnwall = $('paintUnwall'), paintWall = $('paintWall');
+    let paintLoaded = false, unloadTimer = 0, paintTrigger = null;
+    let wallReqId = 0, wallTimer = 0;
+    const finishWall = () => {
+      clearTimeout(wallTimer); wallTimer = 0;
+      if (paintWall) { paintWall.disabled = false; paintWall.textContent = '设为壁纸'; }
+    };
+    const openPaint = trigger => {
+      clearTimeout(unloadTimer);   // 快速收/开时别让上一次的 about:blank 把新纸清掉
+      paintTrigger = trigger || null;
+      if (window.closeBotPanel) window.closeBotPanel();
+      paintLayer.classList.add('on');
+      paintLayer.setAttribute('aria-hidden', 'false');
+      document.body.classList.add('paint-sheet-open');
+      if (!paintLoaded) {
+        // 纸色跟着当前主题（2026-11-25）：把 --bg 传给 /paint，纸面和站点底色一致，滑下来才没有白边
+        const bg = (getComputedStyle(document.documentElement).getPropertyValue('--bg') || '').trim();
+        paintFrame.onload = () => {
+          if (!paintLayer.classList.contains('on')) return;
+          try { paintFrame.focus({ preventScroll: true }); } catch (_) { paintFrame.focus(); }
+        };
+        paintFrame.src = '/paint' + (/^#[0-9a-f]{6}$/i.test(bg) ? '?paper=' + encodeURIComponent(bg) : '');
+        paintLoaded = true;
+      } else {
+        try { paintFrame.focus({ preventScroll: true }); } catch (_) {}
+      }
+    };
+    const closePaint = () => {
+      if (!paintLayer.classList.contains('on')) return;
+      paintLayer.classList.remove('on');
+      paintLayer.setAttribute('aria-hidden', 'true');
+      document.body.classList.remove('paint-sheet-open');
+      // 过渡完再卸 iframe：画不占内存，下次打开是一张新纸（「换纸」本来就是常态）
+      clearTimeout(unloadTimer);
+      unloadTimer = setTimeout(() => {
+        if (paintLayer.classList.contains('on')) return;
+        paintFrame.src = 'about:blank'; paintLoaded = false;
+      }, 420);
+      if (paintTrigger && document.contains(paintTrigger)) {
+        try { paintTrigger.focus({ preventScroll: true }); } catch (_) {}
+      }
+      paintTrigger = null;
+    };
+    document.addEventListener('click', e => {
+      const t = e.target.closest && e.target.closest('.paint-open');
+      if (!t) return;
+      e.preventDefault();
+      paintLayer.classList.contains('on') ? closePaint() : openPaint(t);
+    });
+    $('paintClose').onclick = closePaint;
+    // 焦点不在 iframe 里时（比如刚点开、还没 load），Esc 也能收笔；iframe 内 Esc 仍是换纸。
+    // 若此时有更高层的弹窗抢着焦点，别连它一起收掉——只处理纸面自己 / 触发按钮 / body。
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || !paintLayer.classList.contains('on')) return;
+      const ae = document.activeElement;
+      if (ae && ae !== document.body && !paintLayer.contains(ae) && ae !== paintTrigger) return;
+      closePaint();
+    }, true);
+    // 开着纸面时点了站内链接（头部导航 / 页脚 / 正文里都有）：先收纸再走路由。
+    // 捕获阶段跑在路由劫持之前；头部里除了「落笔成画」自己的按钮，其它一律收纸。
+    document.addEventListener('click', e => {
+      if (!paintLayer.classList.contains('on')) return;
+      const hit = e.target.closest && (e.target.closest('a[data-nav]') ||
+        (e.target.closest('.site-header') && !e.target.closest('.paint-open')));
+      if (hit) closePaint();
+    }, true);
+
+    // 壁纸（2026-11-23）：「设为壁纸」在纸面右上角——点一下发指令进纸面（paint.html 合成回传），
+    // 收到 dataURL 存 localStorage 铺 #paintWp。
+    // 那层 z-index:-1 + pointer-events:none，纯背景不挡任何点击；卡片白底自动盖住，
+    // aurora 光斑由 body.paint-wp 淡出，画就在首屏露出来。取消壁纸 = 清存储回到原来的底。
+    // 2026-11-25：壁纸从「不透明白纸 JPEG」换成「透明墨层 WebP」，存储 key 升一版；
+    // 旧值必须主动清掉，否则回访者看到的还是白底图，会以为没改。
+    // 2026-11-27：请求带 id + busy 态 + 15s 兜底；子页编码失败也会回执，按钮不会假死。
+    const WP_KEY = 'dm_paint_wp2', WP_KEY_OLD = 'dm_paint_wp';
+    const applyWp = data => {
+      paintWpActive = !!data;
+      if (!data) {
+        paintWp.hidden = true; paintWp.style.backgroundImage = '';
+        document.body.classList.remove('paint-wp');
+        syncWallpaperChrome();
+        return;
+      }
+      paintWp.style.backgroundImage = `url("${data}")`;
+      paintWp.hidden = false;
+      document.body.classList.add('paint-wp');
+      syncWallpaperChrome();
+    };
+    clearPaintWpFn = () => {
+      try { localStorage.removeItem(WP_KEY); } catch { /* 存储被禁就当没壁纸 */ }
+      applyWp(null);
+    };
+    try {
+      localStorage.removeItem(WP_KEY_OLD);
+      // 账号壁纸优先：选过整站壁纸就把本机残留的墨层清掉，别两次刷新后在底下叠一张
+      const saved = SITE_WALL_KEY ? null : localStorage.getItem(WP_KEY);
+      if (SITE_WALL_KEY) localStorage.removeItem(WP_KEY);
+      if (saved) applyWp(saved);
+    } catch { /* 存储被禁就当没壁纸 */ }
+    if (paintWall) paintWall.onclick = () => {
+      if (!paintLoaded || paintWall.disabled) return;   // 纸还没灌进来，没什么可设
+      wallReqId++;
+      paintWall.disabled = true; paintWall.textContent = '生成中…';
+      clearTimeout(wallTimer);
+      wallTimer = setTimeout(() => {
+        finishWall(); showToast('生成慢了点，再点一次试试', undefined, 'err');
+      }, 15000);
+      try {
+        paintFrame.contentWindow.postMessage({ type: 'dm-paint-wall-req', id: wallReqId }, location.origin);
+      } catch (_) {
+        finishWall(); showToast('这张画没能生成壁纸，再试一次', undefined, 'err');
+      }
+    };
+    if (paintUnwall) paintUnwall.onclick = () => {
+      // 现在铺的是账号壁纸就走接口取消；否则还是清本机那张墨层
+      if (SITE_WALL_KEY) { saveSiteWallpaper(''); return; }
+      clearPaintWpFn();
+      showToast('壁纸取消了，换回原来的底', undefined, 'ok');
+    };
+    window.addEventListener('message', e => {
+      if (e.origin !== location.origin || e.source !== paintFrame.contentWindow) return;
+      const d = e.data; if (!d) return;
+      if (d.type === 'dm-paint-wall-fail') {
+        if (d.id && d.id !== wallReqId) return;
+        finishWall(); showToast('这张画没能生成壁纸，再试一次', undefined, 'err'); return;
+      }
+      if (d.type !== 'dm-paint-wallpaper' || !d.data) return;
+      if (d.id && d.id !== wallReqId) return;
+      try { localStorage.setItem(WP_KEY, d.data); }
+      catch { finishWall(); showToast('这张画太大存不下，换个简单点的画面再试', undefined, 'err'); return; }
+      // 一次只留一张：这张画上墙，账号里那张实景壁纸就得退掉（失败也不影响本机这张）
+      if (SITE_WALL_KEY) {
+        SITE_WALL_KEY = '';
+        document.body.classList.remove('site-wallpaper');
+        const layer = $('siteWallpaper');
+        if (layer) { layer.hidden = true; layer.style.backgroundImage = ''; }
+        syncWallpaperChrome(); syncSiteWallPick();
+        if (state.user) fetch('/api/me/site-wallpaper', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ wallpaper: '' })
+        }).then(r => r.json()).then(x => {
+          if (state.user) state.user.siteWallpaper = '';
+          saveMeSnapshot();
+        }).catch(() => {});
+      }
+      applyWp(d.data); finishWall();
+      showToast('设好了，这就是站里的壁纸', undefined, 'ok');
+    });
+  }
+
+  // 造梦星选公众号：页脚「订阅」里的入口。用 document 委托而不是直接 onclick——
+  // 「关于本站」弹窗会克隆整块页脚，cloneNode 不复制 onclick，委托才能让克隆的那份也点得开。
+  const gzh = $('gzhModal');
+  if (gzh) {
+    const openGzh = () => { hideModal(modal); if (mini) hideModal(mini); showModal(gzh); };
+    const closeGzh = () => hideModal(gzh);
+    document.addEventListener('click', e => { if (e.target.closest('[data-gzh-open]')) openGzh(); });
+    $('closeGzh').onclick = closeGzh;
+    $('gzhKnow').onclick = closeGzh;
+    bindMaskClose(gzh, closeGzh);
+    // 独立页站头里的「公众号」是链接，落回首页带 ?gzh=1 时在这里把二维码弹窗打开。
+    if (new URLSearchParams(location.search).has('gzh')) setTimeout(openGzh, 0);
+  }
+
+  // 独立开发者产品交流村：站头「更多 → 开发者群」。和公众号同一套做法——
+  // document 委托照顾「关于本站」克隆的页脚/站头，?group=1 照顾不引 app.js 的独立页。
+  const group = $('groupModal');
+  if (group) {
+    // 群码/有效期后台可配（后台「进群二维码」tab）：一次会话只拉一次，打开弹窗时覆盖内置兜底
+    let groupCfgP = null;
+    const applyGroupCfg = cfg => {
+      if (!cfg) return;
+      const img = $('groupQrImg'); if (img && cfg.qr) img.src = cfg.qr;
+      const exp = $('groupExpire');
+      if (exp) {
+        const wrap = exp.closest('.wxgroup-expire');
+        if (cfg.expire) { if (wrap) wrap.style.display = ''; exp.textContent = cfg.expire + ' 前有效'; }
+        else if (wrap) wrap.style.display = 'none';   // 后台清空有效期 = 不展示这句，别留旧日期误导人
+      }
+    };
+    const openGroup = () => {
+      hideModal(modal); if (mini) hideModal(mini); if (gzh) hideModal(gzh); showModal(group);
+      if (!groupCfgP) groupCfgP = fetch('/api/group-config').then(r => r.ok ? r.json() : null).catch(() => null);
+      groupCfgP.then(applyGroupCfg);
+    };
+    const closeGroup = () => hideModal(group);
+    document.addEventListener('click', e => { if (e.target.closest('[data-group-open]')) openGroup(); });
+    $('closeGroup').onclick = closeGroup;
+    $('groupKnow').onclick = closeGroup;
+    bindMaskClose(group, closeGroup);
+    if (new URLSearchParams(location.search).has('group')) setTimeout(openGroup, 0);
+  }
+}
+
+// ---------- PWA 安装奖励 ----------
+// 在已添加到主屏幕的 App（standalone）里打开且已登录，一次性领 200 盏灯火。
+// 服务端保证每账号只发一次：重复调用返回 already:true，前端静默不弹提示。
+function isStandalonePwa() {
+  // 安卓/桌面 Chrome 看显示模式；iOS Safari 加到主屏后 navigator.standalone 为 true
+  return (window.matchMedia && (window.matchMedia('(display-mode: standalone)').matches
+    || window.matchMedia('(display-mode: minimal-ui)').matches))
+    || window.navigator.standalone === true;
+}
+async function claimPwaBonus() {
+  if (!isStandalonePwa() || !state.user) return;
+  try {
+    const r = await (await fetch('/api/me/pwa-bonus', { method: 'POST' })).json();
+    if (r && r.ok && !r.already && r.reward) {
+      // 延后 2 秒再提示：新用户常带着「你有 N 条新消息」的 toast，别把它顶掉
+      setTimeout(() => showToast(`用桌面图标打开成功，送你 ${r.reward} 盏灯火`, 5000, 'ok'), 2000);
+    }
+  } catch { /* 离线或失败不领，下次用桌面图标打开再试 */ }
+}
+
+// ---------- 站外灵感：链滴 AI 精选 ----------
+// 只渲染标题 / 作者 / 热度 + 原文链接（后端已砍掉正文）；Token 没配时整块隐藏。
+// 链滴文档禁止「以内容填充为目的」，所以这里定位是延伸阅读：卡片自带来源标注，
+// 全部 nofollow + 新窗口，不把对方内容留在本站，也不给它带 SEO 权重。
+async function loadLd246Ai() {
+  const sec = $('ld246Section');
+  if (!sec) return;
+  try {
+    const r = await fetch('/api/ld246/ai', { cache: 'no-store' });
+    if (!r.ok) return;
+    const d = await r.json();
+    if (!d.enabled || !Array.isArray(d.items) || !d.items.length) return;
+    const grid = $('ld246Grid');
+    grid.innerHTML = d.items.map(x => {
+      const t = Number(x.at) || 0;
+      const when = t ? formatDate(t > 1e12 ? t : t * 1000) : '';
+      const meta = [x.author || '链滴用户', x.comments ? x.comments + ' 回帖' : '', when].filter(Boolean).join(' · ');
+      const tags = (x.tags || []).length ? '<span class="ld246-tags">' + escapeHtml(x.tags.join(' / ')) + '</span>' : '';
+      // 2026-12-01：审计要「外链加 rel 与视觉标识」。rel 早就是 noopener/nofollow/noreferrer 三件套，
+      // 缺的是让人一眼看出「点开会跳去站外」——meta 行末尾补一个淡色 ↗ + 卡片 title，纯提示、不改布局。
+      return '<a class="ld246-card" href="' + escapeHtml(x.url) + '" target="_blank" rel="noopener nofollow noreferrer" title="站外链接：在新窗口打开链滴原文">'
+        + '<span class="ld246-title">' + escapeHtml(x.title) + '</span>'
+        + '<span class="ld246-meta">' + escapeHtml(meta) + ' <span class="ld246-ext" aria-hidden="true">↗</span></span>'
+        + tags + '</a>';
+    }).join('');
+    if (grid.childElementCount) sec.hidden = false;
+  } catch { /* 站外数据取不到就静默，绝不影响站内浏览 */ }
+}
+
+// ---------- 启动 ----------

@@ -1,0 +1,1325 @@
+async function unlockWorkByLamp(w) {
+  if (!state.user) { openAuth('login'); return; }
+  const price = Number(w.lampPrice) || 0;
+  const bal = Number(state.user.points || 0);
+  if (bal < price) {
+    showToast(`灯火不够：还差 ${price - bal} 盏。签到、分享作品、上传作品都能攒灯火`, 4000, 'err');
+    return;
+  }
+  if (!confirm(`用 ${price} 盏灯火解锁「${w.title}」？\n\n解锁后网页 / 下载 / 小程序入口全部可见，永久有效；灯火全额转给作者，站方不抽成。`)) return;
+  const btn = $('lampUnlockBtn');
+  if (btn) { btn.disabled = true; btn.textContent = '解锁中...'; }
+  try {
+    const r = await fetch('/api/works/' + encodeURIComponent(w.id) + '/unlock', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      showToast(d.error || '解锁失败，稍后再试', 4000, 'err');
+      if (btn) { btn.disabled = false; btn.textContent = `用 ${price} 盏解锁`; }
+      return;
+    }
+    if (typeof d.points === 'number') refreshPointsUI(d.points);
+    showToast(d.already ? '你之前已经解锁过这件作品了' : '解锁成功，入口已打开');
+    await openWork(w.id, false, { noTrack: true });
+  } catch {
+    showToast('网络异常，稍后再试', 3000, 'err');
+    if (btn) { btn.disabled = false; btn.textContent = `用 ${price} 盏解锁`; }
+  }
+}
+
+// 双击同一张卡 / 快速连点两张卡时 openWork 会被连发两次：
+// ① 两次 fetch 竞态，后完成者覆盖先完成者——弹窗里显示的不是先点的那件（「错号」）；
+// ② 两条 /w/xxx 历史被压进栈，关掉一次弹窗 history.back() 又落回另一条记录，
+//    route() 里再 openWork 一次，看起来就是「关掉后先弹另一个详情页」，要关两次；
+// ③ 这一关一弹之间滚动锁反复加解锁，最后回列表滚动位置就丢成回到顶部。
+// 「一眼看懂」：2026-12-03 站长看详情页后拍板，弹窗里整块撤下。
+// 原因：它把下面简介拆成「它是什么 / 解决什么 / 适合谁 / 和同类比」又说一遍，
+// 像「收竿」那种作品一眼看过去全是废话。定位句仍留在标题下当副标题，不跟着撤。
+// 只动展示层：w.positioning / problem / audience / diff 字段、投稿表单、服务端
+// seo.js 的 quickLookHtml（给爬虫看那份）全部保留，想恢复只要还原这个函数。
+function renderQuickLook(w) {
+  const lead = $('detailLead');
+  const box = $('detailQuick');
+  const pos = String(w.positioning || '').trim();
+  // 定位句和「标题里那句简介」占的是同一个位置（都是「一句话说这是什么」）：
+  // 标题带了简介就不重复补一行副标题；标题没带才用定位句补位。
+  const hasTitleTag = !!String(detailTitleParts(w)[1] || '').trim();
+  const leadText = hasTitleTag ? '' : pos;
+  if (lead) {
+    lead.textContent = leadText;
+    lead.style.display = leadText ? '' : 'none';
+  }
+  if (box) {
+    box.innerHTML = '';
+    box.style.display = 'none';
+  }
+}
+
+// ---------- AI 一句话点评（2026-11-26） ----------
+// 服务端懒生成并落库（见 server.js 的 /api/works/:id/ai-take）：有缓存直接渲染，
+// 没有就先出占位并发起一次请求；作者本人多一颗「不显示」，关掉后只有自己能看见恢复入口。
+// 这里只管展示与触发，生成口径、限流、失败冷却都在服务端，前端不另写一份判断。
+const aiTakeAsked = new Set();   // 本次会话已发起过生成的 workId（失败也不无限重试，刷新页面才重来）
+function aiTakeBoxHtml(w, text) {
+  const off = w.aiTakeOff === true;
+  const owner = w.owned === true;
+  // 作者按钮：正常态给「不显示」，已隐藏给「恢复显示」；访客看不到任何按钮
+  const act = off
+    ? (owner ? '<button type="button" class="at-hide" data-aitake="show">恢复显示</button>' : '')
+    : (owner && text ? '<button type="button" class="at-hide" data-aitake="hide">不显示</button>' : '');
+  const body = off
+    ? '<p class="at-text at-off">AI 点评已隐藏，只有你自己能看到这行。</p>'
+    : (text
+      ? `<p class="at-text">${escapeHtml(text)}</p>`
+      : '<p class="at-text at-wait">AI 正在读这件作品…</p>');
+  return `<div class="at-head"><span class="at-badge"><i class="ico">${ic('sparkle')}</i> AI 点评</span><span class="at-note">机器视角 · 仅供参考</span>${act}</div>${body}`;
+}
+function paintAiTakeBox(box, w) {
+  if (!box || !w) return;
+  const text = String((w.aiTake && w.aiTake.text) || '').trim();
+  const off = w.aiTakeOff === true;
+  const owner = w.owned === true;
+  if (off && !owner) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  box.dataset.work = w.id;
+  box.innerHTML = aiTakeBoxHtml(w, text);
+  box.style.display = '';
+  // 作者开关：只切显示 / 隐藏，内容不可改（服务端同样只认这一个动作）
+  const btn = box.querySelector('[data-aitake]');
+  if (btn) btn.onclick = async () => {
+    const want = btn.dataset.aitake === 'hide';
+    btn.disabled = true;
+    try {
+      const r = await fetch('/api/works/' + encodeURIComponent(w.id) + '/ai-take/off', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ off: want })
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { showToast(d.error || '设置失败', undefined, 'err'); return; }
+      if (d.off) w.aiTakeOff = true; else delete w.aiTakeOff;
+      paintAiTakeBox(box, w);
+      showToast(d.off ? '已隐藏 AI 点评' : '已恢复显示 AI 点评', undefined, 'ok');
+    } catch { showToast('网络异常，请稍后再试', undefined, 'err'); }
+  };
+  // 没有缓存、作者也没关：发起一次懒生成（同一会话里每件作品只发起一次）
+  if (text || off || aiTakeAsked.has(w.id)) return;
+  aiTakeAsked.add(w.id);
+  fetch('/api/works/' + encodeURIComponent(w.id) + '/ai-take', { method: 'POST' })
+    .then(r => r.json())
+    .then(d => {
+      if (box.dataset.work !== w.id) return;   // 期间切了作品，这次结果作废
+      if (d && d.text) { w.aiTake = { text: d.text }; paintAiTakeBox(box, w); return; }
+      if (d && d.off) { w.aiTakeOff = true; paintAiTakeBox(box, w); return; }
+      box.style.display = 'none';   // 不可用 / 失败：整块收起，别留一个空占位
+      box.innerHTML = '';
+    })
+    .catch(() => { box.style.display = 'none'; });
+}
+function paintAiTake(w) {
+  if (!w || !w.id) return;
+  paintAiTakeBox($('detailAiTake'), w);
+}
+
+// ---------- 小住客解读（2026-11-27，详情弹窗评论区顶部） ----------
+// 服务端现算（见 server.js /api/works/:id/insight）：读公开评论区 + 实时数据，
+// 用小住客口吻聊几句。点击才生成（不自动打模型，省调用也省访客等待）；
+// 同一会话里同一件作品的结果记在 insightMemo，换作品回来直接出缓存文案，不再花一次调用。
+const insightMemo = new Map();   // workId -> text（本次会话）
+let insightWorkId = '';          // 当前详情弹窗里的作品，给事件委托取上下文用
+function insightBubbleHtml(text) {
+  return `<div class="insight-bubble"><div class="insight-bubble-head"><span class="insight-avatar">${ic('sparkle')}</span><b>小住客</b><span class="insight-note">看了评论区和数据 · 随口一聊</span></div><p class="insight-text">${escapeHtml(String(text)).replace(/\n/g, '<br>')}</p></div>`;
+}
+// 打开详情时重置入口：有会话缓存直接出气泡，没有就亮出按钮
+function paintInsight(w) {
+  if (!w || !w.id) return;
+  insightWorkId = w.id;
+  const box = $('detailInsight');
+  const ask = $('insightAsk');
+  if (!box || !ask) return;   // 旧缓存 HTML 里可能没有这块骨架，缺失就整个跳过
+  box.style.display = 'none';
+  box.innerHTML = '';
+  const memo = insightMemo.get(w.id);
+  if (memo) {
+    box.innerHTML = insightBubbleHtml(memo);
+    box.style.display = '';
+    ask.style.display = 'none';
+    return;
+  }
+  ask.style.display = '';
+  ask.disabled = false;
+  ask.innerHTML = '<span class="insight-avatar">' + ic('sparkle') + '</span><span>让小住客聊聊这件作品</span>';
+}
+async function askInsight() {
+  const wid = insightWorkId;
+  const box = $('detailInsight');
+  const ask = $('insightAsk');
+  if (!wid || !box || !ask) return;
+  if (insightMemo.has(wid)) { paintInsight({ id: wid }); return; }   // 保险：有缓存直接出
+  ask.disabled = true;
+  ask.innerHTML = '<span class="insight-avatar">' + ic('sparkle') + '</span><span>小住客正在翻评论区…</span>';
+  try {
+    const r = await fetch('/api/works/' + encodeURIComponent(wid) + '/insight', { method: 'POST' });
+    const d = await r.json().catch(() => ({}));
+    if (insightWorkId !== wid) return;   // 期间换了作品，这次结果作废
+    if (r.ok && d && d.text) {
+      insightMemo.set(wid, d.text);
+      box.innerHTML = insightBubbleHtml(d.text);
+      box.style.display = '';
+      ask.style.display = 'none';
+      return;
+    }
+    // 不可用 / 限流 / 没聊出来：按钮上原地说一句，几秒后恢复——不弹 toast 打断看评论的人
+    ask.disabled = false;
+    ask.innerHTML = '<span class="insight-avatar">' + ic('sparkle') + '</span><span>' + escapeHtml((d && d.error) || '小住客这会儿不在，稍后再试') + '</span>';
+    setTimeout(() => {
+      if (insightWorkId === wid && !insightMemo.has(wid)) {
+        ask.disabled = false;
+        ask.innerHTML = '<span class="insight-avatar">' + ic('sparkle') + '</span><span>让小住客聊聊这件作品</span>';
+      }
+    }, 4000);
+  } catch {
+    if (insightWorkId !== wid) return;
+    ask.disabled = false;
+    ask.innerHTML = '<span class="insight-avatar">' + ic('sparkle') + '</span><span>网络不太好，稍后再试</span>';
+    setTimeout(() => {
+      if (insightWorkId === wid && !insightMemo.has(wid)) {
+        ask.disabled = false;
+        ask.innerHTML = '<span class="insight-avatar">' + ic('sparkle') + '</span><span>让小住客聊聊这件作品</span>';
+      }
+    }, 4000);
+  }
+}
+// 小住客入口委托：按钮是静态骨架、详情弹窗常驻，直接挂 document 最稳——
+// 不进 setupHeader，避免初始化顺序把入口吞掉（同「找找入口委托」的教训）
+document.addEventListener('click', e => {
+  if (e.target && e.target.closest && e.target.closest('#insightAsk')) askInsight();
+});
+
+// ---------- 众人小法官（疑似推广众判） ----------
+// 票数、门槛、资格全部由服务端算好（w.jury），前端只负责文案与按钮态。
+// 千万别在前端另写一份门槛 / 注册时长判断，否则改后端参数时两边会漂移。
+function paintJury(w) {
+  const box = $('detailJury');
+  if (!box) return;
+  const j = w.jury || {};
+  const sus = Number(j.sus) || 0;
+  const okN = Number(j.ok) || 0;
+  // gap = 下架门槛（净差几票），lead = 当前净差（服务端已把负数按 0 夹住）；都别在前端另算
+  const gap = Number(j.gap) || 5;
+  const lead = Number.isFinite(Number(j.lead)) ? Number(j.lead) : Math.max(0, sus - okN);
+  const signed = sus - okN;   // 带符号的净差，只用来选文案（领先 / 持平 / 落后）
+  const removed = j.removed === true;
+  const mine = j.mine || '';
+  const flagged = j.flagged === true;   // 有案件（有人投过 sus 或站长贴过标）
+  // 展开/折叠条件（2026-11-15 优化）：
+  // - 有争议（案件存在 / 已下架）→ 展开
+  // - 自己投过票 → 展开（让用户看到自己投了什么、当前状态如何）
+  // - 其余情况折叠成一行「参与众判 ›」
+  // 之前的问题是：一个人投「不像推广」就会创建案件、展开众判区、后台出现待办，
+  // 让作品看起来在众判中——实际上没有争议。
+  const open = flagged || removed || !!mine;
+  box.style.display = '';
+  box.classList.toggle('is-open', open);
+  box.classList.toggle('is-removed', removed);
+
+  const tag = $('juryTag');
+  // 「疑似推广」这顶帽子只在认定票占多数时才戴（和卡片角标同一个 jury.card 口径）：
+  // 有人投了一两票但反对票更多时，页面只报票数，不给作品定性
+  if (tag) tag.style.display = (j.card || removed) ? '' : 'none';
+  const openBtn = $('juryOpen');
+  if (openBtn) openBtn.style.display = open ? 'none' : '';
+
+  const gauge = $('juryGaugeFill');
+  const gaugeWrap = gauge && gauge.parentElement;
+  // 进度条量的是「净差离下架还有多远」，不是认定票总数：5:5 是 0%，8:3 是 100%。
+  // 没有争议（没有 sus 票、没有案件）时藏掉进度条——空进度条看着像在等什么。
+  if (gaugeWrap) gaugeWrap.style.display = (flagged || sus > 0) ? '' : 'none';
+  if (gauge) gauge.style.width = Math.min(100, Math.round(lead / gap * 100)) + '%';
+
+  const count = $('juryCount');
+  if (count) {
+    const rest = gap - lead;
+    const leadLine = signed > 0
+      ? (rest > 0 ? `净差 <b>${signed}</b> 票，再领先 <b>${rest}</b> 票即下架整改` : `净差 <b>${signed}</b> 票，已达下架门槛`)
+      : signed === 0
+        ? `票数持平，净差满 <b>${gap}</b> 票即下架整改`
+        : `暂时落后 <b>${-signed}</b> 票（净差满 ${gap} 票才下架整改）`;
+    count.innerHTML = removed
+      ? `已由众判下架（<b>${sus}</b> 票认定 / ${okN} 票认为不像推广，净差 ${signed} 票）。作者按规范整改后重新提交，审核通过即可恢复。`
+      : flagged || sus > 0
+        ? `<b>${sus}</b> 人认为疑似推广 · <span class="jury-ok-num">${okN}</span> 人认为不像推广<span class="jury-need">${leadLine}</span>`
+        : okN > 0
+          ? `目前 <b>${okN}</b> 人认为不像推广，暂无人觉得像推广——这件作品还没进入众判。`
+          : `疑似广告、刷量或硬推广？交给大家一起看。「像推广」的票比「不像推广」多 ${gap} 票，作品下架待整改。`;
+  }
+
+  const note = $('juryNote');
+  const own = w.owned === true;
+  let tip = '';
+  if (removed) tip = '';
+  else if (own) tip = '这是你的作品，不能给自己投票；有异议可在作品页底部「意见建议」申诉。';
+  else if (!state.user) tip = '登录后才能投票：一个账号一票，可以改票，投票永久保密。';
+  else if (j.why === 'fresh') tip = `账号注册满 ${j.minAgeH || 24} 小时后才能参与众判（防小号刷票）。`;
+  else tip = '一个账号一票，可以改票；投票永久保密——对外只统计票数，不公开谁投的。';
+  if (note) { note.textContent = tip; note.style.display = tip ? '' : 'none'; }
+
+  box.querySelectorAll('.jury-btn').forEach(b => {
+    const v = b.dataset.jury;
+    b.classList.toggle('active', mine === v);
+    // 未登录不禁用：点一下引导登录更顺（禁用按钮在手机上连提示都没有）
+    b.disabled = removed || own || (!!state.user && j.canVote === false);
+  });
+
+  // 2026-12-03：门口反馈行的众判二选一入口已撤，投票只在众人小法官这一处，
+  // 不再有第二处状态要同步。
+}
+
+
+// 从卡片上的「众判中 N」点进来（openWork 的 opts.jury）：详情打开后直接把众判块摊开、
+// 滚到两个投票按钮上。别指望用户自己再点一次「参与众判 ›」——他是被角标喊来投票的。
+function openJuryBox() {
+  const box = $('detailJury');
+  if (!box) return;
+  box.classList.add('is-open');
+  const openBtn = $('juryOpen');
+  if (openBtn) openBtn.style.display = 'none';
+}
+
+function focusJuryVote() {
+  openJuryBox();
+  if (!$('detailJury')) return;
+  const smooth = !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  // 弹窗刚 show 出来，高度还没排完：等一帧再滚，否则会滚到半成品的位置
+  setTimeout(() => {
+    const target = $('juryActs') || $('detailJury');
+    try { target.scrollIntoView({ block: 'center', behavior: smooth ? 'smooth' : 'auto' }); }
+    catch { target.scrollIntoView(); }
+  }, 120);
+}
+
+// 众判投票：下方众判块的两个按钮、反馈行的「感觉像推广 / 不像推广」两个入口共用这一条路。
+// 一个账号一票（服务端按账号去重）、可以改票（再点另一边就换）、投票永久保密（不存也不回传账号名）。
+async function submitJuryVote(vote) {
+  const w = state.currentWork;
+  const box = $('detailJury');
+  if (!w || !box || (vote !== 'sus' && vote !== 'ok')) return;
+  if (!state.user) { showToast('登录后才能参与众判，投票永久保密', undefined, 'err'); openAuth('login'); return; }
+  box.querySelectorAll('.jury-btn').forEach(b => (b.disabled = true));
+  try {
+    const res = await fetch(`/api/works/${encodeURIComponent(w.id)}/jury`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ vote })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      showToast(data.error || '投票失败', undefined, 'err');
+      // 失败原因（注册不满 24h / 自己的作品等）写在众判块里，摊开让人看见
+      openJuryBox();
+      return;
+    }
+    w.jury = data.jury || w.jury;
+    if (data.removed) {
+      showToast('票数够了：作品已下架，等作者整改', 3200, 'ok');
+      // 弹窗保持原样（看着作品突然消失更慌），背后的列表悄悄把那件撤掉
+      loadWorks(true).catch(() => {});
+    } else if (data.changed === false) {
+      showToast('你已经投过这一票了');
+    } else {
+      showToast(vote === 'sus'
+        ? '已投「感觉像推广」，谢谢参与；想改票随时点另一边'
+        : '已投「不像推广」，谢谢参与；想改票随时点另一边', undefined, 'ok');
+    }
+  } catch {
+    showToast('投票失败，请稍后重试', undefined, 'err');
+  } finally {
+    paintJury(state.currentWork || w);   // 按最新票数 / 资格重设按钮态
+  }
+}
+
+// 相关作品 / 作者的其他作品共用的行卡渲染器（2026-11-27 作者模块加进来时抽的）：
+// 两个模块版式完全一致（缩略图 + 名字 + 一行简介的单行卡），只有标题和来源字段不同，别再复制一份。
+// 点一条直接换到那件作品的详情：push 让浏览器后退回到上一件，而不是一下关掉弹窗；
+// 换完把 .detail-info 滚回顶部，否则会停在上一件的评论区位置。
+function renderDetailBox(box, headText, list) {
+  if (!box) return;
+  list = (Array.isArray(list) ? list : []).filter(x => x && x.id);
+  if (!list.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  box.style.display = 'block';
+  // 缩略图走 400 档（服务端 THUMB_SIZES 只有 400/800/1200/1600，160 会直接 404 → 破图）；
+  // no-referrer：作品封面可能是 B 站 / 微信图床的外链，带本站 Referer 会被防盗链拒成 403；
+  // 加载失败只藏图标、保留占位方块，别让文字行跟着上下窜。
+  const thumbHtml = x => {
+    const u = x.thumb || x.image;
+    return u
+      ? `<img class="related-thumb" src="${escapeHtml(imgUrl(u, 400))}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'" />`
+      : '<span class="related-thumb" aria-hidden="true"></span>';
+  };
+  box.innerHTML = `<div class="related-head">${escapeHtml(headText)}</div>
+    <div class="related-list">${list.map(x => `
+      <button type="button" class="related-item" data-related="${escapeHtml(x.id)}">
+        ${thumbHtml(x)}
+        <span class="related-main">
+          <b class="related-name">${escapeHtml(x.titleName || x.title || '')}</b>
+          <span class="related-desc">${escapeHtml(x.cardDesc || x.introText || '')}</span>
+        </span>
+      </button>`).join('')}</div>`;
+  box.querySelectorAll('[data-related]').forEach(el => {
+    // 滚动位置统一交给 openWork 处理：换作品回顶、回到看过的还原旧位置，这里别再手动清零
+    el.onclick = () => openWork(el.dataset.related);
+  });
+}
+
+// 作者的其他作品（2026-11-27）：数据在 /api/works/:id 的 moreByAuthor（服务端 sameAuthorWorksOf）。
+// 排在相关作品前面，帮创作者导流；相关位不再兜底同作者件，两个模块不会重复出同一件。
+function renderDetailAuthorWorks(w) {
+  renderDetailBox($('detailAuthorWorks'), '作者的其他作品', w.moreByAuthor);
+}
+
+// 相关作品：站内导流（关键词重合 + 协同过滤混排，算法在服务端 relatedWorksOf）。
+function renderDetailRelated(w) {
+  renderDetailBox($('detailRelated'), '相关作品', w.related);
+}
+
+// 详情弹窗内换作品的滚动位置备忘（2026-11-17 用户反馈）：
+// 弹窗里从推荐位/相关作品点开另一件时，新作品从头看；按后退回到看过的那件时，
+// 还原上次离开时的滚动位置。弹窗整个关掉（回到列表页）就清空，下次新开一律从头。
+const detailScrollMemo = new Map();
+
+// 详情竖排条「进作者主页」的往返滚动备忘（2026-11-19 用户反馈）：
+// 跳过去时作者页必须落在头部（别把弹窗底下列表的滚动位置带过去）；
+// 浏览器后退回 /w/xxx 时，把背景列表和详情弹窗内的滚动位置都还原到跳走前的样子。
+// openWork 重开弹窗是异步的（拉完数据才 showModal），所以弹窗内滚动等渲染出来再还原。
+let auHomeReturn = null;   // { path, id, y, sc }：跳走时的地址 / 作品 id / 背景页滚动 / 弹窗内滚动
+
+// 用 seq 令牌只让最后一次请求渲染，配合同 id 短窗去重，一次点击只压一条历史。
+let openWorkSeq = 0;
+let openWorkLastClick = { id: '', at: 0 };
+const OPEN_WORK_DBLCICK_MS = 800;   // 同卡双击判定的窗口：两次点击间隔小于它就只算一次
+
+async function openWork(id, push = true, opts = {}) {
+  if (!id) return;   // 没有 id（比如被误绑的工具卡）就别去请求 /api/works/undefined 报「作品不存在」
+  ensureInteractiveSetups();
+  if (push) {
+    // 弹窗已经开着同一件作品：再点不重开（不然又压一条历史，关一次又弹回来）
+    if (state.currentWork && state.currentWork.id === id && detailModal.style.display === 'flex') return;
+    const now = Date.now();
+    if (id === openWorkLastClick.id && now - openWorkLastClick.at < OPEN_WORK_DBLCICK_MS) return;   // 同卡双击只算一次
+    openWorkLastClick = { id, at: now };
+  }
+  // 去重拦掉的调用不能走到这里自增 seq，否则在途的那次会被误判作废、弹窗一次都开不出来
+  const seq = ++openWorkSeq;
+  // 进入前先记下「原来开的是哪件 + 弹窗是否开着 + 是否在详情链路上」：渲染完据此决定
+  // 回顶还是还原旧位置。后退回 /w/xxx 时 route() 已先把弹窗关了，得看 history.state.dm；
+  // 必须在下面 pushState 之前取，否则从列表新开也会被误判成详情链路内导航。
+  const prevId = state.currentWork ? state.currentWork.id : '';
+  const modalWasOpen = detailModal.style.display === 'flex';
+  const cameFromDetailChain = modalWasOpen || !!(history.state && history.state.dm === 'work');
+  try {
+    const w = await (await fetch('/api/works/' + id)).json();
+    if (w.error) { showToast(w.error, undefined, 'err'); return; }
+    // 期间用户又点了别的作品（或按了后退触发 route 重开）：这次结果作废，不渲染不压栈不计 PV
+    if (seq !== openWorkSeq) return;
+    state.currentWork = w;
+    // 最近查看：只要真打开了就记，不管是不是作者自己（这是给自己看的痕迹，不是 PV）。
+    // opts.noTrack 是解锁后原地重渲染——同一次访问不该刷时间戳，跳过。
+    // /w/xxx 直链也走这里，所以本机浏览痕迹不会漏掉直接分享进来的作品。
+    if (!opts.noTrack) pushRecentWork(id);
+    // 作品维度 PV：以弹窗方式打开时单独上报一次；/w/xxx 直链已由 trackPageView 计入，不重复
+    // 作者自己打开自己的作品不计数（后端同样会拦一道），否则预览几次就把自己的数据刷高了
+    // opts.noTrack：解锁后原地重渲染，这种「同一个人同一次访问」不该再计一次
+    if (!opts.noTrack && !w.owned && (push || location.pathname !== '/w/' + id)) trackWorkView(id);
+    if (push) {
+      // 记下打开详情前的来源页（pushState.from + sessionStorage 各存一份）：
+      // 真机内核可能在详情开着时把页面重载掉、history.state 随之丢失，
+      // 关详情时靠这份备份才能回到原来的列表页，而不是兜底回首页
+      // y：来源页的滚动位置。整页详情自己滚 window，退回时用这份 y 还原列表，
+      // 否则会把详情里的滚动位置带到列表上（返回后列表跳回顶部/半截）。
+      const from = { path: location.pathname, search: location.search, y: window.scrollY, at: Date.now() };
+      history.pushState({ dm: 'work', from }, '', '/w/' + id);
+      try { sessionStorage.setItem('dmDetailFrom', JSON.stringify(from)); } catch { /* 隐私模式写不进就算了 */ }
+      // 另存一份首页滚动位置：详情里点面包屑「橱窗」回首页时，即使中间串了好几件作品，
+      // 也能还原最初离开首页时看到的位置（dmDetailFrom 会被详情链路上每一跳覆盖）。
+      if (from.path === '/') {
+        try { sessionStorage.setItem('dmHomeScroll', JSON.stringify({ y: from.y, at: Date.now() })); } catch { /* 同上 */ }
+      }
+      // on-work 只在详情内容渲染完成后由 showDetailPage 加上，取数期间背景保持原样，
+      // 不会先塌陷再跳一下；整页形态也不锁背景滚动（页面自己滚）。
+    }
+    setTitle(w.title);
+
+    $('detailImg').src = imgUrl(w.image, 1200);
+    // 标题：名字保持原大小，「一句话简介」拆出来小一号浅灰（.detail-intro，2026-11-10 用户反馈）；
+    // 开源作品在标题后面直接跟一颗可点的「源码」小徽标
+    const [dtName, dtTag] = detailTitleParts(w);
+    $('detailTitle').innerHTML = escapeHtml(dtName) +
+      (dtTag ? ` <span class="detail-intro">${escapeHtml(dtTag)}</span>` : '') +
+      (w.repo ? ` <a class="badge-repo badge-repo-inline" href="/out/${encodeURIComponent(w.id)}?k=repo" target="_blank" rel="nofollow noopener" title="打开源码仓库"><span class="ico">${ic('folder')}</span> 源码</a>` : '') +
+      (typeof w.stars === 'number' ? `<span class="badge-star" title="GitHub 仓库的 star 数（作者 ${w.starsAt ? String(w.starsAt).slice(0, 10) : '最近'} 同步时的数值，非实时；star 涨了由作者点「更新 star 奖励」领取）"><span class="ico">${ic('star')}</span> ${w.stars}</span>` : '');
+    $('detailCategory').innerHTML =
+      typesOf(w).map(t => `<span class="badge-type">${typeIcoHtml(t)} ${escapeHtml(t)}</span>`).join('') +
+      `<span class="badge-cat">${escapeHtml(w.category)}</span>` +
+      osBadgeHtml(w) +
+      paidBadgeHtml(w) +
+      (w.featured ? `<span class="badge-featured"><span class="ico">${ic('sparkle')}</span> 精选</span>` : '') +
+      // 限时任务直达口（2026-11-24）：卡片角标只写「体验送 N 盏」，详情里说全动作，
+      // 点它去 /tasks?lt=<id> 自动开这件作品的注册截图弹窗，链路不用自己翻任务列表
+      limitedRewardHtml(w, 'detail-lt', true);
+    // 勋章默认只露一枚，其余折成「+N」（2026-11-13）：三枚金胶囊并排会把作者名挤成配角。
+    // 完整名单放 title，悬停可看；不另做展开交互——这行里已经有太多可点目标了。
+    const aTags = w.authorTags || [];
+    const tagHtml = (t) => t === CERT_TAG
+      ? ` ${certPillHtml(w.authorCert)}`
+      : ` ${tagBadgeHtml(t)}`;
+    $('detailAuthor').innerHTML = `${escapeHtml(aname(w))}` +
+      (aTags.length ? tagHtml(aTags[0]) : '') +
+      (aTags.length > 1 ? `<i class="author-tag-more" title="全部勋章：${escapeHtml(aTags.join('、'))}">+${aTags.length - 1}</i>` : '');
+
+    // 右栏作者名片（2026-11-28）：和完整页 #seoAuthorCard 共用渲染函数，点头像/昵称走 SPA 进主页。
+    // 作者统计随详情接口下发，不另发请求；headrow 那行仍留作者名做上下文。
+
+    // 阶段横幅：预告 / 等平台上架审核的作品，先把「为什么现在点不了」讲清楚；
+    // 作者自主下架的作品（仅作者本人能打开）给一条专属提示
+    const wStage = stageOf(w);
+    const stageBanner = $('detailStage');
+    if (w.hidden) {
+      stageBanner.style.display = 'block';
+      stageBanner.className = 'detail-stage is-hidden';
+      // 站长看别人被下架的作品：前台没有「重新上架」按钮（作者专属），别指一个点不到的地方
+      stageBanner.innerHTML = (w.adminEdit === true && !w.owned)
+        ? '<b>已下架 · 站长视图</b>：这件作品已从首页、列表、榜单和搜索撤下，普通访客打不开这个页面。数据都保留着，点下方「站长编辑」可以改内容；要重新上架请到后台作品管理操作。'
+        : '<b>已下架 · 仅自己可见</b>：作品已从首页、列表、榜单和搜索撤下，别人打不开这个页面。浏览、点赞、灯火等数据都保留着，点下方「重新上架」即可恢复公开。';
+    } else if (wStage !== 'live') {
+      stageBanner.style.display = 'block';
+      stageBanner.className = 'detail-stage is-' + wStage;
+      if (wStage === 'wip') {
+        const pct = typeof w.progress === 'number' ? w.progress : 0;
+        const log = (w.progressLog || [])[0];
+        stageBanner.innerHTML = `<span class="ico">${ic('construction')}</span> <b>作者还在做</b> · 完成度 ${pct}% · ${w.eta ? `预计 <b>${escapeHtml(w.eta)}</b> 上线` : '上线时间待定'}
+          ${log ? `<div style="margin-top:6px;opacity:.85">最近更新：${escapeHtml(log.text)}</div>` : ''}
+          <div class="ds-bar"><span style="width:${pct}%"></span></div>`;
+      } else {
+        stageBanner.innerHTML = '<b>正在应用商店 / 平台审核中</b>，链接现在打不开。点「上线提醒我」，通过后会收到站内通知。';
+      }
+    } else {
+      stageBanner.style.display = 'none';
+      stageBanner.className = 'detail-stage';
+      stageBanner.innerHTML = '';
+    }
+    // 涉币提示：与阶段横幅分开一条，两者可以同时出现（「开发中 + 涉币」都成立）
+    const cryptoNote = $('detailCrypto');
+    if (cryptoNote) {
+      cryptoNote.style.display = w.crypto ? 'block' : 'none';
+      cryptoNote.innerHTML = w.crypto
+        ? `<span class="ico">${ic('coin')}</span> <b>涉虚拟货币内容</b> · 仅供信息参考，不构成投资建议，也不代表本站推荐或背书。这类作品不进榜单和星梦期刊，也不能买推荐位；是否使用、是否合规请自行判断。`
+        : '';
+    }
+    // 数据行只留按钮里没有的数字：点赞 / 收藏 / 评论已经在按钮上，
+    // 同一批数字在相邻两行各说一遍，是之前最显眼的一处「乱」（2026-11-13）
+    // 2026-11-30：浏览拆成「多少人看过 · 打开多少次」。人数走详情接口 viewsUv（与榜单同源），
+    // 次数仍是 w.views（与卡片/SEO 同口径，老作品数字不会变）；账本没数据（uv=0）的老作品回落成原来的「N 浏览」，
+    // 免得出现「0 人看过」。title 里写清口径，免得站长以为是数据错了。
+    const viewUv = w.viewsUv || 0;
+    const viewText = viewUv > 0
+      ? `<span title="累计 ${viewUv} 人打开过（同一人只算 1 个）；${w.views} 次浏览含同一人反复打开">${viewUv} 人看过 · ${w.views} 次浏览</span>`
+      : `<span title="累计详情页被打开 ${w.views} 次">${w.views} 浏览</span>`;
+    $('detailStats').innerHTML = `<span class="ico s-ico">${ic('eye')}</span>${viewText} · <span class="ico s-ico">${ic('lamp')}</span><span id="detailTipsNum">${w.tipsTotal || 0}</span> 盏灯火 · ${formatDate(w.createdAt)}`;
+    // 简介支持 Markdown：接口已把源码渲染成白名单 HTML（introHtml）；
+    // 老数据/缓存里没有 introHtml 时退回纯文本，按换行显示
+    renderQuickLook(w);   // 「一眼看懂」在简介之前：短句速览比长介绍更适合先看
+    const dp = $('detailPrompt');
+    dp.classList.add('md-body');
+    dp.innerHTML = w.introHtml || (w.intro ? escapeHtml(w.intro).replace(/\n/g, '<br>') : '');
+    paintAiTake(w);   // AI 一句话点评：简介之后的「外部视角」，没有缓存会自己发起一次懒生成
+    // 更新记录：作者写下的那句话才叫更新，普通编辑不在这里留痕
+    const du = $('detailUpdates');
+    if (du) {
+      const logs = Array.isArray(w.updateLog) ? w.updateLog : [];
+      du.style.display = logs.length ? 'block' : 'none';
+      du.innerHTML = logs.length
+        ? `<div class="du-head">更新记录 <span>${logs.length} 次</span></div>
+           <ol class="chron-list du-list">${logs.slice(0, 6).map(x => `
+             <li class="chron-item"><span class="chron-dot"></span>
+               <div class="chron-main"><div class="chron-date">${formatDate(x.at)}</div>
+                 <div class="chron-text">${escapeHtml(x.text || '')}</div></div></li>`).join('')}</ol>`
+        : '';
+    }
+    paintDetailLikes(w.likes);
+    // 收藏数挂到「收藏」按钮上（数据行不再重复展示）：带 data-fav-count，
+    // 点收藏后 paintFavCount 能就地改数字；data-fav-seg 让它跟着 0/非 0 自动显隐
+    const dfn = $('detailFavNum');
+    if (dfn) {
+      dfn.dataset.favCount = w.id;
+      dfn.dataset.favSeg = w.id;
+      dfn.dataset.count = w.favs || 0;
+      dfn.dataset.prefix = '';
+      dfn.textContent = w.favs || 0;
+      dfn.classList.toggle('is-zero', !(w.favs > 0));
+    }
+    // 操作栏「评论 N」上的数字：挂 data-comment-count，发/删评论时 paintCommentCount 会一起更新；
+    // data-cmt-seg 让 0 条时不显示数字（零值不展示，和卡片口径一致）
+    const dcn = $('detailCmtNum');
+    dcn.dataset.commentCount = w.id;
+    dcn.dataset.cmtSeg = w.id;
+    dcn.dataset.count = w.commentCount || 0;
+    dcn.textContent = w.commentCount || 0;
+    dcn.classList.toggle('is-zero', !(w.commentCount > 0));
+
+    // 访问/下载按钮：每个填了链接的形态各一个（多平台应用 iOS/Android/macOS… 分开展示）
+    // 旧数据没有按形态的 links 时，退回单个按钮沿用原文案
+    const tl = typesOf(w);
+    // 纯小程序作品没有可点的外链，唯一入口是小程序码。老数据残留的 link 只能标「了解详情」，
+    // 不能标「打开小程序」—— 点开的是网页，不是小程序
+    const miniOnly = tl.length > 0 && tl.every(t => t === '小程序');
+    const linkEntries = tl
+      .map(t => ({ t, k: t, url: (w.links && w.links[t]) || '' }))
+      .filter(e => e.url);
+    if (!linkEntries.length && w.link) linkEntries.push({ t: null, k: 'link', url: w.link, miniIntro: miniOnly });
+    // 官网按钮：填了官网且没有和某个平台链接重复时，放在最前面。
+    // 末尾斜杠这种写法差异不算两个链接（canonLinkKey），重复时只留形态按钮（打开网站）
+    const siteUrl = String(w.site || '').trim();
+    const siteKey = canonLinkKey(siteUrl);
+    if (siteKey && !linkEntries.some(e => canonLinkKey(e.url) === siteKey)) linkEntries.unshift({ t: null, k: 'site', url: siteUrl, site: true });
+    // 每个按钮带动作标记：点了算「访问」还是「下载」，按形态自动判（iOS/Android/桌面端=下载，其余=访问）
+    // 埋点后不影响跳转——target=_blank + keepalive，新标签打开时上报也能发出去
+    // href 走 /out 出口网关：真实地址在服务端按作品数据现查，这里不暴露直链（nofollow/黑名单/点击留痕都在网关做）
+    let linksHtml = linkEntries.map(e => {
+      const act = actionOfType(e.t, e.site);
+      const atype = e.site ? '官网' : (e.t || '作品链接');
+      // 官方下载标注：只认官方应用商店；官网按钮本身就是官方入口不用重复标；小程序「了解详情」兜底也不是下载地址
+      const official = !e.site && !e.miniIntro && officialStoreOk(e.url);
+      const officialTag = official ? '<span class="official-flag" title="官方下载地址：来自官方应用商店">官方</span>' : '';
+      return `<a class="btn-link" target="_blank" rel="nofollow noopener" href="/out/${encodeURIComponent(w.id)}?k=${encodeURIComponent(e.k || '')}" data-act="${act}" data-atype="${escapeHtml(atype)}"><span class="ico b-ico">${ic(e.site ? 'globe' : (e.t && LINK_ICON[e.t]) || 'link')}</span> ${
+        e.site ? '官网' : e.miniIntro ? '了解详情' : e.t ? escapeHtml((LINK_LABEL[e.t] || '访问作品').replace(/^[^A-Za-z\u4e00-\u9fa5]+/, '')) : escapeHtml(linkLabelOf(tl))
+      }${officialTag}</a>`;
+    }).join('');
+    // 纯小程序、既没码也没介绍页：说明现状，别让详情页空着让人不知道点哪
+    if (miniOnly && !w.qrcode && !linkEntries.length && !w.lampLocked) {
+      linksHtml = '<span class="link-locked"><span class="ico">' + ic('mobile') + '</span> 作者还没上传小程序码，暂时打不开</span>';
+    }
+    // 灯火解锁：服务端已经把链接和码都收走了，这里补一张解锁卡——
+    // 光秃秃不显示按钮会让人以为作品坏了，得说清「要花几盏、解锁后有什么」。
+    if (w.lampLocked) {
+      const price = Number(w.lampPrice) || 0;
+      const bal = state.user ? Number(state.user.points || 0) : null;
+      linksHtml = `<div class="lamp-lock">
+        <span class="ico lamp-lock-ico">${ic('lock')}</span>
+        <div class="lamp-lock-main">
+          <b>用 ${price} 盏灯火解锁</b>
+          <span>解锁后显示网页链接、下载链接和小程序码，一次解锁永久有效${w.lampUnlocks ? ` · 已有 ${w.lampUnlocks} 人解锁` : ''}</span>
+        </div>
+        <button type="button" class="btn-primary btn-sm lamp-unlock-btn" id="lampUnlockBtn">${bal === null ? '登录后解锁' : (bal < price ? `还差 ${price - bal} 盏` : `用 ${price} 盏解锁`)}</button>
+      </div>`;
+    }
+    // 平台上架审核中：链接已经存在但打不开，这里锁死不给点
+    $('detailLinks').innerHTML = w.linkLocked
+      ? '<span class="link-locked">平台上架审核中，暂时不能打开</span>'
+      : linksHtml;
+
+    // 平台入口太多（>3 个按钮）时收起来：只露前 3 个，其余折进「更多平台」，
+    // 避免一排实心按钮把详情页头部挤成按钮墙
+    const dlinks = $('detailLinks');
+    // 锁定卡是整块横幅：入口容器被 .detail-links 的 flex-shrink:0 定死不许收缩，长文案会把它撑出弹窗；
+    // 锁定态单独放开收缩并切成块级，卡片按弹窗内容宽排、文案自动换行
+    if (w.lampLocked) {
+      dlinks.style.display = 'block';
+      dlinks.style.flexShrink = '1';
+      dlinks.style.minWidth = '0';
+    }
+    // 点击埋点绑在真实跳转上：先上报再放行，锚点默认行为不动
+    dlinks.querySelectorAll('.btn-link[data-act]').forEach(a => {
+      a.addEventListener('click', () => trackAction(w.id, a.dataset.act, a.dataset.atype));
+    });
+    // 解锁按钮：未登录先去登录；余额不足只提示怎么攒；够就直接扣（二次确认写清「全额转给作者」）
+    const lampBtn = dlinks.querySelector('#lampUnlockBtn');
+    if (lampBtn) lampBtn.addEventListener('click', () => unlockWorkByLamp(w));
+    const linkBtns = Array.from(dlinks.querySelectorAll('.btn-link'));
+    if (linkBtns.length > 3) {
+      const extra = linkBtns.slice(3);
+      extra.forEach(b => { b.style.display = 'none'; });
+      const more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'btn-link btn-more-links';
+      more.textContent = `更多平台（${extra.length}）▾`;
+      more.onclick = () => {
+        const open = more.classList.toggle('is-open');
+        extra.forEach(b => { b.style.display = open ? '' : 'none'; });
+        more.textContent = open ? '收起平台 ▴' : `更多平台（${extra.length}）▾`;
+      };
+      dlinks.appendChild(more);
+    }
+
+    // 上线提醒：预告 / 审核中的作品才有。作者看到的是「我上线了」，访客是订阅提醒
+    const wBtn = $('detailWatch');
+    if (wStage !== 'live') {
+      wBtn.style.display = 'inline-flex';
+      if (w.owned) {
+        wBtn.className = 'btn-like btn-watch';
+        wBtn.textContent = '我上线了（通知催更的人）';
+        wBtn.onclick = async () => {
+          wBtn.disabled = true;
+          try {
+            const r = await fetch('/api/works/' + encodeURIComponent(w.id) + '/stage', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ stage: 'live', note: '作者确认已上线' })
+            });
+            const d = await r.json();
+            if (!r.ok) { showToast(d.error || '还不能上线，先在「编辑」里补上作品链接', undefined, 'err'); return; }
+            upcomingSig = '';
+            showToast('已上线，催更的人已收到通知', undefined, 'ok');
+            openWork(w.id, false);   // 重开详情，横幅和按钮切回上线态
+          } catch { showToast('操作失败，请稍后重试', undefined, 'err'); }
+          finally { wBtn.disabled = false; }
+        };
+      } else {
+        wBtn.className = 'btn-like btn-watch' + (w.watched ? ' is-on' : '');
+        wBtn.innerHTML = `${w.watched ? '✓ 已订阅上线提醒' : `<span class="ico">${ic('bell')}</span> 上线提醒我`} · ${w.watchCount || 0}`;
+        wBtn.onclick = async () => {
+          if (!state.user) { openAuth('login'); return; }
+          const on = !wBtn.classList.contains('is-on');
+          wBtn.disabled = true;
+          try {
+            const r = await fetch('/api/works/' + encodeURIComponent(w.id) + '/watch', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on })
+            });
+            const d = await r.json();
+            if (!r.ok) { showToast(d.error || '操作失败', undefined, 'err'); return; }
+            wBtn.classList.toggle('is-on', !!d.watched);
+            wBtn.innerHTML = `${d.watched ? '✓ 已订阅上线提醒' : `<span class="ico">${ic('bell')}</span> 上线提醒我`} · ${d.watchCount || 0}`;
+            w.watched = d.watched;
+            w.watchCount = d.watchCount;
+            upcomingSig = '';   // 酒馆右栏那块的计数下次刷新跟着变
+            showToast(d.watched ? '上线当天会给你发站内消息' : '已取消上线提醒', undefined, 'ok');
+          } catch { showToast('操作失败，请稍后重试', undefined, 'err'); }
+          finally { wBtn.disabled = false; }
+        };
+      }
+    } else {
+      wBtn.style.display = 'none';
+      wBtn.onclick = null;
+    }
+
+    // （源码入口已上移到标题标签行 badge-repo，按钮行不再重复放）
+
+    // 兑换码按钮：作品挂了码就显示领取入口；作者/管理员显示管理入口
+    renderCodeButtons(w);
+
+    // 外宣包：把作品信息拼成各平台的投稿文案，只给作者本人看。
+    // 文案是第一人称（"我做了 X"）、链接里的 ref 归作品作者，别人拿去发等于冒充作者投稿，
+    // 带回来的注册还会记在复制者头上。想帮作者传播走「分享卡片」（ref=分享者，扫码给分享者 +5 盏）。
+    const pkBtn = $('promoKitBtn');
+    if (pkBtn) {
+      pkBtn.style.display = w.owned ? '' : 'none';
+      pkBtn.onclick = w.owned ? () => openPromoKit(w) : null;
+    }
+
+    const qrBox = $('detailQrBox');
+    const qrZoomBtn = $('qrZoom');
+    const qrSaveBtn = $('qrSave');
+    const qrTabs = $('qrTabs');
+    // 两种码：作者上传的小程序码（扫码在微信里，只能记「意图」），
+    // 以及系统自动生成的短链码（扫码先落到 /go/xxx，服务端能记到真实次数）
+    const qrSrc = w.qrSrc || w.qrcode || '';
+    const qrReal = !!w.qrReal;
+    // 自动码：每个入口形态一张（官网 / iOS / Android…），扫码分别计数，作者能看到「哪个平台真被扫了」
+    const qrList = (qrReal && Array.isArray(w.qrTargets) ? w.qrTargets : []).filter(t => t && t.src);
+    if (qrSrc) {
+      // 标签和提示文案按入口定制：直接套按钮文案会拼出「前往 打开网站」这种怪句子
+      const QR_LABEL = {
+        'site': '官网', 'Web': '网页版', 'iOS': 'App Store', 'Android': 'Android 版',
+        'macOS': 'Mac 版', 'Windows': 'Windows 版', 'Linux': 'Linux 版',
+        '浏览器插件': '浏览器插件', '机器人': '机器人', 'API': 'API 文档'
+      };
+      const shortLabel = t => QR_LABEL[t] || String((LINK_LABEL[t] || t).replace(/^[^A-Za-z\u4e00-\u9fa5]+/, ''));
+      const tipOf = t => t === 'site' ? '手机扫码打开官网'
+        : t === 'Web' ? '手机扫码在手机上打开'
+        : t === 'API' ? '手机扫码查看文档'
+        : `手机扫码前往 ${shortLabel(t)}`;
+      // 有下载链接（App Store / 安卓 / 桌面安装包）时，默认就停在那张码上：
+      // 想装 App 的人远多于想看官网的人，停在「官网」等于让他多点一次
+      const DL_TYPES = ['iOS', 'Android', 'macOS', 'Windows', 'Linux'];
+      const dlIdx = qrList.findIndex(t => DL_TYPES.includes(t.t));
+      const defIdx = (qrList.length > 1 && dlIdx > 0) ? dlIdx : 0;
+      let curSrc = qrSrc, curTip = qrReal ? '手机扫码打开' : (miniOnly ? '用微信扫一扫打开小程序' : '扫码打开作品');
+      if (qrList.length > 1 && qrList[defIdx]) {
+        curSrc = qrList[defIdx].src;
+        curTip = tipOf(qrList[defIdx].t);
+      }
+      // 码图加载失败（作者删了图 / 生成异常）就整块收起，别留一个破图框在页面上
+      $('detailQr').onerror = () => { qrBox.style.display = 'none'; };
+      $('detailQr').src = curSrc;
+      prefetchSaveBlob(curSrc);   // 提前取字节，iOS 上点「保存二维码」才能立刻弹分享面板
+      $('detailQrTip').textContent = curTip;
+      qrBox.style.display = 'block';
+      qrBox.classList.toggle('is-auto', qrReal);
+      // 二维码直接展开（2026-11-13 晚站长要求去掉折叠行）：折叠状态下访客常常找不到码，
+      // 「换到手机打开」虽低频，但找不到就等于没有。手机端的系统自动码仍由
+      // style.css 的 .detail-qr.is-auto 窄屏规则隐藏，不会占手机屏幕。
+      qrBox.classList.add('is-open');
+      const qrEntry = miniOnly ? '小程序' : '二维码';
+      // 自动码的真实扫码在 /go/ 里记，这里点放大/保存不再重复计数；只有小程序原码才记意图
+      const noteScan = () => { if (!qrReal) trackAction(w.id, 'scan_intent', qrEntry); };
+      qrZoomBtn.onclick = () => { noteScan(); openQrZoom(curSrc, curTip); };
+      qrSaveBtn.onclick = () => { noteScan(); saveQrImage(curSrc, w.id); };
+      // 多个入口才需要切换：一个入口直接显示，别给用户多一步
+      if (qrList.length > 1) {
+        qrTabs.innerHTML = qrList.map((t, i) =>
+          `<button type="button" class="qr-tab${i === defIdx ? ' is-on' : ''}" data-i="${i}">${escapeHtml(shortLabel(t.t))}</button>`
+        ).join('');
+        qrTabs.style.display = 'flex';
+        qrTabs.onclick = e => {
+          const b = e.target.closest('.qr-tab');
+          if (!b) return;
+          const t = qrList[Number(b.dataset.i)];
+          if (!t) return;
+          curSrc = t.src; curTip = tipOf(t.t);
+          $('detailQr').src = curSrc;
+      prefetchSaveBlob(curSrc);   // 提前取字节，iOS 上点「保存二维码」才能立刻弹分享面板
+          $('detailQrTip').textContent = curTip;
+          [...qrTabs.children].forEach(el => el.classList.toggle('is-on', el === b));
+        };
+      } else {
+        qrTabs.innerHTML = '';
+        qrTabs.style.display = 'none';
+        qrTabs.onclick = null;
+      }
+    } else {
+      qrBox.style.display = 'none';
+      qrBox.classList.remove('is-auto');
+      qrTabs.innerHTML = '';
+      qrTabs.style.display = 'none';
+      $('detailQr').onerror = null;
+      qrZoomBtn.onclick = null;
+      qrSaveBtn.onclick = null;
+    }
+
+    // 宣传图画廊：左右箭头循环切换大图，缩略图点击直达；缩略图比例跟随作品形态
+    const gal = $('detailGallery');
+    const isMobile = isMobileTypes(typesOf(w));
+    detailModal.querySelector('.modal').classList.toggle('is-mobile', isMobile);
+    gal.classList.toggle('is-mobile', isMobile);
+    const imgs = w.images || [];
+    // 缩略图条把封面也放进第一位：list = [封面, ...宣传图]，缩略图与 list 一一对应（offset=0）
+    galState.list = (w.image ? [w.image] : []).concat(imgs);
+    galState.offset = 0;
+    galState.idx = 0;
+    const hasArrow = galState.list.length > 1;
+    $('galPrev').style.display = hasArrow ? 'flex' : 'none';
+    $('galNext').style.display = hasArrow ? 'flex' : 'none';
+    if (imgs.length) {
+      gal.innerHTML = galState.list.map((src, i) =>
+        `<img src="${escapeHtml(src)}" data-src="${escapeHtml(src)}" alt="${escapeHtml(w.title)} ${i === 0 && w.image ? '封面' : '宣传图' + i}" loading="lazy" />`).join('');
+      gal.style.display = 'flex';
+      gal.querySelectorAll('img').forEach((im, k) => {
+        im.onclick = () => setDetailImage(galState.offset + k);
+      });
+      setDetailImage(galState.idx); // 打开时同步一次缩略图高亮（封面在第一位）
+      $('thumbStrip').style.display = 'block';
+      requestAnimationFrame(updateThumbArrows);
+    } else {
+      gal.style.display = 'none';
+      $('thumbStrip').style.display = 'none';
+    }
+
+    // 同级工具推荐位
+    const tools = state.tools.length ? state.tools : [];
+    if (tools.length) {
+      $('detailTools').style.display = 'block';
+      $('detailToolList').innerHTML = tools.slice(0, 3).map(t =>
+        `<a class="tool-item" href="${escapeHtml(t.url)}" target="_blank" rel="nofollow sponsored noopener">
+           <b>${escapeHtml(t.name)}</b><span>${escapeHtml(t.desc || '')}</span>
+         </a>`).join('');
+    } else $('detailTools').style.display = 'none';
+
+    // 右栏作者名片：走和完整页同一份渲染，点头像/昵称进作者主页（记来源，自己的作品也能进）
+    paintAuthorCard($('detailAuthorCard'), w, () => {
+      const sc = document.querySelector('.detail-info');
+      auHomeReturn = { path: location.pathname + location.search, id: w.id, y: window.scrollY, sc: sc ? sc.scrollTop : 0 };
+      hideModal(detailModal);
+      navigate('/u/' + encodeURIComponent(w.authorId || w.author));
+      window.scrollTo(0, 0);
+    });
+
+    // 作者的其他作品（2026-11-27）：先渲染（排在相关作品前面），数据来自 /api/works/:id 的 moreByAuthor
+    renderDetailAuthorWorks(w);
+    // 站内相关作品（关键词重合 + 协同过滤混排）：放在工具推荐位前面渲染，
+    // 数据来自 /api/works/:id 的 related，和 SSR 详情页共用同一份算法
+    renderDetailRelated(w);
+
+    // 已赞态以服务端为准（换设备也记得你赞过哪件）；匿名没有账号，只能看本地标记
+    paintLikeBtn(w, state.user ? w.liked === true : localStorage.getItem('liked:' + w.id) === '1');
+    renderDetailFav(w.id);
+    paintJury(w);
+    if (opts.jury) focusJuryVote();   // 卡片角标点进来的：直接摊开投票区
+    // 自己的作品不显示点赞/收藏按钮（统计数字还在数据区，只是不给自己提供操作入口）
+    $('detailLike').style.display = w.owned ? 'none' : '';
+    $('detailFav').style.display = w.owned ? 'none' : '';
+
+    // 2026-12-03：门口三选一轻反馈已撤（改成评论区「抢先说一句」快捷模板），这段显隐/高亮随之删除。
+
+    // 打赏：自己的作品不显示；匿名/游客投稿的作品也能送灯火（灯火记在作品上，不转给任何人）
+    const tipBtn = $('detailTip');
+    tipBtn.style.display = w.owned ? 'none' : '';
+    tipBtn.classList.remove('is-off');
+    tipBtn.title = w.claimed
+      ? '用灯火支持作者，灯火会直接转到作者账上'
+      : '为这件作品点亮一盏灯火，灯火会记在作品上（作者还没绑定账号）';
+    tipBtn.innerHTML = `<i class="ico b-ico">${ic('lamp')}</i> <span class="tip-word">送灯火</span>`;
+    resetTipPanel(w);
+    // 作者名点击回归「进作者主页」（2026-11-13 改回）：送灯火入口收进作者主页，
+    // 悬浮提示同步这个行为（自己的作品点名字进我的主页）
+    const authorBtn = $('detailAuthor');
+    authorBtn.title = w.owned ? '查看我的主页' : `访问 @${dname(w)} 的主页`;
+    // 进作者主页（2026-11-19，由「私信作者」改）：竖排这列保持纯互动/导览，
+    // 私信入口本来就在作者页上（authorDmBtn），这颗和点作者名去同一个地方；
+    // 匿名/没绑账号的作者没有主页可去，按钮不出现（别让人点了落空）
+    const auHomeBtn = $('detailAuHome');
+    if (auHomeBtn) {
+      const canAuHome = !w.owned && !!(w.authorId || w.author);
+      auHomeBtn.style.display = canAuHome ? '' : 'none';
+      auHomeBtn.title = w.owned ? '' : `访问 @${dname(w)} 的主页`;
+      if (canAuHome) auHomeBtn.onclick = () => {
+        // 记下跳走时的位置：背景页 scrollY + 弹窗内 scrollTop，后退时原样还原
+        const sc = document.querySelector('.detail-info');
+        auHomeReturn = { path: location.pathname + location.search, id: w.id, y: window.scrollY, sc: sc ? sc.scrollTop : 0 };
+        hideModal(detailModal);
+        navigate('/u/' + encodeURIComponent(w.authorId || w.author));
+        window.scrollTo(0, 0);   // 作者主页从头看：跳过去就落在头部，别停在列表原来的高度
+      };
+    }
+
+    // 关注作者（2026-11-18，站长要求）：弹窗里唯一的关注入口贴在 headrow 作者名后面——
+    // 名字旁边才是「这个人的主页」这一层语境，翻到下面的名片卡再找按钮太远。
+    // 名片卡底部那颗全宽大按钮与之同屏只隔一行，两颗会互相分散注意力，已在上面收起。
+    const followEl = $('detailFollow');
+    if (followEl) {
+      followEl.dataset.followRef = String(w.authorId || '');
+      const canFollow = !w.owned && !!w.authorId && !(state.user && state.user.id === w.authorId);
+      followEl.style.display = canFollow ? 'inline-flex' : 'none';
+      if (canFollow) {
+        paintFollowBtn(followEl, w.authorFollowing === true, w.authorFollowers || 0);
+        // 游客也出按钮：toggleFollow 对未登录会自己弹登录框（与作者页同一套行为）
+        followEl.onclick = () => toggleFollow(w.authorId, followEl);
+      }
+    }
+
+    // 自己的作品：数据区下方显示高亮管理条（编辑 / 下架 / 删除）；别人的作品：登录后可屏蔽，有账号的作者可拉黑
+    // 站长账号看别人的作品：同样出这条（浅琥珀色），但只留「站长编辑」——
+    // 下架 / 删除走后台（那边有二次确认和完整上下文），前台不给一键删别人东西的口子
+    const canManage = !!w.owned;
+    const siteEdit = w.adminEdit === true && !canManage;
+    const ownerBar = $('ownerBar');
+    ownerBar.style.display = (canManage || siteEdit) ? 'flex' : 'none';
+    ownerBar.classList.toggle('is-admin', siteEdit);
+    const barText = $('ownerBarText');
+    if (barText) barText.textContent = siteEdit ? '站长视角' : '这是你的作品';
+    // 站长视角补一行说明：说清「是在改别人的作品、改动立刻生效」，一行字一个按钮的条太空
+    const barSub = $('ownerBarSub');
+    if (barSub) barSub.style.display = siteEdit ? '' : 'none';
+    // 自己的开源作品才给「更新 star」：详情页本来就有 star 徽章，入口放管理条里最顺手
+    const dStarBtn = $('detailStarSync');
+    if (dStarBtn) dStarBtn.style.display = (canManage && w.openSource === true) ? '' : 'none';
+    // 「推荐」入口只给作者本人：站长视角条不放（投放是作者自己的灯火，站内角色不代操作）。
+    // 涉币作品连作者本人也不给：服务端 createRedeemCore 同样会拒，这里先把入口收掉，别让人点进去才发现。
+    const promoEntry = $('ownerPromoBtn');
+    if (promoEntry) promoEntry.style.display = (canManage && !w.crypto) ? '' : 'none';
+    const hideBtn = $('toggleHide');
+    hideBtn.innerHTML = `<i class="ico b-ico">${ic('eye')}</i> ${w.hidden ? '重新上架' : '下架'}`;
+    // 站长模式把这些作者专属动作收起来；切回自己的作品时要还原（openWork 会被反复调用）
+    $('editWork').innerHTML = `<i class="ico b-ico">${ic('edit')}</i> ${siteEdit ? '编辑这件作品' : '编辑作品'}`;
+    hideBtn.style.display = siteEdit ? 'none' : '';
+    $('delWork').style.display = siteEdit ? 'none' : '';
+    // 站长编辑入口回到顶部管理条里（站长视角条的右侧）：浅琥珀「站长编辑」，和作者自己的「编辑作品」同一颗按钮、同一套编辑器
+    $('editWork').style.display = '';
+    const ownerSep = ownerBar.querySelector('.owner-bar-sep');
+    if (ownerSep) ownerSep.style.display = siteEdit ? 'none' : '';
+    $('blockWork').style.display = (!canManage && !siteEdit && state.user) ? 'inline-block' : 'none';
+    // 竖排胶囊列的「屏蔽」（2026-11-19）：亮出条件和底部那颗完全一致（别人的作品 + 已登录），
+    // 旧缓存 HTML 里可能没有这颗按钮，缺失就跳过，别让 TypeError 把 openWork 后面的渲染带崩
+    const detailBlockBtn = $('detailBlock');
+    if (detailBlockBtn) detailBlockBtn.style.display = (!canManage && !siteEdit && state.user) ? '' : 'none';
+    // 竖排胶囊列的「投诉」（2026-11-19 站长提）：和底部「投诉」同口径——登录与否都给（匿名也能投诉，
+    // 接口按 IP 限频），但管理员/站长和作者本人不用投诉自己的作品
+    const detailReportBtn = $('detailReport');
+    if (detailReportBtn) detailReportBtn.style.display = (!canManage && !siteEdit && !w.owned) ? '' : 'none';
+    const blockedAuthor = state.user && (state.blockedUsers || []).includes(w.author);
+    $('blockAuthor').style.display = (!canManage && !siteEdit && state.user && w.claimed && w.author && w.author !== '匿名')
+      ? 'inline-block' : 'none';
+    $('blockAuthor').innerHTML = `<span class="ico b-ico">${ic('block')}</span> ${blockedAuthor ? '已拉黑作者 · 恢复' : '拉黑作者'}`;
+
+    // 推荐位：自己的作品不给自己展示（换了作品重开详情要重算一次）
+    renderAdSlot(document.querySelector('.ad-slot-detail'), 'detail');
+
+    // 认领入口：只有管理员开放了认领的作品才显示（自己的作品不显示）
+    const entry = $('claimEntry');
+    const mine = myClaimOf(w.id);
+    if (canManage || w.owned || (!w.claimable && !w.claimAuthMine)) {
+      entry.style.display = 'none';
+    } else if (w.claimAuthMine) {
+      // 站长预先授权过的作者：一键认领，不用交证据
+      entry.style.display = 'inline-block';
+      entry.className = 'claim-entry is-auth';
+      entry.disabled = false;
+      entry.innerHTML = `<span class="ico">${ic('claim')}</span> 站长已授权你认领这件作品 · 一键认领 →`;
+    } else if (mine && mine.status === 'pending') {
+      entry.style.display = 'inline-block';
+      entry.className = 'claim-entry is-pending';
+      entry.textContent = '认领申请审核中';
+      entry.disabled = true;
+    } else {
+      entry.style.display = 'inline-block';
+      entry.className = 'claim-entry';
+      entry.disabled = false;
+      entry.innerHTML = state.user ? `<span class="ico">${ic('claim')}</span> 这是我做的，认领作品 →` : `<span class="ico">${ic('claim')}</span> 这是你的作品？登录后认领 →`;
+    }
+
+    paintInsight(w);   // 小住客解读：重置评论区顶部的入口（有会话缓存直接出气泡）
+    loadComments(w.id);
+
+    showDetailPage();
+    paintDetailCrumb(w);   // 面包屑用本件作品的分类和标题，跟返回按钮、卡片分开
+    // 滚动位置：详情内换作品 → 记下上一件滚到哪、回到看过的作品就还原；其余一律从头。
+    // 整页形态滚的是 window（弹窗形态滚 .detail-info），两种都记在同一个备忘里。
+    // prevId === id（登录态刷新/解锁后原地重开）不动滚动，别把用户正在看的位置掐回顶上。
+    const scroller = document.querySelector('.detail-info');
+    const inPage = document.body.classList.contains('on-work');
+    const getScroll = () => inPage ? window.scrollY : (scroller ? scroller.scrollTop : 0);
+    const setScroll = y => { if (inPage) window.scrollTo(0, y); else if (scroller) scroller.scrollTop = y; };
+    if (scroller || inPage) {
+      if (cameFromDetailChain && prevId && prevId !== id) {
+        detailScrollMemo.set(prevId, getScroll());
+        const saved = detailScrollMemo.get(id);
+        setScroll(typeof saved === 'number' ? saved : 0);
+      } else if (!cameFromDetailChain) {
+        setScroll(0);   // 从列表/直链新开（哪怕正好是上一件）：一律从头看
+      }
+      // 原地刷新（cameFromDetailChain 且 prevId === id：登录态刷新/解锁后重开），不动滚动
+    }
+  } catch { showToast('作品加载失败', undefined, 'err'); }
+}
+
+// ---------- 评论与提问 ----------
+const COMMENT_EMPTY = '<div class="comment-empty">还没有人说话，来问第一个问题吧～</div>';
+
+function commentBadges(c) {
+  const out = [];
+  if (c.isAuthor) out.push('<span class="cmt-badge author">作者</span>');
+  if (c.kind === 'question') {
+    // Bug / 建议本质也是提问（走提问的排序与回复闭环），只是标签不同
+    const qLabel = c.qtype === 'bug' ? 'Bug' : c.qtype === 'sug' ? '建议' : '提问';
+    out.push(`<span class="cmt-badge q${c.qtype ? ' ' + c.qtype : ''}">${c.answered ? '已回复' : qLabel}</span>`);
+  }
+  if (c.anon) out.push('<span class="cmt-badge anon">匿名</span>');
+  // 仅作者可见（私密反馈）：能出现在列表里的人本来就都是被允许看的
+  if (c.priv) out.push('<span class="cmt-badge priv">仅作者可见</span>');
+  return out.join('');
+}
+
+// 2026-11-30：评论昵称跟酒馆 @作者用同一套跳转口径——服务端查到站内有这个账号才给链接，
+// 匿名或同名但没账号的仍是纯文字，不给点进去 404 的假入口。brAuthorHtml 在函数声明提升后可用。
+function commentItemHtml(c, replies) {
+  return `
+    <div class="comment-item${c.kind === 'question' ? ' is-question' : ''}" data-id="${escapeHtml(c.id)}">
+      ${avaHtml(cname(c), c.anon ? '' : c.avatar, 'comment-avatar' + (c.anon ? ' anon' : ''), !!c.anon, c.username)}
+      <div class="comment-body">
+        <div class="comment-meta">
+          <b>${brAuthorHtml(c.authorRef, cname(c))}</b>${commentBadges(c)}
+          <span>${formatDate(c.createdAt)}</span>
+          <span class="comment-acts">
+            <button type="button" class="comment-reply" data-reply="${escapeHtml(c.id)}" data-rid="${escapeHtml(c.id)}">回复</button>
+            ${c.owned ? '<button type="button" class="comment-del">删除</button>' : ''}
+          </span>
+        </div>
+        <div class="comment-text">${escapeHtml(c.text)}</div>
+        ${(replies || []).length ? `<div class="comment-replies">${replies.map(r => commentReplyHtml(r, c.id)).join('')}</div>` : ''}
+      </div>
+    </div>`;
+}
+
+function commentReplyHtml(r, rootId) {
+  return `
+    <div class="comment-reply-item" data-id="${escapeHtml(r.id)}">
+      ${avaHtml(cname(r), r.anon ? '' : r.avatar, 'comment-avatar sm' + (r.anon ? ' anon' : ''), !!r.anon, r.username)}
+      <div class="comment-body">
+        <div class="comment-meta">
+          <b>${brAuthorHtml(r.authorRef, cname(r))}</b>${commentBadges(r)}
+          ${r.replyToName ? `<span class="reply-to">回复 @${escapeHtml(r.replyToName)}</span>` : ''}
+          <span>${formatDate(r.createdAt)}</span>
+          <span class="comment-acts">
+            <button type="button" class="comment-reply" data-reply="${escapeHtml(rootId)}" data-rid="${escapeHtml(r.id)}">回复</button>
+            ${r.owned ? '<button type="button" class="comment-del">删除</button>' : ''}
+          </span>
+        </div>
+        <div class="comment-text">${escapeHtml(r.text)}</div>
+      </div>
+    </div>`;
+}
+
+function renderCommentList(listEl, countEl, list) {
+  countEl.textContent = list.length ? `(${list.length})` : '';
+  if (!list.length) { listEl.innerHTML = COMMENT_EMPTY; return; }
+  const tops = list.filter(c => !c.parentId);
+  const byParent = new Map();
+  list.filter(c => c.parentId).forEach(c => {
+    if (!byParent.has(c.parentId)) byParent.set(c.parentId, []);
+    byParent.get(c.parentId).push(c);
+  });
+  listEl.innerHTML = tops.map(c => commentItemHtml(c, byParent.get(c.id) || [])).join('');
+}
+
+// 切换「评论 / 提问 / Bug / 建议」；2026-12-03 起和「抢先说一句」并成同一组胶囊
+const COMMENT_PLACEHOLDER = {
+  comment: '说点什么，或提出你的问题…',
+  question: '把问题写清楚，作者更容易回答…',
+  bug: '遇到什么问题？写清操作步骤、预期和实际结果，作者改得更快…',
+  sug: '说说你的想法：哪里可以更好、你期望的样子…'
+};
+
+// 快捷句高亮只留一枚；切纯类型 / 进回复 / 换作品都要清，否则会残留上次选的句干
+function clearQuickActive() {
+  document.querySelectorAll('#commentKind .cmt-quick-btn').forEach(b => b.classList.remove('active'));
+}
+
+function syncCommentKindUI() {
+  document.querySelectorAll('#commentKind .ck-btn').forEach(b =>
+    b.classList.toggle('active', b.dataset.kind === state.commentKind));
+  // 「仅作者可见」（2026-12-03）：站长要求任何时候都展示。
+  // 匿名勾选在 change 事件里提示登录后生效；回复态禁用，跟原楼层的可见范围走。
+  const privWrap = $('commentPrivWrap');
+  const privCb = $('commentPriv');
+  if (privWrap && privCb) {
+    const inReply = !!state.replyTo;
+    privCb.disabled = inReply;
+    privWrap.classList.toggle('is-disabled', inReply);
+    privWrap.title = inReply ? '回复的可见范围跟随原楼层' : '只有作品作者和你自己能看到这条';
+    if (inReply) privCb.checked = false;
+  }
+  const input = $('commentInput');
+  if (!input) return;
+  if (state.replyTo) return; // 回复模式下 placeholder 由 startReply 控制
+  input.placeholder = COMMENT_PLACEHOLDER[state.commentKind] || COMMENT_PLACEHOLDER.comment;
+}
+
+// 进入 / 退出「回复某条评论」
+function startReply(rootId, targetId) {
+  const listEl = $('commentList');
+  const el = listEl.querySelector(`[data-id="${CSS.escape(String(targetId))}"] b`);
+  const name = el ? el.textContent.replace(/^@/, '') : '这条评论';
+  state.replyTo = { rootId, targetId };
+  state.commentKind = 'comment'; // 回复只能是评论
+  clearQuickActive();
+  syncCommentKindUI();
+  $('commentReplyTip').style.display = 'flex';
+  $('commentReplyName').textContent = '@' + name;
+  const input = $('commentInput');
+  input.placeholder = `回复 @${name}…`;
+  input.focus();
+}
+
+function cancelReply() {
+  state.replyTo = null;
+  const tip = $('commentReplyTip');
+  if (tip) tip.style.display = 'none';
+  clearQuickActive();
+  syncCommentKindUI();
+}
+
+// 「评论 / 提问 / 快捷句」切换：事件委托绑在 document 上，独立于 setupDetailActions——
+// 即使详情弹窗其他按钮的绑定因 HTML/JS 版本错位抛错，这里也不受牵连（曾因此点提问没反应）
+function setupCommentKindTabs() {
+  try {
+    document.addEventListener('click', e => {
+      if (!e.target.closest) return;
+      // 2026-12-03：快捷句合并进来后，点一下同时选类型 + 填句干；只填不发表。
+      const quick = e.target.closest('#commentKind .cmt-quick-btn');
+      if (quick) {
+        if (state.replyTo) cancelReply();
+        state.commentKind = quick.dataset.kind || 'comment';
+        clearQuickActive();
+        quick.classList.add('active');
+        syncCommentKindUI();
+        const qin = $('commentInput');
+        if (!qin) return;
+        const seed = quick.dataset.ph || '';
+        if (seed) {
+          const cur = (qin.value || '').trim();
+          qin.value = cur ? (cur + '\n' + seed) : seed;
+        }
+        qin.focus();
+        try { qin.setSelectionRange(qin.value.length, qin.value.length); } catch {}
+        return;
+      }
+      const btn = e.target.closest('#commentKind .ck-btn');
+      if (!btn) return;
+      if (state.replyTo) cancelReply();
+      clearQuickActive();
+      state.commentKind = btn.dataset.kind;
+      syncCommentKindUI();
+      const inp = $('commentInput');
+      if (inp) inp.focus();
+    });
+    // 游客态「仅作者可见」现在也常驻；勾选必须给明确反馈，不能静默无效
+    document.addEventListener('change', e => {
+      const cb = e.target;
+      if (!cb || cb.id !== 'commentPriv' || !cb.checked || state.user) return;
+      showToast('登录后才能设置「仅作者可见」', undefined, 'err');
+      cb.checked = false;
+    });
+  } catch (err) { console.warn('评论类型切换绑定失败', err); }
+}
+
+// 评论/回应表情面板（2026-11-19 扩充）：学 QQ 文档那套「分类 tab + 网格」布局，
+// 但仍是纯 Unicode emoji 字符——选中后以纯文本插进输入框光标处，
+// 评论的后端和渲染（escapeHtml）零改动，网页/小程序看到的是同一批系统 emoji。
+// 不做图片表情/上传。
+const EMOJI_GROUPS = [
+  { name: '常用', list: ['😄','😆','😊','😂','🤔','😅','😍','😭','🙄','😴','👍','👏','🙏','💪','🤝','✌️','🎉','🔥','❤️','💔','✅','❓','🍉','🚀'] },
+  { name: '笑脸', list: ['😀','😃','😄','😁','😆','😅','🤣','😂','🙂','🙃','😉','😊','😇','🥰','😍','🤩','😘','😗','😚','😋','😛','😜','🤪','😝','🤗','🤭','🤫','🤔','😐','😏','😒','🙄','😬','😌','😔','😪','😴','😷','🥵','🥶','🤯','🥳','😎','🤓','🥺','😢','😭','😤','😡','🤬','😱','🥱','🥴','🤠'] },
+  { name: '手势', list: ['👍','👎','👌','🤌','✌️','🤞','🤟','🤘','🤙','👈','👉','👆','👇','☝️','✋','🤚','🖖','👋','🤝','🙏','💪','👐','👏','🙌','🤲','✍️'] },
+  { name: '爱心', list: ['❤️','🧡','💛','💚','💙','💜','🖤','🤍','🤎','💔','❣️','💕','💞','💓','💗','💖','💘','💝','💟','✨','🌟','💫','💥','💯'] },
+  { name: '吃喝', list: ['🍉','🍇','🍓','🍒','🍑','🥭','🍍','🥝','🍅','🥑','🌽','🌶️','🍗','🍔','🍟','🍕','🌮','🍰','🎂','🍩','🍪','🍫','🍬','🍭','☕','🍵','🧋','🍺'] },
+  { name: '动物', list: ['🐱','🐶','🐭','🐹','🐰','🦊','🐻','🐼','🐨','🐯','🦁','🐮','🐷','🐸','🐵','🐔','🐧','🐦','🦆','🦉','🦋','🐢','🐟','🐙'] },
+  { name: '杂项', list: ['🎉','🎊','🎁','🎈','⚽','🏀','🎮','🎲','🚀','✈️','🚗','🏠','🌈','☀️','🌙','⭐','❄️','⚡','💡','📚','✏️','💰','🎯','🏆'] },
+];
+const COMMENT_EMOJIS = EMOJI_GROUPS[0].list; // 旧引用兜底，别处别再用
+
+// 面板骨架：tab 行 + 网格。评论框的固定面板和 body 浮层共用，全站长得一样。
+function renderEmojiGrid(pop, gi) {
+  const grid = pop.querySelector('.emoji-grid');
+  if (!grid) return;
+  grid.innerHTML = EMOJI_GROUPS[gi].list.map(e =>
+    `<button type="button" data-emoji="${e}" title="${e}">${e}</button>`).join('');
+  grid.scrollTop = 0;
+}
+
+function buildEmojiPanel(pop) {
+  pop.innerHTML = `<div class="emoji-tabs">${EMOJI_GROUPS.map((g, i) =>
+    `<button type="button" data-gi="${i}"${i === 0 ? ' class="on"' : ''}>${g.name}</button>`).join('')}</div>`
+    + `<div class="emoji-grid"></div>`;
+  renderEmojiGrid(pop, 0);
+  pop.addEventListener('click', e => {
+    const t = e.target.closest && e.target.closest('.emoji-tabs button');
+    if (!t) return;
+    e.stopPropagation();
+    const gi = +t.dataset.gi;
+    pop.querySelectorAll('.emoji-tabs button').forEach(b => b.classList.toggle('on', b === t));
+    renderEmojiGrid(pop, gi);
+  });
+}
+
+// 纯文本表情插进单行输入框的光标处（评论框和闲聊回应框共用）：不动后端、不动渲染，就是个字符
+function insertAtCaret(input, text, maxLen) {
+  if (!input) return;
+  const s = input.selectionStart ?? input.value.length;
+  const end = input.selectionEnd ?? s;
+  input.value = input.value.slice(0, s) + text + input.value.slice(end);
+  if (maxLen && input.value.length > maxLen) input.value = input.value.slice(0, maxLen); // 跟 maxlength 对齐
+  const caret = Math.min(s + text.length, input.value.length);
+  input.focus();
+  try { input.setSelectionRange(caret, caret); } catch { /* 老环境不支持就算了 */ }
+}
+
+// 表情浮层（2026-11-14）：闲聊弹窗的 body 是可滚动容器，内嵌的 absolute 面板会被裁掉或撑出滚动条，
+// 所以这里挂到 body 上做 fixed 浮层——按按钮位置往上弹，上面放不下就朝下。全站只留一个。
+let emojiFloatEl = null;
+
+function closeEmojiFloat() {
+  if (!emojiFloatEl) return;
+  emojiFloatEl.remove();
+  emojiFloatEl = null;
+}
+
+function openEmojiFloat(anchor, onPick) {
+  closeEmojiFloat();
+  const pop = document.createElement('div');
+  pop.className = 'emoji-pop emoji-float';
+  buildEmojiPanel(pop);
+  document.body.appendChild(pop);
+  emojiFloatEl = pop;
+  pop._anchor = anchor;
+  // 一行 8 个、约 290px 宽：默认面板右边缘对齐按钮（跟 PC 习惯一致），
+  // 手机上右对齐会顶出屏幕，就改成以按钮为中心再按视口夹一下
+  const a = anchor.getBoundingClientRect();
+  const w = pop.offsetWidth, h = pop.offsetHeight;
+  const maxLeft = Math.max(8, innerWidth - w - 8);
+  let left = a.right - w;
+  if (left < 8) left = a.left + a.width / 2 - w / 2;
+  pop.style.left = Math.min(Math.max(8, left), maxLeft) + 'px';
+  let top = a.top - h - 6;
+  if (top < 8) top = Math.min(a.bottom + 6, Math.max(8, innerHeight - h - 8));
+  pop.style.top = top + 'px';
+  pop.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('button[data-emoji]');
+    if (!b) return;
+    e.stopPropagation();
+    onPick(b.dataset.emoji);
+    closeEmojiFloat();
+  });
+}
+
+// 点浮层外面、页面/容器滚动、窗口缩放都收起：fixed 浮层不跟着滚，留着会飘到别的地方。
+// 例外：在面板自己的网格里滚动（挑表情翻页）不能把面板收了。
+function setupEmojiFloatDismiss() {
+  document.addEventListener('click', e => {
+    if (!emojiFloatEl) return;
+    if (emojiFloatEl.contains(e.target)) return;
+    if (emojiFloatEl._anchor && emojiFloatEl._anchor.contains(e.target)) return;
+    closeEmojiFloat();
+  });
+  window.addEventListener('scroll', e => {
+    if (!emojiFloatEl) return;
+    if (emojiFloatEl.contains(e.target)) return;
+    closeEmojiFloat();
+  }, true);
+  window.addEventListener('resize', () => { if (emojiFloatEl) closeEmojiFloat(); });
+}
+
+function setupCommentEmoji() {
+  const btn = $('commentEmojiBtn');
+  const pop = $('emojiPop');
+  if (!btn || !pop) return;
+  buildEmojiPanel(pop);
+  btn.addEventListener('click', e => {
+    e.stopPropagation(); // 别触发下面的「点别处收起」
+    pop.style.display = pop.style.display === 'none' ? '' : 'none';
+  });
+  pop.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('button[data-emoji]');
+    if (!b) return;
+    insertAtCaret($('commentInput'), b.dataset.emoji, 500);
+    pop.style.display = 'none';
+  });
+  // 点面板外面收起
+  document.addEventListener('click', e => {
+    if (pop.style.display === 'none') return;
+    if (!pop.contains(e.target) && !btn.contains(e.target)) pop.style.display = 'none';
+  });
+}
+
+async function loadComments(workId) {
+  const listEl = $('commentList');
+  const countEl = $('commentCount');
+  const input = $('commentInput');
+  const nick = $('commentNickname');
+  input.value = '';
+  cancelReply();
+  state.commentKind = 'comment'; // 每次打开作品都回到「评论」：上一个作品里选的「提问」不带入（曾因此评论模式下提问tab高亮）
+  if (state.user) {
+    nick.style.display = 'none';
+    $('commentHint').textContent = `以 @${state.user.nickname || state.user.username} 的身份发言`;
+  } else {
+    nick.style.display = '';
+    nick.value = localStorage.getItem('cmtNick') || '';
+    // 匿名也能发言，但作者回复你时收不到提醒 —— 先说清楚，别让人以为石沉大海
+    $('commentHint').textContent = '无需登录，填个昵称就能发言；登录后作者回复你会收到提醒';
+  }
+  syncCommentKindUI();
+  try {
+    const list = await fetch(`/api/works/${workId}/comments`).then(r => r.json());
+    renderCommentList(listEl, countEl, Array.isArray(list) ? list : []);
+  } catch {
+    listEl.innerHTML = '<div class="comment-empty">评论加载失败</div>';
+    countEl.textContent = '';
+  }
+}
+
+// ---------- 发布 / 编辑 ----------

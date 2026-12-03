@@ -19,13 +19,31 @@ function register(deps) {
     app, seo, shell, sendHtml, truncateText,
     visits, workVisits, redemptions,
     visitExcludeSet, visitStats, visibleWorks, authorEntries, uncountedPvOf,
+    redeemCfg,
   } = deps;
+  // 自助位的灯火价从后台投放价格配置读（2026-12-01）：后台改了 footer-badge 的 showPacks，
+  // 招商页的「盏/周·月」和站外现金参考一起跟着变，免得两处价格打架。
+  // 非自助位（home-top / footer / mini 打包）仍走广告刊例的 week/month，跟灯火兑换位无关。
+  const lampOfWeek = s => s.selfServe && s.slotKey
+    ? (redeemCfg(s.slotKey).showPacks[0] || lampOf(s.week)) : lampOf(s.week);
+  const lampOfMonth = s => s.selfServe && s.slotKey
+    ? (redeemCfg(s.slotKey).showPacks[1] || lampOf(s.month)) : lampOf(s.month);
+  // 2026-12-03 页脚徽章位改成单档 10000 盏 / 30 天：价格口径仍是 1 盏 = 1 次曝光，
+  // 但不再是「周包 / 月包」两档，刊例里的周期文案跟着服务端 fixedPack 走，别再写死「周」。
+  const fixedTermOf = s => !!(s.selfServe && s.slotKey && redeemCfg(s.slotKey).fixedPack);
+  const termLabelOf = s => fixedTermOf(s)
+    ? `${redeemCfg(s.slotKey).defaultDays || 30} 天` : '周';
+  const yuanOfWeek = s => Math.round(lampOfWeek(s) / YUAN_PER_LAMP);   // 站外现金参考随灯火换算，保持同一锚点
 
-  // 价格口径：按周起投、整数元。ADV_SLOTS 是唯一价格源——位置卡、刊例表、按钮提示、
-  // SEO 描述全部从这里取，改价只改这一处。
+  // 价格口径（2026-12-01 改）：站内统一用「灯火」计价——包段 = 固定曝光次数，
+  // 1 元 = 100 盏是站内唯一换算锚点（见 server.js XPAY_GOODS / 灯火经济）。
+  // 站外广告主没有站内账号、没法用灯火，仍按现金刊例走留资私聊（这一页本来就不接在线支付），
+  // 所以每项同时挂 lampWeek/lampMonth（主展示）与 week/month（站外留资参考）。改价只改这一处。
   // 【首发价】站还小，先把门槛压到「一周一顿饭」，让人愿意试；流量涨起来再按比例提。
-  const ADV_BOOK_NOTE = '首发价 · 2026 年 11 月版';
-  const ADV_TRIAL = 0.5;                 // 首周试投折扣
+  const ADV_BOOK_NOTE = '首发价 · 2026 年 12 月版';
+  const ADV_TRIAL = 0.5;                 // 首周试投折扣（现金口径，站外用）
+  const YUAN_PER_LAMP = 100;             // 1 元 = 100 盏，站内换算锚点
+  const lampOf = yuan => yuan * YUAN_PER_LAMP;
   const ADV_SLOTS = [
     {
       no: '01', name: '首页头部横幅', tag: '流量最大',
@@ -47,23 +65,38 @@ function register(deps) {
     },
     {
       no: '03', name: '作品详情页', tag: '意图最强',
-      where: '作品详情内、评论区上方',
-      form: '横幅，可配图', size: '1200 × 240',
+      where: '作品详情弹窗右栏、作者名片同列（PC 宽屏竖排）',
+      form: '右栏竖排小卡，用作品封面 + 标题', size: '约 300 × 120',
       rule: '每周 3 条，轮播',
       week: 50, month: 150,
       pitch: '点进一个作品的人，正在认真地挑工具。',
-      note: '进到详情页的人已经点开了别人的作品，注意力最集中、判断最具体。适合和具体作品做对照的产品。'
+      note: '进到详情页的人已经点开了别人的作品，注意力最集中、判断最具体；推广卡就在右栏作者名片旁边，和作品内容并排出现。适合和具体作品做对照的产品。'
     },
     {
       no: '04', name: '小程序三处打包', tag: '手机端 · 打开即到',
-      where: '小程序首页顶部 / 作品详情页 / 星梦榜与发现页',
+      where: '小程序首页顶部 / 作品详情页 / 星梦榜 / 发现页',
       form: '横幅 1 处 + 文字行 2 处', size: '1080 × 360 · 文字行',
       rule: '一次购买，三处轮展',
       week: 130, month: 400,
       pitch: '手机上没有别的窗口，打开就是它。',
-      note: '小程序是真机、全屏、无广告拦截，一次打开就是一次完整曝光。三处打包，一次买齐手机上的三个入口。'
+      note: '小程序是真机、全屏、无广告拦截，一次打开就是一次完整曝光。横幅、详情页、榜单/发现一行字打包，一次买齐手机上的三类入口。'
+    },
+    {
+      // 页脚友链区徽章位（2026-12-03 改单档）：站内作者用灯火自助投（REDEEM_SLOTS 的 footer-badge），
+      // 站外客户仍可留资由站长代投。现金 ¥100/30 天 与站内 10000 盏同锚点（1 元 = 100 盏）；
+      // 后台改投放价格后，灯火价与这里现金参考一起按配置变（见 lampOfWeek / yuanOfWeek）。
+      no: '05', name: '页脚友链区·徽章位', tag: '新增 · 全站露出',
+      where: '页脚友链区、新趣集与 CakeGrowth 徽章旁',
+      form: '小卡，用作品封面 + 标题', size: '约 200 × 54',
+      rule: '多位轮展，每次随机一条',
+      week: 100, month: 100,
+      selfServe: true, slotKey: 'footer-badge',
+      pitch: '拉到页脚的每个人，都能在两枚熟悉徽章旁边看见你。',
+      note: '和「新趣集 / CakeGrowth」徽章并排，全站每页都有。站内作者用灯火自助投：10000 盏 / 30 天一个档，到期没投完按原价退回。'
     }
   ];
+  const SELF_SLOT = ADV_SLOTS.find(s => s.selfServe);   // 自助位（页脚徽章位），灯火价从后台配置读
+  const selfLampStart = `${fixedTermOf(SELF_SLOT) ? `${termLabelOf(SELF_SLOT)}档` : '1 周包'} ${lampOfWeek(SELF_SLOT)} 盏起`;
   // 一排小骨架图：给每个位置配一张「它长在页面哪儿」的示意图，比文字描述快得多。
   // 只画灰条不画真内容——广告主看的是位置，不是作品。
   function advSkel(kind) {
@@ -82,7 +115,13 @@ function register(deps) {
     const foot = '<span class="adv-sk-foot"></span>';
     if (kind === 'top') return `<div class="adv-sk" aria-hidden="true">${nav}${hot('广告')}${lines}${cards}${foot}</div>`;
     if (kind === 'footer') return `<div class="adv-sk" aria-hidden="true">${nav}${lines}${cards}${hot('广告')}${foot}</div>`;
-    if (kind === 'detail') return `<div class="adv-sk" aria-hidden="true">${nav}${lines}${cards}<span class="adv-sk-layer">${hot('广告')}</span>${foot}</div>`;
+    // 详情位已挪到右栏：画「正文 + 右栏竖排卡」，别再画盖在评论区上的横条
+    if (kind === 'detail') return `<div class="adv-sk is-detail" aria-hidden="true">
+      <div class="adv-sk-detail-main">${nav}${lines}${cards}${foot}</div>
+      <div class="adv-sk-detail-rail">${hot('广告')}<i></i><i></i></div>
+    </div>`;
+    // 页脚徽章位：骨架里最底下一行画三枚并排小徽章，中间那枚是「广告」——和页脚友链区实物对上
+    if (kind === 'footer-badge') return `<div class="adv-sk" aria-hidden="true">${nav}${lines}${cards}<span class="adv-sk-badges"><i></i>${hot('广告')}<i></i></span>${foot}</div>`;
     return `<div class="adv-sk" aria-hidden="true">${nav}${lines}${cards}${foot}</div>`;
   }
 
@@ -126,10 +165,10 @@ function register(deps) {
       .filter(t => t.pv7 > 0);
 
     const headHtml = seo.head({
-      title: `投放合作 · 广告位招租 - 头部 / 页脚 / 详情页 / 小程序，四个位置的实样和刊例都在这 - ${seo.SITE_NAME}`,
+      title: `投放合作 · 广告位招租 - 头部 / 页脚 / 详情页 / 小程序 / 页脚徽章位，灯火计价的实样和刊例都在这 - ${seo.SITE_NAME}`,
       description: truncateText(
-        `造梦橱窗广告位招租：首页头部横幅、全站页脚通栏、作品详情页、小程序三处打包，按周起投，首周最低 25 元。` +
-        `曝光和点击每天可查，随时可停。已运营 ${stats.runDays} 天，近 7 天 ${uv7.size} 位访客、${totalPv7} 次浏览。`, 150),
+        `造梦橱窗广告位招租：首页头部横幅、全站页脚通栏、作品详情页、小程序三处打包、页脚友链区徽章位，` +
+        `站内作者用灯火自助投，${selfLampStart}，没投完可退。已运营 ${stats.runDays} 天，近 7 天 ${uv7.size} 位访客、${totalPv7} 次浏览。`, 150),
       keywords: '投放合作,广告位招租,独立开发者,开发者社区广告,小程序广告位,造梦橱窗',
       canonical: base + '/ads',
       type: 'website',
@@ -173,6 +212,13 @@ function register(deps) {
         </div>
         <div class="adv-demo-line"><span class="ad-badge">广告</span><b>一行文字位：一句话标题也能投</b></div>
       </div>`;
+      if (no === '05') return `<div class="adv-demo is-badges">
+        <span class="adv-demo-badge"><i>Featured on</i><b>新趣集</b></span>
+        <div class="ad-card ad-text-card">
+          <span class="ad-body"><span class="ad-badge is-redeem">自荐</span><b class="ad-title">你的产品名</b>${demoX}</span>
+        </div>
+        <span class="adv-demo-badge"><b>CakeGrowth</b></span>
+      </div>`;
       return `<div class="adv-demo">
         <div class="ad-card ad-text-card">
           <span class="ad-body">
@@ -186,8 +232,7 @@ function register(deps) {
     };
 
     const posCard = (s, i) => {
-      const trial = Math.round(s.week * ADV_TRIAL);
-      const skelKind = s.no === '01' ? 'top' : s.no === '02' ? 'footer' : s.no === '03' ? 'detail' : 'mini';
+      const skelKind = s.no === '01' ? 'top' : s.no === '02' ? 'footer' : s.no === '03' ? 'detail' : s.no === '05' ? 'footer-badge' : 'mini';
       return `<article class="adv-pos${i % 2 ? ' is-flip' : ''}" id="pos-${s.no}">
         <div class="adv-pos-map">
           ${advSkel(skelKind)}
@@ -209,8 +254,10 @@ function register(deps) {
           </dl>
           <p class="adv-pos-note">${seo.esc(s.note)}</p>
           <div class="adv-pos-buy">
-            <span class="adv-price">¥${s.week}<small>/ 周</small><em>首周 ¥${trial} 试投</em><i>包月 ¥${s.month}</i></span>
-            <button type="button" class="btn-primary adv-btn" data-fb="广告投放" data-fb-title="广告投放咨询" data-fb-hint="想订「${seo.esc(s.name)}」：说一下你想推的产品、大概投多久，留个微信或邮箱，站长看到会回你档期和报价。">订这个位置</button>
+            <span class="adv-price">${seo.esc(String(lampOfWeek(s)))}<small> 盏 / ${termLabelOf(s)}</small>${fixedTermOf(s) ? '' : `<em>包月 ${seo.esc(String(lampOfMonth(s)))} 盏</em>`}<i>站外现金 ¥${yuanOfWeek(s)} / ${termLabelOf(s)}${fixedTermOf(s) ? '' : ` · 首周 ¥${Math.round(yuanOfWeek(s) * ADV_TRIAL)}`}</i></span>
+            ${s.selfServe
+              ? `<a class="btn-primary adv-btn" href="/promote">用灯火自助投放</a>`
+              : `<button type="button" class="btn-primary adv-btn" data-fb="广告投放" data-fb-title="广告投放咨询" data-fb-hint="想订「${seo.esc(s.name)}」：说一下你想推的产品、大概投多久，留个微信或邮箱，站长看到会回你档期和报价。">留资订这个位置</button>`}
           </div>
         </div>
       </article>`;
@@ -220,9 +267,9 @@ function register(deps) {
         <td class="adv-td-no">${s.no}</td>
         <td><b>${seo.esc(s.name)}</b><span class="adv-td-sub">${seo.esc(s.where)}</span><span class="adv-td-sub adv-td-rule">${seo.esc(s.rule)}</span></td>
         <td class="adv-td-rule">${seo.esc(s.rule)}</td>
-        <td class="adv-td-price">¥${s.week}</td>
-        <td class="adv-td-price">¥${s.month}</td>
-        <td class="adv-td-trial">¥${Math.round(s.week * ADV_TRIAL)}</td>
+        <td class="adv-td-price">${lampOfWeek(s)} 盏${fixedTermOf(s) ? ` / ${termLabelOf(s)}` : ''}</td>
+        <td class="adv-td-price">${fixedTermOf(s) ? '—' : `${lampOfMonth(s)} 盏`}</td>
+        <td class="adv-td-trial">¥${yuanOfWeek(s)}<small>站外</small></td>
       </tr>`).join('');
 
     const block = `<div id="seoContent" class="seo-wrap adv-page">
@@ -235,10 +282,11 @@ function register(deps) {
         <p class="adv-sub">造梦橱窗收录独立开发者自己做的网站、小程序、智能体和软件。来这里的人不是刷信息流的，
         是在找工具、找灵感、找同行——你的产品出现在这里，更像一条内容，不像一次打扰。</p>
         <div class="adv-cta-row">
-          <button type="button" class="btn-primary adv-btn" data-fb="广告投放" data-fb-title="广告投放咨询" data-fb-hint="${fbHint}">拿刊例和档期</button>
-          <a class="btn-ghost adv-btn adv-cta-sub" href="#adv-positions">先看四个位置长什么样</a>
+          <a class="btn-primary adv-btn" href="/promote">用灯火自助投放</a>
+          <button type="button" class="btn-ghost adv-btn" data-fb="广告投放" data-fb-title="广告投放咨询" data-fb-hint="${fbHint}">站外客户留资咨询</button>
+          <a class="btn-ghost adv-btn adv-cta-sub" href="#adv-positions">先看五个位置长什么样</a>
         </div>
-        <p class="adv-trust"><span>四个位置可单独投</span><span>按周起投，首周最低 ¥${Math.round(50 * ADV_TRIAL)}</span><span>曝光点击每天可查</span><span>不满意随时停</span></p>
+        <p class="adv-trust"><span>五个位置可单独投</span><span>灯火计价，${selfLampStart}</span><span>曝光点击每天可查</span><span>没投完按原价退回</span></p>
       </div>
       <div class="adv-showcase" aria-hidden="true">
         <div class="adv-showcase-pc">
@@ -294,23 +342,23 @@ function register(deps) {
     </section>
 
     <div class="adv-sec-head" id="adv-positions">
-      <h2>四个位置，长这样</h2>
+      <h2>五个位置，长这样</h2>
       <p>下面每张都是站内真实样式（演示内容不可点击）。位置、形态、尺寸、档期都写清楚了，看到就知道自己的素材要做什么。${adOrders ? `\n    这几个位置不是摆着好看的：上线至今站内已经发生 ${adOrders} 次真实投放，此刻有 ${adRunning} 条正在轮播。` : ''}</p>
     </div>
     <div class="adv-pos-list">${ADV_SLOTS.map(posCard).join('')}</div>
 
     <div class="adv-sec-head">
       <h2>刊例</h2>
-      <p>按周起投，先投一周试水也可以。${seo.esc(ADV_BOOK_NOTE)}，包月或多位置打包另议。</p>
+      <p>站内作者用灯火自助投：包段 = 固定曝光次数，1 盏 = 1 次曝光，没投完按原价退回；页脚徽章位是 30 天单档。站外客户没有站内账号，按现金刊例留资由站长代投。</p>
     </div>
     <div class="adv-table-wrap">
       <table class="adv-table">
-        <thead><tr><th>#</th><th>位置</th><th>档期</th><th>周</th><th>月</th><th>首周试投</th></tr></thead>
+        <thead><tr><th>#</th><th>位置</th><th>档期</th><th>1 周包</th><th>1 月包</th><th>站外现金 / 周</th></tr></thead>
         <tbody>${tableRows}</tbody>
       </table>
     </div>
-    <p class="adv-foot-note">价格为刊例价，含素材上架、按天数据、投放期内的调整；不含素材设计（你给图就上）。
-    同一位置同期只接有限条数，满了就排下一档期。</p>
+    <p class="adv-foot-note">灯火包 1 元 = 100 盏，微信扫码 / 支付宝网页都能充；到<a href="/promote">投放页</a>选位置、选档位即可自助下单。
+    站外客户留资后由站长代投，报价按上表现金刊例。同一位置同期只接有限条数，满了就排下一档期。</p>
 
     <div class="adv-sec-head" id="adv-brand">
       <h2>不想只放一条横幅？那就做一页「品牌橱窗」</h2>
@@ -356,7 +404,7 @@ function register(deps) {
       </div>
       <div class="adv-swap-card">
         <h3>你能拿到什么</h3>
-        <p>和付费客户完全一样的待遇：四个位置任选、统一样式上架、带「广告」角标、按天的曝光和点击数据照给。
+        <p>和付费客户完全一样的待遇：五个位置任选、统一样式上架、带「广告」角标、按天的曝光和点击数据照给。
         先换两周试试，跑得好再续，随时可停。</p>
       </div>
       <div class="adv-swap-card">

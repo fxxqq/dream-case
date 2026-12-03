@@ -303,12 +303,15 @@ function createEmailService(opts) {
       return { ok: true, mode: 'local', ttl: validTime() };
     }
 
+    // 12-03 验证码注册：三种场景写进邮件标题，用户一眼知道这码是干嘛的。
+    // scene 只影响文案，不影响验码与限流（三种码共用同一套 store）。
     const isRecover = scene === 'recover';
+    const isRegister = scene === 'register';
     const siteName = fromAlias();
     const subject = isRecover
       ? `【${siteName}】重置登录密码验证码`
-      : `【${siteName}】绑定邮箱验证码`;
-    const purpose = isRecover ? '重置登录密码' : '绑定邮箱';
+      : isRegister ? `【${siteName}】注册账号验证码` : `【${siteName}】绑定邮箱验证码`;
+    const purpose = isRecover ? '重置登录密码' : (isRegister ? '注册账号' : '绑定邮箱');
     const safeCode = '<b style="font-size:24px;letter-spacing:6px;color:#1a1a1a">' + code + '</b>';
     // 事务邮件特征：明确品牌、明确用途、一次性验证码、无营销话术、无外部图片。
     // Gmail 对新发信域的内容敏感度较高，纯文本 + 简单 HTML 双份正文有利于进收件箱。

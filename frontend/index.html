@@ -14,6 +14,7 @@
       else if (p === '/mini') k = 'mini';
       else if (p === '/guide') k = 'guide';
       else if (p === '/howto') k = 'howto';
+      else if (p === '/publish') k = 'publish';   // 发布产品独立页：首屏先藏首页，别闪一下再切
       else if (p === '/promote') k = 'promote';
       else if (p === '/discover') k = 'discover';
       else if (p === '/me') k = 'me';
@@ -44,10 +45,57 @@
     try {
       var t = localStorage.getItem('dm_theme');
       if (t && /^(ink|amber|jade)$/.test(t)) document.documentElement.setAttribute('data-theme', t);
+      // 全局启动屏的深底防闪白（2026-12-01）：本站现在三套主题都是浅色，
+      // 这里先留接口，以后加夜色主题只要值落进 dark/night，静态屏就不会先闪一道白。
+      if (t === 'dark' || t === 'night') document.documentElement.classList.add('splash-dark');
+    } catch (e) {}
+    // 启动动画整会话只播一次（2026-12-01）：同一个标签页刷新/回退不重播，
+    // 静态屏在样式层直接 display:none，不等 app.js 来撤，免得再闪一下。
+    try {
+      if (sessionStorage.getItem('dm_splash_done') === '1') document.documentElement.classList.add('splash-seen');
     } catch (e) {}
   })();
   </script>
-  <!--SEO_HEAD-->
+<!--SEO_HEAD-->
+  <!-- 静态启动屏关键样式内联（2026-12-01）：这段必须在 body 解析前就位，
+       否则慢网下 <div id="boot-splash"> 会先以裸 DOM 闪一下再被 /style.css 美化。
+       只作用于 #boot-splash，不碰 html/body 的宽高，免得影响全站布局。 -->
+  <style>
+    #boot-splash {
+      position: fixed; inset: 0; z-index: 10000;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+      background: radial-gradient(120% 80% at 50% -10%, rgba(216, 196, 246, .58), transparent 62%), var(--bg, #f7f7fb);
+      transition: opacity .45s ease, visibility .45s ease;
+    }
+    html.splash-dark #boot-splash { background: #171422; }
+    html.splash-seen #boot-splash { display: none; }
+    #boot-splash.is-leaving { opacity: 0; visibility: hidden; pointer-events: none; }
+    /* 图没到位时也要像个品牌标记：浅紫粉黄昏底 + 一盏暖黄天灯，不等外链图片。 */
+    .splash-mark-wrap {
+      position: relative; width: 120px; height: 120px; overflow: hidden; border-radius: 28px;
+      background: radial-gradient(circle at 72% 22%, rgba(255, 222, 150, .95), transparent 13%),
+        linear-gradient(160deg, #cdb8f2 0%, #eacbe4 55%, #f8d9cf 100%);
+      box-shadow: 0 12px 36px -14px rgba(126, 86, 176, .55);
+      animation: splash-float 2.6s ease-in-out infinite;
+    }
+    .splash-mark-wrap::after {
+      content: ""; position: absolute; left: 50%; top: 56%; width: 24px; height: 32px;
+      transform: translate(-50%, -50%); border-radius: 50% 50% 44% 44%;
+      background: linear-gradient(#fff4c8, #ffb964);
+      box-shadow: 0 0 20px 7px rgba(255, 185, 100, .5);
+    }
+    #boot-splash .mark { position: relative; z-index: 1; display: block; width: 100%; height: 100%; object-fit: cover; }
+    .splash-name { font-family: var(--font-display, sans-serif); font-size: 22px; font-weight: 700; letter-spacing: .14em; color: var(--ink-900, #272737); }
+    html.splash-dark .splash-name { color: #f2eefb; }
+    .splash-bar { width: min(180px, 56vw); height: 4px; border-radius: 999px; overflow: hidden; background: rgba(125, 116, 150, .18); }
+    .splash-bar span { display: block; width: 40%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #9b7fe0, #f3b87a); animation: splash-slide 1.4s ease-in-out infinite; }
+    .splash-tip { font-size: 12px; letter-spacing: .18em; color: var(--muted, #7a8095); }
+    @keyframes splash-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+    @keyframes splash-slide { 0% { transform: translateX(-105%); } 100% { transform: translateX(355%); } }
+    @media (prefers-reduced-motion: reduce) {
+      .splash-mark-wrap, .splash-bar span { animation: none; }
+    }
+  </style>
   <!-- style.css 保持阻塞加载：实测改异步（配合关键 CSS 内联）虽然 FCP 快 2.6s，
        但 SSR 索引块被 JS 渲染替换时会多出一次大位移，CLS 从 0.07 恶化到 0.36。
        已改用服务端压缩 CSS 体积（见 server.js 的 CSS 压缩中间件），收益接近、零风险。 -->
@@ -67,10 +115,39 @@
        录制脚本 recorder.js 不放这里，挪到 body 末尾等首屏之后按需注入（见文件底部）。 -->
   <link rel="preconnect" href="https://v5pc.com" crossorigin />
   <script defer src="https://v5pc.com/tongji/script.js" data-website-id="c6bedb7a-6b8c-4e0b-b2b2-1c68ca7b78c7"></script>
-  <!-- 谷歌广告 AdSense（2026-11-27）：async 不阻塞渲染；大陆访问加载失败也只是静默失败，不影响页面。
-       这份壳覆盖所有 SPA 页面（首页/榜单/吧/详情/作者页…），实际展示什么广告由 AdSense 后台的自动广告配置决定。 -->
-  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5526491839331555"
-     crossorigin="anonymous"></script>
+  <!-- 谷歌广告 AdSense（2026-11-27 接入，2026-12-02 改按访问批次加载，2026-12-03 全量延后）：
+       12-03 起所有人统一延到首次交互 / requestIdleCallback（3 秒兜底）再插脚本。
+       原因：实测脚本约 224KB，首访立即加载会把首屏关键路径让给 google 域名
+       （国内加载慢或超时）；广告晚几秒不丢曝光（ins 槽位照旧在本页，
+       push({}) 先建队列，脚本到位后 AdSense 自己消费），首屏带宽让给图片和列表。 -->
+  <script>
+    (function () {
+      var loaded = false;
+      function loadAds() {
+        if (loaded) return; loaded = true;
+        var s = document.createElement('script');
+        s.async = true;
+        s.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5526491839331555';
+        s.crossOrigin = 'anonymous';
+        document.head.appendChild(s);
+      }
+      var KEY = 'zm_ad_first', WINDOW = 5 * 60 * 1000, first = 0, now = Date.now();
+      try { first = parseInt(localStorage.getItem(KEY), 10) || 0; } catch (e) {}
+      // 2026-12-03 改：首访也从「立即加载」延到首次交互 / 3 秒兜底。实测首访立即拉
+      // googlesyndication 约 224KB，压在首屏关键路径上；广告晚 3 秒不影响填充
+      // （ins 槽位照旧、push({}) 先建队列），但首屏带宽让给了图片和列表。
+      // 时间戳照记，供后续策略用。
+      if (!first) { try { localStorage.setItem(KEY, String(now)); } catch (e) {} }
+      ['scroll', 'click', 'keydown', 'touchstart', 'wheel'].forEach(function (e) {
+        window.addEventListener(e, loadAds, { once: true, passive: true });
+      });
+      if (window.requestIdleCallback) {
+        window.requestIdleCallback(loadAds, { timeout: 3000 });
+      } else {
+        setTimeout(loadAds, 3000);
+      }
+    })();
+  </script>
   <!-- Google 没给创意时（data-ad-status=unfilled）把槽位收起来：ins 自己带着 970×250 / 300×600 的固定尺寸，
        unfilled 时仍占着位置，就是首页精选下面那块灰色空板。监听放在 head、赶在 async 脚本之前挂上，
        免得状态变化先发生、后面补挂监听就错过了。filled 时移除标记，广告后来补上还能正常显示。 -->
@@ -95,6 +172,19 @@
   </script>
 </head>
 <body>
+
+<!-- 全局启动屏第一段（2026-12-01）：app.js 下载前就有画面，防白屏。
+     图片 URL 与 app.js 的 SPLASH_MARK_URL 必须逐字一致，换图两处同改；
+     2026-12-02：原外链 CDN 鉴权串过期返回 403，改用站长提供的本地图，外链以后也会再过期，本地才稳；
+     图挂了由 .splash-mark-wrap 的渐变天灯兜底，不留破图图标。 -->
+<div id="boot-splash" aria-hidden="true">
+  <div class="splash-mark-wrap">
+    <img class="mark" src="/splash-emblem-dawn.jpg" alt="" draggable="false" onerror="this.hidden=true" />
+  </div>
+  <div class="splash-name">造梦橱窗</div>
+  <div class="splash-bar"><span></span></div>
+  <div class="splash-tip">正在点亮灯火</div>
+</div>
 
 <!-- 落笔成画·壁纸层（2026-11-23，11-27 调融合）：纸面里点「设为壁纸」后，画就铺在这层（app.js 收 postMessage 存 localStorage）。
      z-index:-1 钉在整页内容底下 + pointer-events:none——纯背景，绝不挡点击；卡片是白底自动盖住，
@@ -170,49 +260,6 @@
        </div>
       </nav>
 
-      <!-- 统一发布入口（2026-11-12）：右上角一个圆圈加号，点开五条出路——提交作品 / 提想法 / 随便聊 / 推荐自己的作品（11-12 加） / 企业产品入驻。
-           原先这里是「＋ 提交作品」一个胶囊按钮，其余动作散在首页 hero、酒馆发布框和页脚里，各找各的门。
-           #openUpload 仍是投稿弹窗的唯一触发点（站内 10 处 $('openUpload').click() 依赖它），只是搬进菜单做了第一项；
-           草稿角标也跟着搬到加号上，草稿还在时一眼能看见。
-           手机端（≤640px）头部整体隐藏，同一个 #pubMenu 由底部 Tab 中间的加号 #tabPub 打开。
-           关于第 4 项（2026-11-12 站长定）：企业产品入驻要留在这颗加号里——企业不一定是来买广告的，有真产品也该有门。
-           所以这一项按「产品 / 合作」说（不写「刊例」「广告位」），落地到 /ads 页那节「品牌橱窗」；纯广告刊例仍只在
-           页脚「投放合作」和 /ads 里，不在菜单上明着招租。 -->
-      <div class="pub-wrap" id="pubWrap">
-        <button type="button" class="pub-btn" id="pubBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="pubMenu"
-                aria-label="发布" title="发布：提交作品 / 找工具 / 发一条 / 推荐自己的作品 / 企业产品入驻">
-          <i class="plus-ico" aria-hidden="true"></i>
-          <i class="draft-dot" data-draft-dot hidden></i>
-        </button>
-        <div class="pub-menu" id="pubMenu" role="menu" aria-label="发布什么" hidden>
-          <button type="button" class="pub-item" id="openUpload" role="menuitem">
-            <span class="pub-ico pi-work"><i class="ico" data-ico="edit"></i></span>
-            <span class="pub-txt"><b>提交作品</b><em>网站、小程序、APP、应用程序都能收</em></span>
-          </button>
-          <button type="button" class="pub-item" data-pub="want" role="menuitem">
-            <span class="pub-ico pi-want"><i class="ico" data-ico="bulb"></i></span>
-            <span class="pub-txt"><b>找工具</b><em>想要什么，说一句帮你找</em></span>
-          </button>
-          <button type="button" class="pub-item" data-pub="chat" role="menuitem">
-            <span class="pub-ico pi-chat"><i class="ico" data-ico="chat"></i></span>
-            <span class="pub-txt"><b>发一条</b><em>闲聊、安利、分享都行</em></span>
-          </button>
-          <button type="button" class="pub-item" data-pub="promo" role="menuitem">
-            <span class="pub-ico pi-promo"><i class="ico" data-ico="promo"></i></span>
-            <span class="pub-txt"><b>推荐自己的作品</b><em>用灯火换个推荐位</em></span>
-          </button>
-          <!-- 企业这条路：2026-11-12 单开了一页 /enterprise（不谈钱、只看产品，见 enterprise-page.js）。
-               菜单文案只说产品和「不收费」，不提刊例/广告位；纯广告招商仍只在页脚「投放合作」和 /ads。
-               刻意不加 data-nav：/enterprise 是整页 SSR，SPA 内部跳转走 guard + location.assign，白绕一圈。 -->
-          <a class="pub-item" href="/enterprise" role="menuitem">
-            <span class="pub-ico pi-biz"><i class="ico" data-ico="megaphone"></i></span>
-            <span class="pub-txt"><b>企业产品入驻</b><em>不收费，只看产品</em></span>
-          </a>
-        </div>
-        <!-- 手机端菜单是底部抽屉，这层半透明遮罩负责「点别处收起」 -->
-        <div class="pub-mask" id="pubMask" hidden></div>
-      </div>
-
       <!-- 装扮入口（2026-11-28）：落笔成画 + 整站壁纸合成一颗按钮，跟铃铛同款收在头栏右侧。
            原先两颗 fixed 胶囊钉在 header 下缘、压着卡片，站长说突兀；现在不再悬浮占位。
            菜单里「落笔成画」沿用 .paint-open 那套开纸逻辑，壁纸沿用 #siteWallEntry；
@@ -245,6 +292,60 @@
       <!-- 预置「登录 / 注册」按钮：游客刷新时首绘就有它，不用等 /api/me 回来才蹦出来；
            已登录用户会在首绘前被 app.js 按登录态快照整块替换（点击走 authBox 上的事件委托） -->
       <div id="authBox" class="auth-box"><button type="button" class="btn-ghost auth-open">登录 / 注册</button></div>
+
+      <!-- 统一发布入口（2026-11-12）：右上角一个圆圈加号，点开五条出路——提交作品 / 提想法 / 随便聊 / 推荐自己的作品（11-12 加） / 企业产品入驻。
+           2026-12-03 站长定：改成「＋ 发布」文字胶囊（≥821px 显示文字）并挪进账户区——中/EN 胶囊右边、铃铛左边。
+           DOM 上 #pubWrap 保持 .header-inner 直接子元素放在这里（末尾、最右），是 #authBox 的兄弟节点——别把这段静态 HTML 写进 authBox。
+           2026-12-03 修：发布按钮由 09-bar.js 的 mountPubIntoAuth() 归位进账户区（中/EN 右边、铃铛左边）。
+           归位挂在 renderAuthBox() 末尾（首绘快照也走它），第一帧就位、不跳；节点由闭包持有，抗 innerHTML 重写。
+           千万别挂「首次交互才唤醒」的 ensureInteractiveSetups()——12-03 就因此「加载在最右、点一下跳中间」。
+           i18n.js 的胶囊锚点同步改成优先插发布按钮前，两边守卫一致，不会互相挤。≤640px 仍放回原位。
+           原先这里是「＋ 提交作品」一个胶囊按钮，其余动作散在首页 hero、酒馆发布框和页脚里，各找各的门。
+           #openUpload 仍是投稿弹窗的唯一触发点（站内 10 处 $('openUpload').click() 依赖它），只是搬进菜单做了第一项；
+           草稿角标也跟着搬到加号上，草稿还在时一眼能看见。
+           手机端（≤640px）头部整体隐藏，同一个 #pubMenu 由底部 Tab 中间的加号 #tabPub 打开。
+           关于第 4 项（2026-11-12 站长定）：企业产品入驻要留在这颗加号里——企业不一定是来买广告的，有真产品也该有门。
+           所以这一项按「产品 / 合作」说（不写「刊例」「广告位」），落地到 /ads 页那节「品牌橱窗」；纯广告刊例仍只在
+           页脚「投放合作」和 /ads 里，不在菜单上明着招租。 -->
+      <div class="pub-wrap" id="pubWrap">
+        <button type="button" class="pub-btn" id="pubBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="pubMenu"
+                aria-label="发布" title="发布：提交作品 / 找工具 / 发一条 / 推荐自己的作品 / 企业产品入驻">
+          <i class="plus-ico" aria-hidden="true"></i>
+          <!-- 2026-12-03 站长定：圆圈加号太容易被忽略，PC 上改成「＋ 发布」文字胶囊，一眼看出是发布入口。
+               文字默认隐藏，只在 ≥641px 站头显示；手机端仍是底部 Tab 的加号开菜单，不出现这行字。 -->
+          <span class="pub-label" aria-hidden="true">发布</span>
+          <i class="draft-dot" data-draft-dot hidden></i>
+        </button>
+        <div class="pub-menu" id="pubMenu" role="menu" aria-label="发布什么" hidden>
+          <button type="button" class="pub-item" id="openUpload" role="menuitem">
+            <span class="pub-ico pi-work"><i class="ico" data-ico="edit"></i></span>
+            <span class="pub-txt"><b>提交作品</b><em>网站、小程序、APP、应用程序都能收</em></span>
+          </button>
+          <button type="button" class="pub-item" data-pub="want" role="menuitem">
+            <span class="pub-ico pi-want"><i class="ico" data-ico="bulb"></i></span>
+            <span class="pub-txt"><b>找工具</b><em>想要什么，说一句帮你找</em></span>
+          </button>
+          <button type="button" class="pub-item" data-pub="chat" role="menuitem">
+            <span class="pub-ico pi-chat"><i class="ico" data-ico="chat"></i></span>
+            <span class="pub-txt"><b>发一条</b><em>闲聊、安利、分享都行</em></span>
+          </button>
+          <button type="button" class="pub-item" data-pub="promo" role="menuitem">
+            <span class="pub-ico pi-promo"><i class="ico" data-ico="promo"></i></span>
+            <span class="pub-txt"><b>推荐自己的作品</b><em>用灯火换个推荐位</em></span>
+          </button>
+          <!-- 企业这条路：2026-11-12 单开了一页 /enterprise（不谈钱、只看产品，见 enterprise-page.js）。
+               菜单文案只说产品和「不收费」，不提刊例/广告位；纯广告招商仍只在页脚「投放合作」和 /ads。
+               刻意不加 data-nav：/enterprise 是整页 SSR，SPA 内部跳转走 guard + location.assign，白绕一圈。 -->
+          <a class="pub-item" href="/enterprise" role="menuitem">
+            <span class="pub-ico pi-biz"><i class="ico" data-ico="megaphone"></i></span>
+            <span class="pub-txt"><b>企业产品入驻</b><em>不收费，只看产品</em></span>
+          </a>
+        </div>
+        <!-- 手机端菜单是底部抽屉，这层半透明遮罩负责「点别处收起」 -->
+        <div class="pub-mask" id="pubMask" hidden></div>
+      </div>
+
+
     </div>
   </header>
 
@@ -301,17 +402,44 @@
   <main class="container">
     <!--SEO_BODY-->
 
+    <!-- 造梦酒馆帖子独立页（2026-11-30）：想法/闲聊共用一套三栏阅读布局 -->
+    <section id="barPostView" class="bp-page" style="display:none">
+      <div class="bp-topbar">
+        <button type="button" id="bpBack" class="bp-back"><span class="nav-back-arrow" aria-hidden="true">←</span>返回造梦酒馆</button>
+        <span class="bp-crumb" id="bpCrumb"></span>
+      </div>
+      <div class="bp-layout">
+        <div class="bp-rail" id="bpRail"></div>
+        <article class="bp-article" id="bpBody"></article>
+        <aside class="bp-aside" id="bpAside"></aside>
+      </div>
+    </section>
+
     <!-- 首页 -->
     <section id="homeView">
       <div class="hero">
         <!-- 呼吸光晕：纯装饰，三团极慢漂移的紫/粉/蓝柔光，读屏器跳过（见 style.css 的 .aurora） -->
         <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
-        <h1>每一个用心的作品，<br class="hero-br" />都值得<span class="grad">被更多人看见</span></h1>
+        <!-- 2026-12-02：H1 从口号改为站点品类（SEO 审计 P2），原口号降为副标题。
+             15:13 去掉与页眉 logo 重复的品牌名；15:37 站长觉得「收录与发现」拗口、
+             又和下一句口号「被更多人看见」语义重叠，定稿「独立开发者作品库」——
+             名词性定位，不跟口号讲同一件事；核心关键词保留，「收录」交给 title。
+             两行都复用 .hero h1 / .hero .hero-title 同一套样式；窄屏仍一起隐藏，靠 hero-tagline 定位。 -->
+        <h1>独立开发者作品库</h1>
+        <p class="hero-title">每一个用心的作品，<br class="hero-br" />都值得<span class="grad">被更多人看见</span></p>
         <!-- 手机端才显示的一行定位：大标题在窄屏是藏掉的，没有这行新访客不知道这是什么站 -->
         <p class="hero-tagline"><b>大家的作品</b> · 网站 / 小程序 / 智能体 / 软件，每周更新，点开就能直接用，<button type="button" class="hero-link hero-link-mini hero-mini-open" title="点开看本站小程序码，微信扫码直达">小程序版更顺手 ›</button></p>
+        <!-- 2026-12-03 B 方案：手机端顶导隐藏、PC 的首屏直达行也隐藏，给原创内容留一条可见入口 -->
+        <div class="hero-picks-m">
+          <a href="/column" data-nav>编辑精选<span aria-hidden="true">→</span></a>
+          <a href="/open" data-nav>开源好物<span aria-hidden="true">→</span></a>
+        </div>
         <!-- 2026-11-25 晚三改：站长反馈「越改越难看」，副标题恢复成原来那种一整句的行文，
              只把重复的「开源好物」从隐藏段里拿掉；heroSubmitLink / heroLightLink 的 id 都还在。 -->
-        <p class="hero-sub">收录独立开发者、创作者自制的网站、小程序、智能体、软件、游戏。<span class="hero-sub-extra">也可以<button type="button" class="hero-link" id="heroLightLink" title="登录后点亮灯火，把喜欢的作品送上榜单">点亮灯火</button>，让好作品在<a class="hero-link" href="/rank" data-nav title="去榜单看看灯火最多的作品">榜单</a>上脱颖而出。</span></p>
+        <!-- 2026-12-01 定位副标题：这句回答「这站收什么」。SEO 审计建议在 H1 下补一行定位，
+             核对发现旧版这句已存在，故只校准措辞（点明「小团队」也是收录对象）而不新增一行——
+             再添一句几乎一样的话并排只会让首屏更啰嗦，违背「只加一行、别改成营销落地页」的初衷。 -->
+        <p class="hero-sub">收录独立开发者与小团队自制的网站、小程序、智能体、软件与游戏。<span class="hero-sub-extra">也可以<button type="button" class="hero-link" id="heroLightLink" title="登录后点亮灯火，把喜欢的作品送上榜单">点亮灯火</button>，让好作品在<a class="hero-link" href="/rank" data-nav title="去榜单看看灯火最多的作品">榜单</a>上脱颖而出。</span></p>
         <!-- 手机端常驻搜索胶囊（对齐小程序首页）：点了打开头部搜索覆盖层，不占头部一行 -->
         <!-- 原来的「已收录 X 件作品」统计行已删：与列表头「共 X 件」重复 -->
         <!-- 2026-11-24 站长：搜索 / 找找两颗按钮并排同一行（原来各占一行，首屏白扔一行）。
@@ -345,6 +473,8 @@
              不开新业务、不重复出现；id heroSubmitLink 跟着搬，setupHeader 的绑定不用改。
              手机端（≤640px）沿用小程序口径，这行整个不显示。 -->
         <div class="hero-links" id="heroLinks">
+          <!-- 2026-12-03 B 方案：作品详情页降索引后，编辑原创内容站到首屏入口第一位 -->
+          <a class="hero-link hero-link-go" href="/column" data-nav title="看编辑挑的软件与工具">编辑精选<span class="hl-arrow" aria-hidden="true">→</span></a>
           <button type="button" class="hero-link hero-link-go" id="heroSubmitLink" title="提交你的作品">提交作品<span class="hl-arrow" aria-hidden="true">→</span></button>
           <a class="hero-link hero-link-go" href="/bar" title="去造梦酒馆投递灵感">投递灵感<span class="hl-arrow" aria-hidden="true">→</span></a>
           <a class="hero-link hero-link-go" href="/open" title="站外收录的开源项目，只放外链">开源好物<span class="hl-arrow" aria-hidden="true">→</span></a>
@@ -505,9 +635,9 @@
                （见 style.css 的 .gallery 分段）；装不下的档位直接不显示（app.js syncColsToggle），
                所以 1440 / 1366 的本子上只会看到 4 列 / 5 列两个按钮，点了都真生效 -->
           <div class="cols-toggle" id="colsToggle" role="group" aria-label="每行显示数量">
-            <button class="ct-btn" data-cols="4" title="每行 4 个（窗口变窄会自动减列）">4 列</button>
-            <button class="ct-btn" data-cols="5" title="每行 5 个（窗口变窄会自动减列）">5 列</button>
-            <button class="ct-btn" data-cols="6" title="每行 6 个（需要 1500px 以上的屏幕宽度）">6 列</button>
+          <button class="ct-btn" data-cols="4" aria-label="每行显示 4 个作品" title="每行 4 个（窗口变窄会自动减列）">4 列</button>
+          <button class="ct-btn" data-cols="5" aria-label="每行显示 5 个作品" title="每行 5 个（窗口变窄会自动减列）">5 列</button>
+          <button class="ct-btn" data-cols="6" aria-label="每行显示 6 个作品" title="每行 6 个（需要 1500px 以上的屏幕宽度）">6 列</button>
           </div>
           <!-- 排序切换（随便逛逛/最新/最热）2026-11-11 挪到上面筛选行右端（id=sortToggle 不变） -->
           <!-- 展示方式：卡片 / 列表 / 无图 -->
@@ -525,7 +655,7 @@
            不再铺一屏假骨架卡。区域高度先占一小块，真内容回来是往下长，页面不会先塌再撑开 -->
       <section class="gallery" id="gallery">
         <div class="dm-load" role="status" aria-live="polite">
-          <div class="dm-load-win" aria-hidden="true"><i></i><i></i><i></i></div>
+          <div class="dm-load-lantern" aria-hidden="true"></div>
           <p class="dm-load-txt">正在点亮橱窗…</p>
         </div>
       </section>
@@ -535,7 +665,7 @@
       </div>
       <div class="load-more-wrap">
         <div class="ad-slot" data-ad-slot="home-bottom"></div>
-        <button class="btn-ghost" id="loadMore" style="display:none">加载更多</button>
+        <button class="btn-ghost" id="loadMore" title="再往下翻一批作品" style="display:none">加载更多</button>
       </div>
 
       <!-- AdSense 固定单元：首页底部大方形 336×280（slot 1525545988）——列表到底、加载更多之后的
@@ -559,7 +689,7 @@
       <section class="ld246-section" id="ld246Section" hidden>
         <div class="section-head ld246-head">
           <h2><i class="ico" data-ico="sparkle"></i> 站外灵感 · 链滴 AI 精选</h2>
-          <a class="ld246-more" href="https://ld246.com/tag/AI" target="_blank" rel="noopener nofollow">去链滴看更多 ›</a>
+          <a class="ld246-more" href="https://ld246.com/tag/AI" target="_blank" rel="noopener nofollow" title="站外链接：在新窗口打开链滴 AI 话题">去链滴看更多 ›</a>
         </div>
         <p class="ld246-note">以下内容来自链滴社区，仅作延伸阅读推荐，标题与链接指向原文，本站不转载正文。</p>
         <div class="ld246-grid" id="ld246Grid"></div>
@@ -600,16 +730,23 @@
         </div>
       </header>
 
-      <!-- 左右两栏（≥1100px）：左卡片墙，右栏就是 rank 槽的自荐推广位（和星梦榜右栏 /
-           酒馆页头共用同一套投放，用户投一次三处轮展）。空位时广告模块自己会出虚位条。
-           data-ad-rail=creators → 条数走后台「推荐位同屏条数」的 crSide，竖排最多 N 条。 -->
+      <!-- 左右两栏（≥1100px）：左卡片墙，右栏是投放位 cr-side（造梦者书架·右栏，2026-12-01 起从旧 rank
+           合并位拆出，条数走后台「推荐位同屏条数」的 crSide，竖排最多 N 条；老 rank 单在此通配展示）。
+           空位时广告模块自己会出虚位条。 -->
       <div class="cr-layout">
         <div class="cr-main">
           <div class="cr-grid" id="crGrid"></div>
-          <div class="cr-more" id="crMore" hidden><button type="button" id="crMoreBtn">加载更多创作者 →</button></div>
+          <div class="cr-more" id="crMore" hidden><button type="button" id="crMoreBtn" title="再往下翻一批创作者">加载更多创作者 →</button></div>
         </div>
         <aside class="cr-side">
-          <div class="ad-slot" data-ad-slot="rank" data-ad-maxcols="3" data-ad-stack="1" data-ad-rail="creators"></div>
+          <!-- 2026-12-02 16:29 站长要求「刚刚上架」挪到上边（原先排在投放位下面）：
+               内容型模块优先露出，自荐位退到它下面。数据口径不变（/api/works?sort=latest 取前 5），
+               窄屏仍随 .cr-side 一起隐藏，不额外占手机首屏。 -->
+          <section class="cr-new" id="crNewWrap" aria-label="最近上架的作品" hidden>
+            <div class="cr-new-hd"><i class="ico" data-ico="latest"></i><b>刚刚上架</b><span>最近 5 件新作</span></div>
+            <div class="cr-new-list" id="crNewList"></div>
+          </section>
+          <div class="ad-slot" data-ad-slot="cr-side"></div>
           <!-- 公众号二维码：2026-11-23 补在书架右栏、推广位下面，和榜单右栏同款同码 -->
           <section class="rank-gzh" aria-label="造梦星选公众号二维码">
             <img src="/promo-icons/gzh-xingxuan-qr.jpg" alt="造梦星选公众号二维码" />
@@ -621,16 +758,21 @@
 
     <!-- 榜单 -->
     <section id="rankView" style="display:none">
-      <!-- 推荐位（灯火兑换投放）：页头正下方第一行，与酒馆页同口径。
-           不放大标题：顶部导航「榜单」已高亮定位（酒馆页同理没有大标题），H5 端也从未有过标题。
-           2026-11-09：标题先挪到推荐位上方、再改为推荐位右侧同行，最后按用户意见整个去掉 -->
+      <!-- 投放位（灯火兑换）：星梦榜页头通栏 rank-top（2026-12-01 从旧 rank 合并位拆出）。
+           不放大标题：顶部导航「榜单」已高亮定位（酒馆页同理没有大标题），H5 端也从未有过标题。 -->
       <div class="rank-top">
-        <div class="ad-slot" data-ad-slot="rank"></div>
+        <div class="ad-slot" data-ad-slot="rank-top"></div>
       </div>
       <!-- H5 移动端榜单（参考小程序榜单页样式）：周期分段器在最上，下面才是今日动态 -->
       <div class="rk-head h5-only">
         <div class="rk-seg" id="rankPeriodRow"></div>
       </div>
+      <!-- PC 两栏（≥1100px）：左排行榜（下拉筛选 + 计分口径 + 榜单行），右栏期刊架 + 推荐位；
+           1100 以下不分栏，推荐位仍在页头下方通栏。以后右栏有合适的新模块直接往 .rank-side 里加 -->
+      <div class="rank-body">
+      <div class="rank-main">
+      <!-- 2026-12-02 站长要求「动态条往左移、右侧顶到顶部」：动态条连同 H5 列表一起收进 .rank-main，
+           PC 上它只占左栏宽度、不再横跨右栏，右栏从内容区顶部起排；H5 上仍在周期分段器之后、榜单行之前，顺序不变。 -->
       <!-- 今日动态：只报今天的聚合数字，不排名；数据稀疏时不显空，接口失败则整条不显示（H5/PC 共用） -->
       <div class="rank-today" id="rankToday"></div>
       <!-- 维度胶囊行（综合/点赞/收藏/灯火/访客）+ 当前维度的计分说明 -->
@@ -639,13 +781,8 @@
       <!-- 排名列表：名次 + 封面 + 标题 + 右侧分数（不再是首页卡片网格） -->
       <div class="rk-rows h5-only" id="rankListH5"></div>
       <div class="load-more-wrap h5-only">
-        <button class="btn-ghost" id="rankMoreH5" style="display:none">加载更多</button>
+        <button class="btn-ghost" id="rankMoreH5" title="再看一批上榜作品" style="display:none">加载更多</button>
       </div>
-
-      <!-- PC 两栏（≥1100px）：左排行榜（下拉筛选 + 计分口径 + 榜单行），右栏先放推荐位；
-           1100 以下不分栏，推荐位仍在页头下方通栏。以后右栏有合适的新模块直接往 .rank-side 里加 -->
-      <div class="rank-body">
-      <div class="rank-main">
       <!-- 周期 + 排序 + 数量 + 形态 + 分类 五个下拉胶囊，下面是排行榜行
            2026-11-10 用户定序：形态挪到第四（形态/分类这类「筛什么」放在排序、数量之后） -->
       <div class="rank-dd-row pc-only">
@@ -706,12 +843,13 @@
       <p class="rank-legend pc-only"><i class="ico" data-ico="bolt"></i> <span id="rankLegendText">综合分 = 获赞×5 + 收藏×8 + 评论×3 + 灯火人数×10 + 访客人数×2 + 回访加分（同一人最多再 +2）</span><button type="button" class="rank-rules-btn" id="rankRulesBtn"><i class="ico" data-ico="rules"></i> 榜单规则</button></p>
       <div class="rank-list pc-only" id="rankList"></div>
       </div>
-      <!-- 右栏：推荐位（与页头那条同用 rank 槽位；data-ad-maxcols=3 + data-ad-stack → 窄栏竖排最多 3 条）+ 星梦期刊（周榜/月榜按期存档）。
-           2026-11-12 站长拍板：PC 右栏一次展示 5 条；2026-11-16 改为最多 3 条，H5 / 小程序仍沿用以前的条数策略。
-           推荐位放在期刊上面：右栏开口第一眼先看到推荐（2026-11-15 站长要求「推荐放上面」），期刊跟在后面。
+      <!-- 右栏：星梦期刊（周榜/月榜按期存档）+ 投放位 rank-side（星梦榜·右栏，2026-12-01 从旧 rank 合并位拆出）。
+           2026-12-02 站长要求「期刊放上边」：期刊架升到右栏第一块，投放位退到它后面；
+           2026-11-15 那条「推荐放上面、期刊跟后面」的旧口径同日起作废，别再倒回去。
+           期刊架只摆本期 + 3 期往期（合计最多 4 期），底部「更多」跳 /journals 看全部往期。
+           投放位 2026-11-12 站长拍板 PC 一次展示 5 条；11-16 改为最多 3 条，H5 / 小程序仍沿用以前的条数策略。
            以后还有合适的新模块（公告 / 活动 / 专题 …）继续往 .rank-side 里排，行内容由 app.js 渲染 -->
       <aside class="rank-side">
-        <div class="ad-slot" data-ad-slot="rank" data-ad-maxcols="3" data-ad-stack="1"></div>
         <section class="jrn" id="journalRack" hidden>
           <div class="jrn-head">
             <span class="jrn-mark"><i class="ico" data-ico="journal"></i></span>
@@ -726,6 +864,7 @@
           </div>
           <div class="jrn-body" id="journalBody"></div>
         </section>
+        <div class="ad-slot" data-ad-slot="rank-side"></div>
         <!-- 公众号二维码：2026-11-22 站长要求直接贴在榜单右栏、期刊架下面 -->
         <section class="rank-gzh" aria-label="造梦星选公众号二维码">
           <img src="/promo-icons/gzh-xingxuan-qr.jpg" alt="造梦星选公众号二维码" />
@@ -745,108 +884,38 @@
            恢复只需把下面这行加回来，renderWishStats 与 .bar-stats 样式都还留着 -->
       <!-- <div class="bar-stats" id="barStats" hidden></div> -->
 
-      <!-- 吧台与散座合成一条主列：一个发布框（提想法 / 随便聊 切换），想法在前、闲聊在后。
-           两块的数据仍分表（server.js：想法池的「N 人想要」不能被闲聊稀释），这里只合展示与输入。
-           右侧窄栏放本周热门 / 书架（大屏吸顶跟随）；窄屏（≤900px）单列纵排，热门/书架排在前头。 -->
+      <!-- 2026-12-02 三栏版式：左「主题 / 话题」筛选 → 中「大家说的」信息流 → 右「开个话头」发布器 + 自荐等。
+           想法与闲聊的数据仍分表（server.js：想法池的「N 人想要」不能被闲聊稀释），这里只合展示与输入。 -->
       <div class="bar-grid">
+        <!-- 左栏：主题是发帖时分档（也是列表筛选），话题来自正文里的 #xxx；都只做原地过滤，不跳页 -->
+        <aside class="bar-nav" aria-label="酒馆筛选">
+          <div class="bn-themes" id="barThemes" role="group" aria-label="按主题看">
+            <span class="bn-label">主题</span>
+            <button type="button" class="bn-theme is-on" data-theme="" aria-pressed="true">全部</button>
+            <button type="button" class="bn-theme" data-theme="闲聊" aria-pressed="false">闲聊</button>
+            <button type="button" class="bn-theme" data-theme="安利" aria-pressed="false">安利</button>
+            <button type="button" class="bn-theme" data-theme="找工具" aria-pressed="false">找工具</button>
+            <button type="button" class="bn-theme" data-theme="分享" aria-pressed="false">分享</button>
+            <button type="button" class="bn-theme" data-theme="创作者故事" aria-pressed="false">创作者故事</button>
+          </div>
+          <div class="bn-divider"></div>
+          <div class="bn-topic-wrap">
+            <span class="bn-label">话题</span>
+            <div class="bar-topic-bar" id="barTopics" hidden></div>
+          </div>
+        </aside>
+
         <div class="bar-main">
 
-        <!-- 发布器（2026-11-14 改）：不再分「提想法 / 随便聊」两个模式，改成先选主题——
-             闲聊 / 安利 / 找工具 / 分享 / 创作者故事，也能自建（≤5 字）。
-             选「找工具」仍进想法池（能被创作者认领、点「我来实现」），其余进散座；
-             主题落 p.topic，卡片角标直接读它，不再靠「有没有 #找工具」猜。 -->
-        <div class="cmp-wrap">
-          <div class="cmp-topics" id="cmpTopics" role="group" aria-label="选个主题">
-            <span class="cmp-topic-label">主题</span>
-            <button class="cmp-topic is-on" type="button" data-topic="闲聊" aria-pressed="true">闲聊</button>
-            <button class="cmp-topic" type="button" data-topic="安利" aria-pressed="false">安利</button>
-            <button class="cmp-topic" type="button" data-topic="找工具" aria-pressed="false">找工具</button>
-            <button class="cmp-topic" type="button" data-topic="分享" aria-pressed="false">分享</button>
-            <button class="cmp-topic" type="button" data-topic="创作者故事" aria-pressed="false">创作者故事</button>
-            <!-- 自建主题落在这里：点「＋ 自建」输 5 个字，确认后就变成这一枚 chip -->
-            <button class="cmp-topic" type="button" id="cmpTopicCustom" data-topic="" hidden></button>
-            <button class="cmp-topic cmp-topic-add" type="button" id="cmpTopicAdd"
-              title="自己起一个主题，最多 5 个字" aria-expanded="false">＋ 自建</button>
-            <input class="cmp-topic-input" id="cmpTopicInput" maxlength="5" autocomplete="off" hidden
-              placeholder="5 字内" aria-label="自定义主题，最多 5 个字" />
-            <span class="cmp-note" id="cmpNote">找工具会被创作者看到，可以点「我来实现」</span>
-          </div>
-          <!-- 找工具：这一档仍走想法池（能认领、有「N 人想要」），所以只有它是「标题 + 补充说明」两段 -->
-          <div class="cmp-want" hidden>
-            <div class="wish-compose-wrap">
-              <div class="wish-compose">
-                <input id="wishInput" maxlength="80" autocomplete="off"
-                       placeholder="我想要一个……（比如：能自动整理下载文件夹的小工具）" />
-                <button class="btn-primary" id="wishSubmit">发布</button>
-              </div>
-              <div class="wish-compose-extra">
-                <button type="button" class="wish-extra-toggle" id="wishExtraToggle" aria-expanded="false">＋ 补充使用场景（选填，让创作者更懂你）</button>
-                <textarea id="wishDetail" maxlength="200" rows="2" hidden
-                          placeholder="比如：希望能离线记录、导出成 PDF 给医生看，别做成必须联网的"></textarea>
-              </div>
-              <!-- 悬赏开关由站长配；没设奖励之前整行不出现，别让人看见一个挂不上的选项 -->
-              <label class="wish-bounty" id="wishBountyWrap" hidden>
-                <input type="checkbox" id="wishBounty" /> 做出来后给认领的人 <b id="wishBountyAmt">0</b> 盏灯火（站长补贴）
-              </label>
-            </div>
-          </div>
-          <div class="cmp-chat" hidden>
-            <div class="chat-compose">
-              <textarea id="chatInput" maxlength="200" rows="2"
-                placeholder="随便说点什么……今天发现的好东西、踩到的坑、想问的问题（写 #话题 能归到一起）"></textarea>
-              <!-- 关联作品（选填）：平时收起不占一行，点「关联作品」展开输入；
-                   选中/粘链接后显示成「🔗《作品名》✕」chip，不再挂一条裸 /w/ 链接 -->
-              <input class="chat-work-ref" id="chatWorkRef" maxlength="80" autocomplete="off" hidden
-                placeholder="关联一件作品（选填）：粘贴作品页链接，或输入名字搜索" />
-              <!-- 关联作品联想：打字弹匹配作品，点词条回填 /w/ 链接（见 setupBarComposer） -->
-              <div class="ref-suggest" id="refSuggest" hidden></div>
-              <span class="chat-ref-chip" id="chatRefChip" hidden>
-                <i class="ico" data-ico="link"></i><b id="chatRefChipName"></b>
-                <button type="button" class="chat-ref-chip-del" id="chatRefChipDel" title="移除关联">✕</button>
-              </span>
-              <!-- 边写边看会被归到哪个话题（已存在的话题还会报已有几句） -->
-              <div class="chat-tag-hint" id="chatTagHint" hidden></div>
-              <div class="chat-compose-foot">
-                <button type="button" class="chat-tag-btn" id="chatRefBtn"
-                  title="给这条闲聊挂一件已上架的作品，热门卡片上会显示入口"><i class="ico" data-ico="link"></i> 关联作品</button>
-                <button type="button" class="chat-tag-btn" id="chatTagBtn"
-                  title="把这条闲聊归到一个话题下（也可以直接写 #话题）">＋ 话题</button>
-                <span class="chat-tip">畅所欲言，别贴广告就行</span>
-                <span class="chat-count" id="chatCount">0/200</span>
-                <button class="btn-primary" id="chatSend" type="button">发布</button>
-              </div>
-            </div>
-          </div>
-          <!-- 图文帖：同一条发布器共用一套附件，闲聊/安利/找工具都能带图。
-               图片先走 /api/uploads/intro 拿站内地址，发布时跟文字一起提交。 -->
-          <div class="cmp-media" id="cmpMedia" hidden>
-            <button type="button" class="cmp-media-add" id="cmpMediaAdd"><i class="ico" data-ico="image"></i> 加图片</button>
-            <span class="cmp-media-tip">文字 + 图片一起发，最多 4 张；也可以直接粘贴截图</span>
-            <div class="cmp-media-list" id="cmpMediaList"></div>
-          </div>
-          <input type="file" id="cmpMediaInput" accept="image/jpeg,image/png,image/gif,image/webp" multiple hidden />
-        </div>
-
-        <!-- 大家最近在搜 2026-11-14 搬去首页 hero（.hero-hot）：搜索词摆在想法的发布框和
-             时间线上方，既跟酒馆「不推流」的口径打架，也把「想法·闲聊」整条流顶下去。
-             想改回来：把 .hot-board 那段 HTML 从 git 历史里捞回来，样式与脚本一起恢复 -->
-
-        <!-- 话题栏：点一个标签就看这个话题下的闲聊（原地过滤、不跳页）；
-             话题不单独建表，正文里写 #这样# 就归到一起，所以老帖子里的话题也自动在列 -->
-        <div class="bar-topic-bar" id="barTopics" hidden></div>
+        <!-- 2026-12-02 三栏改版：发布器与话题栏都挪出主列——发布器进右栏顶部，
+             主题/话题筛选进左侧栏（见下方 .bar-nav / .bar-rail）。中间只留阅读用的信息流。
+             发布器里所有 id 一个没改，setupWish / setupBarComposer 的绑定照旧。 -->
 
         <!-- 想法与闲聊合流：数据仍分表（想法池的「N 人想要」不被闲聊稀释），
              展示上归并成一条论坛式时间线——一行一条，点想法行开详情抽屉、点闲聊行原地展开回应 -->
-        <div class="bar-feed-head">
-          <b class="bar-col-title"><i class="ico" data-ico="bar"></i> 大家说的</b>
-          <span class="bar-feed-note">按时间排 · 点一行看详情</span>
-          <span class="bar-feed-count" id="feedCount"></span>
-        </div>
-        <!-- 一句话把「这里跟别处不一样」说清楚（2026-11-13 站长定的口径）：
-             只写能验证的事实——时间线不带推荐算法、闲聊不进站内搜索、帖子本人随时能删。
-             不写「隐私」「不收录」这种大词：内容存在服务器上，/bar 页面本身也会被搜索引擎收录
-             （想法标题是真实需求词，那是站点主力 SEO 入口），说大了就是给自己埋雷。 -->
-        <p class="bar-privacy">不推流 · 闲聊不进站内搜索 · 自己的帖子随时能删</p>
+        <!-- 2026-12-02 站长：中栏页头「大家说的 / 按时间排… / 不推流…」整块不要了，直接进信息流。
+             删的是静态栏头，不是数据口径；renderFeed() 里 #feedCount 的写法本来就有 if 保护，
+             留着不碍事，哪天要恢复栏头把这段 DOM 原样加回来即可。 -->
         <div class="wish-list bar-feed" id="wishList"></div>
         <!-- 冷启动补位（「有人找过但站内还没有」的缺词 → 一键变想法）随热搜榜一起退役：
              2026-11-14 站长定「缺词闭环不要了」，缺词只在首页当检索词用，不再往想法池里引 -->
@@ -856,13 +925,107 @@
         <div class="wish-done-box" id="wishDoneBox" hidden></div>
         </div><!-- /.bar-main -->
 
-        <!-- 右栏：被动看的两块（热门 / 书架）。大屏吸顶跟随主列；窄屏（≤900px）排到主列前面，
-             恢复「进门先看」的历史顺序 -->
+        <!-- 右栏：开个话头（发布器）在最上，下面是自荐位 / 即将上线 / 热门 / 书架。
+             2026-12-02 从主列整块搬来，所有 id 保持原样，表单绑定不用改。 -->
         <aside class="bar-rail">
-          <!-- 推荐位（灯火兑换的自荐位）：与榜单页顶部共用 rank 槽位（一次购买两处轮展）。
+          <!-- 2026-12-02：整张发布卡会被「去新页写长文」临时搬去 /bar/new，
+               dock 留在原地接它回来；所有表单 id 只有一个，setupBarComposer 的绑定不重做 -->
+          <div id="cmpCardDock">
+          <section class="cmp-card" id="cmpCard" aria-label="发一条酒馆帖子">
+            <div class="cmp-card-head">
+              <span class="cmp-card-ico"><i class="ico" data-ico="lamp"></i></span>
+              <span class="cmp-card-title">开个话头<small>写点什么，酒馆里有人听着</small></span>
+              <a class="cmp-expand" href="/bar/new" data-nav title="大编辑区，最多 1000 字">去新页写长文 ›</a>
+            </div>
+            <!-- 发布器：先选主题（闲聊 / 安利 / 找工具 / 分享 / 创作者故事，也能自建 ≤5 字）。
+                 选「找工具」仍进想法池（能被创作者认领、点「我来实现」），其余进散座；
+                 主题落 p.topic，卡片角标直接读它，不再靠「有没有 #找工具」猜。 -->
+            <div class="cmp-wrap">
+              <div class="cmp-topics" id="cmpTopics" role="group" aria-label="选个主题">
+                <span class="cmp-topic-label">主题</span>
+                <button class="cmp-topic is-on" type="button" data-topic="闲聊" aria-pressed="true">闲聊</button>
+                <button class="cmp-topic" type="button" data-topic="安利" aria-pressed="false">安利</button>
+                <button class="cmp-topic" type="button" data-topic="找工具" aria-pressed="false">找工具</button>
+                <button class="cmp-topic" type="button" data-topic="分享" aria-pressed="false">分享</button>
+                <button class="cmp-topic" type="button" data-topic="创作者故事" aria-pressed="false">创作者故事</button>
+                <!-- 自建主题落在这里：点「＋ 自建」输 5 个字，确认后就变成这一枚 chip -->
+                <button class="cmp-topic" type="button" id="cmpTopicCustom" data-topic="" hidden></button>
+                <button class="cmp-topic cmp-topic-add" type="button" id="cmpTopicAdd"
+                  title="自己起一个主题，最多 5 个字" aria-expanded="false">＋ 自建</button>
+                <input class="cmp-topic-input" id="cmpTopicInput" maxlength="5" autocomplete="off" hidden
+                  placeholder="5 字内" aria-label="自定义主题，最多 5 个字" />
+                <span class="cmp-note" id="cmpNote">找工具会被创作者看到，可以点「我来实现」</span>
+              </div>
+              <!-- 找工具：这一档仍走想法池（能认领、有「N 人想要」），所以只有它是「标题 + 补充说明」两段 -->
+              <div class="cmp-want" hidden>
+                <div class="wish-compose-wrap">
+                  <div class="wish-compose">
+                    <input id="wishInput" maxlength="80" autocomplete="off"
+                           placeholder="我想要一个……（比如：能自动整理下载文件夹的小工具）" />
+                    <button class="btn-primary" id="wishSubmit">发布</button>
+                  </div>
+                  <div class="wish-compose-extra">
+                    <button type="button" class="wish-extra-toggle" id="wishExtraToggle" aria-expanded="false">＋ 补充使用场景（选填，让创作者更懂你）</button>
+                    <textarea id="wishDetail" maxlength="200" rows="2" hidden
+                              placeholder="比如：希望能离线记录、导出成 PDF 给医生看，别做成必须联网的"></textarea>
+                  </div>
+                  <!-- 悬赏开关由站长配；没设奖励之前整行不出现，别让人看见一个挂不上的选项 -->
+                  <label class="wish-bounty" id="wishBountyWrap" hidden>
+                    <input type="checkbox" id="wishBounty" /> 做出来后给认领的人 <b id="wishBountyAmt">0</b> 盏灯火（站长补贴）
+                  </label>
+                </div>
+              </div>
+              <div class="cmp-chat" hidden>
+                <div class="chat-compose">
+                  <p class="chat-intro">畅所欲言，别贴广告就行。可以聊聊你的产品、你和产品的故事，今天遇到的趣事、想安利的好东西，或者站里你觉得还行的作品。</p>
+                  <!-- 2026-12-02：上限 200 → 1000（新增 /bar/new 大编辑区）。
+                       注意这里的 maxlength 与 server.js 的 BAR_POST_TEXT_MAX 必须同值；
+                       信息流里超过 240 字先折叠，看全文进 /bar/:id。 -->
+                  <textarea id="chatInput" maxlength="1000" rows="2"
+                    placeholder="随便说点什么……今天发现的好东西、踩到的坑、想问的问题"></textarea>
+                  <!-- 关联作品（选填）：平时收起不占一行，点「关联作品」展开输入；
+                       选中/粘链接后显示成「🔗《作品名》✕」chip，不再挂一条裸 /w/ 链接 -->
+                  <input class="chat-work-ref" id="chatWorkRef" maxlength="80" autocomplete="off" hidden
+                    placeholder="关联一件作品（选填）：粘贴作品页链接，或输入名字搜索" />
+                  <!-- 关联作品联想：打字弹匹配作品，点词条回填 /w/ 链接（见 setupBarComposer） -->
+                  <div class="ref-suggest" id="refSuggest" hidden></div>
+                  <span class="chat-ref-chip" id="chatRefChip" hidden>
+                    <i class="ico" data-ico="link"></i><b id="chatRefChipName"></b>
+                    <button type="button" class="chat-ref-chip-del" id="chatRefChipDel" title="移除关联">✕</button>
+                  </span>
+                  <!-- 边写边看会被归到哪个话题（已存在的话题还会报已有几句） -->
+                  <div class="chat-tag-hint" id="chatTagHint" hidden></div>
+                  <div class="chat-compose-foot">
+                    <button type="button" class="chat-tag-btn" id="chatRefBtn"
+                      title="给这条闲聊挂一件已上架的作品，热门卡片上会显示入口"><i class="ico" data-ico="link"></i> 关联作品</button>
+                    <button type="button" class="chat-tag-btn" id="chatTagBtn"
+                      title="把这条闲聊归到一个话题下（也可以直接写 #话题）">＋ 话题</button>
+                    <span class="chat-tip">畅所欲言，别贴广告就行</span>
+                    <span class="chat-count" id="chatCount">0/1000</span>
+                    <button class="btn-primary" id="chatSend" type="button">发布</button>
+                  </div>
+                </div>
+              </div>
+              <!-- 图文帖：同一条发布器共用一套附件，闲聊/安利/找工具都能带图。
+                   图片先走 /api/uploads/intro 拿站内地址，发布时跟文字一起提交。 -->
+              <div class="cmp-media" id="cmpMedia" hidden>
+                <button type="button" class="cmp-media-add" id="cmpMediaAdd"><i class="ico" data-ico="image"></i> 加图片</button>
+                <span class="cmp-media-tip">文字 + 图片一起发，最多 4 张；也可以直接粘贴截图</span>
+                <div class="cmp-media-list" id="cmpMediaList"></div>
+              </div>
+              <input type="file" id="cmpMediaInput" accept="image/jpeg,image/png,image/gif,image/webp" multiple hidden />
+            </div>
+          </section>
+          </div><!-- /#cmpCardDock -->
+          <!-- 发布卡去了新页时，右栏留一个回家的入口，别剩一块空白 -->
+          <div class="cmp-rail-hint" id="cmpRailHint" hidden>
+            <a href="/bar/new" data-nav>✎ 去新页写长文 ›</a>
+            <small>大编辑区 · 最多 1000 字</small>
+          </div>
+          <!-- 投放位 bar-side（造梦酒馆·右栏，2026-12-01 从旧 rank 合并位拆出；竖排最多 N 条走后台配置）。
                摆在右栏「近7日热门」上方（2026-11-12 站长定的位置，原先在散座话题流第 3 楼后）；
-               data-ad-rail=bar → renderAdSlot 按后台「推荐位同屏条数」的 barSide 竖排出 N 条 -->
-          <div class="ad-slot" data-ad-slot="rank" data-ad-rail="bar"></div>
+               老 rank 单在此通配展示 -->
+          <div class="ad-slot" data-ad-slot="bar-side"></div>
           <!-- AdSense 固定单元：右栏方形 300×250（slot 1506519636）。右栏版心就是 300px
                （宽屏档 340px），固定尺寸居中即可；adsense-unit 是 renderAdSlot 的排除标记 -->
           <div class="adsense-unit" id="adsBarSquare">
@@ -910,6 +1073,22 @@
           </div>
         </aside>
       </div><!-- /.bar-grid -->
+    </section>
+
+    <!-- 2026-12-02 酒馆独立写作页 /bar/new：V2EX 式「点进去专心写」。
+         发布器不是复制一份，而是把 #cmpCard 整块搬进来——id 唯一、绑定不重做、附件和草稿不丢。
+         页面本身 noindex（server.js 同名路由），内容发出来落在 /bar/:id 上才是可收录的。 -->
+    <section id="barComposeView" style="display:none">
+      <div class="bcv-wrap">
+        <div class="bcv-top">
+          <a class="bcv-back" href="/bar" data-nav>← 返回造梦酒馆</a>
+          <span class="bcv-kicker">造梦酒馆 · 开个话头</span>
+        </div>
+        <h2 class="bcv-title">写点什么</h2>
+        <p class="bcv-intro">长一点的话就在这儿写，不用挤在侧栏小框里。写完点发布，回酒馆就能看到。</p>
+        <div class="bcv-slot" id="cmpCardSlot"></div>
+        <p class="bcv-note">最多 1000 字 · 可以直接写 #话题，也可以关联作品、带上图片。超过 240 字在信息流里会先折叠，点「看全文」进帖子页读。</p>
+      </div>
     </section>
 
     <!-- 小程序专栏：网页里点不开小程序，所以每个作品都配一张小程序码，微信扫一下就能用 -->
@@ -1038,11 +1217,13 @@
             <span class="au-act-ico"><i class="ico" data-ico="all"></i></span>全部功能
           </button>
         </div>
-        <!-- tab：作品 / 收藏 / 喜欢。只在本人主页出现——收藏和点赞是私事，别人的主页不给看 -->
+        <!-- tab（2026-12-03）：作品 / 日志 对所有访客可见（日志本来就是公开内容，收进独立 tab 不该让人看不到）；
+             收藏 / 喜欢是私事，只给本人看，由 bindAuthorOwnerTools 按视角隐藏。 -->
         <div class="author-tabs" id="authorTabs" style="display:none">
           <button type="button" class="au-tab is-on" data-autab="works">作品</button>
-          <button type="button" class="au-tab" data-autab="favs">收藏</button>
-          <button type="button" class="au-tab" data-autab="likes">喜欢</button>
+          <button type="button" class="au-tab" data-autab="favs" data-owner-only="1">收藏</button>
+          <button type="button" class="au-tab" data-autab="likes" data-owner-only="1">喜欢</button>
+          <button type="button" class="au-tab" data-autab="logs">日志</button>
         </div>
       </div>
           <!-- 主页已隐藏提示条：仅本人可见，告诉作者「现在访客只看得到档案」，并留一个当场恢复的按钮 -->
@@ -1050,10 +1231,25 @@
           <!-- 「找找」补全提示条（2026-11-14）：仅本人可见。找找靠介绍/一句话定位对问题，
                缺了就只剩标题能撞——这里把「差什么」摆出来，一条「补全」直达编辑器对应输入框 -->
           <div class="author-find-strip" id="authorFindStrip" style="display:none"></div>
-          <!-- 造梦日志（2026-11-27）：作者自己写的轻量博客，几段文字 + 几张插图。
-               没写过就整块隐藏（访客视角不占位）；本人没写过时给一张「写第一篇」的引导卡 -->
-          <div class="author-logs" id="authorLogs" style="display:none"></div>
+          <!-- 造梦日志（2026-11-27；2026-12-03 单开 tab）：作者自己写的轻量博客，几段文字 + 几张插图。
+               整块只在「日志」tab 露出；上下两个横幅位是后台「广告位」可配的商业位。
+               写作入口 12-03 17:08 按站长补图挪到主页右栏 #alogSideCard，这里不再重复放卡片 / 按钮。 -->
+          <div class="author-logs-view" id="authorLogsView" style="display:none">
+            <div class="ad-slot ad-slot-log" data-ad-slot="log-top"></div>
+            <div class="author-logs" id="authorLogs" style="display:none"></div>
+            <div class="ad-slot ad-slot-log" data-ad-slot="log-bottom"></div>
+          </div>
           <div class="gallery" id="authorGallery"></div>
+          <!-- 个人主页「收藏」tab 的第二块（2026-12-02）：作品网格下面接一排收藏的帖子/想法。
+               12-01 帖子收藏上线后，收藏入口一直埋在 /favs 的第二个 tab 里，站长截图反馈「收藏了找不到」。
+               两类收藏同屏可见，不用再让用户猜帖子跑去哪一栏；只在本人主页的收藏 tab 显隐。 -->
+          <div class="author-fav-posts" id="authorFavPostsWrap" style="display:none">
+            <div class="author-fav-posts-head">
+              <h3>收藏的帖子</h3><span id="authorFavPostsCount"></span>
+              <a href="/favs?tab=posts" data-nav>去「我的收藏」看全部 ›</a>
+            </div>
+            <div id="authorFavPostsList" class="fav-posts"></div>
+          </div>
         </div>
         <aside class="author-side" id="authorSide" style="display:none">
           <!-- 加载占位（2026-11-14）：勋章墙要等 /api/authors 回来才知道有没有、几枚，
@@ -1068,6 +1264,14 @@
               </div>
             </div>
             <button type="button" class="cc-btn" id="ccEnterBtn">查看作品数据<i class="ico" data-ico="arrowout"></i></button>
+          </div>
+          <!-- 造梦日志写作入口卡（12-03 17:08 站长补图拍板）：整卡从日志 tab 主内容区挪到主页右栏，
+               本人四个 tab 常驻可见、点开就是写作弹窗；访客不显示。样式见 style.css 的 .alog-side-card。 -->
+          <div class="alog-side-card" id="alogSideCard" style="display:none">
+            <span class="alog-side-ico" aria-hidden="true"><i class="ico" data-ico="edit"></i></span>
+            <b class="alog-side-title">造梦路上，随手记两句</b>
+            <p class="alog-side-sub">踩过的坑、做过的决定、下一步想做什么——看作品的人，也想看是谁在造。</p>
+            <button type="button" class="btn-primary" id="alogWriteSideBtn">写第一篇日志</button>
           </div>
           <!-- 勋章墙（点亮过的才显示）：胶囊带层级色点，悬停看获取条件，放在「作品数据」卡下面 -->
           <div class="author-medals" id="authorMedalsCard" style="display:none">
@@ -1107,7 +1311,10 @@
         <!-- 名词解释（2026-11-13）：导航那几个名字对老用户是黑话，对新访客是门槛。
              顶部导航有 hover 气泡，但手机端没有 hover，这一节就是兜底；「同一条解释出现在多处」好过两处各写一套 -->
         <div class="howto-card howto-glossary">
-          <h3><span class="howto-no">?</span>先认认路：这些名字是什么意思</h3>
+          <!-- 2026-12-01 FAQ 化：小标题统一改成问句 + 紧接一段直接答案，
+               问句能直接对上访客/AI 的提问，正文不用大改（原来就是答案式行文）。
+               刻意不加 FAQPage/HowTo 结构化数据：Google 2023 已砍这两类富摘要，加了没搜索收益。 -->
+          <h3><span class="howto-no">?</span>站里这些名字都是什么意思？</h3>
           <ul class="gloss-list">
             <li><b>橱窗</b>首页，全部作品按最新 / 最热 / 随便逛逛排，往下翻就是站里所有东西</li>
             <li><b>榜单</b>作品热度排行：访客、收藏、评论、灯火加权计分，每周换一届</li>
@@ -1122,23 +1329,23 @@
           </ul>
         </div>
         <div class="howto-card">
-          <h3><span class="howto-no">1</span>先注册，再投稿（推荐）</h3>
-          <p><b>注册用户投稿免审核，提交后立即上线</b>；匿名也能投，但要等管理员人工审核，而且限流更紧（10 分钟最多 5 条）。注册后你的账号名就是作者名，作品会挂到你的个人主页，也才能用灯火、推荐这些功能。</p>
+          <h3><span class="howto-no">1</span>投稿前要先注册吗？</h3>
+          <p><b>不注册也能投，但注册更省事——免审核、提交即上线</b>；匿名也能投，但要等管理员人工审核，而且限流更紧（10 分钟最多 5 条）。注册后你的账号名就是作者名，作品会挂到你的个人主页，也才能用灯火、推荐这些功能。</p>
         </div>
 
         <div class="howto-card">
-          <h3><span class="howto-no">2</span>准备好材料</h3>
+          <h3><span class="howto-no">2</span>投稿前要准备哪些材料？</h3>
           <p>点右上角「＋ 提交作品」打开表单，提前备好：<b>作品名称</b>、<b>作品图片</b>（JPG / PNG / WebP，截图后可以直接 Ctrl+V 粘贴，第一张自动当封面）、<b>作品地址</b>（Web 形态必填，小程序 / App 填下载或介绍页）、<b>一句话简介</b>（别人决定点不点进来，全靠这句）。</p>
         </div>
 
         <div class="howto-card">
-          <h3><span class="howto-no">3</span>填表：形态、分类、作品图片</h3>
+          <h3><span class="howto-no">3</span>表单要填哪些内容？</h3>
           <p><b>作品形态</b>可以多选（既是网站又有小程序就都勾上）；<b>应用分类</b>最多选 3 个，先点的是主分类（选中的胶囊会标「主」和序号）；<b>官网</b>选填；<b>作品图片</b>最多 10 张（第 1 张自动作为封面，其余 9 张展示在详情页），放功能截图或动图最抓人。</p>
           <p>介绍下面有一块<b>「让它被搜到、被 AI 引用」</b>（选填，20 秒）：用五个短句说清<b>它是什么 / 解决什么 / 适合谁 / 上手几步 / 和同类比</b>。填了之后详情页会多一张「一眼看懂」速览卡，搜索引擎的摘要和 AI 回答优先摘这一段——比写长介绍的收益更直接。</p>
         </div>
 
         <div class="howto-card">
-          <h3><span class="howto-no">4</span>个人站 / 博客可以投，但要过两道门槛</h3>
+          <h3><span class="howto-no">4</span>个人站 / 博客可以投稿吗？</h3>
           <p>这里收的是<b>「站」本身</b>，不是「文章」。所以评判标准不是文笔和阅读量，而是这个站有没有你自己的构建痕迹。</p>
           <p><b>收</b>：自己搭、自己改的个人主页 / 作品集 / 周报站 / 读书笔记站；有自己写的交互、组件或版式；人还在更新（至少 5 篇原创，不是空壳）。<br />
              <i class="ico x-ico" data-ico="x-circle"></i> <b>不收</b>：主题换皮直接部署的模板站、纯采集或聚合站、只有一个 Hello World 的占位页、长期停更的站。</p>
@@ -1146,23 +1353,23 @@
         </div>
 
         <div class="howto-card">
-          <h3><span class="howto-no">5</span>两个加分标注</h3>
+          <h3><span class="howto-no">5</span>有哪些加分标注？</h3>
           <p>① <b>是否开源</b>：标注开源并填源码地址，系统自动送 <b>50 盏灯火</b>（一件作品一次）；仓库在 GitHub 的，star 涨了以后在个人菜单 /「我的」页点一下<b>更新 star 奖励</b>（每件每天一次），按 <b>1:1 换灯火</b>（掉星不扣、回升不重发）；没绑 GitHub 的 <b>100 star 以内当场到账</b>、超过 100 由站长核定，绑了 GitHub 且仓库在自己名下的单次放宽到 500 star（再多也核一次）；Gitee、GitLab 等其他托管站读不到 star，同步后由站长人工核对。② <b>是否收费</b>：免费可以不标注（访客照样能给你送灯火打赏）；要花钱买的按具体形式标注（部分免费 / 会员专享 / 单篇购买 / 订阅制 / 一次买断 / 试用后付费，没选形式才显示「付费」），要花灯火才能看入口的标「N 盏解锁」，避免用户预期错位。</p>
         </div>
 
         <div class="howto-card">
-          <h3><span class="howto-no">6</span>提交之后会发生什么</h3>
+          <h3><span class="howto-no">6</span>提交之后会发生什么？</h3>
           <p>注册用户：提交即上线，立刻出现在首页「最新」里。匿名投稿：进入待审核，管理员会尽快处理。作品被下架的话会收到站内消息说明原因，<b>修改内容后重新提交</b>，审核通过即可恢复展示。</p>
         </div>
 
         <div class="howto-card">
-          <h3><span class="howto-no">7</span>上线后，这样让更多人看见</h3>
-          <p>· <b>分享卡片</b>：详情页一键生成带二维码的分享图，发朋友圈 / 小红书都行<br />
+          <h3><span class="howto-no">7</span>上线后怎么让更多人看见？</h3>
+          <p><b>分享、外宣、推荐、赚灯火、上榜单这几条路都能走</b>，按投入从轻到重挑着做：<br />· <b>分享卡片</b>：详情页一键生成带二维码的分享图，发朋友圈 / 小红书都行<br />
              · <b>外宣包</b>：按 Product Hunt、V2EX、少数派等 9 个平台生成现成投稿文案，复制就能投（见<a href="/guide">外宣指南</a>）<br />
              · <b>推荐</b>：用灯火给自己的作品换个推荐位，可投到「作品详情页」「榜单页顶部」「首页第一格」；榜单页顶部在榜单列表之外、<b>不占名次编号</b>，带「推荐」角标。曝光包按位置 1-4 灯火/次（首页第一格最贵，一个点击按 30 次曝光折算），点击包只为真点开的人付费、去向可选「作品详情页」或「作品官网 / 下载链接」（跳站外按站内价 2 倍收），具体单价以投放面板的实时价为准；多人投同一位置时每次随机展示一条、各家机会均等；兑换成功后你自己的浏览器会临时优先显示你那条，方便确认投放生效（其他访客仍随机）；同一访客每天最多消耗你 1 次曝光（超出不扣灯火）；随时可撤下，到期没投完也按剩余额度退回；投放只在推荐卡被看到 / 被点开时计数，<b>不改变「最新」「最热」「随便逛逛」的排序</b>，作品在那几处被正常浏览、点开也不扣灯火；一件作品可以同时投几个位置，<b>每个位置单独计</b>，同一个人当天在每个位置最多各扣 1 次<br />
              · <b>赚灯火</b>：上传作品首件 +200（作品上线即到 100 盏，剩下 100 盏 24 小时无投诉到账）、之后每件 +50（上线 48 小时无投诉到账）、每日签到 5→5→10→10→20→20→30 七天一轮、第 7 天全勤共拿 100 盏（数字是每天拿多少，不是第几天；断一天就回到第 1 天的 5 盏重来，已经拿到的不倒扣）、微信小程序看激励视频每次 +30 盏（每天 3 次，与签到互不影响，网页签到卡也能扫码去领）、好友通过你的分享链接访问 +1、好友注册 +100（累计邀请注册满 5 人一次性 +2000、此后每满 5 人再 +3000，不封顶）、标注开源 +50、开源作品的 GitHub star 点「更新 star 奖励」同步后按 1:1 换灯火（100 以内当场到账）<br />
              · <b>榜单</b>：按访客、点赞、收藏等数据评出各类榜单，数据好的作品会被「本周精选」收录，高光榜让每件作品的最好一周永久留档<br />
-             · <b>榜单怎么算</b>：综合分 = 获赞×5 + 收藏×8 + 评论×3 + 灯火人数×10 + 访客人数×2 + 回访加分（灯火按「送过灯火的人数」计，1 人 10 分，同一人送多笔只算 1 人；匿名、未认领作品收到的灯火同样计分）。点赞同一身份对同一作品只计 1 次（登录按账号、匿名按网络），作者给自己点赞不计；评论只有登录用户发的计入综合分，作者自评不计。<b>访客按人去重，四个入口同一套规则</b>：登录了按账号认（换手机换电脑都是同一个人）、小程序没登录按微信那台设备、网页 / H5 / App 没登录按这台设备的浏览器（本机随机标识，不含个人信息）。所以网页、H5、小程序、App 的访问现在能公平地放在一起比；以前网页端按网络地址认人，手机流量一大片人共用一个出口，几十上百人被算成一个人，那才是不公平。访客系数 2 是各项里最低的，因为「点开看一眼」成本最轻；但一个人只算 1 个、反复刷新不重复计人头。真有人反复回来看的优秀作品另有很轻的<b>回访加分</b>：打开次数×0.1 ＋ 回访天数×0.1——次数含第一次、同一人最多计 10 次；天数一天算 1 天、同一人最多 10 天，所以同一个访客最多再加 2 分，想靠刷次数上榜，效率只有拉一个新访客（2 分）的四分之一。防刷照旧：作者自己打开不计、无浏览器标识的脚本丢弃、同一网络对同一作品限频，同一网络每天最多计 50 台设备、3 个新账号的访客。高光榜要求窗口内访客 ≥ 10 且至少 1 次真实互动</p>
+             · <b>榜单怎么算</b>：综合分 = 获赞×5 + 收藏×8 + 评论×3 + 灯火人数×10 + 访客人数×2 + 回访加分（灯火按「送过灯火的人数」计，1 人 10 分，同一人送多笔只算 1 人；匿名、未认领作品收到的灯火同样计分）。点赞同一身份对同一作品只计 1 次（登录按账号、匿名按网络），作者给自己点赞不计；评论只有登录用户发的计入综合分，作者自评不计。<b>访客按人去重，四个入口同一套规则</b>：登录了按账号认（换手机换电脑都是同一个人）、小程序没登录按微信那台设备、网页 / H5 / App 没登录按这台设备的浏览器（本机随机标识，不含个人信息）。所以网页、H5、小程序、App 的访问现在能公平地放在一起比；以前网页端按网络地址认人，手机流量一大片人共用一个出口，几十上百人被算成一个人，那才是不公平。访客系数 2 是各项里最低的，因为「点开看一眼」成本最轻；但一个人只算 1 个、反复刷新不重复计人头。真有人反复回来看的优秀作品另有很轻的<b>回访加分</b>：打开次数×0.1 ＋ 回访天数×0.1——次数含第一次、同一人最多计 10 次；天数一天算 1 天、同一人最多 10 天，所以同一个访客最多再加 2 分，想靠刷次数上榜，效率只有拉一个新访客（2 分）的四分之一。防刷照旧：作者自己打开不计、无浏览器标识的脚本丢弃、同一网络对同一作品限频，同一网络每天最多计 50 台设备访客。高光榜要求窗口内访客 ≥ 10 且至少 1 次真实互动</p>
         </div>
       </div>
 
@@ -1259,6 +1466,8 @@
               </select>
             </div>
           </div>
+          <!-- 投放位 discover-line（2026-12-01 新位）：发现页顶部一行文字，多位投放随机一条；空池不占位 -->
+          <div class="ad-slot ad-slot-discover-line" data-ad-slot="discover-line"></div>
           <section class="gallery cols-5" id="discPcGallery"><!--SSR_DISCOVER--></section>
           <div class="cat-empty" id="discPcEmpty" style="display:none">这个分类暂时没有作品</div>
           <div class="load-more-wrap" id="discPcMore" style="display:none">
@@ -1277,6 +1486,8 @@
           <label class="cat-remember-main"><input type="checkbox" id="discMRemember"><span>记住我的选择</span></label>
           <button type="button" class="cat-compare-btn" id="discMCompareBtn">对比 <span id="discMCompareNum">0</span></button>
         </div>
+        <!-- 投放位 discover-line（2026-12-01 新位）：移动端发现页顶部一行文字，与 PC 工具栏下方那处两处轮展；空池不占位 -->
+        <div class="ad-slot ad-slot-discover-line" data-ad-slot="discover-line"></div>
         <div id="discPanel"></div>
       </div>
     </section>
@@ -1305,8 +1516,8 @@
          app.js 的 renderTasksPage() 只负责画，前端不自己判定谁能领。 -->
     <section id="tasksView" style="display:none">
       <div class="page-head">
+        <!-- 2026-12-02 站长要求去掉副标题（原「绑好账号就领灯火，几件小事一次到账」），标题保留 -->
         <h2 class="page-title"><i class="ico" data-ico="gift"></i> 任务中心</h2>
-        <p>绑好账号就领灯火，几件小事一次到账</p>
       </div>
       <div class="task-wrap" id="tasksBody"><div class="task-loading">正在加载任务…</div></div>
     </section>
@@ -1321,6 +1532,7 @@
       <!-- 合集是收藏的一种整理方式：收进本页的第二栏，不再和「我的收藏」平级占「我的」页瓷砖 -->
       <div class="fav-tabs" id="favTabs">
         <button type="button" class="fav-tab is-on" data-fav-tab="works">收藏的作品</button>
+        <button type="button" class="fav-tab" data-fav-tab="posts">收藏的帖子</button>
         <button type="button" class="fav-tab" data-fav-tab="collections">我的合集</button>
       </div>
       <div id="favPaneWorks">
@@ -1328,6 +1540,13 @@
         <div class="empty" id="favEmpty" style="display:none">
           <div class="empty-icon"><i class="ico" data-ico="palette"></i></div>
           <p>还没有收藏的作品——遇到喜欢的点卡片右上角 ★，也可以点亮一盏灯火支持 TA</p>
+        </div>
+      </div>
+      <div id="favPanePosts" style="display:none">
+        <div id="favPostsList" class="fav-posts"></div>
+        <div class="empty" id="favPostsEmpty" style="display:none">
+          <div class="empty-icon"><i class="ico" data-ico="star"></i></div>
+          <p>还没有收藏的帖子——在造梦酒馆里遇到想留档的闲聊或想法，点一下「收藏」就会出现在这里</p>
         </div>
       </div>
       <div id="favPaneCollections" style="display:none">
@@ -1456,10 +1675,10 @@
             <span class="fg-label">逛逛</span>
             <!-- 精选专栏 /column：站方编辑挑的软件，不收费上榜；与「推荐」（灯火自荐）、「广告」分开 -->
             <a href="/column" class="footer-link">软件精选</a>
-            <!-- 开源好物 /open：站外 GitHub 项目外链页，与专栏（站内精选）分开，不进作品池 -->
-            <a href="/open" class="footer-link">开源好物</a>
-            <a href="/creators" data-nav class="footer-link">造梦者书架</a>
             <a href="/about" class="footer-link">关于本站</a>
+            <!-- 海外英文版入口（2026-12-02）：站长定了不放顶导，只在页脚露出，
+                 不打扰中文站主流程；/global 是同域独立页，走普通链接整页跳转，不套 SPA 路由 -->
+            <a href="/global" class="footer-link">海外站</a>
           </div>
           <div class="fgroup">
             <span class="fg-label">参与</span>
@@ -1490,6 +1709,7 @@
           </div>
           <div class="fgroup">
             <span class="fg-label">站务</span>
+            <a href="/privacy" class="footer-link">隐私政策</a>
             <a href="/admin" class="footer-link">管理入口</a>
             <a href="/admin?apply=1" class="footer-link">申请管理员</a>
             <!-- 外观主题：走 document 委托（data-theme-open），「关于本站」弹窗克隆的这份页脚也能点开 -->
@@ -1498,6 +1718,19 @@
         </nav>
       </div>
       <div class="footer-friends" id="footerFriends" style="display:none"></div>
+      <!-- 2026-11-30 新趣集收录徽章：固定展示位，不能塞进 #footerFriends（那段由 loadFooterFriends 整块覆盖 innerHTML）。
+           紧邻友链区，打开「关于本站」弹窗克隆 .footer-inner 时也会一并带上。 -->
+      <div class="footer-featured">
+        <a href="https://xinquji.com" target="_blank" rel="noopener noreferrer" data-badge-track="xinquji"><img src="https://xinquji.com/badge" alt="Featured on 新趣集" style="width:200px;height:54px;" width="200" height="54" /></a>
+        <a class="cf-badge" href="https://cakegrowth.cn/?partner=A8D0C5ED88F6" target="_blank" rel="noopener noreferrer" data-tip="个人小站赚取高额可持续佣金" aria-label="CakeGrowth — 个人小站赚取高额可持续佣金" data-badge-track="cakegrowth"><img src="/cakegrowth.png" alt="CakeGrowth" style="height:54px;width:auto;" height="54" /></a>
+        <!-- 也想展示自己的作品：不是广告，是给作者的邀请函，和推荐位上的「我也想推荐」同一条链路 -->
+        <a class="footer-promo-join" href="/promote" data-join-promote title="用灯火给自己的作品换个推荐位"><span class="fpj-mark" aria-hidden="true">✦</span><span class="fpj-text">也想展示自己的作品</span><span class="fpj-arrow" aria-hidden="true">›</span></a>
+        <!-- 2026-12-03 站长：徽章行加名录入口，和投放页里的入口指向同一页；不挂 data-join-promote，别被投放弹窗拦走。 -->
+        <a class="footer-promo-join is-past" href="/advertisers" title="看看有哪些企业和个人在造梦橱窗投放过"><span class="fpj-mark" aria-hidden="true">◉</span><span class="fpj-text">查看已投放过的产品</span><span class="fpj-arrow" aria-hidden="true">›</span></a>
+        <!-- 页脚友链区徽章位（2026-12-01）：灯火兑换的产品位，和上面两枚固定徽章同排。
+             空池时整块隐藏（renderAdSlot 负责），不像招租卡那样占位——页脚天天被所有人看到，不该露「此位待售」。 -->
+        <div class="ad-slot" data-ad-slot="footer-badge" data-ad-stack="1"></div>
+      </div>
     </div>
     <!-- 落款行：页脚最末一行。刻意放在 .footer-inner 外面——openSiteInfo() 会克隆 .footer-inner
          塞进「关于本站」弹窗，落款跟着进去就成了弹窗里的重复冗余。
@@ -1515,10 +1748,29 @@
     <div class="modal">
       <div class="modal-head">
         <h2 id="modalTitle">提交作品</h2>
-        <button class="close-btn" id="closeUpload">✕</button>
+        <!-- 仅 /publish 整页态显示：一句和发布直接相关的话，弹窗态由 CSS 收起 -->
+        <p class="pub-head-note">边填边看预览，发布前可随时保存草稿</p>
+        <button class="close-btn" id="closeUpload" aria-label="关闭">✕</button>
       </div>
       <div class="upload-body">
+      <!-- 发布产品独立页的左栏步骤导航（11-30）：弹窗态整块隐藏，只给 /publish 看。
+           四个锚点按表单真实顺序排，点一下滚到对应区块；不改任何字段和校验。 -->
+      <nav class="pub-step-nav" aria-label="发布步骤">
+        <p class="pub-step-nav-title">发布清单</p>
+        <button type="button" data-pub-step="pubStepCover"><span class="pub-step-num">1</span><span><b>封面与预览</b><em>第一张图就是封面</em></span></button>
+        <button type="button" data-pub-step="pubStepName"><span class="pub-step-num">2</span><span><b>名称与一句话</b><em>决定别人点不点</em></span></button>
+        <button type="button" data-pub-step="pubStepIntro"><span class="pub-step-num">3</span><span><b>产品介绍</b><em>讲清帮谁做什么</em></span></button>
+        <button type="button" data-pub-step="pubStepMore"><span class="pub-step-num">4</span><span><b>完善资料</b><em>链接、分类与承诺</em></span></button>
+      </nav>
       <div class="upload-main">
+      <!-- 发布进度（12-01 发布页样式改版）：只在 /publish 整页态显示，弹窗态由 CSS 收起。
+           口径在 app.js 的 updatePubProgress：图片/形态/名字/一句话/分类/链接/承诺 -->
+      <div class="pub-progress" id="pubProgress"><span class="pp-track"><i id="pubProgressFill"></i></span><span class="pp-txt" id="pubProgressTxt">0% 已填写</span></div>
+      <!-- 独立页顶部提示：只在 /publish 显示，可关掉（记忆在本地，别每次都弹） -->
+      <div class="pub-launch-tip" id="pubLaunchTip">
+        <span><b>今天上架后，会出现在作品广场</b><br />先备好封面图和一句话介绍，其余可以边填边改。</span>
+        <button type="button" id="pubLaunchTipClose" aria-label="关闭提示">✕</button>
+      </div>
       <p class="form-hint" id="formHint"></p>
       <!-- 站长编辑：这件作品的认领暗号（明文只在 ?edit=1 路径下发），只读展示方便站长核对 / 转发给作者 -->
       <div class="admin-claim-code-bar" id="adminClaimCodeBar" style="display:none">
@@ -1536,10 +1788,33 @@
           <button type="button" class="draft-bar-del" id="draftBarDel">删除</button>
           <button type="button" class="draft-bar-new" id="draftNewBtn">再开一份</button>
         </div>
+        <!-- 11-30 发布独立页：把「极速填写 / AI 投稿」从表单中段提到这里（页面最显眼处）。
+             只在 body.publish-page-mode 下由 app.js 搬进来；弹窗态两块留在原位置，不动 11-18 的「先定形态再回填」约定。 -->
+        <div class="pub-quickstart" id="pubQuickstart"></div>
+        <!-- 12-01 发布页样式改版：表单按左栏清单分成四张分区卡（.pub-sec）。
+             卡片样式只在 body.publish-page-mode 下生效，弹窗态这些 div 是透明容器、标题隐藏，老弹窗外观不变。 -->
+        <div class="pub-sec" data-pub-sec="cover">
+          <div class="pub-sec-hd"><span class="pub-sec-no">1</span><span class="pub-sec-tt"><b>封面与预览</b><em>第一张图就是封面</em></span></div>
         <div id="authorField" style="display:none">
           <label>署名（选填）</label>
           <input type="text" name="author" maxlength="20" placeholder="审核通过后显示的作者名，不填就是「匿名」" />
         </div>
+        <!-- 11-30 发布产品独立页：图片区从表单中段挪到最前，和左侧「封面与预览」对齐；字段本身没改 -->
+        <div class="pub-step-anchor" id="pubStepCover"></div>
+        <!-- 封面不再单独上传：作品图片第一张自动作为封面，这个隐藏输入由脚本自动填（提交时走封面字段） -->
+        <input type="file" name="image" accept="image/*" hidden />
+
+        <label>作品图片（最多 10 张）</label>
+        <p class="form-hint upload-hint">第一张自动作为封面，建议用 <b>4:3 横图</b>（如 1200×900）——列表卡片按这个比例展示，图不对会被裁边。<br />加图后点缩略图上的「裁剪」，自己框选。</p>
+        <div class="upload-row">
+          <label class="upload-dropzone small" id="galleryDrop" data-paste="images">
+            <input type="file" name="images" accept="image/*" multiple />
+            <span class="dropzone-icon">+</span>
+            <span class="dropzone-text" id="galleryText">添加作品图片<br /><small>第一张就是封面，支持多选</small></span>
+          </label>
+        </div>
+        <div class="gallery-previews" id="galleryPreviews"></div>
+
         <label>作品形态 *（可多选，比如既是网站又有小程序）</label>
         <div class="type-picker" id="typePicker"></div>
         <input type="text" name="newType" id="newTypeInput" maxlength="10"
@@ -1603,9 +1878,9 @@
           </div>
         </div>
 
-        <!-- 让 AI 替我投稿（2026-11-23）：一键复制「说明书链接 + 投稿密钥 + 提示词」，贴给自己的 AI
-             助手就能走 /api/works 投稿。密钥不拼进 URL（URL 会进服务器日志 / 浏览器历史，截图就泄露），
-             随文本单独一行复制；登录后展开面板会自动带出现有密钥，忘了就地换新 -->
+        <!-- 让 AI 替我投稿（11-30 改成两步式）：原来一大段说明把「登录 / 密钥 / 资料 / 安全」全塞在一起，
+             a) 用户看不清先做什么 b) 列工具名、接口细节没必要。现在按「拿密钥 → 复制话术」两步摆；
+             密钥不拼进 URL（会进服务器日志 / 浏览器历史），点复制时由 app.js 自动附在话术末尾 -->
         <div class="ai-feed" id="aiFeedBox">
           <button type="button" class="ai-feed-toggle" id="aiFeedToggle" aria-expanded="false" aria-controls="aiFeedBody">
             <span class="ai-fill-ico ai-feed-ico" aria-hidden="true">🤖</span>
@@ -1614,17 +1889,37 @@
             <span class="ai-fill-caret" aria-hidden="true"></span>
           </button>
           <div class="ai-feed-body" id="aiFeedBody" hidden>
-            <p class="ai-fill-tip">复制这段话粘给你的 AI 助手（WorkBuddy / Trae / Qoder / ChatGPT / Claude / 元宝…都行），它会照 <a href="/skill.md" target="_blank" rel="noopener">投稿说明书</a> 替你完成投稿、把作品送进审核。资料不用先整理成表格：一段简介、官网链接，或者一篇介绍它的文章链接，有哪个给哪个；链接打不开就把正文贴过去。登录后展开这里：<b>已有密钥自动带出，没有就直接生成</b>，点按钮就能复制；没登录会先提示登录，不想登录直接在下面投稿走人工审核。密钥<b>只对投稿生效</b>，动不了你的账号；感觉泄露了就换一把新的。</p>
-            <input type="text" id="aiFeedKey" maxlength="56" autocomplete="off" spellcheck="false"
-                   placeholder="这里会自动带出或生成你的投稿密钥，不用手动填" />
-            <div class="ai-fill-actions">
-              <button type="button" class="btn-primary" id="aiFeedCopy">复制喂给 AI 的话</button>
-              <button type="button" class="ai-feed-rotate" id="aiFeedRotate" hidden>忘了密钥？换一把新的并复制</button>
-              <span class="ai-fill-status" id="aiFeedStatus" role="status"></span>
+            <p class="ai-feed-intro">复制一段话给你的 AI 助手，它会按 <a href="/skill.md" target="_blank" rel="noopener">投稿说明书</a> 替你投稿。</p>
+            <div class="ai-feed-step">
+              <div class="ai-feed-step-hd"><span class="ai-feed-step-no">1</span><b>先拿到投稿密钥</b><span class="ai-feed-step-hint">登录后自动带出，没有会自动生成</span></div>
+              <div class="ai-feed-key-row">
+                <input type="text" id="aiFeedKey" maxlength="56" autocomplete="off" spellcheck="false"
+                       placeholder="登录后这里会自动出现你的投稿密钥" />
+                <button type="button" class="ai-feed-rotate" id="aiFeedRotate" hidden>换一把新的</button>
+              </div>
             </div>
+            <div class="ai-feed-step">
+              <div class="ai-feed-step-hd"><span class="ai-feed-step-no">2</span><b>把这段话发给你的 AI 助手</b><span class="ai-feed-step-hint">点复制时会自动带上上面的密钥</span></div>
+              <div class="ai-feed-copybox">
+                <pre>请打开 https://zm94.com/skill.md 阅读投稿说明书，然后按它的流程替我把我的产品投稿到「造梦橱窗」。
+资料我不用一次给齐：一段简介、官网链接，或者一篇介绍它的文章链接，有哪个给哪个；链接打不开我把正文贴过来。缺什么问我就行，别自己编；提交前把整理好的作品信息发我确认一次再调接口。</pre>
+                <button type="button" class="btn-primary" id="aiFeedCopy">复制</button>
+              </div>
+            </div>
+            <ul class="ai-feed-notes">
+              <li>密钥只对投稿生效，动不了你的账号</li>
+              <li>作品先过审核，通过才会上线</li>
+              <li>不想用 AI？直接在下面投稿，走人工审核</li>
+            </ul>
+            <span class="ai-fill-status" id="aiFeedStatus" role="status"></span>
           </div>
         </div>
 
+        </div><!-- /pub-sec:cover（极速填写 / AI 投稿两块在弹窗态落在这两张卡之间，整页态搬到顶部） -->
+
+        <div class="pub-sec" data-pub-sec="name">
+          <div class="pub-sec-hd"><span class="pub-sec-no">2</span><span class="pub-sec-tt"><b>名称与一句话</b><em>决定别人点不点</em></span></div>
+        <div class="pub-step-anchor" id="pubStepName"></div>
         <!-- 标题拆两框：名字最长 20（汉字/全角算 2 个字符）、一句话介绍 ≤20 字，提交时前端拼成「名字 介绍」（中间一个空格）存进 title -->
         <!-- 名字不用 HTML maxlength：它只数字符、数不了宽度，加权上限由 app.js 的 input 监听 + 服务端兜底 -->
         <label>作品名字 *（最长 20，汉字算 2 个字符）<span class="feat-info form-title-info" id="titleInfo">
@@ -1674,6 +1969,11 @@
         <input type="text" name="newCategory" id="newCategoryInput" maxlength="20"
                placeholder="输入新分类名称，回车确认" style="display:none; margin-top:8px" />
 
+        </div><!-- /pub-sec:name -->
+
+        <div class="pub-sec" data-pub-sec="intro">
+          <div class="pub-sec-hd"><span class="pub-sec-no">3</span><span class="pub-sec-tt"><b>产品介绍</b><em>讲清帮谁做什么</em></span></div>
+        <div class="pub-step-anchor" id="pubStepIntro"></div>
         <label>作品介绍 / 使用说明</label>
         <div class="md-editor" id="mdEditor">
           <div class="md-tabs">
@@ -1727,6 +2027,7 @@
             <label>上手几步（一行一步，最多 5 行）<span class="ql-count" data-for="qlSteps">0/5 步</span></label>
             <textarea name="steps" id="qlSteps" rows="3" maxlength="240"
                       placeholder="如：&#10;打开首页点「投稿」&#10;填名字和一句话介绍，传封面图&#10;提交后把链接发给朋友"></textarea>
+            <p class="ai-pos-hint">点开即用的作品可以留空——「打开首页」「点一下就玩」这类步骤是废话，不用硬凑；只有真有操作门槛才写。</p>
             <label>和同类比 <span class="ql-count" data-for="qlDiff">0/120</span></label>
             <textarea name="diff" id="qlDiff" rows="2" maxlength="120"
                       placeholder="如：别处是论坛帖，这里一件作品一个页面，能被搜索、能被收藏"></textarea>
@@ -1767,26 +2068,19 @@
             </label>
           </div>
           <div class="preview-box" id="qrPreviewBox" style="display:none">
-            <img id="qrPreviewImg" alt="二维码预览" />
+            <!-- 2026-12-01 CLS：二维码是方的，动态 src 前先给固有尺寸，加载时不撑跳容器 -->
+            <img id="qrPreviewImg" alt="二维码预览" width="200" height="200" />
             <button type="button" class="preview-remove" id="qrClear" title="删除二维码">✕</button>
           </div>
           <!-- 本地体检提示：只提醒不拦提交，见 qr-guard.js 头注释 -->
           <div class="qr-guard" id="qrGuardTip" hidden></div>
         </div>
 
-        <!-- 封面不再单独上传：作品图片第一张自动作为封面，这个隐藏输入由脚本自动填（提交时走封面字段） -->
-        <input type="file" name="image" accept="image/*" hidden />
+        </div><!-- /pub-sec:intro -->
 
-        <label>作品图片（最多 10 张）</label>
-        <p class="form-hint upload-hint">第一张自动作为封面，建议用 <b>4:3 横图</b>（如 1200×900）——列表卡片按这个比例展示，图不对会被裁边。<br />加图后点缩略图上的「裁剪」，自己框选。</p>
-        <div class="upload-row">
-          <label class="upload-dropzone small" id="galleryDrop" data-paste="images">
-            <input type="file" name="images" accept="image/*" multiple />
-            <span class="dropzone-icon">+</span>
-            <span class="dropzone-text" id="galleryText">添加作品图片<br /><small>第一张就是封面，支持多选</small></span>
-          </label>
-        </div>
-        <div class="gallery-previews" id="galleryPreviews"></div>
+        <div class="pub-sec" data-pub-sec="more">
+          <div class="pub-sec-hd"><span class="pub-sec-no">4</span><span class="pub-sec-tt"><b>完善资料</b><em>开源、收费与承诺</em></span></div>
+        <div class="pub-step-anchor" id="pubStepMore"></div>
 
         <label>是否开源</label>
         <div class="os-picker" id="osPicker">
@@ -1848,16 +2142,40 @@
         <button type="submit" class="btn-primary btn-block" id="submitBtn">提交</button>
         <!-- 删掉当前这份草稿：单份草稿时不会弹选择层，表单里必须留一个出口（正在续填/已存过才显示） -->
         <button type="button" class="draft-discard" id="draftDiscard" style="display:none">删除这份草稿</button>
+        </div><!-- /pub-sec:more -->
       </form>
+      <!-- 独立页底部常驻操作条（11-30）：长表单滚到哪都能存草稿/预览/发布。
+           按钮只转发到表单里已有的动作，不另写一套提交逻辑。
+           12-01 样式改版：左侧加必填进度状态（app.js updatePubProgress），按钮靠右成组 -->
+      <div class="pub-sticky-bar">
+        <span class="pub-bar-status" id="pubBarStatus"></span>
+        <div class="pub-bar-btns">
+          <button type="button" class="btn-ghost" id="pubDraftBtn">保存草稿</button>
+          <button type="button" class="btn-ghost" id="pubPreviewBtn">预览</button>
+          <button type="button" class="btn-primary" id="pubSubmitBtn">发布产品</button>
+        </div>
+      </div>
       </div><!-- /upload-main -->
 
       <!-- 卡片实时预览：右边这张就是提交后在列表里别人看到的样子。
            桌面常驻右侧；手机上折叠成一行，点开再看，不把表单往下推一大截。 -->
+      <div class="pub-right-col">
+      <!-- 2026-11-30：预览卡 + 推广卡一起粘。sticky 挂在这一层，两块始终贴着走，
+           不会滚到一半只剩推广、或预览卡中途松脱（单卡 sticky 时各粘各的会错开）。 -->
+      <div class="pub-right-sticky">
       <details class="card-live-preview" id="cardLivePreview" open>
         <summary>卡片预览 <span>边填边看 · 提交后长这样</span></summary>
         <p class="clp-note">封面取第一张作品图；赞数、日期是示意，其余文字和角标跟真正上线一致。</p>
         <div id="cardLivePreviewBody"></div>
       </details>
+      <!-- 发布页右栏推广位：只整页态显示，弹窗投稿不打扰 -->
+      <a class="pub-promo-card" href="https://cakegrowth.cn/?partner=A8D0C5ED88F6"
+         target="_blank" rel="noopener noreferrer">
+        <img src="/cakegrowth.png" alt="CakeGrowth" width="92" height="26" />
+        <span class="pub-promo-txt"><b>CakeGrowth 广告联盟</b><em>连接 AI 产品与流量主：选产品推广拿佣金，小站流量也能变现</em></span>
+      </a>
+      </div><!-- /pub-right-sticky -->
+      </div><!-- /pub-right-col -->
       </div><!-- /upload-body -->
     </div>
   </div>
@@ -2423,7 +2741,8 @@
       <div class="nick-body">
         <label class="nick-label" for="aliasInput">登录名（建议填写，好记的名字）</label>
         <input id="aliasInput" class="nick-input" maxlength="50" autocomplete="off" placeholder="例如：xiaoming、写代码的猫" />
-        <p class="nick-tip" id="aliasTip">登录时「登录名 + 密码」和「系统账号名 + 密码」都能进。设一次就行，之后 30 天才能改。</p>
+        <!-- 12-02：邮箱 / 手机号也能凭密码登录，口径同步（绑定邮箱在下面 stEmail 行，手机号在实名核验） -->
+        <p class="nick-tip" id="aliasTip">登录时「登录名 + 密码」「账号名 + 密码」，以及绑定的邮箱或手机号 + 密码都能进。设一次就行，之后 30 天才能改。</p>
         <label class="nick-label" for="passCurrent" id="passCurrentLabel">当前密码</label>
         <input id="passCurrent" type="password" class="nick-input" autocomplete="new-password" placeholder="输入现在的密码" />
         <p class="nick-tip" id="passWxReset" style="display:none"><a href="javascript:void(0)" id="passWxResetBtn">忘记当前密码？用微信验证重设 →</a></p>
@@ -2634,92 +2953,38 @@
       <nav class="detail-crumb" id="detailCrumb" aria-label="当前位置" style="display:none"></nav>
     </div>
     <div class="modal detail">
-      <button class="close-btn" id="closeDetail">✕</button>
+      <button class="close-btn" id="closeDetail" aria-label="关闭">✕</button>
       <div class="detail-media" id="detailMedia">
         <img id="detailImg" alt="作品大图" title="点击全屏查看" />
-        <button class="gal-arrow gal-prev" id="galPrev" style="display:none" title="上一张">‹</button>
-        <button class="gal-arrow gal-next" id="galNext" style="display:none" title="下一张">›</button>
+        <button class="gal-arrow gal-prev" id="galPrev" aria-label="上一张作品图片" style="display:none" title="上一张">‹</button>
+        <button class="gal-arrow gal-next" id="galNext" aria-label="下一张作品图片" style="display:none" title="下一张">›</button>
         <div class="thumb-strip" id="thumbStrip" style="display:none">
-          <button class="thumb-arrow prev" id="thumbPrev" title="往左滚动">‹</button>
+          <button class="thumb-arrow prev" id="thumbPrev" aria-label="缩略图向左滚动" title="往左滚动">‹</button>
           <div class="detail-gallery" id="detailGallery" style="display:none"></div>
-          <button class="thumb-arrow next" id="thumbNext" title="往右滚动">›</button>
+          <button class="thumb-arrow next" id="thumbNext" aria-label="缩略图向右滚动" title="往右滚动">›</button>
         </div>
       </div>
-      <!-- 右栏（2026-11-28）：体验链接、二维码、互动操作集中一处；
-           左栏只放图片、标题简介、介绍和评论/相关作品，整页不再被一排图标和按钮夹在中间 -->
+      <!-- 操作条（2026-12-01）：参考帖子详情页，独立成最左一列；
+           图片/正文仍占中间主栏，外链、二维码、作者名片留在右栏 -->
+      <div class="detail-actions detail-rail" id="detailRail">
+        <button class="btn-like" id="detailLike" title="给这件作品点个赞"><i class="ico b-ico" data-ico="heart"></i><span class="sr-label" id="detailLikeLabel">点赞</span><span id="detailLikes">0</span></button>
+        <button class="btn-like btn-watch" id="detailWatch" style="display:none"></button>
+        <button class="btn-like btn-fav" id="detailFav" title="收藏后可在顶部「我的收藏」里找到"><i class="ico" data-ico="fav"></i><span class="sr-label">收藏</span><span class="fav-num" id="detailFavNum">0</span></button>
+        <!-- 评论在截图/介绍下面，不往下滚看不到；给一个带数的锚点，点了直接跳过去 -->
+        <button class="btn-like btn-cmt" id="detailCmt" title="跳到评论区：说点什么，或向作者提问"><i class="ico" data-ico="chat"></i><span class="sr-label">评论</span><span id="detailCmtNum">0</span></button>
+        <!-- 送灯火是唯一带「暖意」的动作，保留可见文字 -->
+        <button class="btn-tip" id="detailTip" title="用灯火支持作者或这件作品"><i class="ico b-ico" data-ico="lamp"></i> <span class="tip-word">送灯火</span></button>
+        <button class="btn-like btn-auhome" id="detailAuHome" title="看作者的主页"><i class="ico" data-ico="user"></i><span class="sr-label">作者主页</span></button>
+        <button class="btn-share" id="shareCardBtn" title="生成一张带二维码的分享图，发朋友圈/小红书都行"><i class="ico b-ico" data-ico="sharecard"></i><span class="sr-label">分享卡片</span></button>
+        <button class="btn-share btn-pack" id="promoKitBtn" title="按平台生成投稿文案，复制就能去外站投"><i class="ico b-ico" data-ico="megaphone"></i> <span class="rail-word">外宣包</span></button>
+        <button class="btn-link btn-code" id="detailRedeem" style="display:none"><i class="ico b-ico" data-ico="gift"></i> <span class="rail-word">兑换码</span></button>
+        <button class="btn-like btn-blockwork" id="detailBlock" title="不再看这个作品（只对你生效）" style="display:none"><i class="ico b-ico" data-ico="block"></i><span class="sr-label">屏蔽</span></button>
+        <button class="btn-like btn-reportwork" id="detailReport" title="作品违规？投诉给管理员核实处理" style="display:none"><i class="ico b-ico" data-ico="warn"></i><span class="sr-label">投诉</span></button>
+      </div>
+      <!-- 右栏：体验链接、二维码、作者名片、自荐位；互动操作已移到最左一列 -->
       <div class="detail-aside">
-        <!-- 作者名片（2026-11-28）：头像/昵称/作品与粉丝数 + 关注按钮，点名字进主页。
-             复用完整页那套 .detail-author-card，渲染走 paintSeoAuthorCard（同一份数据同一个函数）。 -->
-        <div class="detail-author-card seo-author-card" id="detailAuthorCard" aria-label="作者名片">
-          <div class="dac-top">
-            <button type="button" class="dac-ava" data-seo-ava></button>
-            <div class="dac-id"><button type="button" class="dac-name" data-seo-name></button></div>
-          </div>
-          <div class="dac-badges" data-seo-badges></div>
-          <div class="dac-stats" data-seo-stats></div>
-          <button type="button" class="detail-follow dac-follow" data-seo-follow style="display:none"></button>
-        </div>
-
-        <!-- 打开网站/下载等外链入口：详情页的主行动是「去用作品」 -->
-        <span id="detailLinks" class="detail-links"></span>
-
-        <!-- 手机扫码：直接展开，不再折叠（2026-11-13 晚站长定：折叠行让人找不到码）。
-             手机端系统自动码本来就不显示，见 style.css 的 .detail-qr.is-auto 窄屏规则。 -->
-        <div class="detail-qr" id="detailQrBox" style="display:none">
-          <div class="qr-body" id="qrBody">
-            <img id="detailQr" alt="二维码" />
-            <p id="detailQrTip">扫码打开作品</p>
-            <div class="qr-tabs" id="qrTabs"></div>
-            <div class="qr-acts">
-              <button type="button" class="qr-act" id="qrZoom"><i class="ico" data-ico="search"></i> 放大</button>
-              <button type="button" class="qr-act" id="qrSave"><i class="ico" data-ico="image"></i> 保存二维码</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="detail-actions detail-rail" id="detailRail">
-          <button class="btn-like" id="detailLike" title="给这件作品点个赞"><i class="ico b-ico" data-ico="heart"></i><span class="sr-label" id="detailLikeLabel">点赞</span><span id="detailLikes">0</span></button>
-          <button class="btn-like btn-watch" id="detailWatch" style="display:none"></button>
-          <button class="btn-like btn-fav" id="detailFav" title="收藏后可在顶部「我的收藏」里找到"><i class="ico" data-ico="fav"></i><span class="sr-label">收藏</span><span class="fav-num" id="detailFavNum">0</span></button>
-          <!-- 评论在截图/介绍下面，不往下滚看不到；给一个带数的锚点，点了直接跳过去 -->
-          <button class="btn-like btn-cmt" id="detailCmt" title="跳到评论区：说点什么，或向作者提问"><i class="ico" data-ico="chat"></i><span class="sr-label">评论</span><span id="detailCmtNum">0</span></button>
-          <!-- 送灯火是唯一带「暖意」的动作，保留可见文字 -->
-          <button class="btn-tip" id="detailTip" title="用灯火支持作者或这件作品"><i class="ico b-ico" data-ico="lamp"></i> <span class="tip-word">送灯火</span></button>
-          <button class="btn-like btn-auhome" id="detailAuHome" title="看作者的主页"><i class="ico" data-ico="user"></i><span class="sr-label">作者主页</span></button>
-          <button class="btn-share" id="shareCardBtn" title="生成一张带二维码的分享图，发朋友圈/小红书都行"><i class="ico b-ico" data-ico="sharecard"></i><span class="sr-label">分享卡片</span></button>
-          <button class="btn-share btn-pack" id="promoKitBtn" title="按平台生成投稿文案，复制就能去外站投"><i class="ico b-ico" data-ico="megaphone"></i> <span class="rail-word">外宣包</span></button>
-          <button class="btn-link btn-code" id="detailRedeem" style="display:none"><i class="ico b-ico" data-ico="gift"></i> <span class="rail-word">兑换码</span></button>
-          <button class="btn-like btn-blockwork" id="detailBlock" title="不再看这个作品（只对你生效）" style="display:none"><i class="ico b-ico" data-ico="block"></i><span class="sr-label">屏蔽</span></button>
-          <button class="btn-like btn-reportwork" id="detailReport" title="作品违规？投诉给管理员核实处理" style="display:none"><i class="ico b-ico" data-ico="warn"></i><span class="sr-label">投诉</span></button>
-        </div>
-
-        <!-- 灯火自荐位（2026-11-29 站长：从左侧详情栏挪到右栏）：和作者名片/操作区同列；
-             data-ad-stack 让窄栏竖排，不再把两张卡并排挤扁 -->
-        <div class="ad-slot ad-slot-detail" data-ad-slot="detail" data-ad-stack="1"></div>
-      </div>
-
-      <div class="detail-info">
-        <h2 id="detailTitle"></h2>
-        <div class="detail-stage" id="detailStage" style="display:none"></div>
-        <!-- 涉币提示（2026-11-18）：勾了涉币标记的作品在详情页挂一条说明，把「只是信息展示、
-             站方不推荐不背书」讲在点开之后的第一眼，别等用户读完才在卡片角落看到 -->
-        <p class="detail-crypto" id="detailCrypto" style="display:none"></p>
-        <!-- 「一眼看懂」里的定位句：只有一句话时当副标题读，不再为一行字套一张卡（2026-11-13）。
-             其余四件套（解决什么/适合谁/和同类比/上手几步）仍走下面的 #detailQuick 卡片 -->
-        <p class="detail-lead" id="detailLead" style="display:none"></p>
-        <div class="detail-headrow">
-          <button class="detail-author" id="detailAuthor"></button>
-          <!-- 关注作者（2026-11-15）：贴在作者名后面而不是塞进下面那排动作胶囊里——
-               那排已经有 7 个按钮，关注是「对人的动作」，跟作者名放一起才读得通 -->
-          <button type="button" class="detail-follow" id="detailFollow" style="display:none"></button>
-          <div class="detail-cat" id="detailCategory"></div>
-        </div>
-        <button class="claim-entry" id="claimEntry" style="display:none"></button>
-
-        <!-- 作者名片卡（2026-11-18）：已撤出详情弹窗，只保留完整页（/w/:id?full=1）右栏那张 #seoAuthorCard。
-             弹窗里作者荣誉章看 headrow 作者名旁（只露一枚，悬停看全量），统计看作者主页。 -->
-
-        <!-- 作者管理条：自己的作品才显示。作品级管理动作（含兑换码）都收在这里，访客动作区只放互动/分享 -->
+        <!-- 作品管理条（2026-12-02 站长：从正文栏挪到右栏）：编辑 / 推荐 / 兑换码 / 上下架 / 删除，
+             只对作者和站长可见；管理动作和外链/二维码同列，正文只留阅读内容。 -->
         <div class="owner-bar" id="ownerBar" style="display:none">
           <span class="owner-bar-label">
             <span class="owner-bar-badge" aria-hidden="true"><i class="ico ob-ico-mine" data-ico="sparkle"></i><i class="ico ob-ico-admin" data-ico="shield"></i></span>
@@ -2739,13 +3004,80 @@
           </div>
         </div>
 
-        <!-- 数据行：只留按钮里没有的数字（浏览 / 灯火 / 时间）。
-             点赞、收藏、评论的数已经在左侧操作条按钮上——同一批数字在相邻两行各说一遍，是最显眼的一处「乱」 -->
-        <div class="detail-stats" id="detailStats"></div>
+        <!-- 作者名片（2026-11-28）：头像/昵称/作品与粉丝数 + 关注按钮，点名字进主页。
+             复用完整页那套 .detail-author-card，渲染走 paintSeoAuthorCard（同一份数据同一个函数）。 -->
+        <div class="detail-author-card seo-author-card" id="detailAuthorCard" aria-label="作者名片">
+          <div class="dac-top">
+            <button type="button" class="dac-ava" data-seo-ava></button>
+            <div class="dac-id"><button type="button" class="dac-name" data-seo-name></button></div>
+          </div>
+          <div class="dac-badges" data-seo-badges></div>
+          <div class="dac-stats" data-seo-stats></div>
+          <button type="button" class="detail-follow dac-follow" data-seo-follow style="display:none"></button>
+        </div>
 
-        <!-- 一眼看懂（剩余四件套）：定位句已在标题下当副标题，这里只放补充信息，空则整块隐藏。
-             文案/结构与 seo.js 的 quickLookHtml 保持一致，改一处记得改另一处 -->
-        <div class="detail-quick" id="detailQuick" style="display:none"></div>
+        <!-- 打开网站/下载等外链入口：详情页的主行动是「去用作品」 -->
+        <span id="detailLinks" class="detail-links"></span>
+
+        <!-- 手机扫码：直接展开，不再折叠（2026-11-13 晚站长定：折叠行让人找不到码）。
+             手机端系统自动码本来就不显示，见 style.css 的 .detail-qr.is-auto 窄屏规则。 -->
+        <div class="detail-qr" id="detailQrBox" style="display:none">
+          <div class="qr-body" id="qrBody">
+            <img id="detailQr" alt="二维码" width="128" height="128" />
+            <p id="detailQrTip">扫码打开作品</p>
+            <div class="qr-tabs" id="qrTabs"></div>
+            <div class="qr-acts">
+              <button type="button" class="qr-act" id="qrZoom"><i class="ico" data-ico="search"></i> 放大</button>
+              <button type="button" class="qr-act" id="qrSave"><i class="ico" data-ico="image"></i> 保存二维码</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 灯火自荐位（2026-11-29 站长：从左侧详情栏挪到右栏）：和作者名片/操作区同列；
+             data-ad-stack 让窄栏竖排，不再把两张卡并排挤扁 -->
+        <div class="ad-slot ad-slot-detail" data-ad-slot="detail" data-ad-stack="1"></div>
+
+        <!-- AI 一句话点评（2026-11-26 上线，2026-12-03 从正文挪到右栏，同日站长又要求挪到最下边）：
+             站方机器视角，仅供参考；排在右栏最后，不让机器意见抢在作者/外链前面。
+             内容由 app.js 的 paintAiTake 填充；没有缓存时先出占位并发起一次懒生成；整块为空时隐藏。 -->
+        <div class="detail-aitake" id="detailAiTake" style="display:none"></div>
+      </div>
+
+      <div class="detail-info">
+        <!-- 身份卡（2026-12-03 重排）：标题 / 副标题 / 分类徽章 / 作者 / 数据。
+             放在最前面，先让访客知道「这是什么、谁做的」，再往下看预览图，
+             避免一进来只看到一张不知所以的截图。 -->
+        <div class="dc-card dc-identity">
+        <h2 id="detailTitle"></h2>
+        <div class="detail-stage" id="detailStage" style="display:none"></div>
+        <!-- 涉币提示（2026-11-18）：勾了涉币标记的作品在详情页挂一条说明，把「只是信息展示、
+             站方不推荐不背书」讲在点开之后的第一眼，别等用户读完才在卡片角落看到 -->
+        <p class="detail-crypto" id="detailCrypto" style="display:none"></p>
+        <!-- 「一眼看懂」里的定位句：只有一句话时当副标题读，不再为一行字套一张卡（2026-11-13）。
+             其余三件（解决什么/适合谁/和同类比）仍走下面的 #detailQuick 卡片；
+             上手步骤 2026-12-03 起从展示层撤下（w.steps 字段保留，薄页判定还用）-->
+        <p class="detail-lead" id="detailLead" style="display:none"></p>
+        <!-- 身份行（2026-12-03 压缩）：作者 / 徽章 / 认领 / 数据同排，窄屏自动换行。
+             此前认领和数据各占一层，标题卡四行高，把正文顶到第二屏；这里只调 DOM 摆放，id 与事件都不变。 -->
+        <div class="detail-headrow">
+          <button class="detail-author" id="detailAuthor"></button>
+          <!-- 关注作者（2026-11-15）：贴在作者名后面而不是塞进下面那排动作胶囊里——
+               那排已经有 7 个按钮，关注是「对人的动作」，跟作者名放一起才读得通 -->
+          <button type="button" class="detail-follow" id="detailFollow" style="display:none"></button>
+          <div class="detail-cat" id="detailCategory"></div>
+          <button class="claim-entry" id="claimEntry" style="display:none"></button>
+          <!-- 数据行：只留按钮里没有的数字（浏览 / 灯火 / 时间）。
+               点赞、收藏、评论的数已经在左侧操作条按钮上，不重复摆一遍 -->
+          <div class="detail-stats" id="detailStats"></div>
+        </div>
+
+        <!-- 作者名片卡（2026-11-18）：已撤出详情弹窗，只保留完整页（/w/:id?full=1）右栏那张 #seoAuthorCard。
+             弹窗里作者荣誉章看 headrow 作者名旁（只露一枚，悬停看全量），统计看作者主页。 -->
+        </div><!-- /dc-identity -->
+
+        <!-- 一眼看懂卡（2026-12-03）：「这是什么 / 解决什么 / 适合谁」是正文第一张卡，
+             排在预览图之前；空则整块隐藏。文案/结构与 seo.js 的 quickLookHtml 保持一致。 -->
+        <div class="detail-quick dc-card dc-quick" id="detailQuick" style="display:none"></div>
 
         <!-- 送灯火改成居中弹窗：内嵌展开容易被忽略，像点了没反应 -->
         <div class="modal-mask tip-mask" id="tipPanel" style="display:none">
@@ -2778,9 +3110,8 @@
         <!-- 简介挪到按钮区下面：作者写得再长也不会把操作按钮顶出首屏 -->
         <div class="detail-prompt" id="detailPrompt"></div>
 
-        <!-- AI 一句话点评（2026-11-26）：简介之后、更新记录之前。内容由 app.js 的 paintAiTake 填充，
-             没有缓存时这里先出占位并发起一次懒生成；整块为空时隐藏 -->
-        <div class="detail-aitake" id="detailAiTake" style="display:none"></div>
+        <!-- 2026-12-03：AI 一句话点评已挪到右栏 .detail-aside（站长要求「ai点评移动到右侧」）。
+             渲染函数 paintAiTake 只按 id 取 box 操作，不依赖父容器，挪 DOM 不影响逻辑。 -->
 
         <!-- 更新记录：只有作者写了说明才会出现，时间线样式沿用编年史那一套 -->
         <div class="detail-updates" id="detailUpdates" style="display:none"></div>
@@ -2806,43 +3137,37 @@
           </div>
         </div>
 
-        <!-- 三选一轻反馈：点一下就成一条评论（作者会收到通知），不用组织语言。
-             全站评论长期个位数，卡的不是「不想说」，是「写一句话成本太高」。
-             2026-11-13 从动作区正下方挪到评论区门口：用户还没打开作品就问「有用吗」问得太早，
-             它本质是「降低写评论的成本」，属于评论区的一部分，不该占主行动的位置。 -->
-        <div class="vote-row" id="detailVote" style="display:none">
-          <span class="vote-ask">这件作品对你有用吗？</span>
-          <div class="vote-opts">
-            <button type="button" class="vote-btn" data-vote="useful"><i class="ico" data-ico="heart"></i> 用过，有用</button>
-            <button type="button" class="vote-btn" data-vote="confused"><i class="ico" data-ico="question"></i> 没太看懂</button>
-            <button type="button" class="vote-btn" data-vote="broken"><i class="ico" data-ico="bug"></i> 打不开</button>
-          </div>
-          <!-- 众人小法官入口：和上面三选一是两条通道（那条落成评论，这条进众判投票、可能促成下架），
-               所以用竖线隔开。点一下 = 摊开下方众判块并按所选立场直接计票，一个账号一票、可改票、永久保密。 -->
-          <span class="vote-sep" aria-hidden="true"></span>
-          <span class="vote-ask vote-ask-jury">像不像硬推广？</span>
-          <div class="vote-opts">
-            <button type="button" class="vote-btn vote-jury-btn is-sus" data-jury-entry="sus" title="参与众人小法官：认定「像硬推广」的净票数够了，作品会下架待整改。一个账号一票，可改票，投票永久保密"><i class="ico" data-ico="flag"></i> 感觉像推广</button>
-            <button type="button" class="vote-btn vote-jury-btn is-ok" data-jury-entry="ok" title="参与众人小法官，投「不像推广」一票。一个账号一票，可改票，投票永久保密"><i class="ico" data-ico="check-circle"></i> 不像推广</button>
-          </div>
-        </div>
-
+        <!-- 2026-12-03：撤掉门口的「这件作品对你有用吗」三选一 +「像不像硬推广」二选一。
+             原因：三选一「点一下偷偷发一条评论」是隐藏行为，站长发现用户根本不知道点了会自动评论；
+             推广投票和上方众人小法官重复。两项意图合并进评论区的「抢先说一句」快捷模板：
+             点胶囊只把模板文字填进输入框、由用户自己补充发表，所见即所得；推广投票只留众人小法官一处。
+             后端 /api/works/:id/vote 保留不动（小程序可能还在用），只是前台不再有入口。 -->
         <div class="detail-comments" id="detailComments">
           <div class="comments-head">评论与提问 <span id="commentCount"></span></div>
           <!-- 小住客解读（2026-11-27）：点一下就地生成，替访客把评论区气氛和数据聊清楚。
                按钮 / 气泡内容都由 app.js 的 paintInsight 填，这里只放骨架；生成后按钮收起。 -->
           <button type="button" class="insight-ask" id="insightAsk" style="display:none">
-            <span class="insight-avatar">🫧</span><span>让小住客聊聊这件作品</span>
+            <span class="insight-avatar"><i class="ico" data-ico="sparkle"></i></span><span>让小住客聊聊这件作品</span>
           </button>
           <div class="detail-insight" id="detailInsight" style="display:none"></div>
           <div class="comment-list" id="commentList"></div>
           <div class="comment-form" id="commentForm">
             <div class="comment-form-top">
-              <div class="comment-kind" id="commentKind">
+              <!-- 2026-12-03：把「评论/提问/Bug/建议」和「抢先说一句」并成一组胶囊。
+                   两排原本各占一行、意图重叠（提问≈哪里别扭/没太看懂，Bug≈打不开，建议≈一个建议），
+                   站长要求合并。快捷句除了 data-ph 句干，还带 data-kind：
+                   点一下同时选好类型和句干，用户补完后自己点发送——所见即所得，不自动发表。 -->
+              <div class="comment-kind" id="commentKind" role="group" aria-label="发言类型与快捷句">
                 <button type="button" class="ck-btn active" data-kind="comment"><i class="ico ck-ico" data-ico="chat"></i> 评论</button>
                 <button type="button" class="ck-btn" data-kind="question"><i class="ico ck-ico" data-ico="question"></i> 提问</button>
                 <button type="button" class="ck-btn" data-kind="bug" title="反馈 Bug：作者会收到通知"><i class="ico ck-ico" data-ico="bug"></i> Bug</button>
                 <button type="button" class="ck-btn" data-kind="sug" title="提建议：作者会收到通知"><i class="ico ck-ico" data-ico="bulb"></i> 建议</button>
+                <span class="cmt-kind-sep" aria-hidden="true"></span>
+                <button type="button" class="cmt-quick-btn" data-kind="comment" data-ph="我用了一下，最明显的感觉是" title="填入这句话，按「评论」发送"><i class="ico" data-ico="chat"></i> 我用了一下</button>
+                <button type="button" class="cmt-quick-btn" data-kind="question" data-ph="用的时候，这里有点别扭：" title="填入这句话，按「提问」发送"><i class="ico" data-ico="question"></i> 哪里别扭</button>
+                <button type="button" class="cmt-quick-btn" data-kind="sug" data-ph="如果再补一点，我会更愿意留下来用：" title="填入这句话，按「建议」发送"><i class="ico" data-ico="bulb"></i> 一个建议</button>
+                <button type="button" class="cmt-quick-btn" data-kind="question" data-ph="没太看懂，主要是这块不太明白：" title="填入这句话，按「提问」发送"><i class="ico" data-ico="eye"></i> 没太看懂</button>
+                <button type="button" class="cmt-quick-btn" data-kind="bug" data-ph="打不开，我这边的情况是：" title="填入这句话，按「Bug」发送"><i class="ico" data-ico="bug"></i> 打不开</button>
               </div>
               <input type="text" id="commentNickname" class="comment-nick" maxlength="20" placeholder="昵称（可不填）" />
             </div>
@@ -2853,7 +3178,9 @@
             <textarea id="commentInput" rows="2" maxlength="500" placeholder="说点什么，或提出你的问题…"></textarea>
             <div class="comment-form-foot">
               <span class="comment-hint" id="commentHint">无需登录，填个昵称就能发言</span>
-              <label class="comment-priv" id="commentPrivWrap" style="display:none" title="只有作品作者和你自己能看到这条">
+              <!-- 2026-12-03：站长要求任何时候都展示「仅作者可见」。
+                   游客态勾选会提示登录后生效；回复态禁用并提示跟随原楼层（服务端本来就不让回复另设私密）。 -->
+              <label class="comment-priv" id="commentPrivWrap" title="只有作品作者和你自己能看到这条">
                 <input type="checkbox" id="commentPriv"> 仅作者可见
               </label>
               <div class="comment-emoji-wrap">
@@ -2885,11 +3212,7 @@
           <button class="btn-report" id="blockAuthor" style="display:none" title="这个作者的每件作品都不再展示给我（含以后新发的）"><i class="ico b-ico" data-ico="block"></i> 拉黑作者</button>
           <button class="btn-report" id="openReport"><i class="ico b-ico" data-ico="warn"></i> 投诉</button>
           <button class="btn-report" id="openCatFix" title="分类挂错了？告诉我们应该放哪个分类，核实后由我们调整"><i class="ico b-ico" data-ico="folder"></i> 分类有误</button>
-          <a class="btn-report" href="/rules" target="_blank" rel="noopener"
-             title="能传什么、二维码怎么放、原作者怎么申请移除"><i class="ico b-ico" data-ico="rules"></i> 作品规范</a>
           <button class="btn-report" id="copyLinkBtn"><i class="ico b-ico" data-ico="link"></i> 复制链接</button>
-          <a class="btn-report" id="fullPageBtn" target="_blank" rel="noopener"
-             title="在新标签打开完整页面：可分享给朋友，也能被搜索引擎收录"><i class="ico b-ico" data-ico="arrowout"></i> 查看完整主页</a>
         </div>
       </div>
     </div>
@@ -2902,7 +3225,7 @@
     <div class="modal blocked-modal">
       <div class="modal-head">
         <h2>我的屏蔽列表</h2>
-        <button class="close-btn" id="closeBlocked">✕</button>
+        <button class="close-btn" id="closeBlocked" aria-label="关闭">✕</button>
       </div>
       <div class="blocked-tabs">
         <button class="blocked-tab is-on" id="blockedTabWorks" type="button">屏蔽的作品</button>
@@ -2987,7 +3310,7 @@
         <details class="rr-qa">
           <summary>怎么防止刷量</summary>
           <div class="rr-a">
-            <p>无浏览器标识的脚本请求直接丢弃；同一网络对同一作品每小时最多计 30 次访问、每天 100 次。访客是一人一票：同一台设备、同一个账号对同一作品只算 1 个，刷多少次都只算一次。同一网络每天最多计 50 台设备、3 个新账号的访客，超出部分只计访问次数不计访客；新注册的账号照常计入，但每个作品每天最多收 10 个新号。</p>
+            <p>无浏览器标识的脚本请求直接丢弃；同一网络对同一作品每小时最多计 30 次访问、每天 100 次。访客是一人一票：同一台设备、同一个账号对同一作品只算 1 个，刷多少次都只算一次。同一网络每天最多计 50 台设备访客，超出部分只计访问次数不计访客；新注册的账号与老账号一样照常计入访客。</p>
           </div>
         </details>
         <details class="rr-qa">
@@ -3020,7 +3343,7 @@
     <div class="modal claim-modal">
       <div class="modal-head">
         <h2>认领作品</h2>
-        <button class="close-btn" id="closeClaim">✕</button>
+        <button class="close-btn" id="closeClaim" aria-label="关闭">✕</button>
       </div>
       <p class="form-hint">通过后，作品会归到你的账号下（作者名改为你的用户名），之后可以编辑、置顶和管理它。每件作品的认领暗号都是站长单独发给对应作者的，<b>填对本件的暗号</b>提交后立即归你；没有暗号则写下创作证据，由管理员人工审核。</p>
       <form id="claimForm">
@@ -3050,7 +3373,7 @@
     <div class="modal claim-modal">
       <div class="modal-head">
         <h2>用暗号认领作品</h2>
-        <button class="close-btn" id="closeClaimByCode">✕</button>
+        <button class="close-btn" id="closeClaimByCode" aria-label="关闭">✕</button>
       </div>
       <p class="form-hint">认领暗号由站长单独发给对应作者（10 位以内）。<b>填对提交后作品立即归你名下</b>，不用等审核；同一个暗号如果覆盖了你名下的好几件作品，会一次全部认领，之后这个暗号随即作废。</p>
       <form id="claimByCodeForm">
@@ -3069,7 +3392,7 @@
   <div class="modal-mask" id="reportModal" style="display:none">    <div class="modal">
       <div class="modal-head">
         <h2>投诉作品</h2>
-        <button class="close-btn" id="closeReport">✕</button>
+        <button class="close-btn" id="closeReport" aria-label="关闭">✕</button>
       </div>
       <form id="reportForm">
         <label>投诉原因 *</label>
@@ -3141,13 +3464,14 @@
     <div class="modal auth-modal">
       <div class="modal-head">
         <h2 id="authTitle">登录</h2>
-        <button class="close-btn" id="closeAuth">✕</button>
+        <button class="close-btn" id="closeAuth" aria-label="关闭">✕</button>
       </div>
       <p class="form-hint" id="authHint">登录后才能投稿 · 作品上显示的是你的昵称，随时能改</p>
 
       <form id="loginForm">
-        <label>账号 / 登录名</label>
-        <input type="text" name="username" required maxlength="50" autocomplete="username" placeholder="注册的用户名，或自己起的登录名" />
+        <label>账号 / 登录名 / 邮箱 / 手机号</label>
+        <!-- 12-02：站长口径「手机号、邮箱都能凭密码登录」，四个凭证同一栏；maxlength 仍是 50，够放邮箱 -->
+        <input type="text" name="username" required maxlength="50" autocomplete="username" placeholder="用户名、登录名，或绑定的邮箱 / 手机号" />
         <label>密码</label>
         <div class="pw-wrap">
           <input type="password" name="password" id="loginPass" required autocomplete="current-password" />
@@ -3162,18 +3486,20 @@
           <button type="button" class="auth-upgrade-cancel" id="upgradeCancel">不对，换个用户名</button>
         </div>
         <p class="auth-switch">还没有账号？<a href="#" id="toRegister">注册一个 →</a><span id="forgotPwWrap" style="display:none"> · <a href="#" id="forgotPwEmail">忘记密码？</a></span></p>
+        <p class="auth-switch" id="toCodeRegWrap" style="display:none"><a href="#" id="toCodeRegister">用手机号 / 邮箱验证码注册 →</a></p>
       </form>
 
       <form id="registerForm" style="display:none">
-        <label>用户名（2-50 位，只用于登录）</label>
-        <input type="text" name="username" required maxlength="50" autocomplete="username" />
-        <!-- 2026-11-30：去掉「也别留微信/QQ/网址」——有人就想用微信号当账号名，好记；字符限制本来就写在上一行，不必再劝退。冒充站方的名字仍不能注册（服务端会拦）。 -->
-        <p class="form-hint">可用中文、字母、数字、下划线，不分大小写。不能用 admin、官方、客服、管理员这类容易被当成站方的名字。</p>
+        <!-- 2026-12-03：昵称挪到用户名上面——先定作品上显示的名字，再填只用于登录的用户名；填表时第一眼看到的也是要展示给别人的身份。 -->
         <label for="regNick">昵称（作品上显示这个名字）</label>
         <div class="nick-pick">
           <input type="text" name="nickname" id="regNick" maxlength="16" autocomplete="off" placeholder="不改就先用用户名" />
           <button type="button" class="nick-dice" id="regNickDice" title="随机换一个昵称"><span class="ico" data-ico="sparkle"></span>换一个</button>
         </div>
+        <label>用户名（2-50 位，只用于登录）</label>
+        <input type="text" name="username" required maxlength="50" autocomplete="username" />
+        <!-- 2026-11-30：去掉「也别留微信/QQ/网址」——有人就想用微信号当账号名，好记；字符限制本来就写在上一行，不必再劝退。冒充站方的名字仍不能注册（服务端会拦）。 -->
+        <p class="form-hint">可用中文、字母、数字、下划线，也可直接用手机号或邮箱当账号，不分大小写。不能用 admin、官方、客服、管理员这类容易被当成站方的名字。</p>
         <label>密码（至少 6 位）</label>
         <div class="pw-wrap">
           <input type="password" name="password" id="regPass" required minlength="6" autocomplete="new-password" />
@@ -3193,6 +3519,39 @@
         </div>
         <button type="submit" class="btn-primary btn-block" id="registerBtn">注册并登录</button>
         <p class="auth-switch">已有账号？<a href="#" id="toLogin">去登录 →</a></p>
+        <p class="auth-switch" id="toCodeRegWrap2" style="display:none"><a href="#" id="toCodeRegister2">改用手机号 / 邮箱验证码注册 →</a></p>
+      </form>
+
+      <!-- 验证码注册（2026-12-03 站长定的并列入口）：先验手机/邮箱，密码在注册时一并设好。
+           注册后只用「手机号/邮箱 + 密码」登录，不做验证码登录。验证码放在表单后段，
+           让用户先把昵称密码想好再验码，别一进来就卡在发码上。通道开关由 /api/register/code/status 控制。 -->
+      <form id="codeRegisterForm" style="display:none">
+        <p class="form-hint">用一个手机号或邮箱注册，验证码通过即建号；以后用「手机号 / 邮箱 + 密码」登录。</p>
+        <label>注册方式</label>
+        <div class="chip-row" id="codeRegChannels" style="display:flex;gap:8px;margin-bottom:14px">
+          <button type="button" class="chip active" data-ch="phone">手机号</button>
+          <button type="button" class="chip" data-ch="email">邮箱</button>
+        </div>
+        <label id="codeRegContactLabel">手机号</label>
+        <input type="text" name="contact" id="codeRegContact" maxlength="120" autocomplete="off" inputmode="numeric" placeholder="11 位大陆手机号" />
+        <label for="codeRegNick">昵称（作品上显示这个名字）</label>
+        <div class="nick-pick">
+          <input type="text" name="nickname" id="codeRegNick" maxlength="16" autocomplete="off" placeholder="不改就先用随机名" />
+          <button type="button" class="nick-dice" id="codeRegNickDice" title="随机换一个昵称"><span class="ico" data-ico="sparkle"></span>换一个</button>
+        </div>
+        <label>密码（至少 6 位，注册后用它登录）</label>
+        <div class="pw-wrap">
+          <input type="password" name="password" id="codeRegPass" minlength="6" maxlength="64" autocomplete="new-password" required />
+          <button type="button" class="pw-eye" id="codeRegPassEye" tabindex="-1" title="显示 / 隐藏密码"><span class="ico" data-ico="eye"></span></button>
+        </div>
+        <label>验证码</label>
+        <div class="sms-code-wrap">
+          <input type="text" name="code" id="codeRegCode" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="6 位数字" required />
+          <button type="button" class="sms-send" id="codeRegSend">获取验证码</button>
+        </div>
+        <p class="form-err" id="codeRegErr" hidden></p>
+        <button type="submit" class="btn-primary btn-block" id="codeRegSubmit">验证并注册</button>
+        <p class="auth-switch">已有账号？<a href="#" id="codeRegToLogin">去登录 →</a> · <a href="#" id="codeRegToNormal">普通注册 →</a></p>
       </form>
 
       <!-- 第三方登录：放表单下方，站点没配置对应 OAuth 应用时按钮单独隐藏（见 app.js loadMe） -->
@@ -3207,7 +3566,7 @@
       <!-- 微信扫码登录：显示小程序码，扫码后在手机上确认，电脑轮询自动登录 -->
       <div id="wxScanPanel" style="display:none">
         <div class="wxscan-stage">
-          <img id="wxScanImg" alt="微信扫码登录二维码" style="display:none" />
+          <img id="wxScanImg" alt="微信扫码登录二维码" width="208" height="208" style="display:none" />
           <div class="wxscan-loading" id="wxScanLoading" style="display:none"><span class="spin"></span><span id="wxScanLoadingText">二维码加载中…</span></div>
           <div class="wxscan-tip">微信扫一扫 · 手机上确认后电脑自动登录</div>
         </div>
@@ -3227,7 +3586,7 @@
     <div class="modal auth-modal">
       <div class="modal-head">
         <h2>绑定邮箱</h2>
-        <button class="close-btn" id="emailBindClose">✕</button>
+        <button class="close-btn" id="emailBindClose" aria-label="关闭">✕</button>
       </div>
       <p class="form-hint" id="emailBindHint">绑定后可以用邮箱找回密码。邮箱加密保存，不会出现在主页和作品里。</p>
       <form id="emailBindForm">
@@ -3252,7 +3611,7 @@
     <div class="modal auth-modal">
       <div class="modal-head">
         <h2>邮箱找回密码</h2>
-        <button class="close-btn" id="emailRecoverClose">✕</button>
+        <button class="close-btn" id="emailRecoverClose" aria-label="关闭">✕</button>
       </div>
       <p class="form-hint">输入绑定时用的邮箱，验证码通过后会直接重置密码，并让所有设备重新登录。</p>
       <form id="emailRecoverForm">
@@ -4181,7 +4540,7 @@
       <div class="fb-sticky">
         <div class="modal-head">
           <h2 id="fbTitle">意见反馈</h2>
-          <button class="close-btn" id="closeFeedback">✕</button>
+          <button class="close-btn" id="closeFeedback" aria-label="关闭">✕</button>
         </div>
         <!-- 写反馈 / 我的反馈：提交后能收到回复，也能在这里接着聊 -->
         <div class="fb-switch" id="fbSwitch">
@@ -4233,7 +4592,7 @@
     <div class="modal modal-code">
       <div class="modal-head">
         <h2>你的兑换码</h2>
-        <button class="close-btn" id="closeCode">✕</button>
+        <button class="close-btn" id="closeCode" aria-label="关闭">✕</button>
       </div>
       <p class="form-hint">每个 IP 只能领一个，先到先得。截图或复制保存好，关掉弹窗后可随时回来重新查看。</p>
       <div class="code-display" id="codeDisplay">----</div>
@@ -4248,7 +4607,7 @@
     <div class="modal">
       <div class="modal-head">
         <h2><i class="ico" data-ico="ticket"></i> 管理兑换码</h2>
-        <button class="close-btn" id="closeCodeManage">✕</button>
+        <button class="close-btn" id="closeCodeManage" aria-label="关闭">✕</button>
       </div>
       <p class="form-hint">把你发布的兑换码粘进来（支持换行 / 逗号分隔，批量添加）。访客领取时每个 IP 只能领一个，领取后立即从池子里扣掉。</p>
       <textarea id="codeAddInput" rows="4" placeholder="每行一个兑换码，例如：&#10;DREAM-2026-XXXX&#10;DREAM-2026-YYYY"></textarea>
@@ -4377,7 +4736,7 @@
     <div class="modal">
       <div class="modal-head">
         <h2>申请友情链接</h2>
-        <button class="close-btn" id="closeFriendModal">✕</button>
+        <button class="close-btn" id="closeFriendModal" aria-label="关闭">✕</button>
       </div>
       <div class="fr-rules">
         <div class="fr-rule-group">
@@ -4481,7 +4840,7 @@
         <div class="share-head-actions">
           <button class="btn-primary share-head-btn" id="shareDownload"><svg class="btn-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 11l5 5 5-5"/><path d="M4 21h16"/></svg>保存图片</button>
           <button class="btn-report share-head-btn" id="shareCopyText"><svg class="btn-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>复制文案</button>
-          <button class="close-btn" id="closeShare">✕</button>
+          <button class="close-btn" id="closeShare" aria-label="关闭">✕</button>
         </div>
       </div>
       <div class="share-tpls">
@@ -4510,7 +4869,7 @@
     <div class="modal pk-modal">
       <div class="modal-head">
         <h2><i class="ico" data-ico="megaphone"></i> 外宣包</h2>
-        <button class="close-btn" id="closePromoKit">✕</button>
+        <button class="close-btn" id="closePromoKit" aria-label="关闭">✕</button>
       </div>
       <p class="pk-tip">选一个平台，文案已按它的口味排好版，复制过去就能投。</p>
       <p class="pk-tip">文案里的本站链接会自动带上你的身份：从这些平台来的注册，你额外拿 <b>50 盏灯火</b>；累计 100 位访客还有一次性里程碑奖励。</p>
@@ -4589,6 +4948,42 @@
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', whenIdle, { once: true });
     else whenIdle();
+  })();
+  </script>
+  <!-- 2026-12-02 站长只读预览提示条：后台「用户管理 → 站长登录」会写一个 dm_viewas cookie，
+       这里只按 cookie 显示一条固定提示 + 退出入口。不碰 app.js，也不依赖接口，
+       所以 SPA 切到任何视图（我的 / 详情 / 作者页）提示条都一直在。 -->
+  <script>
+  (function () {
+    var m = document.cookie.match(/(?:^|;\s*)dm_viewas=([^;]*)/);
+    if (!m) return;
+    var who = '';
+    try { who = decodeURIComponent(m[1] || ''); } catch (e) { who = ''; }
+    var bar = document.createElement('div');
+    bar.id = 'dm-viewas-bar';
+    bar.style.cssText = 'position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:2147483647;display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;max-width:calc(100vw - 24px);padding:9px 14px;border:1px solid #e3b341;border-radius:12px;background:#fff8e6;color:#4a3a12;box-shadow:0 8px 28px rgba(80,60,10,.22);font:13px/1.5 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;';
+    var label = document.createElement('span');
+    label.textContent = '站长只读预览：@' + who + ' · 写操作已禁用，不会改动这个账号';
+    bar.appendChild(label);
+    var exit = document.createElement('button');
+    exit.type = 'button';
+    exit.textContent = '退出代看';
+    exit.style.cssText = 'border:1px solid #c9922b;border-radius:7px;background:#fff;color:#7a5400;padding:3px 10px;cursor:pointer;font:inherit;font-weight:600;';
+    exit.onclick = function () {
+      exit.disabled = true;
+      fetch('/api/admin/users/view-as/restore', { method: 'POST' })
+        .then(function () { location.reload(); })
+        .catch(function () { exit.disabled = false; exit.textContent = '退出失败，请回后台重新登录'; });
+    };
+    bar.appendChild(exit);
+    var admin = document.createElement('a');
+    admin.href = '/admin.html';
+    admin.target = '_blank';
+    admin.rel = 'noopener';
+    admin.textContent = '打开后台';
+    admin.style.cssText = 'color:#5b5bd6;text-decoration:none;font-weight:600;';
+    bar.appendChild(admin);
+    document.body.appendChild(bar);
   })();
   </script>
 </body>

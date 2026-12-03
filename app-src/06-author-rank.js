@@ -1,0 +1,2621 @@
+function fmtStatNum(n) {
+  n = Number(n) || 0;
+  if (n >= 10000) return (n / 10000).toFixed(1).replace(/\.0$/, '') + '万';
+  return String(n);
+}
+// 勋章胶囊：图标取不到单独 SVG（勋章图集只在勋章页），用层级色点 + 名字表达；
+// hover 提示获取条件，点击进勋章页看完整规则。t: L1 金 / L2 紫 / L3 金棕（与勋章页 TIERS 同色）
+const AUTHOR_BADGE_TIER_COLOR = { L1: '#f59e0b', L2: '#5b5bd6', L3: '#8a6d1f' };
+function authorBadgesHtml(badges) {
+  if (!Array.isArray(badges) || !badges.length) return '';
+  return badges.map(b =>
+    `<button type="button" class="author-badge" data-badge="${escapeHtml(b.key)}"
+        title="${escapeHtml(b.name)} · ${b.t === 'L3' ? '站长授予' : '已点亮'}"
+        style="--badge-c:${AUTHOR_BADGE_TIER_COLOR[b.t] || '#5b5bd6'}"
+        onclick="location.href='/medals'">
+      <span class="ab-dot" aria-hidden="true"></span>${escapeHtml(b.name)}
+    </button>`
+  ).join('');
+}
+// 数据看板的六个格子（2026-11-16 重排）：作品 / 粉丝 / 获赞 / 被收藏 / 点亮人数 / 访客。
+// 「评论」换成粉丝数（followers）：评论数在「作品数据」面板里本来就有，看板上重复；粉丝数是
+// 唯一「人级」的认可，站长要求靠前，所以紧跟作品排第二。三项作品互动按由轻到重连在一起，
+// 访客只是流量、不是认可，挪到最后。11-14 一度收成四格，站长说「这个样式挺好的呀」——
+// 六格带图标、带竖分隔线才是他要的信息密度，别再砍。
+// 标签写「粉丝」不写「关注」（11-17 站长点名）：页面上的「关注」是动作（关注按钮），
+// 统计格说的是人（谁在关注我），写「关注 0」容易被读成「我关注了 0 个人」。
+// 结构固定，加载态只把数字换成「–」，高度不变（避免数据回来时整块往上跳）
+const AUTHOR_STAT_CELLS = [
+  { ico: 'edit', label: '作品', key: 'total' },
+  { ico: 'person', label: '粉丝', key: 'followers', tip: '有多少人关注了这位作者；关注后他发新作品会在站内消息里提醒你' },
+  { ico: 'heart', label: '获赞', key: 'totalLikes' },
+  { ico: 'fav', label: '被收藏', key: 'totalFavs' },
+  { ico: 'lamp', label: '点亮人数', key: 'totalTips', tip: '送过灯火的人数，同一人多笔只算一人' },
+  { ico: 'eye', label: '访客', key: 'totalUv', tip: '各作品访客合计：同一人看多件会重复计入' }
+];
+function authorStatGridHtml(d) {
+  return AUTHOR_STAT_CELLS.map(c =>
+    `<div class="as-cell"${c.tip ? ` title="${c.tip}"` : ''}>
+      <span class="as-ico">${ic(c.ico, 15)}</span>
+      <b class="as-val">${fmtStatNum(d[c.key])}</b>
+      <span class="as-label">${c.label}</span>
+    </div>`
+  ).join('');
+}
+// 加载态：同一批格子、同一个图标，数字位先写「–」（不是假数据，是「还不知道」）
+function authorStatSkeletonHtml() {
+  return AUTHOR_STAT_CELLS.map(c =>
+    `<div class="as-cell is-ph">
+      <span class="as-ico">${ic(c.ico, 15)}</span>
+      <b class="as-val">–</b>
+      <span class="as-label">${c.label}</span>
+    </div>`
+  ).join('');
+}
+
+// 作者页骨架屏（2026-11-14）：作品区不再放「点灯」小块，铺与真卡同构的灰卡——
+// 16:10 封面块 + 标题/简介两行灰条，尺寸就是真卡片的尺寸（结构固定，不是猜的），
+// 数据回来整块替换，高度基本不跳。灰卡数量照首屏 SSR 里的真卡抄：数一数有多少张，
+// 骨架高度就≈真内容高度；数不出（SSR 区块已被清掉的直链中间态）退回 6 张。
+function authorGallerySkeletonHtml(count) {
+  let n = Number(count) || 0;
+  if (!n) n = 6;
+  n = Math.max(2, Math.min(12, n));
+  // 灰条宽度按卡错开一点，别整版一个模子（纯观感，不影响高度）
+  const W = [[68, 90], [58, 82], [74, 86], [62, 78], [70, 92], [56, 84]];
+  return Array.from({ length: n }, (_, i) => {
+    const [t, d] = W[i % W.length];
+    return `<div class="card card-sk" aria-hidden="true">
+      <div class="card-img-wrap"><div class="sk-img sk-cover"></div></div>
+      <div class="card-body">
+        <div class="sk-line" style="width:${t}%"></div>
+        <div class="sk-line" style="width:${d}%"></div>
+        <div class="sk-foot"><span class="sk-line" style="width:34%"></span><span class="sk-line" style="width:24%"></span></div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// 首屏 SSR 里渲染好的作者信息：@显示名 + 作品卡张数。骨架期直接借来用——
+// /u/<账号id> 直链打开时，昵称不用等接口，账号 id 不会再先闪一下。
+// SSR 区块随 homeView 一起藏，这里只是趁它还在 DOM 里时读一次，不影响任何显示。
+function ssrAuthorHero() {
+  const info = document.querySelector('#homeView #seoContent .author-info');
+  if (!info) return null;
+  const h1 = info.querySelector('h1');
+  const name = h1 ? (h1.textContent || '').replace(/^@/, '').trim() : '';
+  return { name, cards: document.querySelectorAll('#homeView #seoContent .gallery > .card').length };
+}
+// 入驻时间与常写分类的 meta 行：一句话交代「这位是谁」
+function authorMetaHtml(d) {
+  const bits = [];
+  if (d.since) {
+    const dt = new Date(d.since);
+    bits.push(`<span>${dt.getFullYear()} 年 ${dt.getMonth() + 1} 月入驻</span>`);
+  }
+  if (Array.isArray(d.cats) && d.cats.length) {
+    const cats = d.cats.slice(0, 3).map(c => escapeHtml(c.name)).join(' / ');
+    bits.push(`<span>常做 ${cats}</span>`);
+  }
+  if (d.openCount > 0) bits.push(`<span>${d.openCount} 件开源</span>`);
+  return bits.length ? bits.map(s => `<span class="am-item">${s}</span>`).join('') : '';
+}
+// 外部主页链接（GitHub / 知乎 / 掘金 / V2EX / 微博）：档案行下面一排小胶囊。
+// 只渲染服务端发下来的白名单结果（url 一定是 https + 固定域名），所以这里不必再校验；
+// rel 里带 nofollow：这不是站内推荐，不该给外站分权重。
+function authorLinksHtml(links) {
+  return (Array.isArray(links) ? links : []).map(l =>
+    `<a class="al-link" href="${escapeHtml(l.url)}" target="_blank" rel="nofollow noopener noreferrer"
+       title="在 ${escapeHtml(l.label)} 看 TA">${escapeHtml(l.label)}</a>`
+  ).join('');
+}
+
+// 主页作品被作者收起来时，访客看到的作品区：这不是「一件作品都没有」，是「作者选择不在这页列」——
+// 文案要说清这一点，别让人以为这位作者空手（看板上的数字照实还在，两处对不上更奇怪）。
+function authorHiddenNoteHtml(shown) {
+  return `<div class="empty au-hidden-note" style="grid-column:1/-1">
+    <p><b>@${escapeHtml(shown)}</b> 暂时把作品收起来了，这一页只公开档案。</p>
+    <p class="au-hidden-sub">想找 TA 的作品，可以在首页、榜单或搜索里搜作者名。</p>
+  </div>`;
+}
+
+// 这位访客自己把作者的作品全屏蔽了：别写成「还没有作品」，给一个当场取消的入口。
+// 屏蔽可能来自作品级「不看」，也可能来自拉黑作者；取消按钮由接口一并清掉两种。
+function authorBlockedNoteHtml(shown) {
+  return `<div class="empty au-blocked-note" style="grid-column:1/-1">
+    <p>你已屏蔽 <b>@${escapeHtml(shown)}</b> 的全部作品，<button type="button" class="link-btn" id="auUnblockAll">点此取消</button></p>
+  </div>`;
+}
+
+async function unblockAuthorAll(name, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const r = await fetch('/api/authors/' + encodeURIComponent(name) + '/unblock', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || '取消失败');
+    state.blocked = Array.isArray(d.blocked) ? d.blocked : state.blocked;
+    state.blockedUsers = Array.isArray(d.blockedUsers) ? d.blockedUsers : state.blockedUsers;
+    if (state.user) {
+      state.user.blocked = state.blocked;
+      state.user.blockedUsers = state.blockedUsers;
+    }
+    renderAuthBox();
+    showToast('已取消屏蔽，作品回来了', undefined, 'ok');
+    loadAuthor(name);   // 重拉一整页：作品和「作品 / 访客」等统计一起恢复
+  } catch (e) {
+    if (btn) btn.disabled = false;
+    showToast(e.message || '取消失败，稍后再试', undefined, 'err');
+  }
+}
+
+// 本人主页的「已隐藏」提示条：开关收在「编辑主页」的弹层里，怕点完就忘——这里常驻一条，附一个当场恢复的按钮
+function paintAuthorHideStrip() {
+  const box = $('authorHideStrip');
+  if (!box) return;
+  if (authorTabState.tab !== 'works' || !state.user || state.user.hideWorks !== true) {
+    box.style.display = 'none';
+    return;
+  }
+  box.innerHTML = `
+    <div class="afs-head">
+      <span class="afs-ico" aria-hidden="true">${ic('eye', 16)}</span>
+      <div class="afs-txt">
+        <b>作品已对访客隐藏</b>
+        <span>别人打开你的主页只看得到上面的档案和数字，看不到作品卡片。作品本身还在首页、榜单、搜索里；你自己登录着看这一页照旧是全的。</span>
+      </div>
+      <button type="button" class="afs-btn" id="ahsShow">恢复公开</button>
+    </div>`;
+  box.style.display = '';
+  const btn = $('ahsShow');
+  if (btn) btn.onclick = () => setHideWorks(false, btn);
+}
+
+// 开关本体：先按结果重画（点了就有反应），请求失败再退回原状态，别让眼前的开关和账号里存的说不一致
+async function setHideWorks(on, btn) {
+  if (!state.user) { openAuth('login'); return; }
+  const prev = state.user.hideWorks === true;
+  if (prev === on) return;
+  if (btn) btn.disabled = true;
+  state.user.hideWorks = on;
+  paintAuthorHideStrip();
+  try {
+    const r = await fetch('/api/me/hide-works', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ on })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || '保存失败');
+    state.user.hideWorks = d.hideWorks === true;
+    paintAuthorHideStrip();
+    showToast(on ? '已隐藏：别人打开你的主页只看得到档案' : '已恢复：访客又能看到你的作品了', 2600, 'ok');
+  } catch (e) {
+    state.user.hideWorks = prev;
+    paintAuthorHideStrip();
+    showToast(e.message || '没能保存，稍后再试', 2400, 'err');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+// ---------- 作者主页（本人视角）：tab + 功能入口（2026-11-14；2026-12-03 加日志 tab） ----------
+// 参考了站长给的排版：统计 + 「编辑主页」→ 一行四个功能图标 → tab。
+// 12-03 起日志是公开的独立 tab：访客看「作品 / 日志」，本人看「作品 / 收藏 / 喜欢 / 日志」。
+// 收藏、点赞、灯火、推荐记录仍是私事，访客不露入口也不露内容。
+// 2026-12-02：收藏 tab 拆成「作品网格 + 帖子行卡」两块，帖子单独缓存一份，切走再回来不重拉
+const authorTabState = { tab: 'works', works: [], favs: null, favPosts: null, likes: null, req: 0, loading: false, owner: false, visitorWorksHtml: null, visitorBlockedAll: false, visitorName: '' };
+const AU_TAB_LOAD = { favs: '正在点亮收藏…', likes: '正在点亮喜欢…' };
+
+// 功能入口（编辑主页 / 四个图标）只有本人有；tab 两方都显示，只是私人的那两个对访客隐藏。
+function bindAuthorOwnerTools(isMe) {
+  const editBtn = $('authorEditBtn'), acts = $('authorActs'), tabs = $('authorTabs');
+  if (!editBtn || !acts || !tabs) return;
+  authorTabState.owner = !!isMe;
+  editBtn.style.display = isMe ? '' : 'none';
+  acts.style.display = isMe ? '' : 'none';
+  tabs.style.display = '';
+  tabs.querySelectorAll('[data-owner-only]').forEach(b => { b.style.display = isMe ? '' : 'none'; });
+  editBtn.onclick = isMe ? openAuthorEditSheet : null;
+  acts.querySelectorAll('[data-auact]').forEach(btn => {
+    btn.onclick = () => {
+      const k = btn.dataset.auact;
+      if (k === 'promo') goMyPromotions();
+      else if (k === 'wallet') openStats('points');
+      // 我的关注（2026-11-18）：不在这里重造列表，直接落 /following「我关注的创作者」页
+      else if (k === 'follow') navigate('/following');
+      else if (k === 'mini') { const m = $('miniModal'); if (m) showModal(m); }
+      else openAuthorMoreSheet();
+    };
+  });
+  tabs.querySelectorAll('[data-autab]').forEach(btn => {
+    btn.onclick = () => { if (authorTabState.tab !== btn.dataset.autab) setAuthorTab(btn.dataset.autab); };
+  });
+}
+
+function setAuthorTab(tab) {
+  // 骨架期锁住：作品流还没回来，切到收藏/喜欢只会看到空列表，等数据到位再放行
+  if (authorTabState.loading) return;
+  authorTabState.tab = tab;
+  const bar = $('authorTabs');
+  if (bar) bar.querySelectorAll('[data-autab]').forEach(b => b.classList.toggle('is-on', b.dataset.autab === tab));
+  renderAuthorTab(tab);
+}
+
+// ---------- 「找找」补全提示条（本人主页作品 tab 顶部，2026-11-14） ----------
+// 找找（/api/find）拿访客的一句话去撞作品：标题 / 关键词 / 一句话定位 / 作品介绍。
+// 介绍和定位发布时全是选填，缺了就只剩标题能撞——这里不拦发布、不打分，
+// 只把「哪件差什么」摆出来，点「补全」直达编辑器并聚焦缺的那一栏，保存后就地重算。
+function findGapsOf(w) {
+  const gaps = [];
+  if (!String(w.intro || '').trim()) gaps.push({ key: 'intro', label: '作品介绍' });
+  if (!String(w.positioning || '').trim()) gaps.push({ key: 'positioning', label: '一句话定位' });
+  return gaps;
+}
+function paintAuthorFindStrip() {
+  const box = $('authorFindStrip');
+  if (!box) return;
+  if (authorTabState.tab !== 'works' || !state.user) { box.style.display = 'none'; return; }
+  const rows = authorTabState.works.map(w => ({ w, gaps: findGapsOf(w) })).filter(x => x.gaps.length);
+  if (!rows.length) { box.style.display = 'none'; return; }
+  const open = box.dataset.open === '1';
+  box.innerHTML = `
+    <div class="afs-head" title="点这里，用「找找」按访客的问法翻翻你的作品">
+      <span class="afs-ico" aria-hidden="true">${ic('search', 16)}</span>
+      <div class="afs-txt">
+        <b>让「找找」一句话就能翻出你的作品</b>
+        <span>${rows.length} 件作品还差介绍信息——找找靠作品介绍和一句话定位对问题，补全后访客随口一问就能找到它</span>
+      </div>
+      <button type="button" class="afs-btn" id="afsToggle">${open ? '收起' : '去补全'}</button>
+    </div>
+    ${open ? `<div class="afs-rows">${rows.map(({ w, gaps }) => `
+      <div class="afs-row">
+        <span class="afs-work" title="${escapeHtml(w.title)}">${escapeHtml(w.title)}</span>
+        <span class="afs-chips">${gaps.map(g => `<i class="afs-chip">缺${g.label}</i>`).join('')}</span>
+        <button type="button" class="afs-btn is-mini" data-afs-go="${w.id}" data-afs-focus="${gaps[0].key}">补全</button>
+      </div>`).join('')}</div>` : ''}`;
+  box.style.display = '';
+  // 点提示条头部（图标 + 标题）直接弹出找找聊天框：这条条讲的就是找找，
+  // 顺着点一下就能用访客视角试翻，不用先去补全。「去补全 / 收起」按钮照旧走自己的逻辑
+  const head = box.querySelector('.afs-head');
+  if (head) head.onclick = (e) => {
+    if (e.target.closest('.afs-btn')) return;
+    if (typeof openFindBot === 'function') openFindBot('');
+  };
+  const tg = $('afsToggle');
+  if (tg) tg.onclick = () => { box.dataset.open = open ? '0' : '1'; paintAuthorFindStrip(); };
+  box.querySelectorAll('[data-afs-go]').forEach(btn => {
+    btn.onclick = async () => {
+      const id = btn.dataset.afsGo;
+      if (!id || btn.disabled) return;
+      btn.disabled = true;
+      try {
+        // 和卡片「编辑」同一条链路：拉完整数据再进编辑器，focus 告诉它光标落在哪一栏
+        const r = await fetch(`/api/works/${encodeURIComponent(id)}`, { cache: 'no-store' });
+        const full = await r.json().catch(() => ({}));
+        if (!r.ok || full.error) { showToast(full.error || '作品加载失败，请重试', undefined, 'err'); return; }
+        if (editWorkFn) editWorkFn(full, { focus: btn.dataset.afsFocus || 'intro' });
+        else showToast('编辑器还没准备好，刷新页面再试', undefined, 'err');
+      } catch { showToast('网络异常，请稍后再试', undefined, 'err'); }
+      finally { btn.disabled = false; }
+    };
+  });
+}
+
+// 作品 / 收藏 / 喜欢共用 #authorGallery；日志单独用 #authorLogsView（含上下两个广告位）。
+// 切 tab 只换内容，不换页面、不改地址（分享链接永远指向作品 tab）。
+async function renderAuthorTab(tab) {
+  const box = $('authorGallery');
+  if (!box) return;
+  const token = ++authorTabState.req;   // 连点：只认最后一次的结果
+  const isLogs = tab === 'logs';
+  const logView = $('authorLogsView');
+  if (logView) logView.style.display = isLogs ? '' : 'none';
+  box.style.display = isLogs ? 'none' : '';
+  paintAuthorFindStrip();   // 补全条只在作品 tab 出现，切到收藏 / 喜欢 / 日志自动收起
+  paintAuthorHideStrip();   // 「作品已隐藏」条同理：只在作品 tab 挂着
+  if (isLogs) { paintAuthorLogs(); return; }   // 日志随 /api/authors 一起拉好了，不用再发请求
+  box.classList.remove('list-mode', 'noimg-mode');   // 作者页永远是卡片网格，行式/无图类不跟过来
+  // 帖子区块只在本人主页的「收藏」tab 露出，切到作品 / 喜欢立刻收起（2026-12-02）
+  const favPostsWrap = $('authorFavPostsWrap');
+  if (favPostsWrap) favPostsWrap.style.display = tab === 'favs' ? '' : 'none';
+  if (tab === 'favs') loadAuthorFavPosts(token);
+  if (tab === 'works') {
+    // 访客主页的作品格子里可能挂着「只公开档案 / 把你拉黑了」的说明和「解除屏蔽」按钮，
+    // 从日志 tab 切回来照原样还原，不能拿普通空态把它覆盖掉
+    if (!authorTabState.owner && authorTabState.visitorWorksHtml) {
+      box.innerHTML = authorTabState.visitorWorksHtml;
+      bindCards(box);
+      if (authorTabState.visitorBlockedAll) {
+        const ub = $('auUnblockAll');
+        if (ub) ub.onclick = () => unblockAuthorAll(authorTabState.visitorName, ub);
+      }
+      return;
+    }
+    // ownerTools：作者本人主页的作品 tab 才挂操作行（编辑/上下架/推荐/小程序详情页）；
+    // 卡片里的 w.owned 再兜一层，别人主页的卡片就算走到这里也不会出按钮
+    box.innerHTML = authorTabState.works.map(w => cardHtml(w, { ownerTools: true })).join('') ||
+      '<div class="empty" style="grid-column:1/-1"><p>这位作者还没有作品</p></div>';
+    bindCards(box);
+    return;
+  }
+  const key = tab === 'favs' ? 'favs' : 'likes';
+  if (authorTabState[key]) { paintAuthorList(authorTabState[key], tab); return; }
+  box.innerHTML = dmLoadHtml(AU_TAB_LOAD[tab] || '正在点亮…');
+  try {
+    const items = await fetchAuthorList(tab);
+    if (token !== authorTabState.req) return;
+    authorTabState[key] = items;
+    paintAuthorList(items, tab);
+  } catch {
+    if (token !== authorTabState.req) return;
+    box.innerHTML = `<div class="empty" style="grid-column:1/-1"><p>${tab === 'favs' ? '收藏' : '点赞'}列表加载失败，稍后再试</p></div>`;
+  }
+}
+
+// 收藏 / 点赞列表：都走 /api/works 的现成参数（与 /favs、/likes 两个独立页同一套接口）
+async function fetchAuthorList(tab) {
+  if (tab === 'favs') {
+    const d = await (await fetch('/api/works?fav=1&pageSize=all&sort=latest', { cache: 'no-store' })).json();
+    const map = new Map((d.items || []).map(w => [w.id, w]));
+    // state.favs 是「我刚收藏的顺序」，接口结果只用来查详情——收藏页要保持这个顺序
+    return (state.favs || []).map(id => map.get(id)).filter(Boolean);
+  }
+  const d = await (await fetch('/api/works?liked=1&pageSize=all&sort=latest', { cache: 'no-store' })).json();
+  return Array.isArray(d.items) ? d.items : [];
+}
+
+function paintAuthorList(items, tab) {
+  const box = $('authorGallery');
+  if (!box) return;
+  if (!items.length) {
+    box.innerHTML = tab === 'favs'
+      ? `<div class="empty" style="grid-column:1/-1"><p>还没有收藏的作品——遇到喜欢的点卡片右上角 ★，收藏跟着账号走，换设备也在</p>
+          <p class="au-empty-act"><button type="button" class="btn-primary" id="auEmptyGo">去逛逛</button></p></div>`
+      : `<div class="empty" style="grid-column:1/-1"><p>还没有点过赞的作品——在作品页点一下 ♡，喜欢过的都会攒在这里</p>
+          <p class="au-empty-act"><button type="button" class="btn-primary" id="auEmptyGo">去逛逛</button></p></div>`;
+    const go = $('auEmptyGo');
+    if (go) go.onclick = () => navigate('/');
+    return;
+  }
+  // 喜欢 tab：角上的收藏星换成点赞心形按钮（这里是唯一的赞入口，取消点赞后就地移出列表）
+  box.innerHTML = items.map(w => cardHtml(w, tab === 'likes' ? { likeBtn: true } : {})).join('');
+  bindCards(box);
+}
+
+// 个人主页「收藏」tab 的帖子半栏（2026-12-02）：作品网格照旧由 paintAuthorList 画，
+// 帖子接在下面用 /favs 同款行卡（favPostCard），两处收藏同屏可见——站长截图反馈的
+// 「帖子收藏后找不到入口」根因就是过去只有作品那半栏。接口 /api/me/fav-posts 只认本人，
+// 访客主页根本看不到 tab，这里不用再做权限判断。
+async function loadAuthorFavPosts(token) {
+  const list = $('authorFavPostsList');
+  if (!list) return;
+  if (authorTabState.favPosts) { paintAuthorFavPosts(authorTabState.favPosts); return; }
+  list.innerHTML = '<div class="fav-post-loading">正在翻你的收藏…</div>';
+  try {
+    const d = await (await fetch('/api/me/fav-posts', { cache: 'no-store' })).json();
+    if (token !== authorTabState.req) return;   // 连点 tab / 换人：只认最后一次
+    const items = Array.isArray(d.items) ? d.items : [];
+    authorTabState.favPosts = items;
+    paintAuthorFavPosts(items);
+  } catch {
+    if (token !== authorTabState.req) return;
+    list.innerHTML = '<div class="fav-post-loading">帖子收藏加载失败，稍后再试</div>';
+  }
+}
+function paintAuthorFavPosts(items) {
+  const list = $('authorFavPostsList');
+  if (!list) return;
+  list.innerHTML = items.length ? items.map(favPostCard).join('')
+    : '<div class="fav-post-loading">还没有收藏的帖子——在造梦酒馆里遇到想留档的闲聊或想法，点一下「收藏」就会出现在这里</div>';
+  const cnt = $('authorFavPostsCount');
+  if (cnt) cnt.textContent = items.length ? `${items.length} 条` : '';
+  bindFavPostsList();
+}
+
+// ---------- 造梦日志（2026-11-27；2026-12-03 体验优化） ----------
+// 创作者在自己主页写的轻量博客：几段文字 + 几张插图，挂在档案卡和作品流之间。
+// 没写过日志的作者，这块对访客完全隐藏（不占位、不空转）；本人没写过时给一张引导卡。
+// 12-03 优化：日期改友好的「今天 / 昨天 / 12月1日」；正文按「空行分段、单回车换行」渲染；
+// 长文默认折叠可展开；多篇日志默认只露最近两篇，别让日志把作品流压到很下面。
+let authorLogsCache = [];
+let authorLogsUid = '';      // 当前主页作者的账号 id：换人 / 保存后刷新都以它对账，防止串台
+let authorLogsIsMe = false;
+let authorLogsShowAll = false;        // 多篇日志是否展开全部（换作者时重置）
+let authorLogsExpanded = new Set();   // 已点开全文的日志 id，重绘后保持展开状态
+let logComposerEl = null;
+let logConfirmEl = null;
+
+async function loadAuthorLogs(data, isMe) {
+  const uid = (data && data.uid) || '';
+  // 换到另一位作者：折叠状态不能跟着串过去，否则上一页点开的旧文会在新主页里先展开
+  if (uid !== authorLogsUid) {
+    authorLogsShowAll = false;
+    authorLogsExpanded.clear();
+  }
+  authorLogsUid = uid;
+  authorLogsIsMe = !!isMe;
+  // 写作入口卡按站长 12-03 补图挪到主页右栏，本人四个 tab 常驻可见、访客不显示。
+  // 事件只绑一次就够（loadAuthorLogs 每次换作者都会进来），别在 paintAuthorLogs 里重复绑。
+  const sideCard = $('alogSideCard');
+  if (sideCard) {
+    sideCard.style.display = isMe ? '' : 'none';
+    const sideBtn = sideCard.querySelector('#alogWriteSideBtn');
+    if (sideBtn) sideBtn.onclick = () => openLogComposer(null);
+  }
+  if (!uid) { paintAuthorLogs(); return; }
+  try {
+    const r = await fetch('/api/authors/' + encodeURIComponent(uid) + '/logs', { cache: 'no-store' });
+    const d = await r.json().catch(() => ({}));
+    authorLogsCache = Array.isArray(d.items) ? d.items : [];
+  } catch { authorLogsCache = []; }
+  // 拉数据的间隙用户可能已经点进了另一个作者主页：以全局 uid 为准，串台的结果直接丢掉
+  if (authorLogsUid !== uid) return;
+  paintAuthorLogs();
+}
+
+async function refreshAuthorLogs() {
+  const uid = authorLogsUid;
+  if (!uid) return;
+  try {
+    const r = await fetch('/api/authors/' + encodeURIComponent(uid) + '/logs', { cache: 'no-store' });
+    const d = await r.json().catch(() => ({}));
+    if (authorLogsUid !== uid) return;
+    authorLogsCache = Array.isArray(d.items) ? d.items : [];
+    paintAuthorLogs();
+  } catch { /* 刷新失败就保持眼前这份，不打断作者 */ }
+}
+
+// 日志的完整时间（YYYY-MM-DD HH:mm），给 title 悬停提示用
+function alogFullTime(iso) {
+  const d = new Date(iso);
+  if (!Number.isFinite(d.getTime())) return '';
+  const pad = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+// 日志日期（12-03）：原来直接印「2026-12-03」，像后台流水账，也看不出新鲜度。
+// 换成「今天 14:48 / 昨天 09:12 / 12月1日」，完整时间放 title 里，指过去还能看到准确值。
+function alogTimeHtml(iso) {
+  const d = new Date(iso);
+  if (!Number.isFinite(d.getTime())) return '';
+  const now = new Date();
+  const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  const pad = n => String(n).padStart(2, '0');
+  const hm = pad(d.getHours()) + ':' + pad(d.getMinutes());
+  const yest = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  let label;
+  if (sameDay(d, now)) label = '今天 ' + hm;
+  else if (sameDay(d, yest)) label = '昨天 ' + hm;
+  else if (d.getFullYear() === now.getFullYear()) label = (d.getMonth() + 1) + '月' + d.getDate() + '日';
+  else label = d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日';
+  return `<span class="alog-date" title="${alogFullTime(iso)}">${ic('calendar', 13)}<span>${label}</span></span>`;
+}
+
+// 正文渲染只认两样：普通段落 + Markdown 图片语法。图只收站内 /uploads/（服务端入库存的也是它），
+// 正文里手写的外链 / 越权路径一律不渲染——展示端和服务端的图片白名单口径一致。
+// 分段按用户直觉来（12-03）：空一行才是新段落，段落内单个回车只换行。此前按 /\n+/ 切，
+// 敲一下回车就多出一个 8px 段间距，两行短句被撑得很散，也和弹窗里「空一行分段」的提示对不上。
+function alogBodyHtml(body) {
+  const IMG_RE = /^\/uploads\/[A-Za-z0-9][A-Za-z0-9._-]*$/;
+  const lines = String(body || '').replace(/\r\n?/g, '\n').split('\n');
+  const blocks = [];
+  let para = [];
+  const flush = () => {
+    if (!para.length) return;
+    blocks.push({ type: 'p', text: para.join('\n') });
+    para = [];
+  };
+  lines.forEach(raw => {
+    const line = raw.trim();
+    if (!line) { flush(); return; }
+    const m = line.match(/^!\[[^\]]*\]\(([^()\s]+)\)$/);
+    if (m && IMG_RE.test(m[1]) && m[1].indexOf('..') === -1) {
+      flush();
+      const name = m[1].slice('/uploads/'.length);
+      blocks.push({
+        type: 'img',
+        html: `<img class="alog-img" src="/t/800/${escapeHtml(name)}" alt="日志插图" loading="lazy" onerror="this.onerror=null;this.src='${escapeHtml(m[1])}'">`
+      });
+      return;
+    }
+    para.push(line);
+  });
+  flush();
+  return blocks.map(b => b.type === 'img' ? b.html
+    : '<p>' + escapeHtml(b.text).replace(/\n/g, '<br>') + '</p>').join('');
+}
+
+// 纯文字长度（去掉图片语法和空白）：只用来判断要不要折叠，不参与存储
+function alogPlainLen(body) {
+  return String(body || '')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/\s+/g, '')
+    .length;
+}
+
+function alogCardHtml(l) {
+  const own = authorLogsIsMe;
+  const hasImg = Array.isArray(l.images) && l.images.length > 0;
+  // 只有「纯文字且较长」才折叠：图被裁一半比文字长更难受，带图日志一律完整展示
+  const long = !hasImg && alogPlainLen(l.body) > 320;
+  const expanded = authorLogsExpanded.has(l.id);
+  return `<article class="alog-card" data-alog-card="${escapeHtml(l.id)}">
+    <div class="alog-card-head">
+      ${alogTimeHtml(l.createdAt)}
+      ${l.updatedAt && l.updatedAt !== l.createdAt ? `<i class="alog-edited" title="最后修改于 ${alogFullTime(l.updatedAt)}">已编辑</i>` : ''}
+      ${own ? `<span class="alog-ops"><button type="button" class="alog-op" data-alog-edit="${escapeHtml(l.id)}" title="编辑这篇日志">${ic('edit', 13)}<span>编辑</span></button><button type="button" class="alog-op" data-alog-del="${escapeHtml(l.id)}" title="删除这篇日志">${ic('trash', 13)}<span>删除</span></button></span>` : ''}
+    </div>
+    ${l.title ? `<h4 class="alog-card-title">${escapeHtml(l.title)}</h4>` : ''}
+    ${long ? `<div class="alog-body-wrap${expanded ? '' : ' is-clamped'}"><div class="alog-body">${alogBodyHtml(l.body)}</div></div>
+      <button type="button" class="alog-more" data-alog-more="${escapeHtml(l.id)}" aria-expanded="${expanded ? 'true' : 'false'}">${expanded ? '收起' : '展开全文'}</button>`
+    : `<div class="alog-body">${alogBodyHtml(l.body)}</div>`}
+  </article>`;
+}
+
+function paintAuthorLogs() {
+  const box = $('authorLogs');
+  if (!box) return;
+  // 12-03 单开 tab 后日志不再混在作品流上面：不在日志 tab 就整块收起，
+  // 上下两个广告位跟着 #authorLogsView 一起收（隐藏期间不算曝光，IntersectionObserver 天然不触发）
+  if (authorTabState.tab !== 'logs') { box.style.display = 'none'; return; }
+  const total = authorLogsCache.length;
+  const has = total > 0;
+  // 12-03 17:08 站长补图拍板：写作入口整卡挪到主页右栏（#alogSideCard），
+  // 日志 tab 主内容区不再留第二张卡 / 第二个按钮——同屏两张写作卡被吐槽「俩版块啥意思」。
+  // 本人右栏常驻这张卡；访客空日志仍给一句说明，但不放写作按钮。
+  // 多篇只露最近两篇：日志 tab 里可以展开全部，但默认不让几十篇长文铺满首屏
+  const shown = authorLogsShowAll ? authorLogsCache : authorLogsCache.slice(0, 2);
+  box.innerHTML = `
+    <div class="alog-head">
+      <b class="alog-title">${ic('edit', 15)} 造梦日志${has ? `<span class="alog-count">${total} 篇</span>` : ''}</b>
+    </div>
+    ${has ? shown.map(alogCardHtml).join('') + (total > 2
+      ? `<button type="button" class="alog-all" data-alog-all>${authorLogsShowAll ? '收起，只看最近两篇' : `查看全部 ${total} 篇日志`}</button>`
+      : '') : authorLogsIsMe ? '' : `
+      <div class="alog-card alog-empty">
+        <span class="alog-empty-ico">${ic('edit', 22)}</span>
+        <p class="alog-empty-title">这位作者还没写日志</p>
+        <p class="alog-empty-sub">等 TA 记下造梦路上的坑和决定，这里就能看到。</p>
+      </div>`}`;
+  box.style.display = '';
+  const all = box.querySelector('[data-alog-all]');
+  if (all) all.onclick = () => { authorLogsShowAll = !authorLogsShowAll; paintAuthorLogs(); };
+  box.querySelectorAll('[data-alog-edit]').forEach(b => {
+    b.onclick = () => { const l = authorLogsCache.find(x => x.id === b.dataset.alogEdit); if (l) openLogComposer(l); };
+  });
+  box.querySelectorAll('[data-alog-del]').forEach(b => {
+    b.onclick = () => { const l = authorLogsCache.find(x => x.id === b.dataset.alogDel); if (l) alogConfirmDelete(l); };
+  });
+  // 展开/收起只切当前这张卡，不整块重绘——重绘会让页面轻微跳一下
+  box.querySelectorAll('[data-alog-more]').forEach(b => {
+    b.onclick = () => {
+      const id = b.dataset.alogMore;
+      const card = b.closest('.alog-card');
+      const wrap = card && card.querySelector('.alog-body-wrap');
+      if (!wrap) return;
+      const opening = wrap.classList.contains('is-clamped');
+      wrap.classList.toggle('is-clamped', !opening);
+      b.textContent = opening ? '收起' : '展开全文';
+      b.setAttribute('aria-expanded', opening ? 'true' : 'false');
+      if (opening) authorLogsExpanded.add(id); else authorLogsExpanded.delete(id);
+    };
+  });
+}
+
+// 写作弹窗：标题（可不填）+ 正文 + 插图。插图走 /api/uploads/intro（类型/大小/内容安全闸都在那里），
+// 成功后在光标处插一行 ![图](/uploads/x.jpg)，渲染时图就落在那一段的位置。
+function alogCountImgs(text) {
+  return (String(text || '').match(/!\[[^\]]*\]\(\/uploads\//g) || []).length;
+}
+
+function openLogComposer(editLog) {
+  if (!state.user) { openAuth('login'); return; }
+  if (!logComposerEl) {
+    logComposerEl = document.createElement('div');
+    logComposerEl.className = 'modal-mask';
+    document.body.appendChild(logComposerEl);
+    bindMaskClose(logComposerEl, () => hideModal(logComposerEl));
+  }
+  const isEdit = !!editLog;
+  logComposerEl.innerHTML = `
+    <div class="modal alog-composer">
+      <button type="button" class="close-btn" aria-label="关闭">×</button>
+      <h3 class="alog-cp-title">${isEdit ? '编辑日志' : '写造梦日志'}</h3>
+      <p class="alog-cp-hint">空一行分段，单个回车只换行 · 「插图」插在光标处，最多 4 张 · 发布后主页访客都能看到，随时可改</p>
+      <input class="alog-cp-input" id="alogCpTitle" maxlength="60" placeholder="标题（可不填）" value="${isEdit ? escapeHtml(editLog.title || '') : ''}">
+      <textarea class="alog-cp-text" id="alogCpBody" maxlength="8000" placeholder="今天造了什么、遇到什么问题、下一步打算…">${isEdit ? escapeHtml(editLog.body || '') : ''}</textarea>
+      <div class="alog-cp-bar">
+        <button type="button" class="alog-cp-img" id="alogCpImgBtn">${ic('image', 14)}<span id="alogCpImgTxt">插图</span></button>
+        <input type="file" id="alogCpFile" accept="image/jpeg,image/png,image/gif,image/webp" hidden>
+        <span class="alog-cp-count" id="alogCpCount"></span>
+        <span class="alog-cp-words" id="alogCpWords">0 字</span>
+        <button type="button" class="btn-primary" id="alogCpSave">${isEdit ? '保存' : '发布'}</button>
+      </div>
+    </div>`;
+  const ta = logComposerEl.querySelector('#alogCpBody');
+  const countEl = logComposerEl.querySelector('#alogCpCount');
+  const wordsEl = logComposerEl.querySelector('#alogCpWords');
+  const syncCount = () => {
+    const n = alogCountImgs(ta.value);
+    if (countEl) countEl.textContent = n ? `已插图 ${n}/4` : '';
+    if (wordsEl) {
+      // 按字符数（不是字节）算，emoji 也只算一个字，和服务端 body.length 的口径接近
+      const len = Array.from(ta.value.replace(/\r\n?/g, '\n')).length;
+      wordsEl.textContent = len ? `${len} 字` : '0 字';
+      wordsEl.classList.toggle('is-near', len >= 7600);
+    }
+  };
+  syncCount();
+  if (ta) ta.addEventListener('input', syncCount);
+  const fileInput = logComposerEl.querySelector('#alogCpFile');
+  const imgBtn = logComposerEl.querySelector('#alogCpImgBtn');
+  if (imgBtn && fileInput) {
+    imgBtn.onclick = () => {
+      const n = alogCountImgs(ta.value);
+      if (n >= 4) { showToast('一篇日志最多插 4 张图', 1800, 'err'); return; }
+      fileInput.value = '';
+      fileInput.click();
+    };
+    fileInput.onchange = async () => {
+      const f = fileInput.files && fileInput.files[0];
+      if (!f || !ta || imgBtn.disabled) return;
+      imgBtn.disabled = true;
+      const imgTxt = logComposerEl.querySelector('#alogCpImgTxt');
+      const prev = imgTxt ? imgTxt.textContent : '';
+      if (imgTxt) imgTxt.textContent = '上传中…';
+      try {
+        const fd = new FormData();
+        fd.append('file', f);
+        const r = await fetch('/api/uploads/intro', { method: 'POST', body: fd });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.url) throw new Error(d.error || '上传失败');
+        if (alogCountImgs(ta.value) >= 4) { showToast('一篇日志最多插 4 张图', 1800, 'err'); return; }
+        const pos = ta.selectionStart == null ? ta.value.length : ta.selectionStart;
+        ta.setRangeText((pos ? '\n' : '') + '![图](' + d.url + ')\n', pos, ta.selectionEnd == null ? pos : ta.selectionEnd, 'end');
+        ta.focus();
+        syncCount();
+      } catch (e) {
+        showToast(e.message || '图片上传失败，请重试', 2400, 'err');
+      } finally {
+        imgBtn.disabled = false;
+        if (imgTxt) imgTxt.textContent = prev;
+      }
+    };
+  }
+  const saveBtn = logComposerEl.querySelector('#alogCpSave');
+  if (saveBtn) {
+    saveBtn.onclick = async () => {
+      const title = (logComposerEl.querySelector('#alogCpTitle') || {}).value || '';
+      const body = ta ? ta.value : '';
+      if (!body.trim()) { showToast('先写点什么吧', 1800, 'err'); return; }
+      if (saveBtn.disabled) return;
+      saveBtn.disabled = true;
+      const prev = saveBtn.textContent;
+      saveBtn.textContent = '保存中…';
+      try {
+        const r = await fetch(isEdit ? '/api/creator-logs/' + encodeURIComponent(editLog.id) : '/api/creator-logs', {
+          method: isEdit ? 'PUT' : 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title, body })
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || d.error) throw new Error(d.error || '保存失败，请重试');
+        hideModal(logComposerEl);
+        showToast(isEdit ? '日志已更新' : '日志已发布', 1600, 'ok');
+        refreshAuthorLogs();
+      } catch (e) {
+        showToast(e.message || '保存失败，请重试', 2400, 'err');
+      } finally {
+        saveBtn.disabled = false;
+        saveBtn.textContent = prev;
+      }
+    };
+  }
+  logComposerEl.querySelector('.close-btn').onclick = () => hideModal(logComposerEl);
+  showModal(logComposerEl);
+}
+
+// 删除确认：自定义弹窗（全站不用 confirm/prompt）
+function alogConfirmDelete(log) {
+  if (!logConfirmEl) {
+    logConfirmEl = document.createElement('div');
+    logConfirmEl.className = 'modal-mask';
+    document.body.appendChild(logConfirmEl);
+    bindMaskClose(logConfirmEl, () => hideModal(logConfirmEl));
+  }
+  const label = (log.title || String(log.body || '').replace(/\s+/g, ' ').trim().slice(0, 40)) || '这篇日志';
+  logConfirmEl.innerHTML = `
+    <div class="modal alog-confirm">
+      <h3 class="alog-cf-title">删除这篇日志？</h3>
+      <p class="alog-cf-sub">「${escapeHtml(label)}」删除后不可恢复。</p>
+      <div class="alog-cf-row">
+        <button type="button" class="alog-cf-no" id="alogDelNo">先留着</button>
+        <button type="button" class="alog-cf-yes" id="alogDelYes">删除</button>
+      </div>
+    </div>`;
+  const no = logConfirmEl.querySelector('#alogDelNo');
+  const yes = logConfirmEl.querySelector('#alogDelYes');
+  if (no) no.onclick = () => hideModal(logConfirmEl);
+  if (yes) {
+    yes.onclick = async () => {
+      if (yes.disabled) return;
+      yes.disabled = true;
+      try {
+        const r = await fetch('/api/creator-logs/' + encodeURIComponent(log.id), { method: 'DELETE' });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || d.error) throw new Error(d.error || '删除失败');
+        hideModal(logConfirmEl);
+        authorLogsExpanded.delete(log.id);
+        showToast('已删除', 1500, 'ok');
+        refreshAuthorLogs();
+      } catch (e) {
+        showToast(e.message || '删除失败，请重试', 2400, 'err');
+      } finally {
+        yes.disabled = false;
+      }
+    };
+  }
+  showModal(logConfirmEl);
+}
+
+// 通用动作弹层：编辑主页 / 全部功能共用一张（都是「一列可点的行」，没必要写两套）
+let auSheetEl = null;
+function openAuthorActionSheet(title, items) {
+  if (!auSheetEl) {
+    auSheetEl = document.createElement('div');
+    auSheetEl.className = 'modal-mask';
+    document.body.appendChild(auSheetEl);
+    bindMaskClose(auSheetEl, () => hideModal(auSheetEl));
+  }
+  auSheetEl.innerHTML = `
+    <div class="modal au-sheet">
+      <button type="button" class="close-btn" aria-label="关闭">×</button>
+      <h3 class="au-sheet-title">${escapeHtml(title)}</h3>
+      <div class="au-sheet-list">${items.map((it, i) => `
+        <button type="button" class="au-sheet-row" data-aureg="${i}">
+          <span class="au-sheet-ico">${ic(it.icon || 'arrowout', 18)}</span>
+          <span class="au-sheet-main"><b>${escapeHtml(it.label)}</b>${it.sub ? `<i>${escapeHtml(it.sub)}</i>` : ''}</span>
+          ${it.badge ? `<span class="au-sheet-badge">${it.badge}</span>` : ''}
+          ${it.sw ? `<span class="au-sw${it.swOn() ? ' on' : ''}" aria-hidden="true"><i></i></span>` : `<span class="au-sheet-more">›</span>`}
+        </button>`).join('')}</div>
+    </div>`;
+  auSheetEl.querySelector('.close-btn').onclick = () => hideModal(auSheetEl);
+  auSheetEl.querySelectorAll('[data-aureg]').forEach(btn => {
+    btn.onclick = () => {
+      const it = items[Number(btn.dataset.aureg)];
+      if (!it) return;
+      if (it.sw) { toggleAuSheetSwitch(btn, it); return; } // 开关行当场拨，不关弹层
+      hideModal(auSheetEl);
+      if (typeof it.on === 'function') it.on();
+    };
+  });
+  showModal(auSheetEl);
+}
+
+// 弹层里的行内开关：先按结果重画（拨了就有反应），请求失败再弹回原状态，别让眼前的开关和账号里存的说不一致
+async function toggleAuSheetSwitch(btn, it) {
+  const sw = btn.querySelector('.au-sw');
+  const sub = btn.querySelector('.au-sheet-main i');
+  const prev = !!it.swOn();
+  const next = !prev;
+  if (sw) sw.classList.toggle('on', next);
+  if (sub && it.swSub) sub.textContent = it.swSub(next);
+  btn.disabled = true;
+  try {
+    await it.onSwitch(next);
+  } catch (e) {
+    if (sw) sw.classList.toggle('on', prev);
+    if (sub && it.swSub) sub.textContent = it.swSub(prev);
+    showToast(e.message || '没能保存，稍后再试', 2400, 'err');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// 「编辑主页」（2026-11-25 改版）：原来头像/昵称/地址/介绍/链接各弹一个窗，现在收成一张表单，
+// 一次填完、一个「保存」。只有改动过的字段才会各自请求接口——昵称 7 天、个性地址 30 天的冷却
+// 是分开算的，一个字段被拒不该连累其他字段。头像仍是「选了就传」，文件上传没法跟文字一起提交。
+let editHomeEl = null;
+let ehShowWorks = true;      // 表单里的「主页作品」开关：true = 公开
+let ehComposing = false;     // 中文输入法组词中：这时的回车是选字，不是提交
+let ehSlugTimer = null;
+let ehSlugSeq = 0;
+let EH_AVA_BUSY = false;
+const EH_BIO_LIMIT = 100;
+const EH_LINKS_PH = [
+  'https://github.com/你的名字',
+  'https://www.zhihu.com/people/你的名字',
+  'https://juejin.cn/user/…'
+];
+
+function openAuthorEditSheet() {
+  if (!state.user) { openAuth('login'); return; }
+  const u = state.user;
+  const ls = (Array.isArray(u.links) ? u.links : []).map(l => l.url);
+  ehShowWorks = u.hideWorks !== true;
+  if (!editHomeEl) {
+    editHomeEl = document.createElement('div');
+    editHomeEl.className = 'modal-mask';
+    document.body.appendChild(editHomeEl);
+    bindMaskClose(editHomeEl, () => hideModal(editHomeEl));
+  }
+  editHomeEl.innerHTML = `
+    <div class="modal eh-modal">
+      <button type="button" class="close-btn" aria-label="关闭">×</button>
+      <h3 class="eh-title">编辑主页</h3>
+      <p class="eh-hint">这些内容会显示在别人打开的你的作者主页上；改完点底部「保存」。</p>
+      <form class="eh-form" id="ehForm" novalidate>
+        <div class="eh-ava">
+          <span class="author-avatar" id="ehAvaPreview"></span>
+          <div class="eh-ava-side">
+            <div class="ava-actions eh-ava-btns" id="ehAvaBtns">
+              <label class="btn-ghost ava-btn" for="ehAvaFile">上传图片</label>
+              <input type="file" id="ehAvaFile" accept="image/*" hidden />
+              <button type="button" class="btn-ghost ava-btn" id="ehAvaGh">用 GitHub 头像</button>
+            </div>
+            <button type="button" class="ava-reset" id="ehAvaReset" style="display:none">恢复首字母</button>
+            <p class="nick-msg" id="ehAvaMsg"></p>
+          </div>
+        </div>
+
+        <div class="eh-field">
+          <label class="nick-label" for="ehNick">昵称 <span class="eh-opt">2–16 个字，留空显示账号名</span></label>
+          <input id="ehNick" class="nick-input" maxlength="16" autocomplete="off"
+                 placeholder="例如：做小程序的老张" value="${escapeHtml(u.nickname || '')}" />
+          <p class="nick-msg" id="ehNickMsg"></p>
+        </div>
+
+        <div class="eh-field">
+          <label class="nick-label" for="ehSlug">个性地址</label>
+          <div class="slug-field">
+            <span class="slug-prefix" aria-hidden="true">/u/</span>
+            <input id="ehSlug" class="nick-input slug-input" maxlength="20" autocomplete="off"
+                   autocapitalize="off" spellcheck="false" placeholder="你的名字，比如 lin"
+                   value="${escapeHtml(u.slug || '')}" />
+          </div>
+          <p class="nick-msg" id="ehSlugMsg"></p>
+        </div>
+
+        <div class="eh-field">
+          <label class="nick-label" for="ehBio">个人介绍</label>
+          <div class="bio-box">
+            <textarea id="ehBio" class="bio-inp" maxlength="${EH_BIO_LIMIT}" rows="3"
+              placeholder="请填写职业技能、擅长的事情、兴趣爱好等">${escapeHtml(u.bio || '')}</textarea>
+            <span class="bio-count" id="ehBioCount"></span>
+          </div>
+          <p class="nick-msg" id="ehBioMsg"></p>
+        </div>
+
+        <div class="eh-field">
+          <label class="nick-label">我的链接 <span class="eh-opt">最多 3 个，只认 GitHub / 知乎 / 掘金 / V2EX / 微博</span></label>
+          <div class="links-rows">${[0, 1, 2].map(i => `
+            <input class="links-inp eh-link-inp" type="url" inputmode="url" autocomplete="off" spellcheck="false"
+              placeholder="${EH_LINKS_PH[i]}" value="${escapeHtml(ls[i] || '')}" />`).join('')}
+          </div>
+          <p class="nick-msg" id="ehLinksMsg"></p>
+        </div>
+
+        <div class="eh-switch">
+          <div class="eh-switch-txt">
+            <b>主页作品</b>
+            <span id="ehWorksSub"></span>
+          </div>
+          <button type="button" class="au-sw" id="ehWorksSw" role="switch" aria-checked="true"><i></i></button>
+        </div>
+
+        <div class="eh-foot">
+          <p class="nick-msg eh-form-msg" id="ehMsg"></p>
+          <button type="submit" class="btn-primary eh-save" id="ehSave">保存</button>
+        </div>
+      </form>
+    </div>`;
+  const el = sel => editHomeEl.querySelector(sel);
+  editHomeEl.querySelector('.close-btn').onclick = () => hideModal(editHomeEl);
+
+  // 头像：三个来源都当场生效（不等表单保存）
+  ehPaintAva();
+  el('#ehAvaFile').onchange = onEhAvaFile;
+  el('#ehAvaGh').onclick = () => {
+    if (!(state.user && state.user.github)) {
+      return ehAvaMsg('这个账号还没绑 GitHub——去「账号设置」绑一下就能用', 'err');
+    }
+    ehSaveAvatar('/api/me/avatar/github', { method: 'POST' }, '正在从 GitHub 取头像…', '已换成 GitHub 头像');
+  };
+  el('#ehAvaReset').onclick = () => ehSaveAvatar('/api/me/avatar/reset', { method: 'POST' }, '恢复中…', '已恢复名字首字');
+
+  // 个性地址：输入即规范化，并防抖查重
+  const slugInp = el('#ehSlug');
+  slugInp.oninput = () => {
+    slugInp.value = slugInp.value.toLowerCase().replace(/[^a-z0-9-]/g, '');
+    ehScheduleSlugCheck();
+  };
+
+  // 个人介绍字数
+  const bioInp = el('#ehBio');
+  const paintBioCount = () => { el('#ehBioCount').textContent = `${bioInp.value.length}/${EH_BIO_LIMIT}`; };
+  bioInp.oninput = paintBioCount;
+  paintBioCount();
+
+  // 主页作品开关：先只改本地状态，保存时才提交
+  el('#ehWorksSw').onclick = () => { ehShowWorks = !ehShowWorks; ehPaintSwitch(); };
+  ehPaintSwitch();
+
+  // 组词中的回车不提交（和「修改昵称」同一个坑）
+  const form = el('#ehForm');
+  form.addEventListener('compositionstart', () => { ehComposing = true; });
+  form.addEventListener('compositionend', () => { setTimeout(() => { ehComposing = false; }, 0); });
+  form.onsubmit = e => {
+    e.preventDefault();
+    if (!ehComposing) submitAuthorEditForm();
+  };
+
+  // 个性地址当前状态一行话
+  if (!u.slugEligible) ehMsg('ehSlugMsg', '发布至少 1 件已上线的作品后就能设置个性地址');
+  else if (u.slugNextAt && Date.now() < u.slugNextAt) ehMsg('ehSlugMsg', slugCooldownText(u.slugNextAt));
+  else ehMsg('ehSlugMsg', `当前地址：${location.host}/u/${u.slug || u.id}`);
+
+  showModal(editHomeEl);
+}
+
+function ehMsg(id, text, kind) {
+  const el = editHomeEl && editHomeEl.querySelector('#' + id);
+  if (!el) return;
+  el.textContent = text || '';
+  el.className = (id === 'ehMsg' ? 'nick-msg eh-form-msg' : 'nick-msg') + (kind ? ' ' + kind : '');
+}
+
+// 主页作品开关的视觉：只在保存成功或用户拨动时重画
+function ehPaintSwitch() {
+  const sw = editHomeEl && editHomeEl.querySelector('#ehWorksSw');
+  const sub = editHomeEl && editHomeEl.querySelector('#ehWorksSub');
+  if (!sw || !sub) return;
+  sw.classList.toggle('on', ehShowWorks);
+  sw.setAttribute('aria-checked', ehShowWorks ? 'true' : 'false');
+  sub.textContent = ehShowWorks ? '公开：访客能看到你的全部作品' : '已对访客隐藏：别人只看得到档案';
+}
+
+async function ehPost(url, body) {
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || '保存失败，稍后再试');
+  return d;
+}
+
+// 查重防抖 400ms：seq 丢弃过期响应，打字快时旧结果不能盖掉新结果
+function ehScheduleSlugCheck() {
+  const inp = editHomeEl && editHomeEl.querySelector('#ehSlug');
+  if (!inp) return;
+  const u = state.user || {};
+  const val = inp.value.trim();
+  clearTimeout(ehSlugTimer);
+  if (!val) { ehMsg('ehSlugMsg', `未设置，作者页还是 /u/${u.slug || u.id}`); return; }
+  if (val === (u.slug || '')) { ehMsg('ehSlugMsg', '这就是你现在的地址'); return; }
+  if (val.length < 4) { ehMsg('ehSlugMsg', '至少 4 位', 'err'); return; }
+  if (!u.slugEligible) { ehMsg('ehSlugMsg', '发布至少 1 件已上线的作品后就能设置个性地址', 'err'); return; }
+  ehMsg('ehSlugMsg', '检查中…');
+  const seq = ++ehSlugSeq;
+  ehSlugTimer = setTimeout(async () => {
+    try {
+      const r = await fetch('/api/me/slug/check?slug=' + encodeURIComponent(val), { cache: 'no-store' });
+      const d = await r.json().catch(() => ({}));
+      if (seq !== ehSlugSeq) return;
+      if (d.ok) ehMsg('ehSlugMsg', `${location.host}/u/${d.slug} 可以用`, 'ok');
+      else ehMsg('ehSlugMsg', d.error || '这个地址不能用', 'err');
+    } catch {
+      // 网络抖动不拦人：保存时服务端还会再判一次
+      if (seq === ehSlugSeq) ehMsg('ehSlugMsg', '');
+    }
+  }, 400);
+}
+
+async function submitAuthorEditForm() {
+  if (!state.user || !editHomeEl) return;
+  const el = sel => editHomeEl.querySelector(sel);
+  const u = state.user;
+  const jobs = [];   // { msg: 该字段的提示容器, run: 实际请求 }
+
+  // 昵称：留空 = 恢复默认（显示账号名），不受冷却限制
+  const nick = el('#ehNick').value.trim();
+  if (nick !== (u.nickname || '')) {
+    if (nick && nick.length < 2) { ehMsg('ehNickMsg', '昵称至少 2 个字', 'err'); return; }
+    jobs.push({ msg: 'ehNickMsg', run: async () => {
+      const d = await ehPost('/api/me/nickname', { nickname: nick });
+      u.nickname = d.nickname || '';
+    } });
+  }
+
+  // 个性地址：空 = 取消；非空至少 4 位，且要有作品
+  const slugVal = el('#ehSlug').value.trim().toLowerCase();
+  const oldSlug = u.slug || '';
+  if (slugVal !== oldSlug) {
+    if (slugVal && slugVal.length < 4) { ehMsg('ehSlugMsg', '个性地址至少 4 位', 'err'); return; }
+    if (slugVal && !u.slugEligible) { ehMsg('ehSlugMsg', '发布至少 1 件已上线的作品后就能设置个性地址', 'err'); return; }
+    if (u.slugNextAt && Date.now() < u.slugNextAt) { ehMsg('ehSlugMsg', slugCooldownText(u.slugNextAt), 'err'); return; }
+    jobs.push({ msg: 'ehSlugMsg', run: async () => {
+      const d = await ehPost('/api/me/slug', { slug: slugVal });
+      u.slug = d.slug || '';
+      u.slugPath = d.path || '';
+      u.slugNextAt = d.slugNextAt || 0;
+      // 正停在自己的作者页：地址栏换成新门牌号（replaceState，不在历史里留旧地址）
+      const ref = location.pathname.startsWith('/u/') ? decodeURIComponent(location.pathname.slice(3)) : '';
+      if (d.path && ref && (ref === u.id || ref === u.username || ref === oldSlug)) {
+        history.replaceState({}, '', d.path);
+      }
+    } });
+  }
+
+  // 个人介绍
+  const bio = el('#ehBio').value.trim();
+  if (bio !== (u.bio || '')) {
+    if (bio.length > EH_BIO_LIMIT) { ehMsg('ehBioMsg', `最多 ${EH_BIO_LIMIT} 个字`, 'err'); return; }
+    jobs.push({ msg: 'ehBioMsg', run: async () => {
+      const d = await ehPost('/api/me/bio', { bio });
+      u.bio = d.bio || '';
+    } });
+  }
+
+  // 我的链接：三个通用槽位，空槽不提交
+  const links = Array.from(editHomeEl.querySelectorAll('.eh-link-inp')).map(i => i.value.trim()).filter(Boolean);
+  const oldLinks = (Array.isArray(u.links) ? u.links : []).map(l => l.url);
+  if (links.join('\n') !== oldLinks.join('\n')) {
+    jobs.push({ msg: 'ehLinksMsg', run: async () => {
+      const d = await ehPost('/api/me/links', { links });
+      u.links = Array.isArray(d.links) ? d.links : [];
+    } });
+  }
+
+  // 主页作品开关：接口参数要的是 hideWorks，语义和「公开」相反
+  if (ehShowWorks !== (u.hideWorks !== true)) {
+    jobs.push({ msg: 'ehMsg', run: async () => {
+      const d = await ehPost('/api/me/hide-works', { on: !ehShowWorks });
+      u.hideWorks = d.hideWorks === true;
+    } });
+  }
+
+  if (!jobs.length) { ehMsg('ehMsg', '没有改动'); return; }
+
+  const btn = el('#ehSave');
+  btn.disabled = true;
+  btn.textContent = '保存中…';
+  const failed = [];
+  for (const job of jobs) {
+    try { await job.run(); }
+    catch (e) {
+      failed.push(job);
+      ehMsg(job.msg, e.message || '保存失败，稍后再试', 'err');
+      // 开关没存进去就拨回原位，别让眼前的状态和账号里存的说不一致
+      if (job.msg === 'ehMsg') { ehShowWorks = u.hideWorks !== true; ehPaintSwitch(); }
+    }
+  }
+  btn.disabled = false;
+  btn.textContent = '保存';
+  if (failed.length) {
+    ehMsg('ehMsg', `有 ${failed.length} 项没保存成功，看看上面的提示`, 'err');
+    return;
+  }
+  hideModal(editHomeEl);
+  showToast('主页信息已更新', undefined, 'ok');
+  refreshAfterProfileEdit();
+}
+
+// 保存后要刷新的地方：顶栏、主页作品隐藏提示条、当前页（作品列表/设置/我的/作者页）
+function refreshAfterProfileEdit() {
+  renderAuthBox();
+  paintAuthorHideStrip();
+  if (location.pathname === '/') loadWorks();
+  if (location.pathname === '/settings') renderSettingsPage();
+  if (location.pathname === '/me') renderMePage();
+  if (location.pathname.startsWith('/u/')) loadAuthor(decodeURIComponent(location.pathname.slice(3)));
+}
+
+// ---- 表单里的头像（不关弹窗，所以不复用独立头像弹窗那套 DOM）----
+function ehAvaMsg(text, kind) {
+  const el = editHomeEl && editHomeEl.querySelector('#ehAvaMsg');
+  if (!el) return;
+  el.textContent = text || '';
+  el.className = 'nick-msg' + (kind ? ' ' + kind : '');
+}
+
+function ehPaintAva() {
+  const u = state.user || {};
+  const pv = editHomeEl && editHomeEl.querySelector('#ehAvaPreview');
+  paintAvatar(pv, u.nickname || u.username || '', u.avatar);
+  const gh = editHomeEl && editHomeEl.querySelector('#ehAvaGh');
+  if (gh) {
+    gh.style.display = (state.providers && state.providers.github) ? '' : 'none';
+    gh.textContent = u.avatarSrc === 'github' ? '重新取一次 GitHub 头像' : '用 GitHub 头像';
+  }
+  const rs = editHomeEl && editHomeEl.querySelector('#ehAvaReset');
+  if (rs) rs.style.display = u.avatar ? '' : 'none';
+}
+
+function onEhAvaFile(e) {
+  const f = e.target.files && e.target.files[0];
+  e.target.value = '';   // 清掉 value：同一个文件改完再选一次也要能触发 change
+  if (!f || EH_AVA_BUSY) return;
+  if (!/^image\//.test(f.type || '')) return ehAvaMsg('只能选图片文件', 'err');
+  if (f.size > 8 * 1024 * 1024) return ehAvaMsg('图片不能超过 8MB，先压一下再传', 'err');
+  const fd = new FormData();
+  fd.append('avatar', f);
+  ehSaveAvatar('/api/me/avatar', { method: 'POST', body: fd }, '上传中…', '头像已更新');
+}
+
+async function ehSaveAvatar(url, init, pendingText, doneText) {
+  if (EH_AVA_BUSY) return;
+  EH_AVA_BUSY = true;
+  const pv = editHomeEl && editHomeEl.querySelector('#ehAvaPreview');
+  const btns = editHomeEl && editHomeEl.querySelector('#ehAvaBtns');
+  if (pv) pv.classList.add('is-busy');
+  if (btns) btns.classList.add('is-busy');
+  ehAvaMsg(pendingText, 'busy');
+  try {
+    const r = await fetch(url, init);
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { ehAvaMsg(d.error || '保存失败，稍后再试', 'err'); return; }
+    state.user.avatar = d.avatar || '';
+    state.user.avatarSrc = d.avatarSrc || '';
+    state.user.avatarSrcLabel = d.avatarSrcLabel || '';
+    ehPaintAva();
+    afterAvatarChange();
+    ehAvaMsg(doneText || '头像已更新', 'ok');
+  } catch {
+    ehAvaMsg('网络异常，稍后再试', 'err');
+  } finally {
+    EH_AVA_BUSY = false;
+    if (pv) pv.classList.remove('is-busy');
+    if (btns) btns.classList.remove('is-busy');
+  }
+}
+
+// ---- 主页背景皮肤（2026-11-14）----
+// 三十一种背景，分「星空」「别样」「质感」「壁纸」四组：key 是服务端白名单里的那个，name 只给人看，
+// group 决定弹层里的分组小标题。壁纸组前六套是纯 CSS 景，后五套是站长提供的实景图片（style.css 里 .hs-*）。
+// 存在账号上（user.heroSkin），访客进作者主页看到的是同一种；没挑过 = 默认流星。
+const HERO_SKINS = [
+  { key: 'meteor', name: '流星', group: '星空' },
+  { key: 'dots', name: '星点', group: '星空' },
+  { key: 'galaxy', name: '银河', group: '星空' },
+  { key: 'aurora', name: '极光', group: '星空' },
+  { key: 'trail', name: '星轨', group: '星空' },
+  { key: 'deep', name: '深空', group: '星空' },
+  { key: 'dawn', name: '晨光', group: '别样' },
+  { key: 'rain', name: '雨幕', group: '别样' },
+  { key: 'neon', name: '霓虹', group: '别样' },
+  { key: 'ocean', name: '海面', group: '别样' },
+  { key: 'paper', name: '纸韵', group: '别样' },
+  { key: 'dune', name: '沙丘', group: '别样' },
+  { key: 'mist', name: '雾山', group: '质感' },
+  { key: 'candy', name: '糖纸', group: '质感' },
+  { key: 'film', name: '胶片', group: '质感' },
+  { key: 'snow', name: '雪原', group: '质感' },
+  { key: 'sakura', name: '樱花', group: '质感' },
+  { key: 'window', name: '雨窗', group: '质感' },
+  { key: 'vinyl', name: '唱片', group: '质感' },
+  { key: 'grid', name: '稿纸', group: '质感' },
+  { key: 'lake', name: '暮湖', group: '壁纸' },
+  { key: 'cloud', name: '云海', group: '壁纸' },
+  { key: 'forest', name: '林间', group: '壁纸' },
+  { key: 'peak', name: '雪山', group: '壁纸' },
+  { key: 'ink', name: '水墨', group: '壁纸' },
+  { key: 'moon', name: '月夜', group: '壁纸' },
+  { key: 'catnap', name: '猫眠', group: '壁纸' },
+  { key: 'meadow', name: '绿野', group: '壁纸' },
+  { key: 'pasture', name: '牧场', group: '壁纸' },
+  { key: 'snowpalace', name: '雪宫', group: '壁纸' },
+  { key: 'vortex', name: '漩涡', group: '壁纸' }
+];
+const HERO_SKIN_DEFAULT = 'meteor';
+let authorSkin = HERO_SKIN_DEFAULT;
+
+// 整站壁纸（2026-11-28）：登录用户自己挑，账号级保存；和「落笔成画 → 设为壁纸」的透明墨层共用一个槽位。
+// 图片就是皮肤壁纸组那 5 张，直接复用 /wallpapers/<key>.png，不另存一份。
+const SITE_WALLPAPERS = [
+  { key: 'catnap', name: '猫眠' }, { key: 'meadow', name: '绿野' },
+  { key: 'pasture', name: '牧场' }, { key: 'snowpalace', name: '雪宫' },
+  { key: 'vortex', name: '漩涡' }
+];
+let SITE_WALL_KEY = '';
+let paintWpActive = false;      // 落笔成画那张透明墨层是否铺着
+let clearPaintWpFn = null;      // setupInstall 里注册，供整站壁纸互斥调用
+let siteWallModalEl = null;
+
+// 换皮肤只动一个类名：.band-skin 提供定位/裁切，.hs-* 提供背景和动效（见 style.css）
+function paintBandSkin(key) {
+  const k = HERO_SKINS.some(s => s.key === key) ? key : HERO_SKIN_DEFAULT;
+  authorSkin = k;
+  const band = $('authorBand');
+  if (!band) return;
+  band.className = 'author-hero-band band-skin hs-' + k;
+  // 新皮肤淡入一下，别在眼前硬切；同一张皮肤重设时也只播这一次
+  if (!motionOff()) {
+    band.classList.remove('is-swapping');
+    void band.offsetWidth;
+    band.classList.add('is-swapping');
+    clearTimeout(band._skinSwapTimer);
+    band._skinSwapTimer = setTimeout(() => band.classList.remove('is-swapping'), 460);
+  }
+}
+
+// ---- 整站壁纸：账号级，铺在所有页面内容底下 ----
+function siteWallNameOf(key) {
+  const w = SITE_WALLPAPERS.find(x => x.key === key);
+  return w ? w.name : '';
+}
+function siteWallpaperLayer() {
+  let el = $('siteWallpaper');
+  if (!el) {
+    // SSR 页壳同样带这层；万一老缓存里没有，临时补一个，别让壁纸只在新模板生效
+    el = document.createElement('div');
+    el.id = 'siteWallpaper';
+    document.body.insertBefore(el, document.body.firstChild);
+  }
+  return el;
+}
+function syncWallpaperChrome() {
+  const unwall = $('paintUnwall');
+  if (unwall) unwall.hidden = !(SITE_WALL_KEY || paintWpActive);
+  const entry = $('siteWallEntry'), txt = $('siteWallEntryText');
+  if (entry) entry.classList.toggle('is-on', !!SITE_WALL_KEY);
+  if (txt) txt.textContent = SITE_WALL_KEY ? '壁纸：' + siteWallNameOf(SITE_WALL_KEY) : '换壁纸';
+}
+function applySiteWallpaper(key) {
+  const k = SITE_WALLPAPERS.some(w => w.key === key) ? key : '';
+  // 一个槽位只留一张：选了实景图就把落笔成画的墨层卸掉（它只在 localStorage 里）
+  if (k && paintWpActive && clearPaintWpFn) clearPaintWpFn();
+  SITE_WALL_KEY = k;
+  const layer = siteWallpaperLayer();
+  if (k) {
+    layer.style.backgroundImage = `url("/wallpapers/${k}.png")`;
+    layer.hidden = false;
+    document.body.classList.add('site-wallpaper');
+  } else {
+    layer.hidden = true; layer.style.backgroundImage = '';
+    document.body.classList.remove('site-wallpaper');
+  }
+  syncWallpaperChrome();
+  syncSiteWallPick();
+}
+function syncSiteWallPick() {
+  if (!siteWallModalEl) return;
+  siteWallModalEl.querySelectorAll('[data-wall]').forEach(b => {
+    const k = b.dataset.wall, on = k === SITE_WALL_KEY;
+    b.classList.toggle('is-on', on);
+    const nm = b.querySelector('.skin-name');
+    if (nm) nm.textContent = (on ? '✓ ' : '') + (k ? siteWallNameOf(k) : '无壁纸');
+  });
+}
+function openSiteWallpaperModal() {
+  if (!state.user) { openAuth('login'); return; }
+  if (!siteWallModalEl) {
+    siteWallModalEl = document.createElement('div');
+    siteWallModalEl.className = 'modal-mask';
+    document.body.appendChild(siteWallModalEl);
+    bindMaskClose(siteWallModalEl, () => hideModal(siteWallModalEl));
+  }
+  siteWallModalEl.innerHTML = `
+    <div class="modal skin-modal">
+      <button type="button" class="close-btn" aria-label="关闭">×</button>
+      <h3 class="links-title">整站壁纸</h3>
+      <p class="skin-modal-hint">挑一张铺在所有页面背后，只对你自己生效，换设备也跟着走；和「落笔成画」设的壁纸互斥。</p>
+      <div class="skin-group">
+        <div class="skin-group-t">图片壁纸</div>
+        <div class="skin-grid">
+          <button type="button" class="skin-item" data-wall=""><span class="skin-thumb wp-none">无</span><span class="skin-name">无壁纸</span></button>
+          ${SITE_WALLPAPERS.map(s => `
+            <button type="button" class="skin-item" data-wall="${s.key}">
+              <span class="skin-thumb hs-${s.key}"></span><span class="skin-name">${s.name}</span>
+            </button>`).join('')}
+        </div>
+      </div>
+    </div>`;
+  siteWallModalEl.querySelector('.close-btn').onclick = () => hideModal(siteWallModalEl);
+  siteWallModalEl.querySelectorAll('[data-wall]').forEach(btn => {
+    btn.onclick = () => saveSiteWallpaper(btn.dataset.wall);
+  });
+  syncSiteWallPick();
+  showModal(siteWallModalEl);
+}
+async function saveSiteWallpaper(key) {
+  if (!state.user) { openAuth('login'); return false; }
+  const prev = SITE_WALL_KEY;
+  applySiteWallpaper(key);   // 先眼前生效，保存失败再退回去
+  syncSiteWallPick();
+  try {
+    const r = await fetch('/api/me/site-wallpaper', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ wallpaper: key })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || '保存失败');
+    if (state.user) state.user.siteWallpaper = d.wallpaper || '';
+    saveMeSnapshot();
+    showToast(key ? '换好了，整站都是这张' : '壁纸取消了，换回原来的底', 1800, 'ok');
+    return true;
+  } catch (e) {
+    applySiteWallpaper(prev); syncSiteWallPick();
+    showToast(e.message || '没能保存，稍后再试', 2400, 'err');
+    return false;
+  }
+}
+
+let skinModalEl = null;
+function skinNameOf(key) {
+  const s = HERO_SKINS.find(x => x.key === key);
+  return s ? s.name : HERO_SKIN_DEFAULT;
+}
+// 弹层不关：换完还想再比一眼是常态，关掉再点进来就烦了
+function syncSkinPick() {
+  if (!skinModalEl) return;
+  skinModalEl.querySelectorAll('[data-skin]').forEach(b => {
+    const on = b.dataset.skin === authorSkin;
+    b.classList.toggle('is-on', on);
+    const nm = b.querySelector('.skin-name');
+    if (nm) nm.textContent = (on ? '✓ ' : '') + skinNameOf(b.dataset.skin);
+  });
+}
+
+function openSkinModal() {
+  if (!state.user) { openAuth('login'); return; }
+  if (!skinModalEl) {
+    skinModalEl = document.createElement('div');
+    skinModalEl.className = 'modal-mask';
+    document.body.appendChild(skinModalEl);
+    bindMaskClose(skinModalEl, () => hideModal(skinModalEl));
+  }
+  skinModalEl.innerHTML = `
+    <div class="modal skin-modal">
+      <button type="button" class="close-btn" aria-label="关闭">×</button>
+      <h3 class="links-title">换背景</h3>
+      <p class="skin-modal-hint">你挑的这一条会跟着主页走——访客看到的也是它。随时能换回来。</p>
+      ${[...new Set(HERO_SKINS.map(s => s.group))].map(g => `
+        <div class="skin-group">
+          <div class="skin-group-t">${g}</div>
+          <div class="skin-grid">${HERO_SKINS.filter(s => s.group === g).map(s => `
+            <button type="button" class="skin-item" data-skin="${s.key}">
+              <span class="skin-thumb hs-${s.key}"><i class="bs-m bs-m1"></i><i class="bs-m bs-m2"></i></span>
+              <span class="skin-name">${s.name}</span>
+            </button>`).join('')}</div>
+        </div>`).join('')}
+    </div>`;
+  skinModalEl.querySelector('.close-btn').onclick = () => hideModal(skinModalEl);
+  skinModalEl.querySelectorAll('[data-skin]').forEach(btn => {
+    btn.onclick = () => saveBandSkin(btn.dataset.skin);
+  });
+  syncSkinPick();
+  showModal(skinModalEl);
+}
+
+async function saveBandSkin(key) {
+  const prev = authorSkin;
+  paintBandSkin(key);
+  syncSkinPick();
+  try {
+    const r = await fetch('/api/me/hero-skin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ skin: key })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || '保存失败');
+    showToast('换好了，访客现在看到的就是这一条', 1800, 'ok');
+  } catch (e) {
+    paintBandSkin(prev);   // 没存上就退回去，别让眼前的和账号里的对不上
+    syncSkinPick();
+    showToast(e.message || '没能保存，稍后再试', 2400, 'err');
+  }
+}
+
+// ---- 外观主题（2026-11-24）----
+// 这是「我看站的方式」：存浏览器本地，不进账号；作者主页那套 heroSkin 是「别人看到的我」，两码事。
+// 换色只动 <html data-theme>：style.css 末尾的 html[data-theme] 块接管整站色板，默认（无属性）就是原来的紫。
+const SITE_THEMES = [
+  { key: '', name: '星梦紫', note: '默认', sw: ['#5b5bd6', '#eeeefc'] },
+  { key: 'ink', name: '墨蓝', note: '沉静一些', sw: ['#5b8ad6', '#eaf1fc'] },
+  { key: 'amber', name: '暖橙', note: '暖一些', sw: ['#d68a5b', '#fcf1e8'] },
+  { key: 'jade', name: '青绿', note: '清爽一些', sw: ['#5bd6a0', '#e8f8f0'] }
+];
+const SITE_THEME_KEY = 'dm_theme';
+function currentSiteTheme() {
+  return document.documentElement.getAttribute('data-theme') || '';
+}
+function applySiteTheme(key, quiet) {
+  const k = SITE_THEMES.some(t => t.key === key) ? key : '';
+  if (k) document.documentElement.setAttribute('data-theme', k);
+  else document.documentElement.removeAttribute('data-theme');
+  try { k ? localStorage.setItem(SITE_THEME_KEY, k) : localStorage.removeItem(SITE_THEME_KEY); } catch (e) {}
+  syncThemePick();
+  if (!quiet) showToast('已换成「' + (SITE_THEMES.find(t => t.key === k) || SITE_THEMES[0]).name + '」', 1600, 'ok');
+}
+let themeModalEl = null;
+function syncThemePick() {
+  if (!themeModalEl) return;
+  themeModalEl.querySelectorAll('[data-theme-pick]').forEach(b => {
+    const on = (b.dataset.themePick || '') === currentSiteTheme();
+    b.classList.toggle('is-on', on);
+    const nm = b.querySelector('.th-name');
+    if (nm) nm.textContent = (on ? '✓ ' : '') + b.dataset.themeName;
+  });
+}
+function openThemeModal() {
+  if (!themeModalEl) {
+    themeModalEl = document.createElement('div');
+    themeModalEl.className = 'modal-mask';
+    document.body.appendChild(themeModalEl);
+    bindMaskClose(themeModalEl, () => hideModal(themeModalEl));
+  }
+  themeModalEl.innerHTML = `
+    <div class="modal theme-modal">
+      <button type="button" class="close-btn" aria-label="关闭">×</button>
+      <h3 class="links-title">外观主题</h3>
+      <p class="skin-modal-hint">只在这台设备上生效，不影响别人看到的作者主页。随时能换回来。</p>
+      <div class="theme-grid">
+        ${SITE_THEMES.map(t => `
+          <button type="button" class="theme-item" data-theme-pick="${t.key}" data-theme-name="${t.name}">
+            <span class="theme-swatch" style="--sw-a:${t.sw[0]};--sw-b:${t.sw[1]}"><i></i><i></i><i></i></span>
+            <span class="th-name">${t.name}</span>
+            <span class="th-note">${t.note}</span>
+          </button>`).join('')}
+      </div>
+    </div>`;
+  themeModalEl.querySelector('.close-btn').onclick = () => hideModal(themeModalEl);
+  themeModalEl.querySelectorAll('[data-theme-pick]').forEach(b => {
+    b.onclick = () => applySiteTheme(b.dataset.themePick);
+  });
+  syncThemePick();
+  showModal(themeModalEl);
+}
+// 页脚那颗用 data 属性：openSiteInfo() 会克隆 .footer-inner，clone 不复制 onclick，
+// 跟公众号入口一样走 document 委托，弹窗里克隆的那份也点得开。
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-theme-open]');
+  if (b) openThemeModal();
+});
+
+// 「全部功能」：主页上放不下的入口都收在这里（不新造功能，全是已有入口的集合）
+function openAuthorMoreSheet() {
+  const unread = Number((state.user && state.user.unreadNotices) || 0);
+  const nb = (state.blocked || []).length, ub = (state.blockedUsers || []).length;
+  const rows = [
+    { icon: 'bell', label: '站内消息', sub: unread ? `${unread} 条未读` : '审核、评论、灯火通知都在这', badge: unread ? (unread > 99 ? '99+' : String(unread)) : '', on: openNotices },
+    { icon: 'chat', label: '私信', sub: '和作者一对一聊，不用留联系方式', on: () => openInbox() },
+    { icon: 'gift', label: '兑换码领灯火', sub: '有兑换码就填在这里', on: openGiftCode },
+    { icon: 'medal', label: '我的勋章', sub: '看看攒了几枚、还差什么', on: () => { location.href = '/medals'; } },
+    { icon: 'share', label: '邀请收录', sub: '拉朋友来投稿，双方都有灯火', on: () => { location.href = '/invite'; } },
+    { icon: 'chat', label: '造梦酒馆', sub: '闲聊、安利、找工具', on: () => navigate('/bar') },
+    { icon: 'block', label: '屏蔽管理', sub: (nb || ub) ? `已隐藏 ${nb} 件作品${ub ? ` · 拉黑 ${ub} 位作者` : ''}` : '还没有屏蔽任何作品', on: () => openBlockedList(nb ? 'works' : (ub ? 'users' : 'works')) },
+    { icon: 'palette', label: '外观主题', sub: '只在这台设备上生效，不影响作者主页', on: () => openThemeModal() },
+    { icon: 'gear', label: '账号设置', sub: '密码、绑定、消息提醒', on: () => navigate('/settings') },
+    { icon: 'logout', label: '退出登录', sub: '本机登录状态会清掉', on: doLogout }
+  ];
+  // 收口回内测时（dmBeta=false）把这一行摘掉，别让人点出一句「已关闭」
+  openAuthorActionSheet('全部功能', (state.user && state.user.dmBeta) ? rows : rows.filter(x => x.label !== '私信'));
+}
+
+// 「我的推荐」= 站长口中的「我的订单」：不在主页重造一份记录，直接落到 /promote 的「我的投放」区块
+let promoFocusMine = false;
+function goMyPromotions() {
+  if (!state.user) { openAuth('login'); return; }
+  promoFocusMine = true;
+  navigate('/promote');
+}
+
+// ---------- 右栏占位决策（2026-11-15 修横跳） ----------
+// 占位要「占对方向」：先占了右栏、接口回来发现没内容（失败 / 访客看无勋章作者）再收掉，
+// 左栏就从两栏宽跳回整页宽——站长看到的「右边加载不出来的时候页面还在跳」就是这一下。
+// 反过来，没占位结果真有勋章墙，扩栏也是跳。所以：
+// ① 本人的主页恒占位——「作品数据」卡是纯静态 HTML，不依赖这条接口，一定有内容；
+// ② 别人的主页按上次成功加载的结果决定（sessionStorage 记忆，刷新 / 换页都稳定）；
+// ③ 首次访问按「没有」处理：真有勋章时只会在第一次多一次扩栏，之后记忆生效不再跳。
+const RAIL_MEMO_KEY = 'dm_au_rail';
+function authorRailWillShow(isMine, name) {
+  if (isMine) return true;
+  try {
+    const m = JSON.parse(sessionStorage.getItem(RAIL_MEMO_KEY) || '{}');
+    return m[name] === true;
+  } catch { return false; }
+}
+function authorRailRemember(name, on) {
+  try {
+    const m = JSON.parse(sessionStorage.getItem(RAIL_MEMO_KEY) || '{}');
+    if (m[name] === on) return;
+    m[name] = on;
+    sessionStorage.setItem(RAIL_MEMO_KEY, JSON.stringify(m));
+  } catch { /* 隐私模式写不进就算了 */ }
+}
+// 右栏显隐的统一入口：占位条、右栏、has-side 三处必须同步动，散着写容易漏
+function authorRailShow(withSkel) {
+  if ($('authorSideSkel')) $('authorSideSkel').style.display = withSkel ? '' : 'none';
+  $('authorSide').style.display = '';
+  $('authorBody').classList.add('has-side');
+}
+function authorRailHide() {
+  if ($('authorSideSkel')) $('authorSideSkel').style.display = 'none';
+  $('authorSide').style.display = 'none';
+  $('authorBody').classList.remove('has-side');
+}
+
+async function loadAuthor(name) {
+  // URL 现在传的是账号 id 或作者自设的个性地址（老链接是账号名）：三种都认，认出「这是不是我自己的主页」
+  const isMine = !!(state.user && (state.user.id === name || state.user.username === name || state.user.slug === name));
+  // 先渲染再拉数据：自己的页面直接显示昵称；别人的页面借首屏 SSR 里渲染好的 @昵称，
+  // /u/<账号id> 直链打开时账号 id 不会再先闪一下才换成昵称
+  const ssr = ssrAuthorHero();
+  const first = (isMine && state.user.nickname) || (ssr && ssr.name) || name;
+  $('authorName').textContent = '@' + first;
+  $('authorAvatar').textContent = first.slice(0, 1).toUpperCase();
+  $('authorAvatar').style.background = avaColor('u:' + name);
+  $('authorAvatar').style.color = '#fff';
+  setTitle(`@${name} 的作品`);
+  // 骨架屏（2026-11-14）：/u/ 是整页换数据——名字和头像先出来，作品、看板要等接口。
+  // ① 先把上一位作者留下的内容清干净（不清会闪一下别人作品、别人的工具行）；
+  // ② 作品区铺与真卡同构的骨架卡（数量照 SSR 抄，高度不跳）；看板铺同结构「–」占位撑住高度；
+  // ③ meta 行放一根灰条占位，别让入驻时间/常写分类回来时档案卡再长高 10px。
+  const agEl = $('authorGallery');
+  agEl.classList.remove('list-mode', 'noimg-mode');
+  agEl.innerHTML = authorGallerySkeletonHtml(ssr && ssr.cards);
+  authorTabState.loading = true;   // 骨架期锁住 tab 切换：作品流还没就位，切过去只能看到空列表
+  $('authorStatGrid').innerHTML = authorStatSkeletonHtml();
+  $('authorMeta').innerHTML = '<span class="sk-line sk-au-meta" aria-hidden="true"></span>';
+  // 个人介绍：换人先收干净，别闪上一位作者的介绍
+  const bioEl = $('authorBio');
+  if (bioEl) { bioEl.hidden = true; bioEl.textContent = ''; }
+  $('authorBadges').innerHTML = '';
+  $('authorStats').hidden = true;
+  $('authorJoin').style.display = 'none';
+  $('authorTools').style.display = 'none';
+  $('authorTools').innerHTML = '';
+  $('authorNickBtn').style.display = 'none';
+  // 星空带也先复位：换到别人的主页，上一位作者挑的皮肤不能留在上面
+  paintBandSkin(HERO_SKIN_DEFAULT);
+  if ($('authorBandSkinBtn')) $('authorBandSkinBtn').style.display = 'none';
+  $('authorDangerRow').style.display = 'none';
+  // 「编辑主页」/ 功能图标行 / 三个 tab 都是本人专属，但内容全是静态的，不用等接口——
+  // 骨架期就亮出来（isMine 在路由时已知，登录态 init 里已 loadMe 完），数据回来不再多一次长高；
+  // 换到别人的主页先全部收起来（文案也别留着上一位的）。tab 在骨架期点了不换（setAuthorTab 有锁）
+  bindAuthorOwnerTools(isMine);
+  const tabBar = $('authorTabs');
+  if (tabBar) tabBar.querySelectorAll('[data-autab]').forEach(b => b.classList.toggle('is-on', b.dataset.autab === 'works'));
+  authorTabState.tab = 'works';
+  authorTabState.works = [];
+  authorTabState.favs = null;
+  authorTabState.favPosts = null;
+  authorTabState.likes = null;
+  authorTabState.visitorWorksHtml = null;
+  authorTabState.visitorBlockedAll = false;
+  authorTabState.visitorName = '';
+  authorTabState.req++;
+  // 换人 / 换页先把帖子区块收干净，别闪上一位的收藏
+  const favPostsWrap = $('authorFavPostsWrap');
+  if (favPostsWrap) favPostsWrap.style.display = 'none';
+  // 右栏（作品数据卡 / 勋章墙）要等接口回来才知道有没有。
+  // 2026-11-14 修：加载态不能先把右栏摘掉——那样档案卡会按整页宽画一遍，数据回来再收窄成左栏，
+  // 整页横向抖一下（站长在 /u/ 主页上看到「勋章没渲染、左边占满」正是这 300 多毫秒）。
+  // 现在加载态就把右栏那一列占住：灰条占位在，has-side 在，回填时只换内容不动列宽。
+  // 右栏（作品数据卡 / 勋章墙）按上面的决策占位：占位与最终状态一致，中途不塌栏
+  $('creatorCard').style.display = 'none';
+  $('authorMedalsCard').style.display = 'none';
+  const railOn = authorRailWillShow(isMine, name);
+  if (railOn) authorRailShow(true); else authorRailHide();
+  // 「找找」补全条也一样：只在自己主页的作品 tab 出现，换人 / 换页先收干净
+  {
+    const fs = $('authorFindStrip');
+    if (fs) { fs.style.display = 'none'; fs.dataset.open = '0'; }
+  }
+  // 「作品已隐藏」提示条同理：换到别人的主页，上一位作者的隐藏状态不能留在这一页
+  {
+    const hs = $('authorHideStrip');
+    if (hs) hs.style.display = 'none';
+  }
+  // 造梦日志同样换人先收干净：上一位作者的日志不能闪在别人的主页上；
+  // 新主页一律从作品 tab 起，日志视图（含广告位）连同旧内容一起收起来
+  {
+    const lg = $('authorLogs');
+    const lv = $('authorLogsView');
+    if (lg) { lg.style.display = 'none'; lg.innerHTML = ''; }
+    if (lv) lv.style.display = 'none';
+    const gal = $('authorGallery');
+    if (gal) gal.style.display = '';
+    authorLogsCache = [];
+    authorLogsUid = '';
+  }
+  try {
+    const r = await fetch('/api/authors/' + encodeURIComponent(name), { cache: 'no-store' });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error('authors http ' + r.status); e.status = r.status; throw e; }
+    // 地址栏矫正（2026-11-13）：站内 data-nav 跳进来的还是 /u/<账号id> 或老地址，服务端 301 够不着
+    //（那只管整页加载）。接口认出作者后，把地址栏 replaceState 成 canonical（个性地址优先），不刷新页面。
+    if (data.slug && name !== data.slug && location.pathname.startsWith('/u/')) {
+      history.replaceState({}, '', '/u/' + encodeURIComponent(data.slug) + location.search);
+    }
+    // 有昵称就显示昵称（地址栏是 /u/id，链接不会失效）
+    const shown = data.displayName || name;
+    // 星梦期刊前三荣誉（定稿期）：名字后逐期列出「周榜第N期第X名」，多期折成 +N，完整名单 hover 看。
+    // 进行中的期不贴（服务端只给 phase=closed），名次定了才是真荣誉，不会隔天就错。
+    const jr = Array.isArray(data.journalRanks) ? data.journalRanks : [];
+    const jrLabel = x => `${x.type === 'week' ? '周' : '月'}榜第${x.no}期第${x.rank}名`;
+    const jrTip = jr.map(jrLabel).join('、');
+    const jrHtml = jr.length
+      ? jr.slice(0, 4).map(x => `<i class="jrn-rank-tag" title="星梦期刊 ${escapeHtml(jrLabel(x))}">${escapeHtml(jrLabel(x))}</i>`).join('') +
+        (jr.length > 4 ? `<i class="author-tag-more" title="星梦期刊前三：${escapeHtml(jrTip)}">+${jr.length - 4}</i>` : '')
+      : '';
+    // 荣誉标签（含自动颁发的 GitHub 勋章）：名字旁挂小圆章，文字悬停看
+    $('authorName').innerHTML = '@' + escapeHtml(shown) +
+      (Array.isArray(data.tags) ? data.tags.map(t => t === CERT_TAG
+        ? certPillHtml(data.cert)
+        : tagBadgeHtml(t)).join('') : '') +
+      jrHtml;
+    // 头像：有图就盖上去，图挂了自动露出底下的首字母（不再留一块空白）
+    paintAvatar($('authorAvatar'), shown, data.avatar);
+    setTitle(`@${shown} 的作品`);
+    // 自己的主页：名字旁显示「修改昵称」入口，页面底部放「注销账号」（低调、防误触）
+    // 服务端回了 uid（id / 名字两种链接都认），双保险按它判
+    const isMe = isMine || !!(state.user && data.uid && state.user.id === data.uid);
+    // 造梦日志：与档案数据并行拉，不阻塞作品首屏
+    loadAuthorLogs(data, isMe);
+    // 背景：作者挑的那一条（没挑过时服务端也给默认值），本人多一个「换背景」的入口
+    paintBandSkin(data.skin);
+    const skinBtn = $('authorBandSkinBtn');
+    if (skinBtn) {
+      skinBtn.style.display = isMe ? 'inline-flex' : 'none';
+      if (isMe) skinBtn.onclick = openSkinModal;
+    }
+    // 2026-11-14：本人主页的「修改昵称 / 个性地址」两个胶囊撤掉——都收进右上角「编辑主页」那个弹层了。
+    // 留着会和「编辑主页」重复，手机端三个入口还会挤成两行（名字行 flex-wrap）
+    const nickBtn = $('authorNickBtn');
+    nickBtn.style.display = 'none';
+    if (isMe) nickBtn.onclick = openNickModal;
+    const slugBtn = $('authorSlugBtn');
+    if (slugBtn) {
+      slugBtn.style.display = 'none';
+      if (isMe) {
+        const cur = state.user.slug;
+        slugBtn.innerHTML = `<span class="ico">${ic('link')}</span> ${escapeHtml(cur ? '/u/' + cur : '个性地址')}`;
+        slugBtn.onclick = openSlugModal;
+      }
+    }
+    const dangerRow = $('authorDangerRow');
+    dangerRow.style.display = isMe ? 'block' : 'none';
+    if (isMe) $('authorDelBtn').onclick = openDelAcc;
+    // 数据看板替换旧的一句话统计（句子版元素保留兜底，接口没给新字段时退回旧文案）
+    const grid = $('authorStatGrid');
+    if (grid && data.totalUv !== undefined) {
+      grid.innerHTML = authorStatGridHtml(data);
+      $('authorStats').hidden = true;
+    } else {
+      $('authorStats').hidden = false;
+      $('authorStats').innerHTML = `作品 ${data.total} · 累计获赞 ${data.totalLikes} · 被收藏 ${data.totalFavs || 0}`;
+    }
+    $('authorMeta').innerHTML = authorMetaHtml(data);
+    // 个人介绍：作者自己填的纯文本，填了才显示（textContent 天然不解析 HTML）
+    if (bioEl) {
+      bioEl.textContent = data.bio || '';
+      bioEl.hidden = !data.bio;
+    }
+    // 外部主页：访客和本人都看得到（关注不了作者，至少给个能追过去的地方）；没填就整行收起来
+    const linksEl = $('authorLinks');
+    if (linksEl) {
+      const ls = Array.isArray(data.links) ? data.links : [];
+      linksEl.innerHTML = authorLinksHtml(ls);
+      linksEl.hidden = !ls.length;
+    }
+    $('authorBadges').innerHTML = authorBadgesHtml(data.badges);
+    // 右栏（2026-11-13）：勋章墙从档案卡挪到右边，「作品数据」入口卡的下面。
+    // 作品数据卡仅本人可见；勋章墙人人可见（点亮过才显示）。
+    // 两张卡一张都没有时整个右栏收起来，别留一列空白
+    const hasBadges = Array.isArray(data.badges) && data.badges.length > 0;
+    const railNow = isMe || hasBadges;
+    authorRailRemember(name, railNow);
+    $('creatorCard').style.display = isMe ? '' : 'none';
+    $('authorMedalsCard').style.display = hasBadges ? '' : 'none';
+    // 占位判断（railOn）与实际（railNow）一致时这里零布局变化；只有首次访问别人的
+    // 有勋章页会扩栏一次，之后有记忆不再跳。没有就整页宽，别留一列空白
+    if (railNow) authorRailShow(false); else authorRailHide();
+    // 别人的主页 + 作者绑定了账号：给「送灯火」直送入口（2026-11-13）。
+    // 匿名作者（没绑账号）收不了直送，不显示——想支持就去作品详情页点「送灯火」，灯火记在作品上。
+    const tipBtn = $('authorTipBtn');
+    if (tipBtn) {
+      const canTip = !isMe && !!data.uid;
+      tipBtn.style.display = canTip ? 'inline-flex' : 'none';
+      if (canTip) tipBtn.onclick = () => {
+        if (!state.user) { openAuth('login'); return; }
+        if (typeof openAuthorTipPanelHook === 'function') openAuthorTipPanelHook(data.uid, shown);
+      };
+    }
+    // 关注（2026-11-15）：别人的主页 + 作者绑了账号才显示。粉丝数挂在按钮上，
+    // 所以「12 人关注」这类社会证明不用再占一行——没粉丝时按钮只写「关注」，不写 0。
+    const followBtn = $('authorFollowBtn');
+    if (followBtn) {
+      const canFollow = !isMe && !!data.uid && !(state.user && state.user.id === data.uid);
+      followBtn.style.display = canFollow ? 'inline-flex' : 'none';
+      if (canFollow) {
+        paintFollowBtn(followBtn, data.following, data.followers);
+        followBtn.onclick = () => toggleFollow(data.slug || data.uid || name, followBtn);
+      }
+    }
+    // 别人的主页 + 作者绑定了账号：给「私信」入口（站内一对一，不暴露任何外部联系方式）
+    // 2026-11-19 起对所有人显示；资格不够也能进，输入框旁给「差哪一步」（服务端 reason）
+    const dmEntry = $('authorDmBtn');
+    if (dmEntry) {
+      const canDm = !isMe && !!data.uid && !!(state.user && state.user.dmBeta);
+      dmEntry.style.display = canDm ? 'inline-flex' : 'none';
+      if (canDm) dmEntry.onclick = () => openDmWith(data.uid, shown);
+    }
+    // 自己的主页（2026-11-14 改版）：「编辑主页」+ 一行四个功能入口 + 作品/收藏/喜欢三个 tab。
+    // 旧的「我的点赞 / 屏蔽管理」胶囊行撤掉——点赞变成 tab，屏蔽管理收进「全部功能」，主页更干净
+    const toolsEl = $('authorTools');
+    toolsEl.style.display = 'none';
+    toolsEl.innerHTML = '';
+    bindAuthorOwnerTools(isMe);
+    // 作品数据入口卡（右栏，仅本人的卡）：一键打开「作品数据」面板（浏览/点赞/收藏/评论 + 近 7 天趋势）。
+    // 右栏整体显隐与勋章墙一起在上方统一处理，这里只绑事件
+    $('ccEnterBtn').onclick = () => openStats('data');
+    // 作品流：三个 tab 共用 #authorGallery，数据先备好（收藏/点赞按需拉，切过去才请求）
+    authorTabState.works = Array.isArray(data.works) ? data.works : [];
+    authorTabState.favs = null;
+    authorTabState.favPosts = null;
+    authorTabState.likes = null;
+    authorTabState.loading = false;   // 数据到位，解开 tab 锁，骨架卡由下面的 setAuthorTab / 直绘替换
+    if (isMe) {
+      // 自己把主页作品收起来了：作品 tab 顶上挂一条「已隐藏」，一键恢复（开关本身在「编辑主页」里）
+      paintAuthorHideStrip();
+      setAuthorTab('works');
+    } else {
+      // 访客：作者选择了只公开档案 —— 服务端已经把 works 收成空数组，这里换成一句说明而不是「还没作品」
+      const gallery = $('authorGallery');
+      gallery.innerHTML = data.hideWorks
+        ? authorHiddenNoteHtml(shown)
+        : data.blockedAll
+          ? authorBlockedNoteHtml(shown)
+          : (authorTabState.works.map(w => cardHtml(w)).join('') ||
+             '<div class="empty" style="grid-column:1/-1"><p>这位作者还没有作品</p></div>');
+      if (data.blockedAll) {
+        const ub = $('auUnblockAll');
+        if (ub) ub.onclick = () => unblockAuthorAll(name, ub);
+      }
+      bindCards(gallery);
+      // 从日志 tab 切回作品时按这份原样还原：访客看到的可能是「只公开档案 / 已屏蔽」说明而不是作品卡
+      authorTabState.visitorWorksHtml = gallery.innerHTML;
+      authorTabState.visitorBlockedAll = !!data.blockedAll;
+      authorTabState.visitorName = name;
+    }
+    // 入驻引导：只给「还没入驻的访客」看（本人和已登录作者都不需要被推销）
+    const joinEl = $('authorJoin');
+    if (joinEl) {
+      joinEl.style.display = isMe || state.user ? 'none' : '';
+      if (!isMe && !state.user) {
+        // 与右上角「＋ 提交作品」同一条打开链路（含草稿恢复），注册引导在弹窗里完成
+        $('authorJoinBtn').onclick = () => $('openUpload').click();
+      }
+    }
+  } catch (e) {
+    // 失败也要把加载态收干净：占位的「–」留着会让人以为这位作者数据全是空的
+    authorTabState.loading = false;
+    $('authorStatGrid').innerHTML = '';
+    // 404 才是「作者不存在」；网络类失败给一个当场重试的口子，别让人刷新整页
+    const missing = e && e.status === 404;
+    $('authorGallery').innerHTML = missing
+      ? '<div class="empty" style="grid-column:1/-1"><p>作者不存在</p></div>'
+      : '<div class="empty" style="grid-column:1/-1"><p>主页暂时没加载出来，<button type="button" class="link-btn" id="auRetryBtn">点这里重试</button></p></div>';
+    const retryBtn = $('auRetryBtn');
+    if (retryBtn) retryBtn.onclick = () => loadAuthor(name);
+    // 右栏（2026-11-15）：失败不再无脑塌栏——塌了左栏就从两栏跳回整页宽，整页横跳一下。
+    // 占了位的守住：本人的「作品数据」卡是纯静态的，直接亮出来顶住右栏；
+    // 别人的（上次见过勋章墙）用一行灰字占住位置。加载前没占位的才收。
+    if (railOn) {
+      $('creatorCard').style.display = isMine ? '' : 'none';
+      $('authorMedalsCard').style.display = isMine ? 'none' : '';
+      if (!isMine) $('authorBadges').innerHTML = '<div class="me-fav-empty">勋章墙没能加载出来</div>';
+      authorRailShow(false);
+    } else {
+      authorRailHide();
+    }
+  }
+}
+
+// ---------- 榜单 ----------
+// H5 榜单页：真正的「榜」——按周期（7日榜/30日榜/总榜）+ 维度（综合/点赞/收藏/灯火/访客）排名，
+// 数据走专用接口 /api/rank（与 PC 排行榜同一套后端），形态作次级筛选。
+// 不再是首页换皮：首页是「浏览」（形态/分类/时间/最新），榜单是「排名」（周期+维度）。
+// 默认新作7日榜（2026-11-20 站长定）：近 7 天上架的作品本来曝光就少，默认给它们一个被看见的位置。
+// 高光榜/30日榜/总榜仍是选项，URL ?period= 照旧可指定；高光榜的「最好一周永久留档」荣誉逻辑不动。
+// 2026-11-08 起「本周热榜」下线（与新作7日榜高度重叠），后端代码保留、旧链接仍可用。
+const rankH5 = { type: '全部', period: 'week', by: 'hot' };
+let rankPage = 1;
+let rankHasMore = false;
+// 周期：7日榜=近 7 天上架 / 30日榜=近 30 天 / 总榜=全部作品 / 高光=历史最佳 7 天
+// 这里说「日」不说「周/月」：滚动窗口按天数算，星梦期刊才按自然周 / 自然月归档，两个概念别混。
+// （weekhot 不再提供选项，但保留在 URL 白名单里，老分享链接 /rank?period=weekhot 仍能打开）
+const RANK_PERIODS = [
+  { value: 'peak', label: '高光' },
+  { value: 'week', label: '7日榜' },
+  { value: 'month', label: '30日榜' },
+  { value: 'all', label: '总榜' }
+];
+// 排序维度：与 PC 排行榜的 by 一一对应（hot/likes/favs/tips/uv）。
+// 胶囊文案**不带「榜」字**（2026-11-13 站长要求）：五个两字词在 375 宽的手机上一行放得下；
+// 带「榜」字时多出 10 个字宽，最后一个「访客榜」被挤出屏幕、整行要横滑，行高也被撑起来。
+// hint 是选这个维度后显示在胶囊下方的计分说明（与小程序榜单页同款文案）
+const RANK_BYS = [
+  { value: 'hot', label: '综合', hint: '获赞×5 ＋ 收藏×8 ＋ 评论×3 ＋ 灯火人数×10 ＋ 访客×2 ＋ 回访加分（访客按人去重，一个人只算一次；同一人最多再 +2）' },
+  { value: 'likes', label: '点赞', hint: '按点赞数排序，同一人重复点赞只算一次' },
+  { value: 'favs', label: '收藏', hint: '按收藏数排序，收藏需要登录账号' },
+  { value: 'tips', label: '灯火', hint: '按送过灯火的人数排序：同一人多笔只算 1 人，人数打平比灯火总额' },
+  { value: 'uv', label: '访客', hint: '按访客人数排序，一个人只算一位；网页 / 小程序 / App 同一套认人规则' }
+];
+// 当前行右侧的分数文案（与小程序榜单页同口径）：综合=热度，其余=人数口径；高光榜=高光分
+function rankMetricText(by, w) {
+  if (by === 'likes') return (w.likes || 0) + ' 人点赞';
+  if (by === 'favs') return (w.favs || 0) + ' 人收藏';
+  if (by === 'tips') return (w.tipsTippers || 0) + ' 人点亮';
+  if (by === 'uv') return (w.uv || 0) + ' 人访问';
+  if (rankH5.period === 'peak') return '高光 ' + (w.hotScore || 0);
+  return '热度 ' + (w.hotScore || 0);
+}
+
+// ---------- 榜单页动态条 ----------
+// 榜单页顶部的一行动态数字。口径＝近 7 天（今天 + 前 6 天，自然日），和 7日榜 对齐，
+// 也避免「今天 0 件新作品」把整行显示得冷冷清清；文案直接写「近 7 天」，
+// 别写「本周」——那是自然周（周一起算）的读法，会和实际数字对不上。
+// 老接口没有 week 字段时退回今日口径。
+let rankTodayData = null;
+let rankTodayFetchedAt = 0;
+function renderRankToday() {
+  const box = $('rankToday');
+  if (!box) return;
+  const d = rankTodayData;
+  if (!d) { box.innerHTML = ''; return; } // 接口没回来/失败时整条不显示，容器靠 :empty 自动收起
+  const w = d.week || null;
+  const wk = w || d;
+  const bits = [];
+  if (wk.works) bits.push(`<b>${Number(wk.works) || 0}</b> 件新作品上架`);
+  if (wk.tips) bits.push(`<b>${Number(wk.tips) || 0}</b> 盏灯火被点亮`);
+  if (wk.comments) bits.push(`<b>${Number(wk.comments) || 0}</b> 条新评论`);
+  if (wk.visitors) bits.push(`<b>${Number(wk.visitors) || 0}</b> 位朋友来逛过`);
+  // 小程序同款：素净的一行灰字（计分口径说明在维度胶囊下方的 rk-hint，不挤这里）。
+  // 右侧缀一句态度文案：榜单不是编辑挑的，是访客用访问和灯火投出来的（手机端换行铺满一行）
+  const motto = `<span class="rank-today-motto">✦ 谁的作品最闪，由大家的每一次到访和每一份喜欢说了算</span>`;
+  box.innerHTML = bits.length ? `${w ? '近 7 天' : '今日'} ${bits.join(' · ')}${motto}` : motto;
+}
+
+async function loadRankToday() {
+  // 切换周期/排序会反复调 loadRank，今日数字 1 分钟取一次就够
+  if (Date.now() - rankTodayFetchedAt < 60000) return;
+  rankTodayFetchedAt = Date.now();
+  try {
+    const d = await (await fetch('/api/today')).json();
+    rankTodayData = d;
+    renderRankToday();
+  } catch { /* 点缀信息，拉不到就不显示，不影响榜单 */ }
+}
+
+// 榜单筛选栏（参考小程序榜单页）：周期分段器 + 维度胶囊行 + 计分说明。
+// 形态筛选不再放到 H5 榜单页（小程序同款没有；/api/rank 的 type 参数仍支持，URL 带参可分享）
+function renderRankFilterBarH5() {
+  // 周期分段器（7日榜/30日榜/总榜）：胶囊容器里三段平分，选中项白底浮起
+  const periodRow = $('rankPeriodRow');
+  if (periodRow) {
+    periodRow.innerHTML = RANK_PERIODS.map(p =>
+      `<button type="button" class="rk-seg-item${rankH5.period === p.value ? ' on' : ''}" data-period="${p.value}">${p.label}</button>`
+    ).join('');
+    periodRow.onclick = e => {
+      const b = e.target.closest('.rk-seg-item');
+      if (!b || rankH5.period === b.dataset.period) return;
+      rankH5.period = b.dataset.period;
+      renderRankFilterBarH5();
+      renderRankToday();
+      loadRankListH5(true);
+    };
+  }
+  // 维度胶囊行（综合/点赞/收藏/灯火/访客），下方一行计分说明跟着选中维度变
+  const byRow = $('rankByRow');
+  if (byRow) {
+    byRow.innerHTML = RANK_BYS.map(b =>
+      `<button type="button" class="rk-dim${rankH5.by === b.value ? ' on' : ''}" data-by="${b.value}">${b.label}</button>`
+    ).join('');
+    byRow.onclick = e => {
+      const b = e.target.closest('.rk-dim');
+      if (!b || rankH5.by === b.dataset.by) return;
+      rankH5.by = b.dataset.by;
+      renderRankFilterBarH5();
+      loadRankListH5(true);
+    };
+    // 维度胶囊较多时右边缘渐隐提示可横滑（不溢出则不显示，末项完整）
+    requestAnimationFrame(() => {
+      byRow.classList.toggle('can-scroll', byRow.scrollWidth > byRow.clientWidth + 1);
+    });
+  }
+  const hintLine = $('rankHintLine');
+  if (hintLine) {
+    // 计分说明跟着「排序 + 周期」走（与 PC 图例同文案）
+    hintLine.textContent = byLegend(rankH5.by, rankH5.period);
+  }
+}
+
+// 进入榜单/切换筛选：回到第 1 页重新拉
+async function loadRankH5() {
+  renderRankFilterBarH5();
+  renderRankToday();   // 口径提示跟着筛选栏即时变
+  loadRankToday();     // 今日数字内部有 1 分钟缓存，不会重复请求
+  await loadRankListH5(true);
+}
+
+// 排名列表行（参考小程序榜单页）：名次 + 封面 + 标题/作者/标签 + 右侧分数与时间
+// 高光区间文本：起始日期一律带年份（2026-10-31~11-06），跨年时结束日期也带年份
+function peakRangeTxt(from, to) {
+  const f = String(from || '');
+  const t = String(to || '');
+  if (!f) return t;
+  if (!t) return f;
+  return f + '~' + (f.slice(0, 4) === t.slice(0, 4) ? t.slice(5) : t);
+}
+
+function rankRowHtml(w, i) {
+  const top = i < 3 ? ' top' + (i + 1) : '';   // 前三名金银铜
+  // 三行结构（2026-11-12 用户反馈）：第一行名字，第二行一句话简介（小一号浅灰，和名字区分开），
+  // 第三行作者 · 形态 + 分类胶囊。拆分口径与首页卡片一致（cardTitleLines）。
+  const [rkName, rkIntro] = cardTitleLines(w);
+  const cover = w.thumb
+    ? `<img class="rk-cover" src="${imgUrl(w.thumb, 400)}" srcset="${imgSet(w.thumb)}" sizes="(max-width: 640px) 30vw, 96px" alt="${escapeHtml(w.title)}" loading="lazy" />`
+    : `<div class="rk-cover rk-cover-empty">${escapeHtml((w.title || '?').slice(0, 1))}</div>`;
+  const isNew = w.isNew ? '<span class="rk-new">NEW</span>' : '';
+  // 上架天数缀在名字后面：小字浅色弱化，今天刚上架的交给 NEW 角标
+  const age = workAgeText(w) ? `<span class="rank-age">${workAgeText(w)}</span>` : '';
+  // 高光榜：首次进榜 7 天内的作品标「新上榜」，右侧副行换成高光区间（哪几天、用了几天）
+  const entry = w.isNewEntry && rankH5.period === 'peak' ? '<span class="rk-new">新上榜</span>' : '';
+  // 高光窗口还在最近刷新的作品标「冲榜中」；已有「新上榜」角标的不重复挂
+  const live = w.peakLive && rankH5.period === 'peak' && !w.isNewEntry ? '<span class="rk-new rk-live" title="高光窗口最近还在刷新，分数持续更新中">冲榜中</span>' : '';
+  // 总榜新作加成：服务端只给系数 >1 的作品带 newBoost，前端挂角标提醒「排序占了便宜，分数没涨」
+  const boost = w.newBoost ? '<span class="rk-new" title="上架 14 天内的新作加成：首 7 天 ×1.3、8–14 天 ×1.15，只影响总榜排序，不改变分数">新作加成</span>' : '';
+  const feat = w.featured ? '<span class="rk-tag">精选</span>' : '';
+  // 高光榜副行：区间 + 天数分两行（窄屏 10px 下「高光 2026-10-28~11-03 · 7 天」会把标题挤没）
+  const sub = rankH5.period === 'peak' && w.peakFrom
+    ? `<span class="rk-date">${peakRangeTxt(w.peakFrom, w.peakTo)}</span><span class="rk-days">${w.peakDays} 天</span>`
+    : formatDate(w.createdAt);
+  return `
+    <div class="rk-row" data-id="${w.id}">
+      <span class="rk-num${top}">${i + 1}</span>
+      ${cover}
+      <div class="rk-main">
+        <div class="rk-title-line">${entry}${live}<span class="rk-title">${escapeHtml(rkName)}</span>${age}${isNew}${boost}</div>
+        ${rkIntro ? `<div class="rk-intro">${escapeHtml(rkIntro)}</div>` : ''}
+        <div class="rk-meta-line"><span class="rk-sub">${escapeHtml(w.authorName || '匿名')} · ${escapeHtml(w.type || '')}</span><span class="rk-tags"><span class="rk-tag">${escapeHtml(w.category)}</span>${feat}</span></div>
+      </div>
+      <div class="rk-metric">
+        <span class="rk-metric-text">${rankMetricText(rankH5.by, w)}</span>
+        <span class="rk-metric-sub">${sub}</span>
+      </div>
+    </div>`;
+}
+
+// 榜单列表：走专用排名接口 /api/rank（与 PC 排行榜同一套后端），按周期+维度排序
+async function loadRankListH5(reset) {
+  const box = $('rankListH5');
+  if (!box) return;
+  const tParam = rankH5.type !== '全部' ? `&type=${encodeURIComponent(rankH5.type)}` : '';
+  try {
+    // /api/rank 不支持翻页（一次性返回 limit 条），榜单取前 100 直接渲染，无「加载更多」
+    const url = `/api/rank?period=${rankH5.period}&by=${rankH5.by}&limit=100${tParam}`;
+    const list = await (await fetch(url)).json();
+    box.innerHTML = '';
+    if (!Array.isArray(list) || !list.length) {
+      box.innerHTML = '<div class="empty" style="grid-column:1/-1"><p>'
+        + (rankH5.period === 'peak'
+          ? '高光榜还在攒数据：作品最亮的 7 天里访客满 10 人、有真实互动（赞/藏/评/灯火）才会留档，先看看别的榜？'
+          : '这个榜单还没有作品，换个周期或筛选试试？')
+        + '</p></div>';
+    } else {
+      box.innerHTML = list.map((w, i) => rankRowHtml(w, i)).join('');
+      bindCards(box);
+    }
+    const more = $('rankMoreH5');
+    if (more) more.style.display = 'none';
+  } catch {
+    showToast('榜单加载失败', undefined, 'err');
+  }
+}
+
+// ---------- 榜单（PC）----------
+// PC 保持原来的综合分排行榜：形态 / 周期 / 排序维度 / 数量 四个下拉 + 排行榜行。
+// H5 移动端走上面那套小程序橱窗同款筛选栏（loadRankH5），两套互不影响，共用「今日动态」。
+const rankState = { period: 'week', by: 'hot', limit: 30, type: '全部', cat: '全部' };
+// PC 排序下拉按钮上显示的是「排序：xxx」，不再带「按」字，避免「排序 按访问次数」读着别扭
+const BY_SHORT = { hot: '综合', likes: '点赞', favs: '收藏', tips: '打赏人数', pv: '访问次数', uv: '访问人数' };
+// 榜单行右侧（窄屏）只显示当前维度的一个大数字，label 跟着排序走
+const BY_SCORE_LABEL = { hot: '热度', likes: '获赞', favs: '收藏', tips: '灯火', pv: '访问', uv: '访客' };
+// 图例一句话说明跟着排序走：选什么排序，下面就解释什么
+const BY_LEGEND = {
+  hot: '综合分 = 获赞×5 + 收藏×8 + 评论×3 + 灯火人数×10 + 访客人数×2 + 回访加分（同一人最多再 +2）',
+  likes: '按累计获赞数排序：作品上架以来收到的点赞，同一身份只计 1 次',
+  favs: '按累计被收藏数排序：作品上架以来被收藏的次数',
+  tips: '按送过灯火的人数排序：同一人多笔只算 1 人，人数打平比灯火总额；送灯火 = 为作品投票，每位送过的朋友折 10 分进综合分',
+  pv: '按访问次数排序：所选周期内详情页被打开的次数，同一个人反复打开也会累加；访问次数只做展示，计分用的是访客人数',
+  uv: '按访客人数排序：所选周期内有多少人打开过详情页，一个人只算 1 个；综合分里的访客分就是它 ×2，反复回来看还会攒一点回访加分（打开次数×0.1＋回访天数×0.1，同一人各最多 10，最多再 +2 分）（网页 / 小程序 / App 同一套认人规则）'
+};
+// weekhot 已下线不再出现在选项里，但 SHORT/HINT/byLegend 三处保留映射：
+// 老分享链接 /rank?period=weekhot 打开时，标签和图例仍能正常显示而不是显示 undefined
+const PERIOD_SHORT = { weekhot: '本周热榜', week: '新作7日榜', month: '新作30日榜', all: '总榜', peak: '高光榜' };
+const PERIOD_HINT = {
+  weekhot: '本周热榜 · 近 7 天有互动的作品，老作品也能上榜',
+  week: '新作7日榜 · 近 7 天上架',
+  month: '新作30日榜 · 近 30 天上架',
+  all: '总榜 · 全部作品（上架 14 天内的新作有排序加成）',
+  peak: '高光榜 · 每件作品最亮的 7 天，高光时刻永久留档'
+};
+// 图例一句话说明跟着「排序 + 周期」走（weekhot 分支仅剩旧链接会用到）
+function byLegend(by, period) {
+  if (period === 'weekhot') {
+    if (by === 'hot') return '本周热度 = 本周获赞×5 + 本周收藏×8 + 本周评论×3 + 本周灯火人数×10 + 本周访客×2 + 回访加分（同一人最多再 +2）';
+    if (by === 'likes') return '按本周新增获赞排序（点赞时间戳自 2026-11-07 起记录，之前的赞不参与）';
+    if (by === 'favs') return '按本周新增被收藏数排序';
+    if (by === 'tips') return '按本周送过灯火的人数排序：同一人多笔只算 1 人，人数打平比灯火总额';
+  }
+  if (period === 'peak') {
+    if (by === 'hot') return '高光分 = 窗口获赞×5 + 收藏×8 + 评论×3 + 灯火人数×10 + 窗口访客×2 + 回访加分（同一人最多再 +2），取上架以来最亮的连续 7 天';
+    if (by === 'likes') return '按最佳窗口内的获赞数排序（不足 7 天按实际天数算）';
+    if (by === 'favs') return '按最佳窗口内的被收藏数排序';
+    if (by === 'tips') return '按最佳窗口内送过灯火的人数排序：同一人多笔只算 1 人，人数打平比灯火总额';
+    if (by === 'pv') return '按最佳窗口内的访问次数排序';
+    if (by === 'uv') return '按最佳窗口内的独立访客数排序，同一人只算 1 个';
+  }
+  if (period === 'all') {
+    if (by === 'hot') return '综合分 = 获赞×5 + 收藏×8 + 评论×3 + 灯火人数×10 + 访客人数×2 + 回访加分（同一人最多再 +2）。总榜排序对上架 14 天内的新作有加成：首 7 天 ×1.3、8–14 天 ×1.15，只影响排序，行上显示的仍是真实综合分';
+    return BY_LEGEND[by] || BY_LEGEND.hot;
+  }
+  return BY_LEGEND[by] || BY_LEGEND.hot;
+}
+
+// 榜单「形态」下拉：与首页形态下拉同一套数据（TYPES / typeCounts），
+// 只列有作品的形态，已选中的即使为 0 也保留，避免下拉里找不到自己选的那项。
+// 条数口径跟「周期」走：7日榜显示的是近 7 天上架的作品数，不是全站总量
+// （数据来自 /api/rank/counts，按周期缓存；没回来前先退回全站数，回来后重绘补上）。
+const rankCountsCache = {};   // period -> { total, counts }
+async function loadRankTypeCounts() {
+  const p = rankState.period;
+  if (rankCountsCache[p]) return;
+  try {
+    rankCountsCache[p] = await (await fetch('/api/rank/counts?period=' + p)).json();
+    renderRankTypePanel();   // 条数按周期修正后重绘一次（勾选态不变）
+    renderRankCatPanel();    // 分类下拉同一次返回里带 cats，一起补数字
+  } catch { /* 拉不到就沿用全站数，不影响筛选 */ }
+}
+function renderRankTypePanel() {
+  const panel = $('rankTypePanel');
+  if (!panel) return;
+  const pc = rankCountsCache[rankState.period];
+  // 候选形态：周期计数（pc）回来后按它过滤，0 条的形态不再展示
+  // （避免7日榜里出现「Linux 0」这种选项）；计数没回来时退回全站口径。
+  // 已选中的形态即使 0 也保留，避免下拉里找不到自己选的那项。
+  const cntOf = t => pc ? (pc.counts[t] || 0) : (typeCounts[t] || 0);
+  const opts = (totalWorks > 0 || pc)
+    ? TYPES.filter(t => t === '全部' || cntOf(t) > 0 || t === rankState.type)
+    : TYPES;
+  panel.innerHTML = opts.map(t => {
+    const n = t === '全部'
+      ? (pc ? pc.total : totalWorks)
+      : cntOf(t);
+    const icon = t !== '全部' ? typeIcoHtml(t) + ' ' : '';
+    return `
+    <button type="button" class="dd-opt${t === rankState.type ? ' active' : ''}" data-type="${escapeHtml(t)}">
+      <span class="dd-opt-label">${icon}${escapeHtml(t === '全部' ? '全部形态' : t)}</span>
+      <span class="dd-count">${n}</span>
+    </button>`;
+  }).join('');
+  const val = $('rankTypeValue');
+  if (val) {
+    val.innerHTML = rankState.type === '全部'
+      ? '全部形态'
+      : `${typeIcoHtml(rankState.type)} ${escapeHtml(rankState.type)}`;
+  }
+  const btn = $('rankTypeBtn');
+  if (btn) btn.classList.toggle('has-value', rankState.type !== '全部');
+}
+
+// 榜单「分类」下拉：选项来自 /api/categories（与首页分类下拉同一份），
+// 数字口径跟「形态」一样按当前周期走（/api/rank/counts 的 cats 字段）；
+// 作品可同时属于 1-3 个分类，命中任意一个即算（与 /api/rank?category= 的服务端口径一致）。
+// 只列本周期有作品的分类：0 条的选项点进去是空榜，纯属噪音；已选中的即使为 0 也保留。
+function renderRankCatPanel() {
+  const panel = $('rankCatPanel');
+  if (!panel) return;
+  const pc = rankCountsCache[rankState.period];
+  const periodCats = pc && pc.cats;
+  const cntOf = c => periodCats ? (periodCats[c] || 0) : (catCounts[c] || 0);
+  const opts = (totalWorks > 0 || periodCats)
+    ? CATEGORIES.filter(c => c === '全部' || cntOf(c) > 0 || c === rankState.cat)
+    : CATEGORIES;
+  panel.innerHTML = opts.map(c => {
+    const n = c === '全部' ? (pc ? pc.total : totalWorks) : cntOf(c);
+    return `
+    <button type="button" class="dd-opt${c === rankState.cat ? ' active' : ''}" data-cat="${escapeHtml(c)}">
+      <span class="dd-opt-label">${escapeHtml(c === '全部' ? '全部分类' : c)}</span>
+      <span class="dd-count">${n}</span>
+    </button>`;
+  }).join('');
+  const val = $('rankCatValue');
+  if (val) val.textContent = rankState.cat === '全部' ? '全部分类' : rankState.cat;
+  const btn = $('rankCatBtn');
+  if (btn) btn.classList.toggle('has-value', rankState.cat !== '全部');
+}
+
+// 上架天数：从 createdAt 起算，满 24h 记 1 天；当天上架的记 1。
+// 今天刚上架的不显示——行里已有「今日上新 / NEW」角标，再缀一句「上架 1 天」纯噪音
+function workAgeText(w) {
+  if (w.isNew) return '';
+  const t = new Date(w.createdAt).getTime();
+  if (!t || isNaN(t)) return '';
+  const days = Math.max(1, Math.floor((Date.now() - t) / 86400000));
+  return `上架 ${days} 天`;
+}
+
+// 排行榜行里的分类文案：一件作品可属 1-3 个分类，全写出来。
+// 只写主分类会有个坑——按「效率工具」筛选后，主分类是「开发工具」的作品也上榜，
+// 行里却看不到「效率工具」，看着像筛错了
+function rankCatsText(w) {
+  const arr = Array.isArray(w.categories) && w.categories.length ? w.categories : (w.category ? [w.category] : []);
+  return arr.join(' / ');
+}
+// 榜单形态文案（2026-11-17）：一件作品最多 6 个形态，全铺在 meta 行会把作者/分类挤出去。
+// 1–2 个照常列全；3 个及以上收成「首个 等 N 种」，完整清单挂 title 悬停看，既省地方又留信息。
+function rankTypeMeta(w) {
+  const ts = typesOf(w);
+  if (ts.length <= 2) return escapeHtml(ts.join(' · '));
+  const full = ts.map(t => escapeHtml(t)).join(' · ');
+  return `<span class="rk-types" title="${full}">${escapeHtml(ts[0])} 等 ${ts.length} 种</span>`;
+}
+
+async function loadRank(period, by, limit, type, cat) {
+  if (period) rankState.period = period;
+  if (by) rankState.by = by;
+  if (limit) rankState.limit = limit;
+  if (type) rankState.type = type;
+  if (cat) rankState.cat = cat;
+  // 周期/排序/数量都已收进下拉胶囊：同步面板勾选态与按钮上的当前值
+  document.querySelectorAll('#rankPeriodPanel .dd-opt').forEach(b =>
+    b.classList.toggle('active', b.dataset.period === rankState.period));
+  const periodVal = $('rankPeriodValue');
+  if (periodVal) periodVal.textContent = PERIOD_SHORT[rankState.period] || rankState.period;
+  document.querySelectorAll('#rankByPanel .dd-opt').forEach(b =>
+    b.classList.toggle('active', b.dataset.by === rankState.by));
+  const byVal = $('rankByValue');
+  if (byVal) byVal.textContent = BY_SHORT[rankState.by] || rankState.by;
+  const legendText = $('rankLegendText');
+  if (legendText) legendText.textContent = byLegend(rankState.by, rankState.period);
+  document.querySelectorAll('#rankLimitPanel .dd-opt').forEach(b =>
+    b.classList.toggle('active', Number(b.dataset.limit) === rankState.limit));
+  const limitVal = $('rankLimitValue');
+  if (limitVal) limitVal.textContent = rankState.limit + ' 条';
+  renderRankTypePanel();   // 形态下拉的勾选态与按钮当前值跟着变
+  renderRankCatPanel();    // 分类下拉同理
+  loadRankTypeCounts();    // 条数按当前周期修正（有缓存，切回来不用再请求）
+  renderRankToday();   // 周期口径提示跟着下拉即时变
+  loadRankToday();     // 今日数字内部有 1 分钟缓存，不会重复请求
+  try {
+    const tParam = rankState.type !== '全部' ? `&type=${encodeURIComponent(rankState.type)}` : '';
+    const cParam = rankState.cat !== '全部' ? `&category=${encodeURIComponent(rankState.cat)}` : '';
+    const list = await (await fetch(`/api/rank?period=${rankState.period}&by=${rankState.by}&limit=${rankState.limit}${tParam}${cParam}`)).json();
+    const cur = rankState.by;
+    // 窄屏行尾的大分数：只展示当前排序维度的那一个值（宽屏隐藏，改显示整排指标）
+    const scoreOf = w => cur === 'hot' ? (w.hotScore || 0)
+      : cur === 'likes' ? (w.likes || 0)
+      : cur === 'favs' ? (w.favs || 0)
+      : cur === 'tips' ? (w.tipsTippers || 0)
+      : cur === 'pv' ? (w.pv || 0) : (w.uv || 0);
+    const scoreLabel = cur === 'hot' && rankState.period === 'peak' ? '高光' : (BY_SCORE_LABEL[cur] || '热度');
+    $('rankList').innerHTML = list.length ? list.map(w => {
+      // 与 H5 榜单行同口径：第一行名字（后缀上架天数，小字浅色），第二行一句话简介（小一号浅灰），第三行 meta 不动
+      const [rkName, rkIntro] = cardTitleLines(w);
+      const ageTxt = workAgeText(w);
+      return `
+      <div class="rank-item" data-id="${w.id}">
+        <div class="rank-no rank-no-${w.rank <= 3 ? w.rank : 'n'}">${w.rank}</div>
+        <img src="${imgUrl(w.thumb, 400)}" alt="" loading="lazy" />
+        <div class="rank-main">
+          <div class="rank-title">${w.isNewEntry && rankState.period === 'peak' ? '<span class="rank-fresh" title="首次进入高光榜前 20，7 天内显示">新上榜</span>' : ''}${w.peakLive && rankState.period === 'peak' && !w.isNewEntry ? '<span class="rank-live" title="高光窗口最近还在刷新，分数持续更新中">冲榜中</span>' : ''}${escapeHtml(rkName)}${ageTxt ? `<span class="rank-age">${ageTxt}</span>` : ''}${w.isNew ? '<span class="rank-fresh is-tail" title="今天刚上架的作品">今日上新</span>' : ''}${w.newBoost ? '<span class="rank-fresh is-tail" title="上架 14 天内的新作加成：首 7 天 ×1.3、8–14 天 ×1.15，只影响总榜排序，不改变这里显示的分数">新作加成中</span>' : ''}${w.recentUpdate ? '<span class="rank-fresh is-tail recent-update" title="作者最近 7 天更新过：总榜综合排序有轻微加权，这里显示的仍是真实分数">刚更新</span>' : ''}</div>
+          ${rkIntro ? `<div class="rank-intro">${escapeHtml(rkIntro)}</div>` : ''}
+          <div class="rank-meta">${rankTypeMeta(w)} · ${escapeHtml(aname(w))} · ${escapeHtml(rankCatsText(w))}${rankState.period === 'peak' && w.peakFrom ? ` · <span title="这件作品最亮的 7 天">高光 ${peakRangeTxt(w.peakFrom, w.peakTo)} · ${w.peakDays} 天</span>` : ''}</div>
+        </div>
+        <div class="rank-score">
+          <span class="${cur === 'likes' ? 'on' : ''}" title="获赞数">${ic('heart')} ${w.likes || 0}</span>
+          <span class="${cur === 'favs' ? 'on' : ''}" title="被收藏数">${ic('star')} ${w.favs || 0}</span>
+          ${w.commentCount ? `<span title="评论与提问数">${ic('chat')} ${w.commentCount}</span>` : ''}
+          <span class="${cur === 'tips' ? 'on' : ''}" title="打赏人数：累计有多少个不同用户送过灯火，同一人多笔只算 1 人${cur === 'tips' ? '（排序依据）' : ''}">${ic('lamp')} ${w.tipsTippers || 0}</span>
+          ${cur === 'hot' ? `<span class="on" title="综合分 = 获赞×5 + 收藏×8 + 评论×3 + 灯火人数×10 + 访客人数×2，另有回访加分（打开次数×0.1＋回访天数×0.1，同一人各最多 10 次 / 10 天，最多再 +2 分）；灯火按送过的人数算，同一人送多笔只算 1 人；访客按人去重——登录按账号、小程序按设备、网页和 App 按本机标识，一个人只算 1 个，反复刷新不加分，系数 2 是各项最低的（点开看一眼比点赞、收藏轻得多）；同一身份只能赞一次，匿名评论不计分">${ic('bolt')} ${w.hotScore || 0}</span>` : ''}
+          <span class="${cur === 'pv' ? 'on' : ''}" title="访问次数：本周期详情页被打开的次数，同一个人反复打开也会累加（排序依据）">${ic('bars')} ${w.pv || 0}</span>
+          <span class="${cur === 'uv' ? 'on' : ''}" title="访问人数：本周期有多少人打开过这件作品的详情页，同一个人只算 1 个（排序依据）">${ic('person')} ${w.uv || 0}</span>
+        </div>
+        <div class="rank-score-m" title="${escapeHtml(byLegend(cur, rankState.period))}"><span>${scoreLabel}</span><b>${scoreOf(w)}</b></div>
+        <button class="rank-share" data-share-work="${w.id}" title="分享：生成带二维码的分享图，发朋友圈/小红书都行">${ic('sharecard')}<span>分享</span></button>
+      </div>`;
+    }).join('') : `<div class="empty"><p>${rankState.cat !== '全部'
+        ? `「${escapeHtml(rankState.cat)}」这个周期内还没有作品上榜，换个分类、周期或形态看看`
+        : rankState.period === 'peak'
+          ? '高光榜还在攒数据：作品最亮的 7 天里访客满 10 人、有真实互动才会留档'
+          : '暂无上榜作品'}</p></div>`;
+    // PC 榜单不是走 bindCards 的（每行自己接点击），渐显要在这里单独挂一次
+    revealCards($('rankList'));
+    $('rankList').querySelectorAll('.rank-item').forEach(el =>
+      el.addEventListener('click', () => openWork(el.dataset.id)));
+    $('rankList').querySelectorAll('[data-share-work]').forEach(btn =>
+      btn.addEventListener('click', e => {
+        e.stopPropagation();
+        e.preventDefault();
+        shareWorkDirect(btn.dataset.shareWork);
+      }));
+  } catch { showToast('榜单加载失败', undefined, 'err'); }
+}
+
+// 分端入口：H5 走橱窗式列表，PC 走综合分排行榜
+function loadRankView() {
+  if (isH5View()) return loadRankH5();
+  loadJournalRack();   // 右栏期刊架（PC 两栏才有位置，H5 不请求）
+  return loadRank();
+}
+
+// ---------- 星梦期刊：榜单右栏的「期刊架」 ----------
+// 周榜期刊每周一出、月榜期刊每月 1 日出，按期把榜单装订成存档（口径见 server.js「星梦期刊」一段）。
+// 右栏只放「本期 + 最近 3 期」（2026-12-02 站长定：合计最多 4 期），点任意一期在弹窗里翻整本；
+// 更多往期跳独立页 /journals，别把右栏拉成长列表。
+// 月榜第一期是建站那个自然月，没满月时显示筹备卡（进度条 + 当前领跑），不装假数据。
+const journalState = { type: 'week', data: {}, fetchedAt: {}, loading: {} };
+
+// 11.09–11.15；跨年才写年份
+function jrnRange(from, to) {
+  const f = String(from || '').split('-'), t = String(to || '').split('-');
+  if (f.length < 3 || t.length < 3) return '';
+  const a = f[1] + '.' + f[2], b = t[1] + '.' + t[2];
+  return f[0] === t[0] ? a + '–' + b : f[0] + '.' + a + '–' + t[0] + '.' + b;
+}
+// 2026-11-30 → 11 月 30 日
+function jrnCN(dateStr) {
+  const p = String(dateStr || '').split('-');
+  return p.length === 3 ? Number(p[1]) + ' 月 ' + Number(p[2]) + ' 日' : String(dateStr || '');
+}
+// 状态文案：进行中的一期写「还剩几天截稿」；出刊后攒分中的一期写「攒分中」
+function jrnLeftText(live) {
+  if (!live) return '';
+  if (live.phase === 'closing') return '攒分中';
+  if (live.status !== 'live' || !live.daysLeft) return '已截稿';
+  return live.daysLeft > 1 ? '还剩 ' + live.daysLeft + ' 天截稿' : '今晚截稿';
+}
+// 「攒分中」胶囊的悬停提示（2026-11-16）：名次是暂定的，上架不满 7 天的作品分数还在涨，
+// 不解释一句读者会以为榜单算错了。日期取 finalAt，没有就不报日子。
+function jrnGrowTip(it) {
+  const when = it.finalAt ? '终榜 ' + jrnCN(it.finalAt) + ' 0 点落定' : '攒满 7 天后落定';
+  return '名次暂定：上架不足 7 天的作品，分数依旧能涨。' + when;
+}
+
+async function loadJournalRack(force) {
+  const rack = $('journalRack');
+  if (!rack) return;
+  const type = journalState.type;
+  if (!force && journalState.data[type] && Date.now() - (journalState.fetchedAt[type] || 0) < 60000) {
+    renderJournalRack();
+    return;
+  }
+  if (journalState.loading[type]) return;
+  journalState.loading[type] = true;
+  try {
+    // limit=3 是往期条数；加上本期正好 4。服务端 JOURNAL_LIST_MAX=12，右栏不要一次拉满（2026-12-02）
+    const d = await (await fetch('/api/journals?type=' + type + '&limit=3')).json();
+    journalState.data[type] = d;
+    journalState.fetchedAt[type] = Date.now();
+    renderJournalRack();
+  } catch { /* 期刊是右栏的内容，拉不到就整块留着不显示，不影响榜单本身 */ }
+  finally { journalState.loading[type] = false; }
+}
+
+// 本期（进行中）：一张能直接点开的封面卡
+function jrnLiveHtml(d) {
+  const live = d.live || {};
+  if (!live.no) return '';
+  const ch = live.champion;
+  const isMonth = d.type === 'month';
+  const row = ch
+    ? `<span class="jrn-live-row">
+         <img src="${imgUrl(ch.thumb, 400)}" alt="" loading="lazy" />
+         <span class="jrn-live-txt"><b>${escapeHtml(ch.title)}</b><em>${ch.anonymous ? '匿名' : '@' + escapeHtml(ch.author)} · ${ch.score} 分</em></span>
+       </span>`
+    : '<span class="jrn-live-empty">这一期还没有作品上榜，先到先得</span>';
+  return `<button type="button" class="jrn-live" data-jno="${live.no}">
+      <span class="jrn-live-head"><span class="jrn-live-tag">${isMonth ? '本月' : '本周'} · 第 ${live.no} 期</span><i class="jrn-live-left">${jrnLeftText(live)}</i></span>
+      ${row}
+      <span class="jrn-live-foot">${live.count || 0} 件在册 · 翻开本期 ›</span>
+    </button>`;
+}
+
+// 往期：一条一期，像期刊架上的书脊
+function jrnPastHtml(d) {
+  // 服务端已按 limit 返回，这里再切一次：缓存里若还留着旧口径的 6 期，也不会撑破右栏
+  const issues = (d.issues || []).slice(0, 3);
+  if (!issues.length) return '';
+  return `<div class="jrn-past">
+      <div class="jrn-past-head">往期</div>
+      ${issues.map(it => {
+        const ch = it.champion;
+        return `<button type="button" class="jrn-item" data-jno="${it.no}">
+          ${ch && ch.thumb ? `<img src="${imgUrl(ch.thumb, 400)}" alt="" loading="lazy" />` : '<span class="jrn-item-noimg">休刊</span>'}
+          <span class="jrn-item-main">
+            <b>第 ${it.no} 期<i>${jrnRange(it.from, it.to)}${it.phase === 'closing' ? ' · 攒分中' : ''}</i></b>
+            <em>${ch ? escapeHtml(ch.title) : '这一期没有新作品上架'}</em>
+          </span>
+          ${ch ? `<span class="jrn-item-score">${ch.score}</span>` : ''}
+        </button>`;
+      }).join('')}
+    </div>`;
+}
+
+// 月榜首期筹备中：建站月按整月算，先把「还剩多久、现在谁领跑」摊开
+function jrnPendingHtml(d) {
+  const live = d.live || {};
+  const prog = live.progress || { passed: 0, total: 30 };
+  const pct = Math.min(100, Math.round((prog.passed / Math.max(1, prog.total)) * 100));
+  const ch = live.champion;
+  return `<div class="jrn-pending">
+      <span class="jrn-pending-tag">首期筹备中</span>
+      <p class="jrn-pending-line">建站月按整月算，<b>${jrnCN(live.to)}</b>截稿，<b>${jrnCN(d.firstPublishAt)}</b>出刊</p>
+      <div class="jrn-bar"><i style="width:${pct}%"></i></div>
+      <p class="jrn-pending-meta">已走过 ${prog.passed}/${prog.total} 天 · 在册 ${live.works || 0} 件作品</p>
+      ${ch ? `<button type="button" class="jrn-lead" data-jno="${live.no}">当前领跑《${escapeHtml(ch.title)}》 ${ch.score} 分 ›</button>` : ''}
+    </div>`;
+}
+
+function renderJournalRack() {
+  const box = $('journalBody');
+  const rack = $('journalRack');
+  if (!box || !rack) return;
+  const type = journalState.type;
+  document.querySelectorAll('#journalTabs .jrn-tab').forEach(b => b.classList.toggle('on', b.dataset.jtype === type));
+  const d = journalState.data[type];
+  if (!d) {
+    box.innerHTML = '<div class="jrn-empty">期刊正在装订…</div>';
+    rack.hidden = false;
+    return;
+  }
+  const isMonth = type === 'month';
+  const hasIssues = (d.issues || []).length > 0;
+  let html = (isMonth && !hasIssues) ? jrnPendingHtml(d) : (jrnLiveHtml(d) + jrnPastHtml(d));
+  if (!html) html = '<div class="jrn-empty">期刊还在等第一批作品</div>';
+  // 「更多」跳独立期刊页看全部往期（2026-12-02 站长要求）；带 type 是为了过去那侧也落在同一榜
+  html += `<div class="jrn-foot"><button type="button" class="jrn-help" data-jhelp="1">期刊怎么出 ›</button><span>${isMonth ? '每月 1 日' : '每周一'}出刊</span><a class="jrn-more" href="/journals?type=${type}">更多 ›</a></div>`;
+  // 邮箱订阅（2026-12-02）：周刊 + 月刊一起订，一个框一次填完。
+  // 表单状态存 journalSubState，重绘时回填，别让切换周/月把用户打到一半的输入冲掉。
+  html += journalSubHtml();
+  box.innerHTML = html;
+  journalSubFill();
+  rack.hidden = false;
+}
+
+// ---------- 期刊邮件订阅框（2026-12-02） ----------
+// 榜单右栏 + /journals 独立页共用一份样式口径；一个邮箱同时订周榜和月榜，
+// 服务端发双重确认邮件，点确认才算订上。提交成功只提示「去邮箱点确认」，不假装已经订好。
+const journalSubState = { email: '', busy: false, done: false, checked: {}, checkAt: 0 };
+function journalSubHtml() {
+  const s = journalSubState;
+  const value = escapeHtml(s.email);
+  const tip = s.done
+    ? '<i class="jrn-sub-tip is-ok">确认邮件已发出，去邮箱点一下链接就订好了</i>'
+    : '<i class="jrn-sub-tip">每周一寄周榜 · 每月 1 日寄月榜，随时可退订</i>';
+  return `<div class="jrn-subscribe">
+    <div class="jrn-sub-head"><b>订阅星梦期刊</b><span>周刊 + 月刊</span></div>
+    ${tip}
+    <form class="jrn-sub-form" data-jsub-form>
+      <input type="email" name="email" placeholder="输入你的邮箱" aria-label="订阅邮箱"
+        value="${value}" maxlength="120" required autocomplete="email" />
+      <button type="submit" data-jsub-btn ${s.busy ? 'disabled' : ''}>${s.busy ? '提交中…' : '订阅'}</button>
+    </form>
+  </div>`;
+}
+// 重绘后回填输入焦点与光标位置；切换周/月不会把打到一半的邮箱吞掉
+function journalSubFill() {
+  const box = $('journalBody');
+  const input = box && box.querySelector('[data-jsub-form] input');
+  if (!input || !journalSubState.focus) return;
+  input.focus();
+  try { input.setSelectionRange(journalSubState.caret, journalSubState.caret); } catch { /* 老浏览器忽略 */ }
+  journalSubState.focus = false;
+}
+async function journalSubSubmit(form) {
+  const s = journalSubState;
+  if (s.busy) return;
+  const input = form.querySelector('input');
+  const email = String(input.value || '').trim();
+  if (!email) { toast('先填个邮箱'); input.focus(); return; }
+  // 本地降级开发时，服务端会回一个可直接点的确认链接；线上没有这个字段
+  s.email = email;
+  s.focus = true;
+  try { s.caret = input.selectionStart; } catch { s.caret = email.length; }
+  s.busy = true;
+  renderJournalRack();
+  try {
+    const res = await fetch('/api/journal-sub', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email }),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) { toast(d.error || '订阅失败，稍后再试'); return; }
+    s.done = true;
+    renderJournalRack();
+    if (d.devUrl) {
+      // 没配邮件通道的本地环境：直接给个入口把整条确认链路走通
+      toast('本地降级：确认链接已放到控制台');
+      try { window.open(d.devUrl, '_blank', 'noopener'); } catch { /* 弹窗被拦就算了 */ }
+    } else if (d.already) {
+      toast('这个邮箱已经订阅过了');
+    } else {
+      toast('确认邮件已发出，去邮箱点一下');
+    }
+    // 3 秒后把「已发出」提示收回，避免占着右栏
+    setTimeout(() => { s.done = false; renderJournalRack(); }, 5000);
+  } catch {
+    toast('网络不太稳，稍后再试');
+  } finally {
+    s.busy = false;
+    renderJournalRack();
+  }
+}
+
+// 翻整本：杂志式的一页（刊头 / 封面 / 数据 / 本期前二十）
+function journalSheetHtml(it) {
+  const isMonth = it.type === 'month';
+  const live = it.status === 'live';
+  const closing = it.phase === 'closing';   // 出刊后攒分中：名次暂定，最晚上架的作品还没攒满 7 天
+  const st = it.stats || {};
+  const ch = it.champion;
+  const list = (it.list || []).slice(0, 20);
+  // 前三名灯火：金额由服务端随期次下发（JOURNAL_PRIZE），前端不另抄一份价目；
+  // 按名次照标（2026-11-17 站长拍板）：奖额挂的是名次规则，不标反而让人疑惑
+  // 「第 1 名怎么没加 200」。站长作品 / 无账号那几笔实际不发灯火，只影响到账，不影响这里的标注。
+  const prizeConf = Array.isArray(it.prize) ? it.prize : [];
+  const prizeOf = {};
+  (it.prizes || []).forEach(p => { if (p && p.points) prizeOf[p.rank] = p.points; });
+  const bits = [];
+  if (it.works) bits.push(it.works + ' 件新作品上架');
+  if (st.likes) bits.push(st.likes + ' 个赞');
+  if (st.favs) bits.push(st.favs + ' 次收藏');
+  if (st.cmts) bits.push(st.cmts + ' 条评论');
+  if (st.lamps) bits.push(st.lamps + ' 盏灯火');
+  if (st.visitors) bits.push(st.visitors + ' 位朋友来过');
+  const lede = bits.length
+    ? '这一期有 ' + bits.join('、') + '。' + (ch ? '《' + escapeHtml(ch.title) + '》以 ' + ch.score + ' 分拿下榜首。' : '')
+    : '这一期还没有作品上架，位置先空着，等下一期。';
+  const cover = ch
+    ? `<div class="jrn-cover">
+         <img src="${imgUrl(ch.thumb, 800)}" alt="" />
+         <span class="jrn-cover-shade"></span>
+         <div class="jrn-cover-text">
+           <span class="jrn-cover-label">本期榜首</span>
+           <h3>${escapeHtml(ch.title)}</h3>
+           <p>${ch.anonymous ? '匿名' : '@' + escapeHtml(ch.author)} · ${ch.score} 分${closing ? '（暂定）' : ''}</p>
+         </div>
+       </div>`
+    : `<div class="jrn-cover is-empty"><div class="jrn-cover-text"><span class="jrn-cover-label">本期</span><h3>这一期没有新作品上架</h3><p>期刊照常出刊，位置先空着</p></div></div>`;
+  const rows = list.map(e => {
+    // 攒分中的一期：上架还不满 7 天的作品分数还会涨，行内标出来，读者心里有数
+    const grow = closing && Date.now() < (Date.parse(e.createdAt) || 0) + 7 * 86400000;
+    return `
+      <li class="jrn-row" data-jwork="${e.id}">
+        <span class="jrn-row-no${e.rank <= 3 ? ' is-top' : ''}">${e.rank}</span>
+        <img src="${imgUrl(e.thumb, 400)}" alt="" loading="lazy" />
+        <span class="jrn-row-main"><b>${escapeHtml(e.title)}</b><em>${e.anonymous ? '匿名' : '@' + escapeHtml(e.author)}</em></span>
+        <span class="jrn-row-score"><b>${e.score}</b><i>${e.likes} 赞 · ${e.favs} 藏 · ${e.uv} 访客${grow ? ' · 攒分中' : ''}</i>${prizeOf[e.rank] ? `<em class="jrn-prize">+${prizeOf[e.rank]} 灯火</em>` : ''}</span>
+      </li>`;
+  }).join('');
+  return `<div class="jrn-issue">
+      <div class="jrn-issue-top">
+        <span class="jrn-issue-kind">星梦期刊 · ${isMonth ? '月榜' : '周榜'}</span>
+        <span class="jrn-issue-badge${live ? ' is-live' : ''}"${closing ? ` data-tip="${jrnGrowTip(it)}"` : ''}>${live ? (closing ? '攒分中' : '本期进行中') : '已出刊'}</span>
+      </div>
+      <div class="jrn-issue-no">第 ${it.no} 期</div>
+      <div class="jrn-issue-date">${jrnRange(it.from, it.to)}${live
+        ? ' · ' + (closing ? '终榜 ' + jrnCN(it.finalAt) + ' 0 点落定' : jrnLeftText(it))
+        : ' · ' + jrnCN(it.publishAt) + '出刊'}</div>
+      ${cover}
+      <p class="jrn-lede">${lede}</p>
+      <div class="jrn-figures">
+        <div><b>${it.works || 0}</b><span>件新作</span></div>
+        <div><b>${st.likes || 0}</b><span>获赞</span></div>
+        <div><b>${st.favs || 0}</b><span>收藏</span></div>
+        <div><b>${st.lamps || 0}</b><span>盏灯火</span></div>
+        <div><b>${st.visitors || 0}</b><span>位访客</span></div>
+      </div>
+      ${list.length ? `<ol class="jrn-board">${rows}</ol>` : '<p class="jrn-empty">这一期没有上榜作品</p>'}
+      <div class="jrn-sheet-foot">
+        <span>${it.next ? '下一期：第 ' + it.next.no + ' 期 · ' + jrnRange(it.next.from, it.next.to) : '下一期正在收稿'}</span>
+        <button type="button" class="btn-ghost" data-jrank="${isMonth ? 'month' : 'week'}">去看${isMonth ? '月榜' : '周榜'} ›</button>
+      </div>
+      <p class="jrn-note">计分与榜单同一套：获赞×5 + 收藏×8 + 评论×3 + 灯火人数×10 + 访客×2 + 回访加分（打开次数×0.1＋回访天数×0.1，同一人各最多 10，最多再 +2 分）。每件作品只计<b>上架后头 7 天</b>的增量——周日上架的窗口会跨过截稿点往后面借几天，同样攒满 7 天，谁也不吃亏。出刊时的名次是暂定的，攒满 7 天落定；定稿后不再改写名次。${prizeConf.length ? `前三名有灯火：冠军 ${prizeConf[0]} 盏、亚军 ${prizeConf[1]} 盏、季军 ${prizeConf[2]} 盏，<b>定稿当天发放</b>（暂定榜期间名次还会变，先不发）。` : ''}</p>
+    </div>`;
+}
+
+async function openJournal(no, type) {
+  const modal = $('journalModal');
+  const sheet = $('journalSheet');
+  if (!modal || !sheet) return;
+  const t = type || journalState.type;
+  const head = $('journalHeadTitle');
+  if (head) head.innerHTML = ic('journal') + ' 星梦期刊 · ' + (t === 'month' ? '月榜' : '周榜') + ' 第 ' + no + ' 期';
+  sheet.innerHTML = '<div class="jrn-empty">正在翻开这一期…</div>';
+  showModal(modal);
+  try {
+    const it = await (await fetch('/api/journal?type=' + t + '&no=' + no)).json();
+    if (!it || it.error) throw new Error('404');
+    sheet.innerHTML = journalSheetHtml(it);
+    sheet.scrollTop = 0;
+  } catch {
+    sheet.innerHTML = '<div class="jrn-empty">这一期还没出刊，或者已经找不到了</div>';
+  }
+}
+
+// 榜单规则弹窗：从期刊架「期刊怎么出」进来时默认展开「星梦期刊是什么」，
+// 从榜单图例的「榜单规则」进来维持原样（默认展开「各维度怎么算」）。
+function openRankRules(focus) {
+  const modal = $('rankRulesModal');
+  if (!modal) return;
+  const target = focus === 'journal'
+    ? modal.querySelector('#rrJournalQa')
+    : modal.querySelector('#rrDimensionsQa');
+  modal.querySelectorAll('.rr-qa').forEach(dd => { dd.open = false; });
+  if (target) target.open = true;
+  const body = modal.querySelector('.rank-rules-body');
+  if (body) body.scrollTop = target ? Math.max(0, target.offsetTop - body.offsetTop - 8) : 0;
+  showModal(modal);
+}
+
+// 期刊架的交互：切换周榜/月榜、点期号翻整本、封面行跳到作品、底部「去看榜单」
+function bindJournalRack() {
+  const rack = $('journalRack');
+  const modal = $('journalModal');
+  if (!rack || !modal) return;
+  const tabs = $('journalTabs');
+  if (tabs) tabs.addEventListener('click', e => {
+    const b = e.target.closest('.jrn-tab');
+    if (!b || journalState.type === b.dataset.jtype) return;
+    journalState.type = b.dataset.jtype;
+    renderJournalRack();
+    loadJournalRack();
+  });
+  const body = $('journalBody');
+  if (body) body.addEventListener('click', e => {
+    const help = e.target.closest('[data-jhelp]');
+    if (help) { openRankRules('journal'); return; }
+    const b = e.target.closest('[data-jno]');
+    if (b) openJournal(Number(b.dataset.jno));
+  });
+  if (body) {
+    // 订阅框受 renderJournalRack 重绘影响，事件挂在容器上走委托；只绑一次
+    body.addEventListener('submit', e => {
+      const form = e.target.closest && e.target.closest('[data-jsub-form]');
+      if (!form) return;
+      e.preventDefault();
+      journalSubSubmit(form);
+    });
+    body.addEventListener('input', e => {
+      if (e.target && e.target.name === 'email') journalSubState.email = e.target.value;
+    });
+  }
+  const sheet = $('journalSheet');
+  if (sheet) sheet.addEventListener('click', e => {
+    const row = e.target.closest('[data-jwork]');
+    if (row) { hideModal(modal); openWork(row.dataset.jwork); return; }
+    const go = e.target.closest('[data-jrank]');
+    if (go) {
+      hideModal(modal);
+      loadRank(go.dataset.jrank, null, null, '全部', '全部');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  });
+  const close = $('closeJournal');
+  if (close) close.onclick = () => hideModal(modal);
+  bindMaskClose(modal, () => hideModal(modal));
+}
+
+// ---------- 作品详情 ----------
+// 用灯火解锁作品（送灯火才能体验）：扣自己的灯火，全额转给作者，然后重新拉一次详情把入口换出来。
+// 重新渲染走 openWork 但 noTrack——解锁不是一次新访问，不能把作者的 PV 刷高。

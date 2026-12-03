@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="noindex,follow" />
+<title>星梦期刊 · 造梦橱窗</title>
+<meta name="description" content="造梦橱窗星梦期刊往期：按周榜、月榜翻每一期上榜作品与本期数据。" />
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<link rel="preconnect" href="https://v5pc.com" crossorigin />
+<script defer src="https://v5pc.com/tongji/script.js" data-website-id="c6bedb7a-6b8c-4e0b-b2b2-1c68ca7b78c7"></script>
+<!--
+  星梦期刊往期页（/journals，2026-12-02 站长要求「更多按钮跳新页面」）
+  - 独立静态页，不接 app.js / SPA 路由、不进 sitemap；站头由服务端从 site-shell.html 注入，登录态走 site-shell.js。
+  - 榜单右栏只摆本期 + 3 期往期，这里补齐全部往期（接口上限 12 期）。
+  - 数据只读公开接口 /api/journals（列表）与 /api/journal（单期前 20 名），不另开后端接口。
+  - 图标共用 /icons.js（不能加 defer），否则站头的 data-ico 是空的。
+-->
+<style>
+:root{
+  --bg:#f7f7fb; --card:#fff; --text:#1f2330; --muted:#7a8095;
+  --primary:#5b5bd6; --border:#e6e8f0; --soft:#f4f3ff;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scrollbar-gutter:stable}
+body{
+  font-family:"PingFang SC","Microsoft YaHei",-apple-system,sans-serif;
+  background:var(--bg); color:var(--text); line-height:1.6;
+  -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:1260px;margin:0 auto;padding:28px 20px 60px}
+
+.hd{padding:6px 0 20px}
+.hd h1{font-size:23px;font-weight:600;letter-spacing:.4px;text-align:center}
+.hd .sub{font-size:13px;color:var(--muted);text-align:center;margin-top:5px}
+.hd .back{text-align:center;margin-top:8px;font-size:12px}
+.hd .back a{color:var(--primary);text-decoration:none}
+
+.tabs{display:flex;gap:8px;justify-content:center;margin:0 0 22px}
+.tabs button{
+  font-family:inherit;font-size:13px;padding:8px 22px;border-radius:20px;cursor:pointer;
+  border:1px solid var(--border);background:var(--card);color:var(--muted);
+}
+.tabs button.on{background:var(--soft);border-color:#c9c9f0;color:var(--primary);font-weight:600}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
+.issue{
+  display:block;width:100%;text-align:left;font-family:inherit;cursor:pointer;
+  background:var(--card);border:1px solid var(--border);border-radius:16px;overflow:hidden;
+  transition:transform .15s,border-color .15s;
+}
+.issue:hover{transform:translateY(-3px);border-color:#c9c9f0}
+.issue.is-live{border-color:#d8d3fa;background:linear-gradient(180deg,var(--soft),#fff)}
+.cover{display:block;height:136px;position:relative;background:#eef0f6;overflow:hidden}
+.cover img{width:100%;height:100%;object-fit:cover;display:block}
+.cover-shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(20,20,40,0) 30%,rgba(20,20,40,.72) 100%)}
+.cover-text{position:absolute;left:14px;right:14px;bottom:11px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.35)}
+.cover-text b{display:block;font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cover-text em{display:block;font-style:normal;font-size:12px;opacity:.9;margin-top:1px}
+.issue-body{display:block;padding:12px 14px 14px}
+.issue-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.issue-kind{font-size:13px;font-weight:600;color:var(--primary)}
+.issue-badge{font-size:11px;color:var(--muted);border:1px solid var(--border);border-radius:20px;padding:1px 8px;white-space:nowrap}
+.issue-badge.is-live{color:var(--primary);border-color:#c9c9f0}
+.issue-date{display:block;font-size:12px;color:var(--muted);margin-top:4px}
+.issue-foot{display:flex;gap:12px;font-size:12px;color:var(--muted);margin-top:8px}
+.issue-foot b{color:var(--text);font-weight:600}
+.empty{text-align:center;color:var(--muted);font-size:13px;padding:70px 0}
+.note{text-align:center;font-size:12px;color:var(--muted);margin-top:26px;line-height:1.8}
+.note a{color:var(--primary);text-decoration:none}
+
+/* 期刊邮件订阅（2026-12-02）：榜单右栏同款，这里铺成整宽 */
+.sub-box{max-width:560px;margin:36px auto 0;background:var(--card);border:1px solid var(--border);border-radius:16px;padding:20px 22px}
+.sub-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.sub-head b{font-size:15px;font-weight:600}
+.sub-head span{font-size:12px;color:var(--primary)}
+.sub-tip{font-size:12px;color:var(--muted);margin:6px 0 12px}
+.sub-tip.is-ok{color:#2a9d6b}
+.sub-form{display:flex;gap:8px}
+.sub-form input{flex:1;min-width:0;font-family:inherit;font-size:13px;padding:10px 12px;border:1px solid var(--border);border-radius:9px;outline:none;background:#fafaff}
+.sub-form input:focus{border-color:#c9c9f0;background:#fff}
+.sub-form button{flex:0 0 auto;font-family:inherit;font-size:13px;padding:0 22px;border:0;border-radius:9px;background:var(--primary);color:#fff;cursor:pointer}
+.sub-form button:disabled{opacity:.6;cursor:default}
+@media(max-width:600px){.sub-form{flex-wrap:wrap}.sub-form input{flex:1 1 100%}.sub-form button{flex:1 1 100%;padding:10px}}
+
+/* 单期详情：本页自绘一份精简版（榜单弹窗那份在 app.js，独立页不加载） */
+.mask{position:fixed;inset:0;background:rgba(20,22,38,.48);z-index:50;display:none;align-items:flex-start;justify-content:center;padding:40px 16px;overflow:auto}
+.mask.on{display:flex}
+.sheet{background:var(--card);border-radius:18px;width:100%;max-width:680px;padding:22px 22px 24px;box-shadow:0 18px 60px rgba(20,22,38,.2)}
+.sheet-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.sheet-head h2{font-size:18px;font-weight:600}
+.sheet-head button{border:0;background:var(--soft);color:var(--muted);border-radius:50%;width:30px;height:30px;font-size:18px;line-height:1;cursor:pointer}
+.sheet-cover{height:180px;border-radius:12px;overflow:hidden;position:relative;background:#eef0f6}
+.sheet-cover img{width:100%;height:100%;object-fit:cover;display:block}
+.sheet-lede{font-size:13px;color:var(--muted);margin:13px 0}
+.figures{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;padding:12px 0;border-top:1px solid var(--border);border-bottom:1px solid var(--border);margin-bottom:12px}
+.figures div{text-align:center}
+.figures b{display:block;font-size:17px;color:var(--primary)}
+.figures span{font-size:11px;color:var(--muted)}
+.board{list-style:none}
+.board li,.board .row{display:flex;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid var(--border);text-decoration:none;color:inherit}
+.board li:hover,.board .row:hover{background:#fafaff}
+.sheet-cover .cover-text span{font-size:11px;opacity:.9}
+.board .no{width:24px;text-align:center;font-size:13px;font-weight:600;color:var(--muted);flex-shrink:0}
+.board .no.top{color:#d08a00}
+.board img{width:52px;height:40px;border-radius:6px;object-fit:cover;background:#eef0f6;flex-shrink:0}
+.board .main{flex:1;min-width:0}
+.board .main b{display:block;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.board .main em{display:block;font-style:normal;font-size:11.5px;color:var(--muted)}
+.board .score{text-align:right;flex-shrink:0}
+.board .score b{display:block;font-size:13px;color:var(--primary)}
+.board .score i{font-style:normal;font-size:10.5px;color:var(--muted)}
+.sheet-note{font-size:11.5px;color:var(--muted);line-height:1.8;margin-top:14px}
+
+/* 站级页脚：与主站同一套分层结构 */
+.site-footer{background:var(--card);border-top:1px solid var(--border);margin-top:auto}
+.ft-inner{max-width:1260px;margin:0 auto;padding:34px 20px 22px}
+.ft-grid{display:grid;grid-template-columns:1.4fr 2fr;gap:32px}
+.ft-name{font-size:15px;font-weight:600}
+.ft-desc{display:block;font-size:12px;color:var(--muted);margin-top:6px;line-height:1.7}
+.ft-oss{display:flex;gap:6px;font-size:12px;color:var(--muted);margin-top:12px;line-height:1.7}
+.ft-oss a{color:var(--primary);text-decoration:none}
+.ft-links{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+.ft-group{display:flex;flex-direction:column;gap:8px}
+.ft-label{font-size:12px;color:var(--text);font-weight:500;margin-bottom:2px}
+.ft-group a{font-size:12px;color:var(--muted);text-decoration:none}
+.ft-group a:hover{color:var(--primary)}
+.ft-base{border-top:1px solid var(--border);margin-top:26px;padding-top:16px;display:flex;gap:16px;font-size:12px;color:#9aa0b3}
+.ft-base a{color:#9aa0b3;text-decoration:none}
+.toast{position:fixed;left:50%;bottom:34px;transform:translateX(-50%) translateY(10px);background:#2b2e3d;color:#fff;padding:10px 18px;border-radius:10px;font-size:13px;opacity:0;pointer-events:none;transition:.2s;z-index:80}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+@media(max-width:820px){
+  .wrap{padding:22px 14px 44px}
+  .grid{grid-template-columns:1fr}
+  .ft-grid{grid-template-columns:1fr;gap:22px}
+  .ft-links{grid-template-columns:repeat(3,1fr)}
+  .figures{grid-template-columns:repeat(3,1fr)}
+  .mask{padding:16px 10px}
+  .sheet{padding:18px 15px}
+}
+</style>
+<!-- 站头图标：与主站共用同一份 icons.js（不能加 defer，页面一出来就要把 data-ico 填好） -->
+<script src="/icons.js"></script>
+</head>
+<body>
+<!-- 站头由服务端从 /site-shell.html 注入（全站唯一一份，含导航/登录态），本页不再手写。
+     直开本文件（不经服务端）这里会是空的，属正常。 -->
+<!--SITE_HEADER-->
+
+<div class="wrap">
+  <header class="hd">
+    <h1>星梦期刊</h1>
+    <p class="sub">每周一期 · 每月一刊 · 每一期都在这一页</p>
+    <p class="back"><a href="/rank">← 回到榜单</a></p>
+  </header>
+
+  <div class="tabs" id="tabs">
+    <button type="button" class="on" data-type="week">周榜</button>
+    <button type="button" data-type="month">月榜</button>
+  </div>
+  <div class="grid" id="list"><p class="empty">正在装订往期…</p></div>
+  <p class="note">计分与榜单同一套，每件作品只计上架后头 7 天的增量。<a href="/rank">去看看本周榜单 ›</a></p>
+
+  <section class="sub-box" id="subBox" aria-label="订阅星梦期刊">
+    <div class="sub-head"><b>订阅星梦期刊</b><span>周刊 + 月刊，出刊就送到邮箱</span></div>
+    <p class="sub-tip" id="subTip">确认邮件点一下才生效 · 随时可退订 · 不发广告</p>
+    <form class="sub-form" id="subForm">
+      <input type="email" name="email" id="subEmail" placeholder="输入你的邮箱" aria-label="订阅邮箱" maxlength="120" required autocomplete="email" />
+      <button type="submit" id="subBtn">订阅</button>
+    </form>
+  </section>
+</div>
+
+<footer class="site-footer">
+  <div class="ft-inner">
+    <div class="ft-grid">
+      <div class="ft-brand">
+        <b class="ft-name">造梦橱窗</b>
+        <span class="ft-desc">收录独立开发者、创作者自制的网站、小程序、智能体、软件、游戏</span>
+        <div class="ft-oss">
+          <span class="ico" data-ico="github"></span>
+          <span>本站开源在 <a href="https://github.com/fxxqq/dream-case" target="_blank" rel="noopener noreferrer">GitHub</a>，欢迎 Star / PR · 服务器部署在 <a href="https://www.aliyun.com/minisite/goods?userCode=tw6ffyfu" target="_blank" rel="nofollow sponsored noopener noreferrer">阿里云 <span aria-hidden="true">↗</span></a></span>
+        </div>
+      </div>
+      <nav class="ft-links" aria-label="页脚导航">
+        <div class="ft-group"><span class="ft-label">逛逛</span><a href="/column">软件精选</a><a href="/open">开源好物</a></div>
+        <div class="ft-group"><span class="ft-label">参与</span><a href="/invite">邀请收录</a><a href="/howto">投稿指南</a><a href="/guide">外宣指南</a></div>
+        <div class="ft-group"><span class="ft-label">合作</span><a href="/ads">投放合作</a><a href="/?feedback=1">意见建议</a></div>
+        <div class="ft-group"><span class="ft-label">订阅</span><a href="/feed.xml">RSS</a><a href="/sitemap.xml">站点地图</a></div>
+        <div class="ft-group"><span class="ft-label">站务</span><a href="/appeal">账号申诉</a><a href="/admin">管理入口</a><a href="/admin?apply=1">申请管理员</a></div>
+      </nav>
+    </div>
+    <div class="ft-base">
+      <span class="fb-text">© 2026 造梦橱窗</span>
+      <a href="https://beian.miit.gov.cn/" target="_blank" rel="nofollow noopener noreferrer">沪ICP备2026057999号-4</a>
+    </div>
+  </div>
+</footer>
+
+<div class="mask" id="mask"><div class="sheet" id="sheet"></div></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function(){
+  var $ = function(id){ return document.getElementById(id); };
+  var state = { type: new URLSearchParams(location.search).get('type') === 'month' ? 'month' : 'week' };
+  var toastTimer = null;
+  function esc(s){
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function(m){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m];
+    });
+  }
+  // 与 app.js imgUrl 同一口径：只有站内 /uploads/ 才换缩略图路由，外链原样用
+  function imgUrl(u, width){
+    u = String(u || '');
+    return u.indexOf('/uploads/') === 0 ? '/t/' + width + '/' + u.slice('/uploads/'.length) : u;
+  }
+  function cn(dateStr){
+    var p = String(dateStr || '').split('-');
+    return p.length === 3 ? Number(p[1]) + ' 月 ' + Number(p[2]) + ' 日' : String(dateStr || '');
+  }
+  function range(from, to){
+    var f = String(from || '').split('-'), t = String(to || '').split('-');
+    if (f.length < 3 || t.length < 3) return '';
+    var a = f[1] + '.' + f[2], b = t[1] + '.' + t[2];
+    return f[0] === t[0] ? a + '–' + b : f[0] + '.' + a + '–' + t[0] + '.' + b;
+  }
+  function toast(msg){
+    var t = $('toast');
+    t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ t.classList.remove('show'); }, 2600);
+  }
+  function kindOf(it, isLive){
+    return (isLive ? (state.type === 'month' ? '本月' : '本周') : '往期') + ' · 第 ' + it.no + ' 期';
+  }
+  function badgeOf(it, isLive){
+    if (isLive) return { text: it.phase === 'closing' ? '攒分中' : '进行中', live: true };
+    return { text: it.phase === 'closing' ? '攒分中' : '已出刊', live: false };
+  }
+  function cardHtml(it, isLive){
+    var badge = badgeOf(it, isLive), ch = it.champion || {};
+    var cover = ch.thumb
+      ? '<img src="' + esc(imgUrl(ch.thumb, 400)) + '" alt="" loading="lazy" />'
+      : '';
+    var text = ch.title
+      ? '<b>' + esc(ch.title) + '</b><em>' + (ch.anonymous ? '匿名' : '@' + esc(ch.author)) + ' · ' + esc(ch.score) + ' 分</em>'
+      : '<b>这一期没有新作品上架</b><em>期刊照常出刊，位置先空着</em>';
+    return '<button type="button" class="issue' + (isLive ? ' is-live' : '') + '" data-no="' + esc(it.no) + '">' +
+      '<span class="cover">' + cover + '<span class="cover-shade"></span><span class="cover-text">' + text + '</span></span>' +
+      '<span class="issue-body">' +
+        '<span class="issue-top"><span class="issue-kind">' + esc(kindOf(it, isLive)) + '</span>' +
+        '<span class="issue-badge' + (badge.live ? ' is-live' : '') + '">' + esc(badge.text) + '</span></span>' +
+        '<span class="issue-date">' + esc(range(it.from, it.to)) + (isLive ? ' · ' + cn(it.publishAt) + '出刊' : '') + '</span>' +
+        '<span class="issue-foot"><span><b>' + esc(it.works || it.count || 0) + '</b> 件新作</span><span>第 ' + esc(it.no) + ' 期</span></span>' +
+      '</span></button>';
+  }
+  function pendingHtml(d){
+    var live = d.live || {}, prog = live.progress || { passed: 0, total: 30 };
+    return '<div class="issue is-live"><span class="cover"><span class="cover-shade"></span>' +
+      '<span class="cover-text"><b>首期筹备中</b><em>建站月按整月算</em></span></span>' +
+      '<span class="issue-body"><span class="issue-top"><span class="issue-kind">第 ' + esc(live.no) + ' 期</span>' +
+      '<span class="issue-badge is-live">筹备中</span></span>' +
+      '<span class="issue-date">' + esc(cn(live.to)) + '截稿 · ' + esc(cn(d.firstPublishAt)) + '出刊</span>' +
+      '<span class="issue-foot"><span>已走过 <b>' + esc(prog.passed) + '/' + esc(prog.total) + '</b> 天</span>' +
+      '<span>在册 <b>' + esc(live.works || 0) + '</b> 件</span></span></span></div>';
+  }
+  function render(d){
+    var html = '';
+    if (d.live && d.live.no) html += cardHtml(d.live, true);
+    var issues = d.issues || [];
+    if (!issues.length && state.type === 'month' && d.live && d.live.no) html += pendingHtml(d);
+    issues.forEach(function(it){ html += cardHtml(it, false); });
+    $('list').innerHTML = html || '<p class="empty">还没有往期，先去看看本期榜单吧</p>';
+  }
+  function load(){
+    $('list').innerHTML = '<p class="empty">正在装订往期…</p>';
+    fetch('/api/journals?type=' + state.type + '&limit=12')
+      .then(function(r){ return r.json(); })
+      .then(render)
+      .catch(function(){ $('list').innerHTML = '<p class="empty">往期暂时打不开，稍后再试</p>'; });
+  }
+  function syncTabs(){
+    Array.prototype.forEach.call($('tabs').querySelectorAll('button'), function(b){
+      b.classList.toggle('on', b.dataset.type === state.type);
+    });
+  }
+  function sheetHtml(it){
+    var st = it.stats || {}, ch = it.champion || {};
+    var cover = ch.thumb
+      ? '<div class="sheet-cover"><img src="' + esc(imgUrl(ch.thumb, 800)) + '" alt="" />' +
+        '<span class="cover-shade"></span><span class="cover-text"><span>本期榜首</span><b>' + esc(ch.title) + '</b>' +
+        '<em>' + (ch.anonymous ? '匿名' : '@' + esc(ch.author)) + ' · ' + esc(ch.score) + ' 分</em></span></div>'
+      : '<div class="sheet-cover"></div>';
+    var figures = [
+      [it.works || 0, '件新作'], [st.likes || 0, '获赞'], [st.favs || 0, '收藏'],
+      [st.lamps || 0, '盏灯火'], [st.visitors || 0, '位访客']
+    ].map(function(x){ return '<div><b>' + esc(x[0]) + '</b><span>' + x[1] + '</span></div>'; }).join('');
+    var rows = (it.list || []).map(function(e){
+      return '<a class="row" href="/w/' + encodeURIComponent(e.id) + '">' +
+        '<span class="no' + (e.rank <= 3 ? ' top' : '') + '">' + esc(e.rank) + '</span>' +
+        '<img src="' + esc(imgUrl(e.thumb, 400)) + '" alt="" loading="lazy" />' +
+        '<span class="main"><b>' + esc(e.title) + '</b><em>' + (e.anonymous ? '匿名' : '@' + esc(e.author)) + '</em></span>' +
+        '<span class="score"><b>' + esc(e.score) + '</b><i>' + esc(e.likes || 0) + ' 赞 · ' + esc(e.favs || 0) + ' 藏</i></span></a>';
+    }).join('');
+    return '<div class="sheet-head"><h2>星梦期刊 · ' + (state.type === 'month' ? '月榜' : '周榜') + ' 第 ' + esc(it.no) + ' 期</h2>' +
+      '<button type="button" id="sheetClose" aria-label="关闭">×</button></div>' +
+      '<p class="sheet-lede">' + esc(range(it.from, it.to)) + ' · ' +
+      (it.status === 'live' ? '本期进行中' : esc(cn(it.publishAt)) + '出刊') + '</p>' +
+      cover + '<div class="figures">' + figures + '</div>' +
+      '<ol class="board">' + (rows || '<p class="empty">这一期没有上榜作品</p>') + '</ol>' +
+      '<p class="sheet-note">计分与榜单同一套：获赞×5 + 收藏×8 + 评论×3 + 灯火人数×10 + 访客×2 + 回访加分。每件作品只计上架后头 7 天的增量，攒满 7 天名次落定。</p>';
+  }
+  function openSheet(no){
+    var mask = $('mask'), sheet = $('sheet');
+    sheet.innerHTML = '<p class="empty">正在翻开这一期…</p>';
+    mask.classList.add('on');
+    document.body.style.overflow = 'hidden';
+    fetch('/api/journal?type=' + state.type + '&no=' + encodeURIComponent(no))
+      .then(function(r){ return r.json(); })
+      .then(function(it){
+        if (!it || it.error) throw new Error('404');
+        sheet.innerHTML = sheetHtml(it);
+        $('sheetClose').onclick = closeSheet;
+      })
+      .catch(function(){ sheet.innerHTML = '<p class="empty">这一期还没出刊，或者已经找不到了</p>'; });
+  }
+  function closeSheet(){
+    $('mask').classList.remove('on');
+    document.body.style.overflow = '';
+  }
+
+  $('tabs').addEventListener('click', function(e){
+    var b = e.target.closest('button[data-type]');
+    if (!b || b.dataset.type === state.type) return;
+    state.type = b.dataset.type;
+    history.replaceState({}, '', '/journals?type=' + state.type);
+    syncTabs();
+    load();
+  });
+  $('list').addEventListener('click', function(e){
+    var b = e.target.closest('.issue[data-no]');
+    if (b) openSheet(b.dataset.no);
+  });
+  $('mask').addEventListener('click', function(e){
+    if (e.target === $('mask') || e.target.closest('#sheetClose')) closeSheet();
+  });
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape') closeSheet(); });
+
+  // 期刊订阅：双重确认，提交只发确认邮件，不在这里假装订上
+  $('subForm').addEventListener('submit', function(e){
+    e.preventDefault();
+    var btn = $('subBtn'), input = $('subEmail'), tip = $('subTip');
+    var email = (input.value || '').trim();
+    if (!email) { toast('先填个邮箱'); input.focus(); return; }
+    if (btn.disabled) return;
+    btn.disabled = true; btn.textContent = '提交中…';
+    fetch('/api/journal-sub', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: email })
+    }).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(d){ return { ok:r.ok, d:d }; }); })
+      .then(function(x){
+        if (!x.ok) { toast(x.d.error || '订阅失败，稍后再试'); return; }
+        if (x.d.devUrl) {
+          tip.textContent = '本地降级：确认链接已放到控制台';
+          toast('本地降级：确认链接已放到控制台');
+          try { window.open(x.d.devUrl, '_blank', 'noopener'); } catch(e){}
+        } else if (x.d.already) {
+          toast('这个邮箱已经订阅过了');
+        } else {
+          tip.textContent = '确认邮件已发出，去邮箱点一下链接就订好了';
+          tip.classList.add('is-ok');
+          toast('确认邮件已发出，去邮箱点一下');
+        }
+      })
+      .catch(function(){ toast('网络不太稳，稍后再试'); })
+      .then(function(){ btn.disabled = false; btn.textContent = '订阅'; });
+  });
+
+  syncTabs();
+  load();
+  // 邮件里点了「翻开这一期」，进来直接把那一期展开
+  var jumpNo = new URLSearchParams(location.search).get('no');
+  if (jumpNo) {
+    var t = new URLSearchParams(location.search).get('type');
+    if (t === 'month' && state.type !== 'month') {
+      state.type = 'month'; syncTabs();
+    }
+    fetch('/api/journals?type=' + state.type + '&limit=12')
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        var hit = (d.issues || []).filter(function(it){ return String(it.no) === String(jumpNo); })[0];
+        if (hit) openSheet(hit.no);
+      }).catch(function(){});
+  }
+})();
+</script>
+</body>
+</html>

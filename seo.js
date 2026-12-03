@@ -277,6 +277,21 @@ function monthOf(iso) {
 // 作品摘要（meta description / JSON-LD 共用）：作者写了简介就用简介；
 // 没写就用页面上可确认的事实拼一句 —— 每页都有实质差异，不再套「来造梦橱窗查看截图与使用方式」这种空话。
 // 只陈述已有数据（形态/分类/宣传图数/外链域名/开源/上线月份/作者），不推测功能。
+// 薄内容作品页判定（2026-12-02 建立，2026-12-03 收紧）：正文只剩标题、截图和模板的页留在索引里，
+// 会拉低整站内容质量信号 —— AdSense「低价值内容」拒审后复盘，正是这类页占比过高（抽样中位数仅 97 字）。
+// 2026-12-03 改口径：不能只看 intro。作品页正文还含「一眼看懂」速览卡（positioning/problem/audience/diff/steps），
+// 不少作品宣传语只有二三十字、但结构化字段写得很实，正文达 200+ 字，旧口径会把它们误判成薄页。
+// 新口径把这些字段一起计入正文纯文本，阈值放到 80 字：
+//   - 全量 489 件实测，综合正文 <80 字的 53 件（10.8%），比旧口径 41 件严格包含、只多拦 12 件真空壳页，0 误放行；
+//   - 站长口径是「作品页大体保留收录」，故不激进提到 100+（那会砍掉 ~15%，误伤正常作品）。
+// Markdown 标记不算字数；两处调用（详情页 noindex、sitemap 剔除）共用本函数，口径天然一致。
+function isThinWork(w) {
+  if (!w) return true;
+  const parts = [w.prompt, w.intro, w.introText, w.positioning, w.problem, w.audience, w.diff];
+  if (Array.isArray(w.steps)) parts.push(...w.steps);
+  return md.plain(parts.join(' ')).length < 80;
+}
+
 function describeWork(w, maxLen = 150) {
   // 「一眼看懂」优先：定位 + 解决什么 + 适合谁，三句拼起来比正文首句更像一份摘要。
   // 这三项都是作者自己填的短句，不涉及编造。
@@ -325,6 +340,8 @@ function cardHtml(w, suffix = '') {
 // 比一整篇「这款作品采用了…」更容易被当成摘要摘走。
 // 前端详情弹窗里有一份同样逻辑的实现（frontend/app.js 的 quickLookParts + renderQuickLook），
 // 改文案时两边一起改。注意弹窗那边把「它是什么」拆成标题下的副标题了，这里仍完整列四行。
+// 2026-12-03：上手步骤从速览卡撤下（点开即用的作品写出来是常识废话），两端展示口径一致；
+// w.steps 字段保留不删，isThinWork 的薄页判定仍拿它计正文字数。
 function quickLookHtml(w) {
   const rows = [
     ['它是什么', w.positioning],
@@ -332,21 +349,15 @@ function quickLookHtml(w) {
     ['适合谁', w.audience],
     ['和同类比', w.diff]
   ].filter(([, v]) => String(v || '').trim());
-  const steps = (Array.isArray(w.steps) ? w.steps : []).filter(s => String(s || '').trim());
   // 只有零散一句就撑一整张卡显得空：要么有定位句，要么至少两行内容
-  if (!rows.length && !steps.length) return '';
-  if (!String(w.positioning || '').trim() && rows.length + steps.length < 2) return '';
-  const dl = rows.length ? `<dl class="seo-quick-dl">
+  if (!rows.length) return '';
+  if (!String(w.positioning || '').trim() && rows.length < 2) return '';
+  const dl = `<dl class="seo-quick-dl">
       ${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('\n      ')}
-    </dl>` : '';
-  const ol = steps.length ? `<div class="seo-quick-steps">
-      <h3>${steps.length === 3 ? '上手三步' : '上手步骤'}</h3>
-      <ol>${steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>
-    </div>` : '';
+    </dl>`;
   return `<section class="seo-quick">
     <h2>一眼看懂</h2>
     ${dl}
-    ${ol}
   </section>`;
 }
 
@@ -386,15 +397,18 @@ function workArticle(base, w, trail, related = [], opts = {}) {
   const shots = [w.image, ...(Array.isArray(w.images) ? w.images : [])]
     .filter((src, i, arr) => !!String(src || '').trim() && arr.indexOf(src) === i);
   const useCarousel = full && shots.length > 1;
-  const coverHtml = useCarousel ? '' : `<img class="seo-cover" src="${esc(w.image)}" alt="${esc(w.title)} 作品截图" />`;
+  // 2026-12-02：SSR 主图补 width/height 预留宽高比，减少布局偏移（CLS 审计 P1）。
+  // CSS 里 .seo-cover / .seo-gallery img 用 width:auto + max-width/max-height 控制真实显示，
+  // 这两个属性只参与加载前的 aspect-ratio 计算，不改视觉。
+  const coverHtml = useCarousel ? '' : `<img class="seo-cover" src="${esc(w.image)}" alt="${esc(w.title)} 作品截图" width="800" height="600" />`;
   const gallery = useCarousel ? `<div class="seo-gallery" data-seo-carousel>
-      ${shots.map((src, i) => `<figure class="sg-slide${i === 0 ? ' show' : ''}"><img src="${esc(src)}" alt="${esc(w.title)} 作品截图 ${i + 1}" loading="${i === 0 ? 'eager' : 'lazy'}" /></figure>`).join('\n      ')}
+      ${shots.map((src, i) => `<figure class="sg-slide${i === 0 ? ' show' : ''}"><img src="${esc(src)}" alt="${esc(w.title)} 作品截图 ${i + 1}" width="800" height="600" loading="${i === 0 ? 'eager' : 'lazy'}" /></figure>`).join('\n      ')}
       <button type="button" class="sg-nav sg-prev" data-sg-prev aria-label="上一张">‹</button>
       <button type="button" class="sg-nav sg-next" data-sg-next aria-label="下一张">›</button>
       <div class="sg-dots">${shots.map((_, i) => `<button type="button" class="sg-dot${i === 0 ? ' on' : ''}" data-sg-dot="${i}" aria-label="第 ${i + 1} 张"></button>`).join('')}</div>
       <span class="sg-count">1 / ${shots.length}</span>
     </div>` : ((w.images || []).length ? `<div class="seo-gallery">
-      ${w.images.map((src, i) => `<img src="${esc(src)}" alt="${esc(w.title)} 宣传图 ${i + 1}" loading="lazy" />`).join('')}
+      ${w.images.map((src, i) => `<img src="${esc(src)}" alt="${esc(w.title)} 宣传图 ${i + 1}" width="800" height="600" loading="lazy" />`).join('')}
     </div>` : '');
 
   // 小程序码：纯小程序作品唯一的真实入口，服务端页也要给出来（点链接是进不了小程序的）
@@ -459,12 +473,9 @@ function workArticle(base, w, trail, related = [], opts = {}) {
     ${miniNoEntry}
     ${lampHtml}
     <div class="seo-intro md-body">${w.introHtml || (w.intro ? esc(w.intro).replace(/\n/g, '<br>') : '<p>作者暂未填写作品介绍。</p>')}</div>
-    ${w.aiTake && w.aiTake.text
-      ? `<div class="detail-aitake seo-aitake" id="seoAiTake">
-      <div class="at-head"><span class="at-badge">${svgIco('sparkle')} AI 点评</span><span class="at-note">机器视角 · 仅供参考</span></div>
-      <p class="at-text">${esc(w.aiTake.text)}</p>
-    </div>`
-      : '<div class="detail-aitake seo-aitake" id="seoAiTake" style="display:none"></div>'}
+    <!-- AI 点评只留在前端交互里（2026-12-02）：服务端不再把批量生成的机器文本写进正文。
+         抓取器读到的详情页正文是作者提供的原始介绍，不是每条都长得很像的 AI 一句话点评。 -->
+    <div class="detail-aitake seo-aitake" id="seoAiTake" style="display:none"></div>
     ${Array.isArray(w.updateLog) && w.updateLog.length ? `<div class="seo-updates">
       <h2>更新记录</h2>
       <ol class="chron-list">${w.updateLog.slice(0, 8).map(x => `<li class="chron-item">
@@ -473,6 +484,8 @@ function workArticle(base, w, trail, related = [], opts = {}) {
         <div class="chron-text">${esc(x.text || '')}</div></div></li>`).join('')}</ol>
     </div>` : ''}
     ${kwHtml}
+    <!-- 2026-12-03 B 方案：作品页不再供搜索收录，但保留 follow；这里给真人/爬虫一条明确去原创内容的路。 -->
+    <p class="seo-more">想看编辑实际用过的软件清单？<a class="btn-ghost" href="/column">去精选专栏 →</a>&nbsp;&nbsp;<a class="btn-ghost" href="/open">开源好物 →</a></p>
     <div class="seo-actions">
       ${w.link ? `<a class="${miniOnly ? 'btn-ghost' : 'btn-primary'}" href="/out/${esc(w.id)}?k=link" target="_blank" rel="nofollow noopener" ${actAttr}>${svgIco(linkIco)} ${linkLabel}</a>` : ''}
       ${w.repo ? `<a class="btn-ghost" href="/out/${esc(w.id)}?k=repo" target="_blank" rel="nofollow noopener">${svgIco('folder')} 源码仓库</a>` : ''}
@@ -549,13 +562,20 @@ function workLd(base, w, pageUrl) {
  *  刻意只输出纯文字、不输出封面卡——首屏主列表已经是一组完整作品流，
  *  这里再来 8 张大卡等于「首页下面又抄了一遍首页」，观感累赘还会拉长页面。
  *  24 个 /w/ 内链、全部分类 / 形态聚合页入口照旧留在 HTML 里，爬虫拿到的信息不打折；
- *  链接不折叠、不 display:none，百度 / Google 都能正常抓取。 */
-function homeBlock(base, { works, categories, types }) {
+ *  链接不折叠、不 display:none，百度 / Google 都能正常抓取。
+ *  2026-12-03 B 方案：作品详情页整体降索引后，「编辑精选」提到索引第一行，
+ *  让爬虫进首页先看到 /column 与 /open 这些有实质内容的原创页，而不是一水儿作品链接。 */
+function homeBlock(base, { works, categories, types, columns = [] }) {
   const row = (label, links, cls = '') =>
     `<div class="seo-index-row ${cls}"><span class="seo-index-label">${label}</span>` +
     `<span class="seo-index-links">${links.join('')}</span></div>`;
   return `<div id="seoContent" class="seo-wrap seo-home seo-index">
   <nav class="seo-index-nav" aria-label="站点索引">
+    ${row('编辑精选', [
+      '<a href="/column">软件精选</a>',
+      ...columns.slice(0, 7).map(t => `<a href="/column/${encodeURIComponent(t.slug)}">${esc(t.title)}</a>`),
+      '<a href="/open">开源好物</a>'
+    ], 'seo-index-picks')}
     ${row('按分类浏览', categories.map(c => `<a href="/c/${encodeURIComponent(c)}">${esc(c)}</a>`))}
     ${row('按形态浏览', types.map(t => `<a href="/t/${encodeURIComponent(t)}">${esc(t)}</a>`))}
     ${row('最新收录', works.map(w => `<a href="/w/${esc(w.id)}">${esc(w.title)}</a>`), 'seo-index-works')}
@@ -649,8 +669,33 @@ function listPage(base, { title, description, h1, activeName, kind = 'c', subtit
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   ${headHtml}
   <link rel="stylesheet" href="/style.css" />
-  <!-- 谷歌广告 AdSense（2026-11-27）：这套骨架只服务 /list/ 类 SEO 列表页，SPA 页面的注入在 index.html 里 -->
-  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5526491839331555" crossorigin="anonymous"></script>
+  <!-- 谷歌广告 AdSense（2026-11-27 接入，2026-12-02 改按访问批次加载）：跟 index.html 同一套策略——
+       新用户首屏正常加载，隔 5 分钟以上的回访才延迟到交互/3 秒兜底，ins 槽位与 push 队列不受影响。 -->
+  <script>
+    (function () {
+      var loaded = false;
+      function loadAds() {
+        if (loaded) return; loaded = true;
+        var s = document.createElement('script');
+        s.async = true;
+        s.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5526491839331555';
+        s.crossOrigin = 'anonymous';
+        document.head.appendChild(s);
+      }
+      var KEY = 'zm_ad_first', WINDOW = 5 * 60 * 1000, first = 0, now = Date.now();
+      try { first = parseInt(localStorage.getItem(KEY), 10) || 0; } catch (e) {}
+      var returning = first > 0 && (now - first) >= WINDOW;
+      if (returning) {
+        ['scroll', 'click', 'keydown', 'touchstart', 'wheel'].forEach(function (e) {
+          window.addEventListener(e, loadAds, { once: true, passive: true });
+        });
+        setTimeout(loadAds, 3000);
+      } else {
+        if (!first) { try { localStorage.setItem(KEY, String(now)); } catch (e) {} }
+        loadAds();
+      }
+    })();
+  </script>
 </head>
 <body>
   <header class="site-header">
@@ -696,6 +741,7 @@ function listPage(base, { title, description, h1, activeName, kind = 'c', subtit
       </div>
       <a href="/sitemap.xml" class="footer-link">站点地图</a>
       <a href="/about" class="footer-link">关于本站</a>
+      <a href="/privacy" class="footer-link">隐私政策</a>
       <a href="/feed/${kind}/${encodeURIComponent(activeName)}.xml" class="footer-link">订阅这页的 RSS</a>
       <a href="/?feedback=1" class="footer-link">意见反馈</a>
     </div>
@@ -835,7 +881,7 @@ function websiteLd(base) {
 module.exports = {
   SITE_NAME, SITE_TAGLINE, SITE_SLOGAN, TYPE_ICONS, TYPE_SVG, APP_CATEGORY, OS_BY_TYPE, setTypeIcons,
   svgIco, esc, truncate, baseUrl, absolute, head,
-  describeWork, nameOf, domainOf,
+  describeWork, isThinWork, nameOf, domainOf,
   breadcrumbHtml, breadcrumbLd, cardHtml,
   workArticle, workLd, homeBlock, listPage,
   sitemapXml, robotsTxt, rssXml, websiteLd
