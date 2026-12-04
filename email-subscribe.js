@@ -14,6 +14,10 @@
  *   填邮箱 → 发确认邮件（链接带 24h 有效的 token）→ 点链接确认 → 进名单。
  *   每封期刊邮件带独立退订 token，点退订页再确认一次（防邮件客户端预读链接误退订）。
  *
+ * 刊种（2026-12-04）：week / month / both 三选一，订阅表单自选；已确认的邮箱改刊种
+ *   直接生效、不再发确认信——站长反馈的「已经订阅过了还发确认邮件、又收不到」就是这封。
+ *   退订同样按刊种：只退周刊 / 只退月刊 / 全退，同一条记录用 freq 表示当前生效范围。
+ *
  * 合规：邮件正文自带明文退订链接；DM 的 UnSubscribeLinkType 保持 disabled（不叠阿里云的
  * 自动退订块），ClickTrace=0（不给营销邮件加点击追踪，降低进垃圾箱概率）。
  */
@@ -141,6 +145,22 @@ function esc(s) {
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 }
 function todayKey() { return new Date().toISOString().slice(0, 10); }
+
+// 刊种口径（2026-12-04）：只认这三个值，旧记录没 freq 或值脏了都按 both 兼容，别凭空多出一种状态。
+function normFreq(v) {
+  return v === 'week' || v === 'month' || v === 'both' ? v : 'both';
+}
+function freqSet(freq) {
+  if (freq === 'both') return ['week', 'month'];
+  return freq === 'week' || freq === 'month' ? [freq] : [];
+}
+function setToFreq(set) {
+  const w = set.indexOf('week') >= 0, m = set.indexOf('month') >= 0;
+  return w && m ? 'both' : (w ? 'week' : (m ? 'month' : ''));
+}
+function freqLabel(freq) {
+  return freq === 'week' ? '周刊（每周一）' : freq === 'month' ? '月刊（每月 1 日）' : '周刊 + 月刊';
+}
 
 function createJournalSubService(opts) {
   const dataDir = opts.dataDir;
@@ -287,27 +307,44 @@ function createJournalSubService(opts) {
     if (!emailOk(email)) return { ok: false, error: '邮箱格式不正确', code: 'BAD_EMAIL' };
     if (ipLimited(ip)) return { ok: false, error: '操作太频繁，请稍后再试', code: 'LIMITED' };
     if (state.list.length >= RULE.maxKeep) return { ok: false, error: '订阅名额已满', code: 'FULL' };
+    // 刊种前端单选传入；非法值落回 both，不给「两个都不订」的空记录留门
+    const want = normFreq(subOpts && subOpts.freq);
+    const label = freqLabel(want);
 
     const hash = digest(email);
     const found = findByHash(hash);
     const now = Date.now();
+    let rec;
     if (found) {
-      if (found.confirmedAt) return { ok: true, already: true };
+      if (found.confirmedAt && !found.unsubAt) {
+        // 12-04 站长反馈的核心问题：已确认的邮箱改刊种不该再收一封确认信，也根本收不到。
+        // 双重确认的意义是「证明邮箱属于提交人」，这一步早已完成；改刊种只影响本人收件箱，直接生效。
+        const have = normFreq(found.freq);
+        if (have === want) return { ok: true, already: true, freq: have };
+        found.freq = want;
+        saveState();
+        log('journal_sub_freq', { email: maskEmail(email), freq: want });
+        return { ok: true, updated: true, freq: want };
+      }
       if (found.unsubAt) {
         // 退订过又来订：换 token 重走确认，保留原记录（一条邮箱一行，不刷库）
         found.unsubAt = '';
         found.confirmedAt = '';
+        found.token = '';
         found.confirmAtMs = 0;
-      } else if (now - (found.confirmSentAtMs || 0) < RULE.resendMs) {
-        return { ok: true, already: true }; // 60 秒内重复点，静默当已提交
+      } else if (found.freq === want && now - (found.confirmSentAtMs || 0) < RULE.resendMs) {
+        // 待确认且刊种没变：60 秒内重复点静默返回，不再发一封
+        return { ok: true, pending: true, freq: want };
       }
-      found.confirmSentAtMs = now;
-      found.createdAt = found.createdAt || new Date(now).toISOString();
-      found.createdAtMs = found.createdAtMs || now;
-      var rec = found;
+      rec = found;
+      // 待确认期间改了刊种就作废旧链接重发（邮件正文写的是旧刊种，不能让 token 对不上）
+      rec.freq = want;
+      rec.confirmSentAtMs = now;
+      rec.createdAt = rec.createdAt || new Date(now).toISOString();
+      rec.createdAtMs = rec.createdAtMs || now;
     } else {
       rec = {
-        email: cipher.enc(email), hash, freq: 'both',
+        email: cipher.enc(email), hash, freq: want,
         token: '', unsub: '', confirmedAt: '', unsubAt: '',
         createdAt: new Date(now).toISOString(), createdAtMs: now,
         confirmSentAtMs: now,
@@ -330,16 +367,16 @@ function createJournalSubService(opts) {
       + '/journal/sub/confirm?token=' + encodeURIComponent(token);
     const safeEmail = esc(email);
     const html = wrapHtml('确认订阅', `
-      <p style="margin:0 0 14px">你（${safeEmail}）刚刚订阅了 <b>星梦期刊</b>：每周一寄周榜、每月 1 日寄月榜，每期送上这一期上榜的好作品。</p>
+      <p style="margin:0 0 14px">你（${safeEmail}）刚刚订阅了 <b>星梦期刊</b>：<b>${esc(label)}</b>，每期送上这一期上榜的好作品。</p>
       <p style="margin:0 0 18px">点下面这个按钮确认一下，就算订好了：</p>
       <p style="margin:0 0 16px"><a href="${esc(link)}" style="display:inline-block;background:#5b5bd6;color:#fff;text-decoration:none;padding:10px 22px;border-radius:10px;font-size:14px">确认订阅</a></p>
       <p style="margin:0;color:#7a8095;font-size:12px">链接 24 小时内有效。如果不是你本人操作，忽略这封邮件即可，不会订阅成功。</p>`);
-    const text = `你（${email}）订阅了造梦橱窗星梦期刊。\n确认订阅（24 小时内有效）：${link}\n\n如果不是你本人操作，请忽略这封邮件。`;
+    const text = `你（${email}）订阅了造梦橱窗星梦期刊（${label}）。\n确认订阅（24 小时内有效）：${link}\n\n如果不是你本人操作，请忽略这封邮件。`;
 
     if (!ready()) {
       // 本地没配通道：控制台打印链接，接口回 devUrl 供页面直接点，方便整条链路验证
-      console.log(`[journal-sub:local] ${maskEmail(email)} 确认链接 ${link}`);
-      return { ok: true, mode: 'local', devUrl: link };
+      console.log(`[journal-sub:local] ${maskEmail(email)} [${want}] 确认链接 ${link}`);
+      return { ok: true, mode: 'local', devUrl: link, freq: want };
     }
     const r = await deliver(email, '【造梦橱窗】确认订阅星梦期刊', html, text);
     if (!r.ok) {
@@ -348,48 +385,61 @@ function createJournalSubService(opts) {
       log('journal_sub_send', { email: maskEmail(email), ok: false, d: r.code });
       return { ok: false, error: '确认邮件发送失败，请稍后再试', code: r.code };
     }
-    log('journal_sub_send', { email: maskEmail(email), ok: true });
-    return { ok: true, mode: 'live' };
+    log('journal_sub_send', { email: maskEmail(email), ok: true, freq: want });
+    return { ok: true, mode: 'live', freq: want };
   }
 
-  /** 点确认链接：token 一次性、24h 有效。返回 { ok, email?, error? } */
+  /** 点确认链接：token 一次性、24h 有效。返回 { ok, email?, freq?, error? } */
   function confirm(token) {
     const rec = findByToken(token, 'token');
     if (!rec) return { ok: false, error: '链接无效，或已经确认过了' };
-    if (rec.confirmedAt) return { ok: true, email: cipher.dec(rec.email), already: true };
+    if (rec.confirmedAt) return { ok: true, email: cipher.dec(rec.email), freq: normFreq(rec.freq), already: true };
     if (rec.unsubAt) return { ok: false, error: '这个链接已失效，请重新订阅' };
     if (Date.now() - (rec.confirmSentAtMs || rec.createdAtMs || 0) > RULE.confirmTtlMs) {
       return { ok: false, error: '链接已过期（24 小时），请重新订阅' };
     }
     rec.confirmedAt = new Date().toISOString();
+    rec.freq = normFreq(rec.freq);
     rec.token = '';                 // 一次性：确认后立刻作废，防反复点
     saveState();
-    log('journal_sub_confirm', { email: maskEmail(cipher.dec(rec.email)), ok: true });
-    return { ok: true, email: cipher.dec(rec.email) };
+    log('journal_sub_confirm', { email: maskEmail(cipher.dec(rec.email)), ok: true, freq: rec.freq });
+    return { ok: true, email: cipher.dec(rec.email), freq: rec.freq };
   }
 
-  /** 退订页二次确认时用（GET 只读出邮箱，POST 才真退） */
+  /** 退订页二次确认时用（GET 只读出邮箱和当前刊种，POST 才真退） */
   function previewUnsub(token) {
     const rec = findByToken(token, 'unsub');
     if (!rec || !rec.confirmedAt) return null;
-    return { email: cipher.dec(rec.email), masked: maskEmail(cipher.dec(rec.email)) };
+    return {
+      email: cipher.dec(rec.email), masked: maskEmail(cipher.dec(rec.email)),
+      freq: rec.unsubAt ? '' : normFreq(rec.freq),
+    };
   }
 
-  function unsubscribe(token) {
+  /** 12-04：退订也分刊种。只退其一就改 freq、人还留着；两个都退了才打 unsubAt。 */
+  function unsubscribe(token, freqRaw) {
     const rec = findByToken(token, 'unsub');
     if (!rec) return { ok: false, error: '链接无效，或已经退订过了' };
-    if (rec.unsubAt) return { ok: true, masked: maskEmail(cipher.dec(rec.email)), already: true };
-    rec.unsubAt = new Date().toISOString();
+    const freq = normFreq(freqRaw);   // 老邮件里的链接没有 freq 参数 → 全退，跟旧行为一致
+    const have = rec.unsubAt ? '' : normFreq(rec.freq);
+    if (!have || !freqSet(freq).some(t => freqSet(have).indexOf(t) >= 0)) {
+      return { ok: true, masked: maskEmail(cipher.dec(rec.email)), freq: have, noChange: true };
+    }
+    const left = freqSet(have).filter(t => freqSet(freq).indexOf(t) < 0);
+    const next = setToFreq(left);
+    if (next) rec.freq = next;
+    else rec.unsubAt = new Date().toISOString();   // freq 保留最后一次的值，退订开关是 unsubAt
     saveState();
-    log('journal_sub_unsub', { email: maskEmail(cipher.dec(rec.email)), ok: true });
-    return { ok: true, masked: maskEmail(cipher.dec(rec.email)) };
+    log('journal_sub_unsub', { email: maskEmail(cipher.dec(rec.email)), ok: true, removed: freq, left: next });
+    return { ok: true, masked: maskEmail(cipher.dec(rec.email)), freq: next, removed: freq };
   }
 
   function status(emailRaw) {
     const email = normalizeEmail(emailRaw);
-    if (!emailOk(email)) return { subscribed: false };
+    if (!emailOk(email)) return { subscribed: false, freq: '' };
     const rec = findByHash(digest(email));
-    return { subscribed: !!(rec && rec.confirmedAt && !rec.unsubAt) };
+    const active = !!(rec && rec.confirmedAt && !rec.unsubAt);
+    return { subscribed: active, freq: active ? normFreq(rec.freq) : '' };
   }
 
   /** 后台看名单：只出脱敏邮箱 + 状态，密文和 token 不出后端 */
@@ -490,7 +540,7 @@ function createJournalSubService(opts) {
 
   return {
     ready, subscribe, confirm, previewUnsub, unsubscribe, status,
-    list, counts, sendIssue, markKey, maskEmail, normalizeEmail, emailOk, RULE,
+    list, counts, sendIssue, markKey, maskEmail, normalizeEmail, emailOk, normFreq, freqLabel, RULE,
   };
 }
 

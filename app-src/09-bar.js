@@ -844,7 +844,7 @@ async function submitChat() {
       loadFeed(true);
       loadBarTags();
       // 2026-12-02：从独立写作页发的，发完回酒馆看列表（route() 会把发布卡搬回右栏）
-      if (location.pathname === '/bar/new') navigate('/bar');
+      if (zmPath() === '/bar/new') navigate('/bar');
       return;
     }
     // 正在看某个话题时发了句别的：别让人「发完就找不着」——回到全部，同时把新话题说出来。
@@ -864,7 +864,7 @@ async function submitChat() {
     loadFeed(true);
     loadBarTags();   // 话题栏的句数跟着改，新话题也立刻出现在上面
     // 2026-12-02：独立写作页发完自动回酒馆，跟 V2EX 发完回列表一样，别停在一张空表单上
-    if (location.pathname === '/bar/new') navigate('/bar');
+    if (zmPath() === '/bar/new') navigate('/bar');
   } catch (e) { showToast(e.message, undefined, 'err'); }
   finally { btn.disabled = false; }
 }
@@ -1103,7 +1103,7 @@ function setPubMenu(open) {
 // 由 route 里的 /bar 分支落地后切模式 + 聚焦（见 route）。
 function goCompose(mode) {
   const m = mode === 'chat' ? 'chat' : 'want';
-  if (location.pathname === '/bar') {
+  if (zmPath() === '/bar') {
     setBarCompose(m);
     focusBarComposer();
   } else {
@@ -1561,7 +1561,7 @@ async function openBarPostRoute(id, push = false) {
     sessionStorage.setItem('dmBarPostFrom', JSON.stringify({
       path: location.pathname, search: location.search, y: window.scrollY
     }));
-    history.pushState({}, '', '/bar/' + encodeURIComponent(id));
+    history.pushState({}, '', zmUrl('/bar/' + encodeURIComponent(id)));
   }
   skipNextListReload = true;   // 退回 /bar 时列表原样留着，别重新拉一遍
   // 从酒馆列表点进来时浏览器还停在原来的滚动位置，帖子会被顶到屏幕中间甚至页脚。

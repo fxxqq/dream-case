@@ -14,7 +14,7 @@ async function init() {
     discPcPool = null;
     discPcPoolReady = false;
     discPcFullLoad = null;
-    if (location.pathname === '/discover') {
+    if (zmPath() === '/discover') {
       if (typeof discPcEnsureData === 'function') discPcEnsureData().then(() => {
         if (typeof discPcRenderList === 'function') discPcRenderList();
       }).catch(() => {});
@@ -29,15 +29,16 @@ async function init() {
   // 作品详情页 /w/ 除外（完整页面模式要展示它，route 里再处理）；编年史 /chronicle、作品规范 /rules、
   // 安装页 /install、邀请页 /invite、精选专栏 /column 整页靠它渲染，也保留
   // 注意：这里和 route() 里的 isStaticPage 是两份判断，改路由时两处要同步
-  const keepSeo = location.pathname.startsWith('/w/') ||
-    location.pathname === '/chronicle' || location.pathname === '/about' || location.pathname === '/rules' || location.pathname === '/install' || location.pathname === '/invite' ||
-    location.pathname === '/ads' ||
-    location.pathname === '/enterprise' ||   // 企业产品入驻页：同样整页 SSR
-    location.pathname === '/app' ||          // App 下载页：整页 SSR，漏了会被当垃圾删掉
-    location.pathname.startsWith('/brand/') ||   // 品牌橱窗页：整页 SSR，删了这块就只剩空首页
-    location.pathname === '/open' ||
-    location.pathname === '/column' || location.pathname.startsWith('/column/') ||
-    location.pathname === '/alipay/pay' || location.pathname === '/alipay/return';   // 支付宝付款页 / 回跳页：整页 SSR，漏了会被当垃圾删掉
+  const keepSeo = zmPath().startsWith('/w/') ||
+    zmPath() === '/chronicle' || zmPath() === '/about' || zmPath() === '/rules' || zmPath() === '/install' || zmPath() === '/invite' ||
+    zmPath() === '/ads' ||
+    zmPath() === '/enterprise' ||   // 企业产品入驻页：同样整页 SSR
+    zmPath() === '/app' ||          // App 下载页：整页 SSR，漏了会被当垃圾删掉
+    zmPath().startsWith('/brand/') ||   // 品牌橱窗页：整页 SSR，删了这块就只剩空首页
+    zmPath() === '/open' ||
+    zmPath() === '/column' || zmPath().startsWith('/column/') ||
+    zmPath() === '/en' || zmPath() === '/en/column' ||   // 英文面整页 SSR（2026-12-03），漏了会被当垃圾删掉
+    zmPath() === '/alipay/pay' || zmPath() === '/alipay/return';   // 支付宝付款页 / 回跳页：整页 SSR，漏了会被当垃圾删掉
   if (!keepSeo) removeSeoBlock();
   // 先按上次的登录态快照把右上角画出来（此刻首绘还没发生，视觉上零跳变），
   // 再等 /api/me 校准；顺手把「登录 / 注册」按钮的点击绑成事件委托（预置按钮也要能点）
@@ -84,18 +85,20 @@ async function init() {
   // 原来这行在 6 个接口串行 await 的最后，/rank 要等 5 个来回才开始请求榜单，
   // 4G 节流下实测白等 2.6 秒，期间屏幕上还是首页——「换页总先加载首页」就是这么来的。
   route();
+  // 2026-12-04 首页右栏「酒馆最热」：容器是静态 HTML，画好就拉（pageshow 首次触发会再调一次，有并发标志合并）
+  if (zmPath() === '/') loadHomeBarHot();
   // 登录态回来了，补画依赖用户的部分；直进详情页且身份跟快照不一致时按真实登录态刷新一次按钮
   await meReady;
   // 2026-12-02：直接打开 /promote 时 route() 可能跑在 /api/me 之前（没有本机快照），
   // 正文先画成了游客引导页；站头随后凭真实登录态刷新了，正文却没人重画，就出现「已登录还显示先登录」。
-  if (location.pathname === '/promote' && !!state.user !== hadUser) loadRedeemPanel();
+  if (zmPath() === '/promote' && !!state.user !== hadUser) loadRedeemPanel();
   // 「猜你喜欢」：登录用户的卡已由服务端直出混进池；未登录才按本机行为异步补 3~5 张。
   // 放在 meReady 之后，避免把账号的口味误判成本机口味（快照态可能是上一次登录留下的）。
   if (!state.user && !(BOOT && Array.isArray(BOOT.heroPool) && BOOT.heroPool.some(w => w && w.kind === 'rec'))) {
     loadHeroRecs();
   }
-  if (location.pathname.startsWith('/w/') && !!state.user !== hadUser && !document.querySelector('main > #seoContent')) {
-    openWork(decodeURIComponent(location.pathname.slice(3)), false, { noTrack: true });
+  if (zmPath().startsWith('/w/') && !!state.user !== hadUser && !document.querySelector('main > #seoContent')) {
+    openWork(decodeURIComponent(zmPath().slice(3)), false, { noTrack: true });
   }
   // 带着认领暗号 / 投稿凭据来的作者：先弹窗确认，再决定登录还是直接提交。
   // 以前已登录就静默提交，链接被转发时对方打开页面就替人把队列占了，所以一律先问一句。
@@ -115,7 +118,7 @@ async function init() {
   // 数据回来列表不会自己重挂 → 首屏永远看不到工具卡。这里补挂一次（mountToolCards 自己会先清旧槽位，重复调安全）。
   mountToolCards();
   // 分类/形态选项补齐后重绘榜单筛选栏（H5 重绘 tab 栏，PC 只补形态下拉的数字）
-  if (location.pathname === '/rank') { if (isH5View()) renderRankFilterBarH5(); else renderRankTypePanel(); }
+  if (zmPath() === '/rank') { if (isH5View()) renderRankFilterBarH5(); else renderRankTypePanel(); }
   setupEmojiFloatDismiss(); // 闲聊回应框的表情浮层：点外面/滚动时收起（全局只绑一次）
   fbRefreshDot();  // 反馈悬浮球：有站长回复没看就亮个小红点（异步，不挡首屏）
   setupInstall();
@@ -660,7 +663,7 @@ window.addEventListener('resize', () => {
   __h5View = now;
   renderFilters();
   syncSearchBoxPlacement();   // 桌面（列表标题行）↔ 手机覆盖层：搜索框跟着断点回各自容器
-  if (location.pathname === '/rank') loadRankView();
+  if (zmPath() === '/rank') loadRankView();
 });
 
 // ---------- 任务中心（/tasks，2026-11-16） ----------
@@ -954,10 +957,10 @@ function openLimitedTask(id) {
 // 直接开对应作品的任务弹窗，不用用户在长列表里找。游客先落在游客版，登录成功后
 // refreshTaskState() 会重画任务页并在这里接上；参数开过一次就从地址栏摘掉，防刷新再弹。
 function openLimitedDeepLink(d) {
-  if (location.pathname !== '/tasks' || !state.user) return;
+  if (zmPath() !== '/tasks' || !state.user) return;
   const id = new URLSearchParams(location.search).get('lt');
   if (!id) return;
-  history.replaceState(history.state, '', '/tasks');
+  history.replaceState(history.state, '', zmUrl('/tasks'));
   const lim = (d && d.limited) || {};
   const it = (lim.items || []).find(x => String(x.id) === String(id));
   if (!it) {
@@ -1094,7 +1097,7 @@ async function renderTasksPage() {
     if (!r.ok) throw new Error('status ' + r.status);
     const d = await r.json();
     tasksBoard = d;
-    if (location.pathname !== '/tasks') return;   // 拉的过程中已经切走了，别往隐藏页里画
+    if (zmPath() !== '/tasks') return;   // 拉的过程中已经切走了，别往隐藏页里画
     box.innerHTML = tasksPageHtml(d);
     bindTasksPage(box);
     // 全局任务状态一起对齐：下拉菜单角标、设置页提示、密码弹窗文案都读这几个字段
@@ -1123,7 +1126,7 @@ function refreshTaskState() {
     if (d.ghBindBonus) state.user.ghBindBonus = d.ghBindBonus;
     if (d.wxBindBonus) state.user.wxBindBonus = d.wxBindBonus;
     renderAuthBox();
-    if (location.pathname === '/tasks') renderTasksPage();
+    if (zmPath() === '/tasks') renderTasksPage();
   }).catch(() => {});
 }
 

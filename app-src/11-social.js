@@ -79,7 +79,7 @@ async function unblockUser(name, btn) {
     const box = $('blockedUserList');
     if (box && !box.querySelector('.blocked-item')) box.innerHTML = '<div class="blocked-empty">还没有拉黑任何作者</div>';
     showToast(`已取消拉黑 @${name}，TA 的作品恢复显示`, undefined, 'ok');
-    if (!location.pathname.startsWith('/w/')) route();
+    if (!zmPath().startsWith('/w/')) route();
   } catch (err) {
     btn.disabled = false;
     btn.textContent = '取消拉黑';
@@ -103,7 +103,7 @@ async function unblockWork(id, btn) {
     const box = $('blockedList');
     if (box && !box.querySelector('.blocked-item')) box.innerHTML = '<div class="blocked-empty">还没有屏蔽任何作品</div>';
     showToast('已恢复显示', undefined, 'ok');
-    if (!location.pathname.startsWith('/w/')) route();
+    if (!zmPath().startsWith('/w/')) route();
   } catch (err) {
     btn.disabled = false;
     btn.textContent = '恢复显示';
@@ -236,9 +236,9 @@ function toggleFavorites() {
   }
   // 2026-12-02：从酒馆进收藏直接落「帖子」栏——站长就是在帖子页收藏后找不到入口的；
   // 其他地方（我的页 tiles、首页）维持默认作品栏，别把老习惯全改掉。
-  const fromBar = location.pathname === '/bar' || /^\/bar\//.test(location.pathname);
+  const fromBar = zmPath() === '/bar' || /^\/bar\//.test(zmPath());
   const tab = fromBar ? 'posts' : 'works';
-  if (location.pathname !== '/favs') navigate('/favs' + (fromBar ? '?tab=posts' : ''));
+  if (zmPath() !== '/favs') navigate('/favs' + (fromBar ? '?tab=posts' : ''));
   else showFavTab(tab);
 }
 
@@ -250,7 +250,7 @@ function toggleLiked() {
     showToast('登录后可查看你点赞的作品');
     return;
   }
-  if (location.pathname !== '/likes') navigate('/likes');
+  if (zmPath() !== '/likes') navigate('/likes');
   else loadLikedPage();
 }
 
@@ -461,7 +461,7 @@ function applySearch(word) {
   const searchInp = $('searchInput');
   if (searchInp && searchInp.value.trim() !== q) searchInp.value = q;
   if (q) { resetListFilters(); wanderBreakoutLatest(); }   // 搜索结果按最新排，随便逛逛不认识关键词
-  if (location.pathname !== '/') navigate('/'); else loadWorks();
+  if (zmPath() !== '/') navigate('/'); else loadWorks();
 }
 
 // 列表标题旁的「清空搜索」只在有搜索词时露出；标题在 loadWorks 里改写，那里也各调一次
@@ -489,7 +489,7 @@ function clearCurrentSearch(opts = {}) {
   syncSearchClearBtn();
   setTitle('');
   renderSearchDidYouMean(null);
-  if (location.pathname === '/') loadWorks();   // 排序/筛选留着用户当前的选择，只撤掉关键词
+  if (zmPath() === '/') loadWorks();   // 排序/筛选留着用户当前的选择，只撤掉关键词
   if (opts.toast) showToast('已清空搜索，列表恢复全部作品');
 }
 
@@ -1164,7 +1164,7 @@ function setupHeader() {
       state.sort = btn.dataset.sort;
       saveSort(state.sort);
       syncSortToggle();
-      if (location.pathname !== '/') navigate('/'); else loadWorks();
+      if (zmPath() !== '/') navigate('/'); else loadWorks();
     };
   });
 
@@ -1205,7 +1205,7 @@ function setupHeader() {
       localStorage.setItem('dm_cols', String(n));
       applyGalleryCols();
       syncColsToggle();
-      if (location.pathname === '/') loadWorks();
+      if (zmPath() === '/') loadWorks();
     };
   });
 
@@ -1223,7 +1223,7 @@ function setupHeader() {
       const now = galleryCols();
       if (now === lastCols) return;
       lastCols = now;
-      if (location.pathname === '/') loadWorks();
+      if (zmPath() === '/') loadWorks();
     }, 250);
   });
 
@@ -1313,7 +1313,9 @@ function setupHeader() {
       // push=false 那条路，既没有 state.dm:'work'、也没记来源，关详情只能兜底回首页——
       // 造梦者书架「GitHub Star」榜点详情、点 ✕ 跳首页就是这么中招的（2026-11-20 站长反馈）。
       // 首页卡片、酒馆作品链早已直接调 openWork；这里补齐其余所有 data-nav 的 /w/ 链接。
-      const m = (a.pathname || '').match(/^\/w\/([A-Za-z0-9_-]+)\/?$/);
+      // 英文面链接带 /en 前缀（/en/w/:id），先用 zmPathOf 剥掉再判作品详情，
+      // 否则英文页点作品会绕开 openWork、关详情回不到来源页（2026-12-04 /en）。
+      const m = zmPathOf(a.pathname || '').match(/^\/w\/([A-Za-z0-9_-]+)\/?$/);
       if (m) { openWork(decodeURIComponent(m[1])); return; }
       // 详情里的限时任务入口带 ?lt=<作品id>：路由得把 query 一起带过去，
       // 否则 navigate 只 push pathname，任务中心收不到深链参数（2026-11-24）
@@ -1323,7 +1325,7 @@ function setupHeader() {
 
   // 浏览器后退键关闭详情：此时弹窗还开着、地址还是 /w/xxx，同样保留列表不重载
   window.addEventListener('popstate', () => {
-    if (detailModal && detailModal.style.display === 'flex' && !location.pathname.startsWith('/w/')) {
+    if (detailModal && detailModal.style.display === 'flex' && !zmPath().startsWith('/w/')) {
       skipNextListReload = true;
     }
     route();
@@ -1406,9 +1408,9 @@ async function submitNick(reset) {
     hideModal(nickModal);
     showToast(data.nickname ? `昵称已改成「${data.nickname}」` : '已恢复默认，显示账号名', undefined, 'ok');
     // 自己的作品署名跟着换，重新拉一次当前列表
-    if (location.pathname === '/') loadWorks();
+    if (zmPath() === '/') loadWorks();
     // 在自己主页改的：作者页标题同步刷新
-    if (location.pathname.startsWith('/u/')) loadAuthor(decodeURIComponent(location.pathname.slice(3)));
+    if (zmPath().startsWith('/u/')) loadAuthor(decodeURIComponent(zmPath().slice(3)));
   } catch {
     setNickMsg('网络异常，稍后再试', 'err');
   } finally {
@@ -1500,7 +1502,7 @@ async function submitSlug(clear) {
     if (val === oldSlug) return setSlugMsg('这就是你现在的地址');
   }
   // 当前是不是停在自己的作者页（改完地址要跟着换，不然刷新一下又回旧链接）
-  const ref = location.pathname.startsWith('/u/') ? decodeURIComponent(location.pathname.slice(3)) : '';
+  const ref = zmPath().startsWith('/u/') ? decodeURIComponent(zmPath().slice(3)) : '';
   const onMyPage = !!ref && (ref === state.user.id || ref === oldSlug || ref === state.user.username);
   const btn = $('slugSave');
   btn.disabled = true;
@@ -1523,7 +1525,7 @@ async function submitSlug(clear) {
       // 不该在浏览器历史里留一条「按返回键回到旧地址」的坑
       history.replaceState({}, '', d.path);
       route();
-    } else if (location.pathname === '/settings') {
+    } else if (zmPath() === '/settings') {
       renderSettingsPage();
     }
   } catch {
@@ -1726,10 +1728,10 @@ async function saveAvatar(url, init, pendingText, doneText) {
 function afterAvatarChange() {
   renderAuthBox();   // 站头头像同步换掉，别等下次刷新
   saveMeSnapshot();  // 快照也跟上，下次刷新首绘直接就是新头像
-  if (location.pathname === '/settings') renderSettingsPage();
-  if (location.pathname === '/me') renderMePage();
-  if (location.pathname.startsWith('/u/')) {
-    const who = decodeURIComponent(location.pathname.slice(3));
+  if (zmPath() === '/settings') renderSettingsPage();
+  if (zmPath() === '/me') renderMePage();
+  if (zmPath().startsWith('/u/')) {
+    const who = decodeURIComponent(zmPath().slice(3));
     if (state.user && (state.user.id === who || state.user.username === who)) {
       paintAvatar($('authorAvatar'), state.user.nickname || state.user.username, state.user.avatar);
     } else {
@@ -1983,7 +1985,7 @@ async function submitDelAcc() {
     renderAuthBox();
     if (detailModal && detailModal.style.display === 'flex') hideModal(detailModal);
     showToast(wipe && d.worksDeleted ? `账号已注销，${d.worksDeleted} 件作品已删除` : '账号已注销，感谢你来过', undefined, 'ok');
-    if (location.pathname === '/') loadWorks();
+    if (zmPath() === '/') loadWorks();
   } catch {
     setDelAccMsg('网络异常，稍后再试', 'err');
   } finally {
@@ -2265,7 +2267,7 @@ function setupFeedback() {
     const a = e.target.closest && e.target.closest('a[href*="feedback=1"]');
     if (!a) return;
     e.preventDefault();
-    history.replaceState(null, '', '/?feedback=1');
+    history.replaceState(null, '', zmUrl('/?feedback=1'));
     openFeedback();
   });
 

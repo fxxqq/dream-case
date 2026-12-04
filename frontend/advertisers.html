@@ -12,7 +12,12 @@
   投放过的产品名录（2026-12-03 站长要求做独立页）：从投放页名录和页脚徽章行都能进来。
   - 独立静态页，不接 app.js / SPA 路由、不进 sitemap；站头由服务端从 site-shell.html 注入。
   - 名录是人工展示口径，不按灯火订单实时算：CakeGrowth 是页脚固定合作徽章，收竿是曾投过网页/小程序位的学生作品。
-  - 以后新增投放者：在下面 <section class="group"> 里照着卡片加一条即可；企业放企业组，个人放个人组。
+  - 2026-12-03 站长定：个人组只统计付费购买过灯火的人。收竿的投放单后台显示代投/paid:false，但本人是微信红包付费，
+    线上灯火订单查不到这笔；仍按付费个人展示。站长本人（烟雨空灵）的付费测试单不进名录。
+  - 2026-12-03 站长复核：付费方式只在卡片胶囊上标注（微信红包 →「微信赞助」；买灯火付费 →「赞助服务器」之类），
+    页面上不再写解释句——原口径说明被站长定为废话，别再加回去。
+  - 企业 / 个人两块名录在 2026-12-03 改成 tab（一次只显示一组）：新增投放者照着对应 panel 里的卡片加一条即可。
+  - 2026-12-03 站长：个人卡不展示「出现过的位置」，位置细节对企业卡保留即可。
 -->
 <style>
 :root{
@@ -33,13 +38,12 @@ a{color:var(--primary);text-decoration:none}
 .hd .eyebrow{display:inline-block;font-size:12px;letter-spacing:2px;color:var(--primary);background:var(--soft);border-radius:20px;padding:3px 14px}
 .hd h1{font-size:29px;font-weight:700;letter-spacing:.4px;margin-top:10px}
 .hd .sub{font-size:14px;color:var(--muted);margin-top:6px}
-.hd .back{font-size:12.5px;color:var(--muted);margin-top:10px}
 
-.group{margin-top:28px}
-.group-head{display:flex;align-items:baseline;gap:10px;margin-bottom:12px}
-.group-head h2{font-size:18px;font-weight:700}
-.group-head span{font-size:12px;color:var(--muted)}
-.group-head::after{content:"";flex:1;height:1px;background:var(--border)}
+/* 2026-12-03 站长：企业/个人名录改成 tab，不再上下堆两块，首屏只出现一组。 */
+.list-wrap{margin-top:24px}
+.list-tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.list-tab span{font-size:11px;font-weight:400;opacity:.75;margin-left:3px}
+.list-panel[hidden]{display:none}
 
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:14px;justify-items:stretch}
 .acard{
@@ -71,20 +75,31 @@ a{color:var(--primary);text-decoration:none}
 .acard-foot .out{color:var(--muted);font-weight:400}
 .acard-foot a:hover{text-decoration:underline}
 
-.join{
-  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;
-  margin-top:34px;padding:20px 22px;border:1px solid #d8d3fa;border-radius:16px;
-  background:linear-gradient(110deg,var(--soft),#fff 70%);
+/* 2026-12-03 站长：联系卡只保留一份通用文案和二维码，不再单独切企业/个人（名录处已有 tab）。 */
+.wx-contact{
+  display:grid;grid-template-columns:minmax(0,1fr) 140px;align-items:center;gap:20px;
+  margin-top:24px;padding:16px 18px;border:1px solid var(--border);border-radius:14px;
+  background:var(--card);
 }
-.join b{display:block;font-size:16px}
-.join p{font-size:12.5px;color:var(--muted);margin-top:3px}
-.join .actions{display:flex;flex-wrap:wrap;gap:10px}
-.join .btn{
-  display:inline-flex;align-items:center;justify-content:center;
-  min-height:38px;padding:0 18px;border-radius:9px;font-size:13px;font-weight:600;
+.wx-main{min-width:0}
+.wx-tab{
+  font:inherit;font-size:13px;font-weight:600;line-height:1.4;cursor:pointer;
+  color:#5f6578;background:var(--bg);border:1px solid var(--border);
+  border-radius:20px;padding:5px 16px;
+  transition:background-color .18s ease,color .18s ease,border-color .18s ease;
 }
-.join .btn-main{background:var(--primary);color:#fff}
-.join .btn-sub{background:var(--card);border:1px solid var(--border);color:var(--text)}
+.wx-tab:hover{color:var(--primary);border-color:#c9c6f5}
+.wx-tab.is-active{background:var(--primary);border-color:var(--primary);color:#fff}
+.wx-tab:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.wx-contact h2{font-size:16px;font-weight:700}
+.wx-contact p{font-size:12.5px;color:#5f6578;margin-top:5px;line-height:1.6}
+.wx-contact img{
+  display:block;width:140px;max-width:100%;height:auto;
+  border:1px solid var(--border);border-radius:10px;background:#fff;
+}
+@media (prefers-reduced-motion: reduce){
+  .wx-tab{transition:none}
+}
 
 .note{text-align:center;font-size:12px;color:var(--muted);margin-top:22px;line-height:1.8}
 
@@ -110,7 +125,8 @@ a{color:var(--primary);text-decoration:none}
   .cards{grid-template-columns:1fr}
   .ft-grid{grid-template-columns:1fr;gap:22px}
   .ft-links{grid-template-columns:repeat(3,1fr)}
-  .join{padding:18px 16px}
+  .wx-contact{grid-template-columns:1fr;justify-items:center;text-align:center;gap:12px;padding:16px 14px}
+  .wx-contact img{width:140px}
 }
 @media(max-width:400px){
   .media{width:104px;height:64px}
@@ -128,61 +144,61 @@ a{color:var(--primary);text-decoration:none}
     <span class="eyebrow">造梦橱窗 · 投放名录</span>
     <h1>投放过的产品</h1>
     <p class="sub">企业和个人都在这里——感谢他们让作品出现在造梦橱窗。</p>
-    <p class="back"><a href="/">← 回首页逛逛</a></p>
   </header>
 
-  <section class="group" aria-labelledby="g-company">
-    <div class="group-head"><h2 id="g-company">企业</h2><span>1 家</span></div>
-    <div class="cards">
-      <article class="acard">
-        <div class="acard-top">
-          <span class="media"><img src="/cakegrowth.png" alt="CakeGrowth" width="92" height="26" /></span>
-          <span class="acard-id">
-            <b class="name">CakeGrowth</b>
-            <span class="kind">企业 · 广告联盟</span>
-          </span>
-        </div>
-        <p class="acard-desc">连接 AI 产品与流量主：选产品推广拿佣金，小站流量也能变现。</p>
-        <div class="slots-label">出现过的位置</div>
-        <div class="slots"><span>页脚友链区 · 徽章位</span></div>
-        <div class="acard-foot">
-          <a href="https://cakegrowth.cn/?partner=A8D0C5ED88F6" target="_blank" rel="noopener noreferrer">看看它 ↗</a>
-        </div>
-      </article>
+  <!-- 2026-12-03 站长：企业/个人名录改成 tab，一次只显示一组，避免上下两大块把页面撑长。 -->
+  <section class="list-wrap" aria-label="投放过的企业和个人">
+    <div class="list-tabs" role="tablist" aria-label="投放者类型">
+      <button type="button" class="wx-tab list-tab is-active" id="list-tab-company" role="tab" aria-selected="true" aria-controls="list-panel-company">企业<span>1 家</span></button>
+      <button type="button" class="wx-tab list-tab" id="list-tab-person" role="tab" aria-selected="false" aria-controls="list-panel-person" tabindex="-1">个人<span>1 位</span></button>
+    </div>
+    <div id="list-panel-company" class="list-panel" role="tabpanel" aria-labelledby="list-tab-company">
+      <div class="cards">
+        <article class="acard">
+          <div class="acard-top">
+            <span class="media"><img src="/cakegrowth.png" alt="CakeGrowth" width="92" height="26" /></span>
+            <span class="acard-id">
+              <b class="name">CakeGrowth</b>
+              <span class="kind">企业 · 广告联盟</span>
+            </span>
+          </div>
+          <p class="acard-desc">连接 AI 产品与流量主：选产品推广拿佣金，小站流量也能变现。</p>
+          <div class="slots-label">出现过的位置</div>
+          <div class="slots"><span>页脚友链区 · 徽章位</span></div>
+          <div class="acard-foot">
+            <a href="https://cakegrowth.cn/?partner=A8D0C5ED88F6" target="_blank" rel="noopener noreferrer">看看它 ↗</a>
+          </div>
+        </article>
+      </div>
+    </div>
+    <div id="list-panel-person" class="list-panel" role="tabpanel" aria-labelledby="list-tab-person" hidden>
+      <div class="cards">
+        <article class="acard">
+          <div class="acard-top">
+            <span class="media is-cover"><img src="/t/400/1795788792541-xli7xx.jpg" alt="" loading="lazy" /></span>
+            <span class="acard-id">
+              <b class="name">收竿 钓友们自己的朋友圈</b>
+              <span class="by">@zhushunsheng</span>
+              <span class="kind">个人 · 小程序</span>
+            </span>
+          </div>
+          <p class="acard-desc">给钓鱼人的小程序社区：晒鱼获、聊装备、记水情，顺带认识同城钓友。</p>
+          <div class="acard-foot">
+            <a href="/w/hskdmew8b8ue">看作品 ›</a>
+            <a class="out" href="https://showgan.cn" target="_blank" rel="noopener noreferrer">打开官网 ↗</a>
+          </div>
+        </article>
+      </div>
     </div>
   </section>
 
-  <section class="group" aria-labelledby="g-person">
-    <div class="group-head"><h2 id="g-person">个人</h2><span>1 位</span></div>
-    <div class="cards">
-      <article class="acard">
-        <div class="acard-top">
-          <span class="media is-cover"><img src="/t/400/1795788792541-xli7xx.jpg" alt="" loading="lazy" /></span>
-          <span class="acard-id">
-            <b class="name">收竿 钓友们自己的朋友圈</b>
-            <span class="by">@zhushunsheng</span>
-            <span class="kind">个人 · 小程序</span>
-          </span>
-        </div>
-        <p class="acard-desc">给钓鱼人的小程序社区：晒鱼获、聊装备、记水情，顺带认识同城钓友。</p>
-        <div class="slots-label">出现过的位置</div>
-        <div class="slots">
-          <span>首页第一格</span><span>小程序·首页第一格</span><span>小程序·作品详情页</span><span>小程序·酒馆</span><span>小程序·一行文字（旧合并位）</span>
-        </div>
-        <div class="acard-foot">
-          <a href="/w/hskdmew8b8ue">看作品 ›</a>
-          <a class="out" href="https://showgan.cn" target="_blank" rel="noopener noreferrer">打开官网 ↗</a>
-        </div>
-      </article>
+  <!-- 2026-12-03 站长：联系卡不需要再按企业/个人切标题（名录已有 tab），固定一份文案，避免多余交互。 -->
+  <section class="wx-contact" aria-labelledby="wx-contact-title">
+    <div class="wx-main">
+      <h2 id="wx-contact-title">投过放的朋友，加我微信</h2>
+      <p>续投、改档期、看投放数据，扫右侧二维码直接找站长；新朋友也欢迎先聊聊。</p>
     </div>
-  </section>
-
-  <section class="join" aria-label="我也要投放">
-    <div><b>也想让自己的作品出现在这里？</b><p>用灯火换一个位置，投多少、在哪投都由你定。</p></div>
-    <div class="actions">
-      <a class="btn btn-main" href="/promote">去投放 ›</a>
-      <a class="btn btn-sub" href="/ads">了解投放合作</a>
-    </div>
+    <img src="/wechat-owner.jpg" alt="站长微信二维码（烟雨空灵）：扫一扫添加好友" width="200" loading="lazy" />
   </section>
 
   <p class="note">这是展示用的名录，不是实时订单数据；当前实际出现的作品以各页面为准。<br />想上榜？<a href="/promote">用灯火投放自己的作品 ›</a></p>
@@ -213,5 +229,34 @@ a{color:var(--primary);text-decoration:none}
     </div>
   </div>
 </footer>
+<script>
+(function () {
+  // 2026-12-03 站长：名录企业/个人切成 tab；隐藏面板不占位，键盘左右键可切换。
+  var root = document.querySelector('.list-wrap');
+  if (!root) return;
+  var tabs = Array.prototype.slice.call(root.querySelectorAll('.list-tab'));
+  var panels = Array.prototype.slice.call(root.querySelectorAll('.list-panel'));
+  function select(tab) {
+    tabs.forEach(function (t) {
+      var active = t === tab;
+      t.classList.toggle('is-active', active);
+      t.setAttribute('aria-selected', active ? 'true' : 'false');
+      t.tabIndex = active ? 0 : -1;
+    });
+    panels.forEach(function (p) { p.hidden = p.id !== tab.getAttribute('aria-controls'); });
+  }
+  tabs.forEach(function (tab, i) {
+    tab.addEventListener('click', function () { select(tab); });
+    tab.addEventListener('keydown', function (e) {
+      var next = null;
+      if (e.key === 'ArrowRight') next = tabs[(i + 1) % tabs.length];
+      else if (e.key === 'ArrowLeft') next = tabs[(i - 1 + tabs.length) % tabs.length];
+      else if (e.key === 'Home') next = tabs[0];
+      else if (e.key === 'End') next = tabs[tabs.length - 1];
+      if (next) { e.preventDefault(); select(next); next.focus(); }
+    });
+  });
+})();
+</script>
 </body>
 </html>

@@ -148,7 +148,12 @@ function head(opts) {
     title, description, keywords, canonical, image, imageAlt,
     imageWidth, imageHeight,
     type = 'website', publishedTime, modifiedTime, noindex = false,
-    jsonLd = [], extra = ''
+    jsonLd = [], extra = '',
+    // 语言版本（2026-12-03 /en 英文站）：
+    //   lang = 'en' 时 og:locale 输出 en_US，并互指 zh_CN（社交平台分享卡按语言取摘要）；
+    //   alternates = [{ hreflang: 'zh-CN', href: ... }, ...] 输出 <link rel="alternate" hreflang>，
+    //   只有真正存在对应翻译的页面才传（作品详情页整体 noindex，不需要 hreflang）。
+    lang = 'zh', alternates = []
   } = opts;
   const rawImage = socialImageUrl(image || '/invite-og.jpg');
   const socialImage = /^https?:\/\//i.test(rawImage)
@@ -168,6 +173,9 @@ function head(opts) {
     `<meta name="robots" content="${robots}" />`,
     `<meta name="theme-color" content="#5b5bd6" />`,
     canonical ? `<link rel="canonical" href="${esc(canonical)}" />` : '',
+    // hreflang 互指（2026-12-03 /en）：中文页报出自己的 zh-CN 地址 + en 对应页 + x-default 落中文，
+    // 英文页反向互指——两边都用这同一个 alternates 入口，口径不会两边写岔。
+    ...alternates.map(a => `<link rel="alternate" hreflang="${esc(a.hreflang)}" href="${esc(a.href)}" />`),
     `<link rel="icon" href="/favicon.svg" type="image/svg+xml" />`,
     `<link rel="apple-touch-icon" href="/icons/apple-touch-icon-180.png" />`,
     `<link rel="manifest" href="/manifest.webmanifest" />`,
@@ -177,7 +185,9 @@ function head(opts) {
     `<meta name="apple-mobile-web-app-title" content="${esc(SITE_NAME)}" />`,
     `<link rel="alternate" type="application/rss+xml" title="${esc(SITE_NAME)} 最新作品" href="/feed.xml" />`,
     `<meta property="og:site_name" content="${esc(SITE_NAME)}" />`,
-    `<meta property="og:locale" content="zh_CN" />`,
+    lang === 'en'
+      ? `<meta property="og:locale" content="en_US" /><meta property="og:locale:alternate" content="zh_CN" />`
+      : `<meta property="og:locale" content="zh_CN" />`,
     `<meta property="og:type" content="${type}" />`,
     `<meta property="og:title" content="${esc(title)}" />`,
     `<meta property="og:description" content="${esc(description)}" />`,
@@ -447,7 +457,6 @@ function workArticle(base, w, trail, related = [], opts = {}) {
       <button type="button" class="sr-item" data-seo-like="${esc(w.id)}" aria-label="点赞">${svgIco('heart')}<span class="sr-txt">点赞</span></button>
       <button type="button" class="sr-item" data-fav="${esc(w.id)}" aria-label="收藏">${svgIco('fav')}<span>收藏</span></button>
       <button type="button" class="sr-item" data-seo-cmt="${esc(w.id)}" aria-label="评论">${svgIco('chat')}<span>评论</span></button>
-      <button type="button" class="sr-item" data-seo-tip="${esc(w.id)}" aria-label="送灯火">${svgIco('lamp')}<span>送灯火</span></button>
       <button type="button" class="sr-item sr-danger" data-seo-block="${esc(w.id)}" data-bw-title="${esc(w.title)}" aria-label="不再看这个作品">${svgIco('block')}<span>屏蔽</span></button>
       <button type="button" class="sr-item sr-danger" data-seo-report="${esc(w.id)}" aria-label="举报">${svgIco('flag')}<span>举报</span></button>
     </aside>` : '';
@@ -756,10 +765,14 @@ function listPage(base, { title, description, h1, activeName, kind = 'c', subtit
 
 function sitemapXml(base, { works, categories, types, authors, siteUpdated, categoryLastmod = {}, typeLastmod = {}, extraUrls = [] }) {
   const urls = [];
-  const add = (loc, lastmod, priority, changefreq, image) => {
+  const add = (loc, lastmod, priority, changefreq, image, alternates) => {
     const lines = [
       '  <url>',
       `    <loc>${esc(absolute(base, loc))}</loc>`,
+      // hreflang 互指（2026-12-03 /en）：Google 官方推荐的写法是在 sitemap 里用
+      // xhtml:link 标注语言对应关系，比 <head> 里的 link 更容易被完整读取。
+      ...(alternates || []).map(a =>
+        `    <xhtml:link rel="alternate" hreflang="${esc(a.hreflang)}" href="${esc(absolute(base, a.href))}" />`),
       lastmod ? `    <lastmod>${esc(String(lastmod).slice(0, 10))}</lastmod>` : '',
       `    <changefreq>${changefreq || 'weekly'}</changefreq>`,
       `    <priority>${priority}</priority>`,
@@ -772,7 +785,12 @@ function sitemapXml(base, { works, categories, types, authors, siteUpdated, cate
   // lastmod 必须是内容真的变过的日子：固定页跟着最新作品走，聚合页跟着各自分类的最新作品走。
   // 早先全部写「今天」会让搜索引擎忽略这个字段（它们会自己识别出不真实并退回抓取时间）。
   const updated = siteUpdated || (works[0] && works[0].createdAt) || new Date().toISOString();
-  add('/', updated, '1.0', 'daily');
+  // 英文面（2026-12-03 /en）目前只有两页：英文首页 + 英文专栏索引，与中文页一互指。
+  // /column ↔ /en/column 的互指由 server.js 的 extraUrls 传入（lastmod 跟着 content/columns.json 走）；
+  // 以后加新的 /en 页面时，这里和 server.js 要一起补（两处口径写死对应关系）。
+  const EN_HOME_ALTS = [{ hreflang: 'zh-CN', href: '/' }, { hreflang: 'en', href: '/en' }, { hreflang: 'x-default', href: '/' }];
+  add('/', updated, '1.0', 'daily', '', EN_HOME_ALTS);
+  add('/en', updated, '0.8', 'daily', '', EN_HOME_ALTS);
   add('/rank', updated, '0.8', 'daily');
   add('/discover', updated, '0.8', 'daily');
   add('/howto', updated, '0.7', 'monthly');
@@ -784,7 +802,7 @@ function sitemapXml(base, { works, categories, types, authors, siteUpdated, cate
   add('/install', updated, '0.5', 'monthly');  // 安装到桌面（PWA + 小程序码落地页）
   add('/invite', updated, '0.7', 'weekly');    // 邀请收录页（可生成分享海报）
   // 站方编辑页（如精选专栏）：由调用方传入，seo.js 不反向依赖业务数据
-  extraUrls.forEach(u => { if (u && u.loc) add(u.loc, u.lastmod || '', u.priority || '0.6', u.changefreq || 'monthly'); });
+  extraUrls.forEach(u => { if (u && u.loc) add(u.loc, u.lastmod || '', u.priority || '0.6', u.changefreq || 'monthly', u.image, u.alternates); });
   categories.forEach(c => add('/c/' + encodeURIComponent(c), categoryLastmod[c] || updated, '0.7', 'weekly'));
   types.forEach(t => add('/t/' + encodeURIComponent(t), typeLastmod[t] || updated, '0.6', 'weekly'));
   // 图片同样走 /og/ 的 1200px JPEG：sitemap 里给抓取器一条轻量地址，别让它拉原图
@@ -794,7 +812,8 @@ function sitemapXml(base, { works, categories, types, authors, siteUpdated, cate
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
-        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"
+        xmlns:xhtml="http://www.w3.org/1999/xhtml">
 ${urls.join('\n')}
 </urlset>`;
 }
@@ -847,6 +866,89 @@ ${items}
 </rss>`;
 }
 
+// ===== 英文面（2026-12-03 /en 英文 SEO 子目录）=====
+// 口径（站长 12-03 拍板）：/en/ 子目录 + 服务端英文渲染 + hreflang 互指；
+// 只翻「站点外壳」——导航/栏目标题/说明文字用英文，作者内容（作品标题/简介/专栏正文）
+// 原样展示中文；作者投稿时可自愿提供英文标题/摘要/介绍（titleEn/summaryEn/introEn），
+// 有英文就显示英文，没有回落中文。英文站名先按「造梦橱窗」直译处理，站长可随时改这行。
+const SITE_NAME_EN = 'Dream Showcase';
+const SITE_TAGLINE_EN = 'Discover indie-made apps, websites & games';
+const SITE_DESC_EN = 'A curated gallery of indie-made websites, apps, mini programs, desktop apps, bots and more. Free to submit, free to browse, ranked by the community.';
+
+// hreflang 互指统一入口：中文页和英文页都传 (zhPath, enPath) 这一对，口径只有一份不会写岔。
+// x-default 落中文页（站点的默认语言是中文）。
+function langAlternates(zhPath, enPath) {
+  return [
+    { hreflang: 'zh-CN', href: zhPath },
+    { hreflang: 'en', href: enPath },
+    { hreflang: 'x-default', href: zhPath }
+  ];
+}
+
+// 作品展示名：作者填了英文标题就用英文（对英文搜索词才有效），没填回落中文原名
+function enTitleOf(w) {
+  const t = w && String(w.titleEn || '').trim();
+  return t || (w && w.title) || '';
+}
+
+// 专栏类目的英文标题（后台在 content/columns.json 里配 titleEn，没配回落中文）
+function enTopicTitle(t) {
+  const s = t && String(t.titleEn || '').trim();
+  return s || (t && t.title) || '';
+}
+
+// /en 英文首页正文（经 shell() 注入 SPA 壳的 <!--SEO_BODY-->，站头/页脚复用全站壳）。
+// 版式复用中文首页 SEO 索引区（seo-index）的行结构：真人与爬虫同一份 HTML，JS 关了也能逛。
+function enHomeBody(base, { works, categories, types, columns = [] }) {
+  const row = (label, links, cls = '') =>
+    `<div class="seo-index-row ${cls}"><span class="seo-index-label">${label}</span>` +
+    `<span class="seo-index-links">${links.join('')}</span></div>`;
+  const picks = [
+    '<a href="/column">Software picks</a>',
+    ...columns.slice(0, 7).map(t => `<a href="/column/${encodeURIComponent(t.slug)}">${esc(enTopicTitle(t))}</a>`),
+    '<a href="/open">Open-source gems</a>'
+  ];
+  const latest = (works || []).slice(0, 24)
+    .map(w => `<a href="/w/${esc(w.id)}">${esc(enTitleOf(w))}</a>`);
+  return `<div id="seoContent" class="seo-wrap seo-home seo-index" lang="en">
+  <section class="en-hero">
+    <h1>${esc(SITE_TAGLINE_EN)}</h1>
+    <p class="en-hero-sub">${esc(SITE_DESC_EN)}</p>
+    <p class="en-hero-cta"><a class="btn-primary" href="/publish">Submit your work</a><a class="btn-ghost" href="/column">Editor's picks</a><a class="btn-ghost" href="/rank">Rankings</a></p>
+    <p class="en-hero-note">Work descriptions and article bodies are written in Chinese by their authors — titles above link to the original pages.</p>
+  </section>
+  <nav class="seo-index-nav" aria-label="Site index">
+    ${row("Editor's picks", picks, 'seo-index-picks')}
+    ${row('Browse by category', categories.map(c => `<a href="/c/${encodeURIComponent(c)}">${esc(c)}</a>`))}
+    ${row('Browse by type', types.map(t => `<a href="/t/${encodeURIComponent(t)}">${esc(t)}</a>`))}
+    ${latest.length ? row('Latest works', latest, 'seo-index-works') : ''}
+  </nav>
+</div>`;
+}
+
+// /en/column 英文专栏索引正文：类目名有英文配置（titleEn）就显示英文，正文链回中文原文章。
+// 刻意不复刻中文页 col-* 的整页版式——英文页当前的信息量撑不起那个结构，行索引更干净。
+function enColumnBody(base, { topics = [], updatedAt = '' }) {
+  const row = (label, links, cls = '') =>
+    `<div class="seo-index-row ${cls}"><span class="seo-index-label">${label}</span>` +
+    `<span class="seo-index-links">${links.join('')}</span></div>`;
+  const total = topics.reduce((n, t) => n + (Array.isArray(t.items) ? t.items.length : 0), 0);
+  const topicLinks = topics.map(t =>
+    `<a href="/column/${encodeURIComponent(t.slug)}">${esc(enTopicTitle(t))}</a>`);
+  return `<div id="seoContent" class="seo-wrap seo-index" lang="en">
+  ${breadcrumbHtml(base, [{ name: 'Home', href: '/' }, { name: "Editor's column" }])}
+  <section class="en-hero">
+    <h1>Software picks, tested by the editors</h1>
+    <p class="en-hero-sub">Curated software lists, one category at a time — only the tools our editors keep using make the cut.</p>
+    <p class="en-hero-note">${topics.length} categories · ${total} tools${updatedAt ? ' · updated ' + esc(String(updatedAt).slice(0, 10)) : ''}. Full reviews are written in Chinese; category names are shown in English where available.</p>
+  </section>
+  <nav class="seo-index-nav" aria-label="Site index">
+    ${topicLinks.length ? row('Categories', topicLinks) : ''}
+    ${row('Also on this site', ['<a href="/open">Open-source gems</a>', '<a href="/en">Latest works</a>'])}
+  </nav>
+</div>`;
+}
+
 function websiteLd(base) {
   return [
     {
@@ -880,9 +982,11 @@ function websiteLd(base) {
 
 module.exports = {
   SITE_NAME, SITE_TAGLINE, SITE_SLOGAN, TYPE_ICONS, TYPE_SVG, APP_CATEGORY, OS_BY_TYPE, setTypeIcons,
+  SITE_NAME_EN, SITE_TAGLINE_EN, SITE_DESC_EN,
   svgIco, esc, truncate, baseUrl, absolute, head,
   describeWork, isThinWork, nameOf, domainOf,
   breadcrumbHtml, breadcrumbLd, cardHtml,
   workArticle, workLd, homeBlock, listPage,
+  langAlternates, enTitleOf, enTopicTitle, enHomeBody, enColumnBody,
   sitemapXml, robotsTxt, rssXml, websiteLd
 };

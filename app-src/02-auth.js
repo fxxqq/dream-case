@@ -521,7 +521,7 @@ async function afterAuth(data) {
   saveMeSnapshot();
   // 2026-12-02：在 /promote 页点「先登录」成功后，正文还是进页时画的游客引导，
   // 站头变了正文没变；这里按新登录态补画投放面板（函数内部自带游客/登录两种态）。
-  if (location.pathname === '/promote') loadRedeemPanel();
+  if (zmPath() === '/promote') loadRedeemPanel();
   hideModal(authModal);
   const gnb = $('guestNoticeBar'); if (gnb) gnb.hidden = true;   // 登录后走铃铛，收起游客公告条
   showToast(data.invited
@@ -569,9 +569,9 @@ async function afterAuth(data) {
   // 登录/注册成功立刻重画「我的」页（正开着的话），别让人登录完还看着未登录视图
   await refreshMeViewIfActive();
   // 收藏/点赞独立页正开着的话，登录后把列表补上（未登录进来时是空壳）
-  if (location.pathname === '/favs') showFavTab(favTab);
-  else if (location.pathname === '/likes') loadLikedPage();
-  else if (location.pathname === '/following') loadFollowPage();
+  if (zmPath() === '/favs') showFavTab(favTab);
+  else if (zmPath() === '/likes') loadLikedPage();
+  else if (zmPath() === '/following') loadFollowPage();
   // 微信等 OAuth 建的临时号：登录成功后主动弹一次「账号与密码」引导完善
   maybeNudgePassSetup();
   // 登录响应里没有奖励/任务状态（那要算一遍任务板）：补一条轻请求，任务角标和 +200 文案才不会缺席
@@ -594,17 +594,17 @@ async function doLogout() {
   applySiteWallpaper('');
   renderAuthBox();
   // 2026-12-02：在 /promote 页退出后正文也得退回游客态，别留着上一账号的算价卡和作品列表
-  if (location.pathname === '/promote') loadRedeemPanel();
+  if (zmPath() === '/promote') loadRedeemPanel();
   saveMeSnapshot();   // 退出即清快照，下次刷新首绘直接是「登录 / 注册」
   refreshDraftHint(); // 草稿挂在账号上，退出后角标必须收掉（否则下一个人会看到别人的份数）
   showToast('已退出登录');
   loadGuestNotices();  // 退出后又变回游客：公告条重新挂出来（已关过的不再弹）
   await refreshMeViewIfActive();   // 退出入口在「我的」页里，同步重画回未登录视图
   // 星标依赖登录态，退出后同步刷新当前列表
-  if (location.pathname === '/') loadWorks();
-  if (location.pathname === '/favs') showFavTab(favTab);
-  else if (location.pathname === '/likes') loadLikedPage();
-  else if (location.pathname === '/following') { $('followList').innerHTML = ''; $('followEmpty').style.display = 'block'; }
+  if (zmPath() === '/') loadWorks();
+  if (zmPath() === '/favs') showFavTab(favTab);
+  else if (zmPath() === '/likes') loadLikedPage();
+  else if (zmPath() === '/following') { $('followList').innerHTML = ''; $('followEmpty').style.display = 'block'; }
   if (detailModal && detailModal.style.display === 'flex' && state.currentWork) {
     renderDetailFav(state.currentWork.id);
     openWork(state.currentWork.id, false); // 评论区、认领入口等也依赖登录态
@@ -686,7 +686,7 @@ async function loadMe() {
   // 刷新页面 / OAuth 回跳建立的登录态同样要引导：临时号主动弹一次「账号与密码」
   maybeNudgePassSetup();
   // 直接打开 /tasks 时 route() 跑在登录态之前（先画了游客态），接口回来后补画一次
-  if (location.pathname === '/tasks') renderTasksPage();
+  if (zmPath() === '/tasks') renderTasksPage();
 }
 
 // 第三方登录入口是否显示：服务端配置了 clientId/secret 才亮出来，
@@ -874,7 +874,7 @@ function openNoticePrefsModal() {
         btn.disabled = true;
         await toggleNoticeCatMute(btn.dataset.cat);
         render();
-        if (state.user && location.pathname === '/settings') renderSettingsPage();
+        if (state.user && zmPath() === '/settings') renderSettingsPage();
       };
     });
   };
@@ -1021,7 +1021,7 @@ function renderNoticeList() {
       const m = /^\/bar\?p=([^&]+)/.exec(link);
       if (!m) { location.href = link; return; }
       const pid = decodeURIComponent(m[1]);
-      if (location.pathname === '/bar') focusChatPost(pid);
+      if (zmPath() === '/bar') focusChatPost(pid);
       else navigate(link);
     };
   });
@@ -2196,7 +2196,7 @@ function setupEmailAuth() {
         showToast('邮箱绑定成功，现在可以用它找回密码了', undefined, 'ok');
         renderSettingsPage();
         // 从任务中心弹的窗，绑完就地刷新那一行（服务端 /api/tasks 才是状态源）
-        if (location.pathname === '/tasks') renderTasksPage();
+        if (zmPath() === '/tasks') renderTasksPage();
       } catch (err) { emailErr('bindEmailErr', err.message || '绑定失败'); }
       finally { btn.disabled = false; btn.textContent = old; }
     });
@@ -2540,8 +2540,8 @@ function setupPhoneKeep() {
       }
       smsStatusCache = null;                          // 作废缓存，下一个入口读到的是新状态
       close();
-      if (location.pathname === '/me') renderMePage();
-      if (location.pathname === '/tasks') renderTasksPage();
+      if (zmPath() === '/me') renderMePage();
+      if (zmPath() === '/tasks') renderTasksPage();
       showToast(d.bonus ? `号码已预留，核验开放后验证通过可得 ${d.bonus} 盏灯火` : '号码已预留', undefined, 'ok');
     } catch (err2) {
       if (errEl) { errEl.textContent = err2.message; errEl.hidden = false; }

@@ -427,7 +427,7 @@ async function openWork(id, push = true, opts = {}) {
     // 作品维度 PV：以弹窗方式打开时单独上报一次；/w/xxx 直链已由 trackPageView 计入，不重复
     // 作者自己打开自己的作品不计数（后端同样会拦一道），否则预览几次就把自己的数据刷高了
     // opts.noTrack：解锁后原地重渲染，这种「同一个人同一次访问」不该再计一次
-    if (!opts.noTrack && !w.owned && (push || location.pathname !== '/w/' + id)) trackWorkView(id);
+    if (!opts.noTrack && !w.owned && (push || zmPath() !== '/w/' + id)) trackWorkView(id);
     if (push) {
       // 记下打开详情前的来源页（pushState.from + sessionStorage 各存一份）：
       // 真机内核可能在详情开着时把页面重载掉、history.state 随之丢失，
@@ -435,7 +435,7 @@ async function openWork(id, push = true, opts = {}) {
       // y：来源页的滚动位置。整页详情自己滚 window，退回时用这份 y 还原列表，
       // 否则会把详情里的滚动位置带到列表上（返回后列表跳回顶部/半截）。
       const from = { path: location.pathname, search: location.search, y: window.scrollY, at: Date.now() };
-      history.pushState({ dm: 'work', from }, '', '/w/' + id);
+      history.pushState({ dm: 'work', from }, '', zmUrl('/w/' + id));
       try { sessionStorage.setItem('dmDetailFrom', JSON.stringify(from)); } catch { /* 隐私模式写不进就算了 */ }
       // 另存一份首页滚动位置：详情里点面包屑「橱窗」回首页时，即使中间串了好几件作品，
       // 也能还原最初离开首页时看到的位置（dmDetailFrom 会被详情链路上每一跳覆盖）。
@@ -522,7 +522,9 @@ async function openWork(id, push = true, opts = {}) {
     const viewText = viewUv > 0
       ? `<span title="累计 ${viewUv} 人打开过（同一人只算 1 个）；${w.views} 次浏览含同一人反复打开">${viewUv} 人看过 · ${w.views} 次浏览</span>`
       : `<span title="累计详情页被打开 ${w.views} 次">${w.views} 浏览</span>`;
-    $('detailStats').innerHTML = `<span class="ico s-ico">${ic('eye')}</span>${viewText} · <span class="ico s-ico">${ic('lamp')}</span><span id="detailTipsNum">${w.tipsTotal || 0}</span> 盏灯火 · ${formatDate(w.createdAt)}`;
+    // 2026-12-04 送灯火下线：「N 盏灯火」从统计行摘掉（历史数据保留在接口里，随时可回滚恢复）；
+    // detailTipsNum 节点不再渲染，打赏面板里对它的更新都有判空，不会报错
+    $('detailStats').innerHTML = `<span class="ico s-ico">${ic('eye')}</span>${viewText} · ${formatDate(w.createdAt)}`;
     // 简介支持 Markdown：接口已把源码渲染成白名单 HTML（introHtml）；
     // 老数据/缓存里没有 introHtml 时退回纯文本，按换行显示
     renderQuickLook(w);   // 「一眼看懂」在简介之前：短句速览比长介绍更适合先看
@@ -802,6 +804,9 @@ async function openWork(id, push = true, opts = {}) {
     galState.list = (w.image ? [w.image] : []).concat(imgs);
     galState.offset = 0;
     galState.idx = 0;
+    // 2026-12-04：每换一件作品都重定箭头高度，别沿用上一件的首图中心
+    galState.arrowTop = null;
+    $('detailMedia').style.removeProperty('--gal-arrow-top');
     const hasArrow = galState.list.length > 1;
     $('galPrev').style.display = hasArrow ? 'flex' : 'none';
     $('galNext').style.display = hasArrow ? 'flex' : 'none';
@@ -856,9 +861,10 @@ async function openWork(id, push = true, opts = {}) {
 
     // 2026-12-03：门口三选一轻反馈已撤（改成评论区「抢先说一句」快捷模板），这段显隐/高亮随之删除。
 
-    // 打赏：自己的作品不显示；匿名/游客投稿的作品也能送灯火（灯火记在作品上，不转给任何人）
+    // 2026-12-04 送灯火入口全站下掉（站长嫌互动入口太多；线上真实外部使用几乎为零）。
+    // 按钮 DOM 和面板逻辑全部保留、只做常驻隐藏：接口和历史打赏数据照旧，回滚只需改这一行 display。
     const tipBtn = $('detailTip');
-    tipBtn.style.display = w.owned ? 'none' : '';
+    tipBtn.style.display = 'none';
     tipBtn.classList.remove('is-off');
     tipBtn.title = w.claimed
       ? '用灯火支持作者，灯火会直接转到作者账上'

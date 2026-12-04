@@ -76,6 +76,13 @@ body{
 .sub-head span{font-size:12px;color:var(--primary)}
 .sub-tip{font-size:12px;color:var(--muted);margin:6px 0 12px}
 .sub-tip.is-ok{color:#2a9d6b}
+/* 刊种单选（2026-12-04）：跟榜单右栏那套胶囊同一口径，这里整宽铺开 */
+.sub-freq{display:flex;gap:8px;margin:0 0 12px}
+.sub-freq label{flex:1;min-width:0;cursor:pointer}
+.sub-freq input{position:absolute;opacity:0;width:0;height:0}
+.sub-freq span{display:block;text-align:center;white-space:nowrap;font-size:12px;padding:7px 4px;border:1px solid var(--border);border-radius:9px;color:var(--muted);background:#fafaff}
+.sub-freq input:checked+span{border-color:var(--primary);color:var(--primary);background:#f0f0ff;font-weight:600}
+.sub-freq input:focus-visible+span{outline:2px solid var(--primary);outline-offset:1px}
 .sub-form{display:flex;gap:8px}
 .sub-form input{flex:1;min-width:0;font-family:inherit;font-size:13px;padding:10px 12px;border:1px solid var(--border);border-radius:9px;outline:none;background:#fafaff}
 .sub-form input:focus{border-color:#c9c9f0;background:#fff}
@@ -163,8 +170,13 @@ body{
   <p class="note">计分与榜单同一套，每件作品只计上架后头 7 天的增量。<a href="/rank">去看看本周榜单 ›</a></p>
 
   <section class="sub-box" id="subBox" aria-label="订阅星梦期刊">
-    <div class="sub-head"><b>订阅星梦期刊</b><span>周刊 + 月刊，出刊就送到邮箱</span></div>
+    <div class="sub-head"><b>订阅星梦期刊</b><span>自选刊种，出刊就送到邮箱</span></div>
     <p class="sub-tip" id="subTip">确认邮件点一下才生效 · 随时可退订 · 不发广告</p>
+    <div class="sub-freq" role="radiogroup" aria-label="订阅刊种">
+      <label><input type="radio" name="subFreq" value="week" /><span>周刊（每周一）</span></label>
+      <label><input type="radio" name="subFreq" value="month" /><span>月刊（每月 1 日）</span></label>
+      <label><input type="radio" name="subFreq" value="both" checked /><span>周刊 + 月刊</span></label>
+    </div>
     <form class="sub-form" id="subForm">
       <input type="email" name="email" id="subEmail" placeholder="输入你的邮箱" aria-label="订阅邮箱" maxlength="120" required autocomplete="email" />
       <button type="submit" id="subBtn">订阅</button>
@@ -353,25 +365,31 @@ body{
     e.preventDefault();
     var btn = $('subBtn'), input = $('subEmail'), tip = $('subTip');
     var email = (input.value || '').trim();
+    var picked = document.querySelector('input[name="subFreq"]:checked');
+    var freq = picked ? picked.value : 'both';
     if (!email) { toast('先填个邮箱'); input.focus(); return; }
     if (btn.disabled) return;
     btn.disabled = true; btn.textContent = '提交中…';
     fetch('/api/journal-sub', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: email })
+      body: JSON.stringify({ email: email, freq: freq })
     }).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(d){ return { ok:r.ok, d:d }; }); })
       .then(function(x){
         if (!x.ok) { toast(x.d.error || '订阅失败，稍后再试'); return; }
         if (x.d.devUrl) {
           tip.textContent = '本地降级：确认链接已放到控制台';
+          tip.classList.add('is-ok');
           toast('本地降级：确认链接已放到控制台');
           try { window.open(x.d.devUrl, '_blank', 'noopener'); } catch(e){}
-        } else if (x.d.already) {
-          toast('这个邮箱已经订阅过了');
         } else {
-          tip.textContent = '确认邮件已发出，去邮箱点一下链接就订好了';
+          // 12-04：已订阅的用户改刊种不会再收到确认信，提示要分开，别一律说「已发出」
+          var msg = x.d.updated ? '已按你选的刊种更新，不用再点邮件'
+            : x.d.already ? '这个邮箱已经订阅过了，刊种没变，不用再点邮件'
+            : x.d.pending ? '确认邮件还在等你点，去邮箱找一下（24 小时内有效）'
+            : '确认邮件已发出，去邮箱点一下链接就订好了';
+          tip.textContent = msg;
           tip.classList.add('is-ok');
-          toast('确认邮件已发出，去邮箱点一下');
+          toast(msg);
         }
       })
       .catch(function(){ toast('网络不太稳，稍后再试'); })

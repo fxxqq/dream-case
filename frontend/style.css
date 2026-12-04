@@ -426,6 +426,8 @@ nav { display: flex; gap: 8px; flex: 1; }
 .hero-search { display: none; }
 /* 手机端定位文案：PC 有大标题，不需要（≤640px 档里打开） */
 .hero .hero-tagline { display: none; }
+/* 2026-12-04：窄屏专用品牌行——手机端站头整行收掉，首屏看不到站名；桌面站头已有 logo，不重复占位置 */
+.hero-brand-m { display: none; }
 /* 2026-12-03 B 方案：手机端原创内容入口，PC 不显示（顶导已有「精选」） */
 .hero-picks-m { display: none; }
 /* 大屏标题跟着视口缓升（2026-11-15）：容器放宽到 1660 后，30px 标题在中间显得空，
@@ -1187,11 +1189,13 @@ html.dm-quiet .rv { opacity: 1 !important; translate: none !important; transitio
 /* 12-03 站长要「正方形 icon」：左侧放作品封面小方图，卡片仍 200×54，
    和两枚固定徽章同排。图标在 <a> 内，点击照旧计曝光/点击，不另做可点区域。 */
 /* 选择器要带上 .ad-card.ad-compact：通用 compact 网格在后面， specificity 不压过它就仍按「badge title cta」排 */
+/* 12-04 站长要和新集 / CakeGrowth 两枚徽章成套：左边方图，右边「作者自荐」眉标在上、作品名在下，
+   不再是 icon-badge-title 一行挤三段。文字仍在 .ad-body 内，曝光/点击计费链路没动。 */
 .footer-featured .fb-badge-wrap .ad-card.ad-compact .ad-body {
   display: grid; width: 100%; min-width: 0;
-  grid-template-columns: 38px auto minmax(0, 1fr);
-  grid-template-areas: "icon badge title";
-  align-items: center; column-gap: 7px;
+  grid-template-columns: 38px minmax(0, 1fr);
+  grid-template-areas: "icon badge" "icon title";
+  align-content: center; align-items: center; column-gap: 7px;
   padding: 5px 24px 5px 7px;
 }
 .footer-featured .fb-badge-wrap .ad-icon {
@@ -1206,9 +1210,14 @@ html.dm-quiet .rv { opacity: 1 !important; translate: none !important; transitio
 /* 方图已经表达了「这是谁」，铺底淡纹留着只会让 54px 高的小卡变脏 */
 .footer-featured .fb-badge-wrap .ad-bg,
 .footer-featured .fb-badge-wrap .ad-card.has-img::after { display: none; }
-.footer-featured .fb-badge-wrap .ad-badge { font-size: 8px; }
+/* 眉标按 CakeGrowth 那枚的样式：灰小字，不套暖色药丸底 */
+.footer-featured .fb-badge-wrap .ad-badge {
+  grid-area: badge; background: none; padding: 0; border: 0;
+  color: var(--muted); font-size: 9px; font-weight: 600; line-height: 1.1; letter-spacing: .02em;
+}
 .footer-featured .fb-badge-wrap .ad-title {
-  font-size: 12.5px; max-width: none; flex: 1 1 auto;
+  grid-area: title; font-size: 12.5px; max-width: none; min-width: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .footer-featured .fb-badge-wrap .ad-author,
 .footer-featured .fb-badge-wrap .ad-desc,
@@ -2741,9 +2750,11 @@ form input:focus, form select:focus, form textarea:focus { outline: 2px solid va
 .gal-prev { left: 10px; }
 .gal-next { right: 10px; }
 /* 整页态图区下面还挂着缩略图条，箭头按整卡居中会比大图低半条缩略图；
-   按缩略图实际高度回退：横图 66px+14px 上留白=80px，手机竖图 110px+14px=124px。 */
-body.on-work #detailModal .gal-arrow { top: calc(50% - 40px); }
-body.on-work #detailModal .modal.detail.is-mobile .gal-arrow { top: calc(50% - 62px); }
+   按缩略图实际高度回退：横图 66px+14px 上留白=80px，手机竖图 110px+14px=124px。
+   2026-12-04：JS 在首图加载后写入 --gal-arrow-top（首图中心距卡片顶部的距离），
+   换高矮不同的图时箭头不再跟着上下跳；没锁定时仍走原来的回退值。 */
+body.on-work #detailModal .gal-arrow { top: var(--gal-arrow-top, calc(50% - 40px)); }
+body.on-work #detailModal .modal.detail.is-mobile .gal-arrow { top: var(--gal-arrow-top, calc(50% - 62px)); }
 
 /* 详情右栏滚动条出现/消失时预占槽位，别让内容宽在 520↔505 之间跳一下 */
 .detail-info { padding: 24px; flex: 1; min-width: 0; max-height: 90vh; overflow-y: auto; scrollbar-gutter: stable; }
@@ -6586,6 +6597,15 @@ body.on-work #detailModal .modal.detail.is-mobile .gal-arrow { top: calc(50% - 6
   .hero h1, .hero .hero-title, .hero .hero-sub { display: none; }
   /* 大标题藏掉后，手机首屏第一眼只剩搜索框和列表——新访客不知道这是什么站。
      压一行定位文案补上（2026-11-09 数据：748 个匿名 IP / 36 个登录账号，九成是手机来的） */
+  /* 2026-12-04 补品牌：窄屏站头被整行收掉后，首屏没有「造梦橱窗」四个字。
+     这里只补一行轻量标记，不恢复 header——底 tab / 搜索覆盖层都按头栏不存在的布局做，
+     恢复会把首屏作品往下挤一排。logo-mark 沿用站头那只蒙版鲸鱼，跟随主题 currentColor。 */
+  .hero-brand-m {
+    display: flex; align-items: center; gap: 7px;
+    font-size: 15px; font-weight: 700; color: var(--primary);
+    margin: 2px 0 7px;
+  }
+  .hero-brand-m .logo-mark { width: 21px; height: 21px; }
   .hero .hero-tagline {
     display: block; font-size: 13px; line-height: 1.5; color: var(--muted);
     margin: 0 0 10px;
@@ -6946,6 +6966,28 @@ body.scroll-locked {
 .seo-wrap.seo-home { border-top: 1px solid var(--border); margin-top: 40px; padding: 2px 0 10px; }
 .seo-wrap.seo-home.seo-index { margin-top: 24px; padding: 0 0 6px; }
 .seo-index-nav { display: flex; flex-direction: column; gap: 4px; padding: 14px 0 12px; }
+/* 英文面（2026-12-03 /en）hero：正文块顶在 SPA 壳 <main> 顶部，版式跟中文首页 SEO 索引区对齐；
+   只服务于 /en 与 /en/column 两页，字号沿用全站偏大的口径，颜色全走语义变量不写死 */
+.en-hero { padding: 26px 0 8px; }
+.en-hero h1 { font-size: 30px; line-height: 1.25; margin: 0 0 10px; letter-spacing: -0.3px; }
+.en-hero .en-hero-sub { color: var(--muted); font-size: 16px; line-height: 1.7; margin: 0 0 14px; max-width: 640px; }
+.en-hero .en-hero-cta { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 10px; }
+.en-hero .en-hero-note { color: var(--muted); font-size: 13px; line-height: 1.6; margin: 0; }
+/* 投稿表单的英文版折叠块（2026-12-03 /en）：虚线框示意「选填扩展项」，勾选才展开 */
+.en-block { margin-top: 12px; padding: 10px 12px; border: 1px dashed var(--border); border-radius: 10px; }
+.en-block .en-toggle-label { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
+/* 表单通用规则 form input{width:100%} 会把勾选框拉成整行，后面的「提供英文版 + 说明」
+   被挤成两行（12-04 截图实测）；这里只把复选框收回原生尺寸，文字自然回到一行。 */
+.en-block .en-toggle-label input[type="checkbox"] {
+  flex: 0 0 auto; width: 15px; height: 15px; min-width: 0;
+  padding: 0; margin: 0; border: 0; background: none;
+  accent-color: var(--primary); cursor: pointer;
+}
+.en-block .en-toggle-sub { color: var(--muted); font-size: 12px; }
+.en-block .en-fields { display: grid; gap: 6px; margin-top: 10px; }
+.en-block .en-fields label { font-size: 12px; color: var(--muted); }
+.en-block .en-fields input,
+.en-block .en-fields textarea { width: 100%; box-sizing: border-box; font-size: 14px; line-height: 1.6; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--foreground); font-family: inherit; resize: vertical; }
 .seo-index-row { display: flex; align-items: baseline; gap: 12px; font-size: 14px; line-height: 1.9; }
 .seo-index-label { flex: 0 0 66px; color: var(--muted); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .seo-index-links { display: flex; flex-wrap: wrap; gap: 2px 8px; min-width: 0; }
@@ -8375,6 +8417,20 @@ a.board-row:hover:not(.is-me) { background: var(--tk96); }
 .cp-check { flex: none; width: 15px; height: 15px; line-height: 15px; text-align: center; font-size: 10px; font-style: normal; color: #fff; background: var(--primary); border-radius: 50%; }
 .calc-pill small { display: block; font-size: 11px; color: var(--muted); }
 .cp-price { color: var(--primary) !important; font-weight: 600; }
+/* 2026-12-03 页脚徽章位 6 折：角标写清「几折」，不靠颜色单独传意；原价划线做参照。
+   现价/原价都由服务端下发，后台改档价后角标自动重算，无需同步改这里。 */
+.zm-disc {
+  display: inline-block; flex: none; margin-left: 4px; padding: 1px 5px;
+  font-size: 10px; font-weight: 700; line-height: 1.4; font-style: normal;
+  color: #a63d10; background: #fff1e4; border: 1px solid #e8ad7a; border-radius: 5px;
+  vertical-align: middle; white-space: nowrap;
+}
+.zm-was {
+  margin-left: 4px; font-size: 10px; font-weight: 400; color: var(--muted);
+  text-decoration: line-through; white-space: nowrap;
+}
+/* 档位标签只有 58px 宽：角标和划线价另起一行，别把「6000 盏 / 30 天」挤断 */
+.calc-pill-tier-label .zm-disc, .calc-pill-tier-label .zm-was { display: block; width: max-content; max-width: 100%; margin: 3px auto 0; }
 .calc-pill-actors { font-size: 10px !important; color: #9aa0b4 !important; }
 .calc-pill-actors.is-live { color: #c47f00 !important; }
 /* 2026-12-02 站长反馈位置卡上的「预览」太隐蔽：原来 10px 淡紫小字混在位置名后面，
@@ -8551,6 +8607,10 @@ body > .promo-fixed-bar .calc-go { grid-column: 3; grid-row: 1 / span 2; width: 
   .calc-pill-tier-label small { display: inline; margin-left: 4px; }
   .calc-pill { min-width: 116px; padding: 8px 10px; }
   .calc-pill b { font-size: 12px; }
+  /* 打折位多出角标和划线价：窄屏让价格整行落到标题下面，别把标题挤没（2026-12-03） */
+  .redeem-slot.has-disc { flex-wrap: wrap; gap: 6px; }
+  .redeem-slot.has-disc .rs-price { width: 100%; display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px; }
+  .redeem-slot.has-disc .rs-price i { display: inline; text-align: left; }
   .calc-fields-row { gap: 14px; }
   .calc-fields-row .calc-field { min-width: 100%; }
   .calc-qty { width: 130px; }
@@ -8629,14 +8689,22 @@ body > .promo-fixed-bar .calc-go { grid-column: 3; grid-row: 1 / span 2; width: 
 .rp-fb-links i { height: 8px; border-radius: 4px; background: var(--tk94); }
 .rp-fb-row { display: flex; align-items: stretch; gap: 5px; }
 .rp-fb-fixed { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 5px 6px; border: 1px solid var(--border); border-radius: 7px; background: var(--tk98); }
-.rp-fb-fixed .rp-fb-mark { font-size: 6.5px; color: var(--muted); line-height: 1; }
+.rp-fb-fixed .rp-fb-mark, .rp-fb-row .rp-ad-txt .rp-fb-mark { font-size: 6.5px; color: var(--muted); line-height: 1; }
 .rp-fb-fixed b { font-size: 9px; color: #2f3346; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rp-fb-fixed.is-cf { justify-content: center; align-items: center; }
+/* 12-04 眉标纠偏：CakeGrowth 这枚也补上「推广合作」眉标，和新集那枚一样左对齐列排 */
+.rp-fb-fixed.is-cf { justify-content: center; }
 /* 12-03 跟随实物：卡片左侧是方形 icon，标题横排在右边，不再上下堆成一张横幅缩略图 */
-.rp-fb-row .rp-ad { flex: 1.25; min-width: 0; flex-direction: row; align-items: center; gap: 4px; padding: 5px 4px; font-size: 8px; text-align: left; white-space: nowrap; }
+/* 12-04 中间这块=产品投放，和两枚固定徽章同款「左方图 + 右眉标/品牌」；只留紫色描边表示是自己的位 */
+.rp-fb-row .rp-ad {
+  flex: 1.25; min-width: 0; flex-direction: row; align-items: center; justify-content: flex-start;
+  gap: 4px; padding: 5px 4px; background: #fff; color: #2f3346;
+  border: 1px solid var(--border); outline: 2px solid var(--primary); outline-offset: 2px;
+  font-size: 8px; font-weight: 400; letter-spacing: 0; text-align: left; white-space: nowrap;
+}
 .rp-fb-row .rp-ad-img { width: 26px; height: 26px; flex: 0 0 auto; object-fit: cover; border-radius: 6px; }
 .rp-fb-row .rp-ad-img-empty { display: flex; align-items: center; justify-content: center; background: var(--primary); color: #fff; font-size: 10px; font-weight: 700; }
-.rp-fb-row .rp-ad-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rp-fb-row .rp-ad-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow: hidden; }
+.rp-fb-row .rp-ad-txt b { font-size: 9px; font-weight: 700; color: #2f3346; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rp-rail { flex: none; width: 252px; }
 .rp-rail-page { display: flex; gap: 8px; background: #fff; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; box-shadow: 0 4px 14px rgba(30, 32, 60, .08); padding: 8px; }
 .rp-rail-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
@@ -11489,6 +11557,16 @@ button.install-mini b { display: block; margin-top: 2px; color: var(--primary); 
 .jrn-sub-head span { font-size: 10px; color: var(--primary); white-space: nowrap; }
 .jrn-sub-tip { display: block; font-size: 10.5px; color: var(--muted); font-style: normal; margin: 4px 0 9px; line-height: 1.5; }
 .jrn-sub-tip.is-ok { color: #2a9d6b; }
+/* 刊种单选（2026-12-04）：右栏窄，三枚胶囊一行放下；选中态靠 input:checked + span，不依赖 :has */
+.jrn-sub-freq { display: flex; gap: 4px; margin: 0 0 8px; }
+.jrn-sub-freq-item { flex: 1; min-width: 0; cursor: pointer; }
+.jrn-sub-freq-item input { position: absolute; opacity: 0; width: 0; height: 0; }
+.jrn-sub-freq-item span {
+  display: block; text-align: center; white-space: nowrap; font-size: 10.5px; line-height: 1.6;
+  padding: 4px 2px; border: 1px solid var(--tk94); border-radius: 7px; color: var(--muted); background: #fafaff;
+}
+.jrn-sub-freq-item input:checked + span { border-color: var(--primary); color: var(--primary); background: #f0f0ff; font-weight: 600; }
+.jrn-sub-freq-item input:focus-visible + span { outline: 2px solid var(--primary); outline-offset: 1px; }
 .jrn-sub-form { display: flex; gap: 6px; }
 .jrn-sub-form input {
   flex: 1; min-width: 0; font-family: inherit; font-size: 12px;
@@ -17534,7 +17612,7 @@ html[data-theme="jade"] {
 .feat-no { left: 8px; top: 8px; width: 22px; height: 22px; line-height: 22px; }
 .feat-bar { max-width: 280px; margin-top: 4px; }
 
-.filter-bar { gap: 10px; padding: 16px 0 18px; }
+.filter-bar { gap: 14px; padding: 16px 0 18px; }
 /* 2026-11-26 对齐站长给的筛选样式：下拉改白底胶囊，选中项浅紫底 */
 .filter-row .dd-btn {
   padding: 6px 12px; font-size: 13px; border-radius: 999px;
@@ -18232,6 +18310,17 @@ html[data-theme="jade"] {
 /* 窄窗口换行时竖线会落到行首，像凭空多出一条线，直接不画 */
 @media (max-width: 1120px) {
   .filter-row .dd-filter + .dd-filter::before { display: none; }
+}
+/* 12-04 站长反馈：排序组（随便逛逛/最新/最热）和筛选容器都是白底胶囊并排，
+   一眼分不出是两类东西。两组之间加一根与筛选容器内部段间竖线同款的 1px 分隔线，
+   配合组间距 10→14px，让整行读成「排序 │ 筛选」两段。
+   窄屏折行时同样会落到行首，跟段间竖线一起藏掉。 */
+.filter-bar .bar-sep {
+  width: 1px; height: 24px; flex-shrink: 0; align-self: center;
+  background: rgba(30, 34, 70, .12);
+}
+@media (max-width: 1120px) {
+  .filter-bar .bar-sep { display: none; }
 }
 /* 2026-11-26 设计补齐：排序三颗加图标（罗盘 / 时钟 / 火苗），「记住」加图钉。
    图标吃 currentColor，所以 active / 勾选时不用另写颜色，跟着文字一起变主色。 */
@@ -19370,6 +19459,17 @@ body.on-work #detailModal .dc-identity .detail-stats {
     margin-left: 0; white-space: normal;
   }
 }
+/* 2026-12-03 站长复核：两行压不下（作者/徽章/认领 + 数据被 margin-left:auto 顶到最右，
+   换行也是贴右读），改回明确三行——标题/徽章/数据各占一层，数据行左对齐。
+   只改摆放：#claimEntry / #detailStats 的 id、内容与事件绑定都不动。 */
+#detailModal .dc-identity .detail-stats,
+body.on-work #detailModal .dc-identity .detail-stats {
+  flex: 0 0 100%;
+  margin: 0;
+  padding: 0;
+  border-top: 0;
+  white-space: normal;
+}
 
 /* 2026-12-03 投放页「投放过的商家」名录：CakeGrowth 先入列，后续往数组里续即可。 */
 .promo-merchants { margin-top: 18px; }
@@ -19402,3 +19502,212 @@ body.on-work #detailModal .dc-identity .detail-stats {
   color: var(--primary); text-decoration: none;
 }
 .promo-merchants .pm-more:hover { text-decoration: underline; }
+
+/* ========== 2026-12-04 首屏视觉降噪（纯外观，不动文案/链接/数据/布局）==========
+   背景：外部反馈首屏「乱」。定位到 11-27 参考图那版把热搜词做成了白底描边胶囊 +
+   12 个红绿实底圆点角标，挤成两行时彩色点很跳，是首屏主要的视觉噪音源。
+   处理：角标退回带「热/新」文字的淡底小标（文字本身可辨，不靠颜色单独传意），
+         胶囊去描边/阴影改极淡底，hover 不再上浮；字号、行高、两行占位高度一律不动
+         （min-height 是防抖预留，改了会顶动下方内容）。整段可删，回滚即恢复旧样式。 */
+.hero .hero-hot-word {
+  border-color: transparent;
+  background: rgba(var(--tk68-rgb), .06);
+  color: var(--tk54);
+  box-shadow: none;
+}
+.hero .hero-hot-word:hover {
+  border-color: transparent;
+  background: rgba(var(--tk68-rgb), .14);
+  color: var(--primary-dark);
+  box-shadow: none;
+  transform: none;
+}
+.hero .hero-hot .hh-badge {
+  width: auto; height: auto; padding: 1px 4px;
+  border-radius: 4px; font-size: 9px;
+  background: transparent;
+}
+.hero .hero-hot .hh-badge.is-hot { color: #d8434f; background: rgba(216, 67, 79, .10); }
+.hero .hero-hot .hh-badge.is-new { color: #0d9463; background: rgba(13, 148, 99, .12); }
+/* ========== 降噪补丁结束 ========== */
+
+/* ========== 2026-12-04 首屏 hero 整体压低（纯间距，不动字号/内容/结构）==========
+   背景：站长觉得首屏太高。实测桌面 hero 417px：右侧叠层卡容器 388px 是主撑高，
+   左侧 6 行内容 400px 紧随。卡片自身只有 349px（封面 278 + 脚注 67 + padding），
+   容器 388 有富余——压到 360 不会溢出。左侧收紧各处 margin、热搜少留一行空隙。
+   只改 margin/padding/占位高度，**字号、行数、文案、链接、卡片 16:10 比例全不变**。
+   仅桌面 ≥1024px 生效，手机端沿用原样。整段可删即回滚。 */
+@media (min-width: 1024px) {
+  .hero { padding: 32px 0 12px; }
+  .hero h1 { margin-bottom: 8px; }
+  .hero .hero-title { margin-bottom: 6px; }
+  .hero .hero-sub { line-height: 1.6; }
+  .hero > .hero-search-combo { margin-top: 14px; }
+  .hero .hero-links { margin-top: 8px; }
+  .hero .hero-hot { margin-top: 8px; min-height: calc(1.7em + 56px); }
+  .hero .hero-hot-label { margin-bottom: 6px; }
+  .hero-showcase { height: 360px; }
+}
+/* ========== 首屏压低补丁结束 ========== */
+
+/* ========== 2026-12-04 本周精选放右侧（首页双栏）补丁开始 ==========
+   站长定：本周精选从通栏横滑改成作品列表右侧竖栏（对齐星梦榜右栏的做法）。
+   只在 ≥1024px 生效；窄屏仍是 block 流（DOM 顺序 aside 在前，阅读顺序与原来一致），
+   手机 ≤640 整块隐藏的规则在原媒体查询里，不用动。
+   结构（index.html）：#homeView > .home-main-layout > [.home-feat-side 精选 | .home-main-col 广告+筛选+列表] */
+@media (min-width: 1024px) {
+  .home-main-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
+  .home-main-col { grid-column: 1; grid-row: 1; min-width: 0; }
+  .home-feat-side { grid-column: 2; grid-row: 1; min-width: 0; margin-top: 40px; }
+  /* 精选榜单空了（站长后台清空 / 没有候选）时右栏不占位：列表自动回到单栏全宽 */
+  .home-feat-side:has(.featured-section[hidden]) { display: none; }
+  .home-main-layout:has(.featured-section[hidden]) { grid-template-columns: minmax(0, 1fr); }
+  /* 通栏时代的区块上间距（28/20/12px 三档）是按「跟在 hero 后面」给的，进右栏后清零；
+     另补 40px 避让：hero 右侧的叠层展示卡（.hs-deck）底部会溢出 hero 约 25px，
+     旧通栏布局标题在左边撞不到，现在标题就在叠层卡正下方，不避让会被盖住（1100 视口实测最明显） */
+  .home-feat-side .featured-section { margin-top: 0; }
+  /* 横滑专属件全部退场：圆形箭头、进度条、右缘渐隐（竖栏不需要横向翻页指示） */
+  .home-feat-side .featured-nav, .home-feat-side .feat-bar { display: none; }
+  .home-feat-side .featured-row.feat-fade-r { -webkit-mask-image: none; mask-image: none; }
+  /* 轨道从横向 flex 改纵向。app.js 的 wheel / 拖拽横滑监听在无横向溢出时本来就 early-return，
+     不改 JS；scroll-snap 关掉防竖排下出现奇怪的吸附 */
+  .home-feat-side .featured-row { flex-direction: column; overflow-x: visible; scroll-snap-type: none; cursor: default; padding: 4px 0 8px; }
+  /* 卡片从「按行宽 1/4.5 定宽」改成占满右栏；骨架卡同步，替换时零位移
+     （同特异性、补丁在文件末尾，后写胜出） */
+  .home-feat-side .featured-card, .home-feat-side .feat-sk { flex: 0 0 auto; width: 100%; }
+  /* ⓘ 规则气泡：右栏贴页面右缘，原左伸 420px 会把视口撑出横向滚动条，改成向左展开 */
+  .home-feat-side .feat-info-pop { left: auto; right: -10px; }
+  .home-feat-side .feat-info-pop::before { left: auto; right: 12px; }
+  /* 1024~1259 视口左栏只有 664~899px：用户本机记过 4/5 列时，压到 3 列
+     （选择器三级，压得过原两级分档；≥1260 视口左栏 900px，4 列每张 210px 正常） */
+  @media (max-width: 1259px) {
+    .home-main-col .gallery.cols-4, .home-main-col .gallery.cols-5, .home-main-col .gallery.cols-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+}
+/* ========== 2026-12-04 本周精选放右侧补丁结束 ========== */
+
+/* ========== 2026-12-04 谷歌广告默认不展示补丁开始 ========== */
+/* 站长反馈：首页刚打开时左栏有一块空白，确认是 AdSense 槽位（adsHomeTop 728×90）占位。
+   根因：ins 带固定宽高 + 上下 22px margin，脚本按 12-03 口径延迟到首次交互/3s 才加载；
+   脚本没到位时 data-ad-status 为空，原来的 is-unfilled 收起逻辑不生效，ins 就先占着位置。
+   改成「默认不占位、拿到创意才展开」：容器默认 height:0 裁掉 ins，
+   filled 时由 index.html head 的监听给容器加 .has-ad 展开。
+   注意不能用 display:none——那样 AdSense 量不到尺寸就不填充，反而永远 filled 不了；
+   height:0 + overflow:hidden 下 ins 仍是 728px 宽，脚本照常填充。 */
+.adsense-unit:not(.has-ad) { height: 0; overflow: hidden; margin: 0; }
+/* ========== 2026-12-04 谷歌广告默认不展示补丁结束 ========== */
+
+/* ========== 2026-12-04b 右栏精选卡压成两行补丁开始 ==========
+   站长定：右栏条目「一行或者两行一个」——名字 + 一句话简介 + 多少人看了多少次。
+   隐藏封面图 / 推荐标签 / 作者行 / 箭头；「N 人 M 次」绝对定位钉在名字行右端，
+   名字与简介右侧留 96px 省略位防重叠；收藏数（.fm-fav）站长没点名，右栏不显示。
+   fm-fav 类同步补在 featCardHtml（app-src/04-home.js）与 ssrFeatCard（server.js），
+   其他共用这套卡版式的页面（发现页）没有对应规则、不受影响。 */
+@media (min-width: 1024px) {
+  .home-feat-side .featured-card { display: block; padding: 8px 12px 8px 34px; min-height: 0; }
+  .home-feat-side .featured-card img,
+  .home-feat-side .featured-card .feat-sub,
+  .home-feat-side .featured-card .feat-arrow { display: none; }
+  .home-feat-side .feat-no { left: 10px; top: 10px; width: 18px; height: 18px; line-height: 18px; font-size: 10px; }
+  /* 简介只留一行（≥641 通栏版是 line-clamp:2，右栏按「一句话」收成 1 行） */
+  .home-feat-side .featured-title { padding-right: 96px; }
+  .home-feat-side .featured-intro { -webkit-line-clamp: 1; padding-right: 96px; margin-bottom: 0; }
+  .home-feat-side .featured-meta { position: absolute; right: 12px; top: 8px; margin-top: 0; padding-top: 0; gap: 8px; font-size: 11.5px; }
+  .home-feat-side .featured-meta .fm-fav { display: none; }
+  /* 骨架卡同步压矮，数据回来原地替换、零位移 */
+  .home-feat-side .feat-sk { min-height: 0; padding: 8px 12px 8px 34px; }
+  .home-feat-side .feat-sk-img { display: none; }
+  .home-feat-side .featured-row { gap: 8px; }
+}
+/* ========== 2026-12-04b 补丁结束 ========== */
+
+/* ========== 2026-12-04c 右栏圆点轮换补丁开始 ==========
+   站长定：右栏每屏 6 条、底部圆点、自动轮换。圆点由 app.js setupFeatRail 按条数生成
+   （25 条 → 5 个点），hidden 属性由 JS 控制；窄屏（<1024）容器恒为 hidden。
+   翻页是 row.scrollTo，裁切高度 = 第 7 张卡上缘（inline style，JS 算）。 */
+.home-feat-side .feat-dots { display: flex; gap: 7px; justify-content: center; padding: 10px 0 2px; }
+/* display:flex 会压过 UA 的 [hidden] 兜底，必须显式收回 */
+.home-feat-side .feat-dots[hidden] { display: none; }
+.home-feat-side .feat-dot { width: 7px; height: 7px; padding: 0; border: 0; border-radius: 50%; background: var(--tk86); cursor: pointer; transition: background .15s ease; }
+.home-feat-side .feat-dot:hover { background: var(--tk66); }
+.home-feat-side .feat-dot.is-active { background: var(--primary); }
+/* ========== 2026-12-04c 补丁结束 ========== */
+/* 站长口径「多少人看了多少次」：右栏数据行人（uv）在前、次（pv）在后（仅调显示顺序，数据不动） */
+.home-feat-side .featured-meta .fm-i:nth-child(2) { order: -1; }
+/* ========== 2026-12-04d 右栏精选点圆点改左右滑动补丁开始 ==========
+   站长：点圆点切页不要上下滚（相邻两批同时露半截、层次糊），要左右滑动。
+   app-src/04-home.js 的 setupFeatRail 改用 Web Animations 做整批水平滑出/滑入，
+   这里只负责把滑出栏外的卡片裁掉——否则 translateX 会把右栏撑出横向滚动条。
+   覆盖 12-04 补丁里的 overflow-x: visible；overflow-y 由 JS 内联设 hidden，
+   两个轴都 hidden 时 scrollTop 仍能程序化赋值（12-04c 已验证），分页落位照旧。 */
+@media (min-width: 1024px) {
+  .home-feat-side .featured-row { overflow-x: hidden; }
+}
+/* ========== 2026-12-04d 补丁结束 ========== */
+
+/* ========== 2026-12-04g 首页上下两块间距（推翻 12-04e/f）==========
+   站长点破：筛选框筛的就是下边的作品，筛选条必须紧贴下边的列表，不能把它俩拉开。
+   12-04e/f 全错——把间距加在「筛选条 ↔ 全部作品/本周精选」之间，越加越远，
+   站长原话「筛选框筛的是下边的东西，你挨的那么远干啥」。
+   真正的「上下两块」是：上块 = hero 标题+搜索+热词，下块 = 筛选条+作品列表。
+   该拉开的是这两块之间（hero 与 home-main-layout 之间），不是筛选条和它筛的东西之间。
+   改法：撤销 e/f 对 filterBar / list-head / featured-section / aside 的全部改动，
+   filterBar padding 回 12、aside margin 回 40（避让 hero 叠层卡溢出的原值）；
+   间距加在 .home-main-layout 上（margin-top:48px），下块整体上移/下移由这一处控制。
+   只作用于首页桌面双栏（≥1024），其他页面不动。 */
+@media (min-width: 1024px) {
+  .home-main-col #filterBar { padding-bottom: 12px; }
+  .home-feat-side { margin-top: 40px; }
+  .home-main-layout { margin-top: 48px; }
+  /* 12-04 站长确认首页双栏固定 4 列：5/6 列放不下，整组开关不再显示。
+     列数交互是首次操作才唤醒的，单靠 JS 的 hidden 会先在首屏闪一下，
+     所以桌面双栏由 CSS 从首帧就收起；发现页等其他页面不受影响。 */
+  .home-main-layout #colsToggle { display: none !important; }
+}
+/* ========== 2026-12-04g 补丁结束 ========== */
+
+/* ========== 2026-12-04 首页右栏「酒馆最热」补丁开始 ==========
+   站长定：本周精选（右栏）下方加一栏酒馆近 7 日最热的闲聊帖，5 条。
+   容器 #homeBarHot 是静态 HTML，hidden 由 JS 控制（拉到数据才显示，空/失败整块收起）。
+   视觉语言对齐右栏精选卡：白底圆角薄边、序号 + 两行文字（正文摘要 + 热度 meta）。
+   桌面 ≥1024 在右栏窄列里竖排；641~1023 aside 是 block 流，跟在精选横滑下方通栏显示；
+   手机 ≤640 跟本周精选一起隐藏（与 6494 行 .featured-section display:none 同一处口径）。 */
+.home-bar-hot { margin-top: 24px; }
+.home-bar-hot[hidden] { display: none; }   /* 覆盖 display:flex 习惯，hidden 必须硬收起 */
+.hbh-head { margin-bottom: 10px; }
+.hbh-head h2 { font-size: 16px; }
+.hbh-more { font-size: 12.5px; color: var(--primary); text-decoration: none; white-space: nowrap; }
+.hbh-more:hover { text-decoration: underline; }
+.hbh-list { display: flex; flex-direction: column; gap: 8px; }
+.hbh-card {
+  position: relative; display: flex; align-items: flex-start; gap: 10px;
+  width: 100%; padding: 9px 12px 9px 30px; text-align: left;
+  border: 1px solid var(--border); border-radius: 10px; background: #fff;
+  cursor: pointer; font: inherit; color: inherit;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.hbh-card:hover { border-color: var(--primary); box-shadow: 0 2px 10px rgba(0,0,0,.05); }
+.hbh-card:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.hbh-no {
+  position: absolute; left: 9px; top: 10px; width: 16px; height: 16px;
+  line-height: 16px; text-align: center; font-size: 10px; font-weight: 700;
+  color: var(--muted);
+}
+.hbh-card.is-first .hbh-no { color: #fff; background: #ef4444; border-radius: 4px; }
+.hbh-body { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.hbh-text {
+  font-size: 13px; line-height: 1.45; color: var(--text);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+}
+.hbh-meta { font-size: 11.5px; color: var(--muted); }
+/* 右栏 300px 窄列：整体再收紧一档，跟右栏精选卡同一密度 */
+@media (min-width: 1024px) {
+  .home-feat-side .home-bar-hot { margin-top: 20px; }
+  .home-feat-side .hbh-card { padding: 8px 10px 8px 28px; }
+  .home-feat-side .hbh-text { font-size: 12.5px; -webkit-line-clamp: 2; }
+}
+/* 手机：本周精选整块隐藏时，酒馆最热一起隐藏（用户口径：跟随精选） */
+@media (max-width: 640px) {
+  .home-bar-hot { display: none !important; }
+}
+/* ========== 2026-12-04 首页右栏「酒馆最热」补丁结束 ========== */

@@ -28,8 +28,9 @@ function register(deps) {
     ? (redeemCfg(s.slotKey).showPacks[0] || lampOf(s.week)) : lampOf(s.week);
   const lampOfMonth = s => s.selfServe && s.slotKey
     ? (redeemCfg(s.slotKey).showPacks[1] || lampOf(s.month)) : lampOf(s.month);
-  // 2026-12-03 页脚徽章位改成单档 10000 盏 / 30 天：价格口径仍是 1 盏 = 1 次曝光，
+  // 2026-12-03 页脚徽章位改成单档 6000 盏 / 30 天（6 折）：价格口径仍是 1 盏 = 1 次曝光，
   // 但不再是「周包 / 月包」两档，刊例里的周期文案跟着服务端 fixedPack 走，别再写死「周」。
+  // 折扣角标按 current/original 现算，后台改 showPacks 后刊例跟着变，不留过期文案。
   const fixedTermOf = s => !!(s.selfServe && s.slotKey && redeemCfg(s.slotKey).fixedPack);
   const termLabelOf = s => fixedTermOf(s)
     ? `${redeemCfg(s.slotKey).defaultDays || 30} 天` : '周';
@@ -44,6 +45,11 @@ function register(deps) {
   const ADV_TRIAL = 0.5;                 // 首周试投折扣（现金口径，站外用）
   const YUAN_PER_LAMP = 100;             // 1 元 = 100 盏，站内换算锚点
   const lampOf = yuan => yuan * YUAN_PER_LAMP;
+  // 页脚徽章位的现价/原价只认后台配置，刊例和投放页一个口径（2026-12-03 6 折）。
+  const fbCfg = redeemCfg('footer-badge');
+  const fbLamp = (fbCfg.showPacks || [])[0] || lampOf(100);
+  const fbOrig = fbCfg.originalPack || 0;
+  const fbDiscount = fbOrig > fbLamp ? `${Math.round(fbLamp / fbOrig * 100) / 10}折` : '';
   const ADV_SLOTS = [
     {
       no: '01', name: '首页头部横幅', tag: '流量最大',
@@ -82,8 +88,8 @@ function register(deps) {
       note: '小程序是真机、全屏、无广告拦截，一次打开就是一次完整曝光。横幅、详情页、榜单/发现一行字打包，一次买齐手机上的三类入口。'
     },
     {
-      // 页脚友链区徽章位（2026-12-03 改单档）：站内作者用灯火自助投（REDEEM_SLOTS 的 footer-badge），
-      // 站外客户仍可留资由站长代投。现金 ¥100/30 天 与站内 10000 盏同锚点（1 元 = 100 盏）；
+      // 页脚友链区徽章位（2026-12-03 改单档 6 折）：站内作者用灯火自助投（REDEEM_SLOTS 的 footer-badge），
+      // 站外客户仍可留资由站长代投。现金 ¥60/30 天 与站内 6000 盏同锚点（1 元 = 100 盏）；
       // 后台改投放价格后，灯火价与这里现金参考一起按配置变（见 lampOfWeek / yuanOfWeek）。
       no: '05', name: '页脚友链区·徽章位', tag: '新增 · 全站露出',
       where: '页脚友链区、新趣集与 CakeGrowth 徽章旁',
@@ -92,7 +98,7 @@ function register(deps) {
       week: 100, month: 100,
       selfServe: true, slotKey: 'footer-badge',
       pitch: '拉到页脚的每个人，都能在两枚熟悉徽章旁边看见你。',
-      note: '和「新趣集 / CakeGrowth」徽章并排，全站每页都有。站内作者用灯火自助投：10000 盏 / 30 天一个档，到期没投完按原价退回。'
+      note: `和「新趣集 / CakeGrowth」徽章并排，全站每页都有。站内作者用灯火自助投：${fbDiscount ? `${fbDiscount}优惠 ` : ''}${fbLamp} 盏 / ${fbCfg.defaultDays || 30} 天一个档${fbOrig ? `（原价 ${fbOrig} 盏）` : ''}，到期没投完按原价退回。`
     }
   ];
   const SELF_SLOT = ADV_SLOTS.find(s => s.selfServe);   // 自助位（页脚徽章位），灯火价从后台配置读
@@ -254,7 +260,7 @@ function register(deps) {
           </dl>
           <p class="adv-pos-note">${seo.esc(s.note)}</p>
           <div class="adv-pos-buy">
-            <span class="adv-price">${seo.esc(String(lampOfWeek(s)))}<small> 盏 / ${termLabelOf(s)}</small>${fixedTermOf(s) ? '' : `<em>包月 ${seo.esc(String(lampOfMonth(s)))} 盏</em>`}<i>站外现金 ¥${yuanOfWeek(s)} / ${termLabelOf(s)}${fixedTermOf(s) ? '' : ` · 首周 ¥${Math.round(yuanOfWeek(s) * ADV_TRIAL)}`}</i></span>
+            <span class="adv-price">${seo.esc(String(lampOfWeek(s)))}<small> 盏 / ${termLabelOf(s)}</small>${s.selfServe && fbDiscount ? `<span class="zm-disc">${seo.esc(fbDiscount)}</span><span class="zm-was">原价 ${fbOrig} 盏</span>` : ''}${fixedTermOf(s) ? '' : `<em>包月 ${seo.esc(String(lampOfMonth(s)))} 盏</em>`}<i>站外现金 ¥${yuanOfWeek(s)} / ${termLabelOf(s)}${fixedTermOf(s) ? '' : ` · 首周 ¥${Math.round(yuanOfWeek(s) * ADV_TRIAL)}`}</i></span>
             ${s.selfServe
               ? `<a class="btn-primary adv-btn" href="/promote">用灯火自助投放</a>`
               : `<button type="button" class="btn-primary adv-btn" data-fb="广告投放" data-fb-title="广告投放咨询" data-fb-hint="想订「${seo.esc(s.name)}」：说一下你想推的产品、大概投多久，留个微信或邮箱，站长看到会回你档期和报价。">留资订这个位置</button>`}
@@ -267,7 +273,7 @@ function register(deps) {
         <td class="adv-td-no">${s.no}</td>
         <td><b>${seo.esc(s.name)}</b><span class="adv-td-sub">${seo.esc(s.where)}</span><span class="adv-td-sub adv-td-rule">${seo.esc(s.rule)}</span></td>
         <td class="adv-td-rule">${seo.esc(s.rule)}</td>
-        <td class="adv-td-price">${lampOfWeek(s)} 盏${fixedTermOf(s) ? ` / ${termLabelOf(s)}` : ''}</td>
+        <td class="adv-td-price">${lampOfWeek(s)} 盏${fixedTermOf(s) ? ` / ${termLabelOf(s)}` : ''}${s.selfServe && fbDiscount ? ` <span class="zm-disc">${seo.esc(fbDiscount)}</span>` : ''}</td>
         <td class="adv-td-price">${fixedTermOf(s) ? '—' : `${lampOfMonth(s)} 盏`}</td>
         <td class="adv-td-trial">¥${yuanOfWeek(s)}<small>站外</small></td>
       </tr>`).join('');

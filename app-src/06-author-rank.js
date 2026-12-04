@@ -17,7 +17,7 @@ function authorBadgesHtml(badges) {
     </button>`
   ).join('');
 }
-// 数据看板的六个格子（2026-11-16 重排）：作品 / 粉丝 / 获赞 / 被收藏 / 点亮人数 / 访客。
+// 数据看板的格子（2026-11-16 重排，2026-12-04 起「点亮人数」撤）：作品 / 粉丝 / 获赞 / 被收藏 / 访客。
 // 「评论」换成粉丝数（followers）：评论数在「作品数据」面板里本来就有，看板上重复；粉丝数是
 // 唯一「人级」的认可，站长要求靠前，所以紧跟作品排第二。三项作品互动按由轻到重连在一起，
 // 访客只是流量、不是认可，挪到最后。11-14 一度收成四格，站长说「这个样式挺好的呀」——
@@ -30,7 +30,7 @@ const AUTHOR_STAT_CELLS = [
   { ico: 'person', label: '粉丝', key: 'followers', tip: '有多少人关注了这位作者；关注后他发新作品会在站内消息里提醒你' },
   { ico: 'heart', label: '获赞', key: 'totalLikes' },
   { ico: 'fav', label: '被收藏', key: 'totalFavs' },
-  { ico: 'lamp', label: '点亮人数', key: 'totalTips', tip: '送过灯火的人数，同一人多笔只算一人' },
+  // 「点亮人数」格 2026-12-04 撤（送灯火下线、灯火退出计分）；六格改五格
   { ico: 'eye', label: '访客', key: 'totalUv', tip: '各作品访客合计：同一人看多件会重复计入' }
 ];
 function authorStatGridHtml(d) {
@@ -1043,7 +1043,7 @@ async function submitAuthorEditForm() {
       u.slugPath = d.path || '';
       u.slugNextAt = d.slugNextAt || 0;
       // 正停在自己的作者页：地址栏换成新门牌号（replaceState，不在历史里留旧地址）
-      const ref = location.pathname.startsWith('/u/') ? decodeURIComponent(location.pathname.slice(3)) : '';
+      const ref = zmPath().startsWith('/u/') ? decodeURIComponent(zmPath().slice(3)) : '';
       if (d.path && ref && (ref === u.id || ref === u.username || ref === oldSlug)) {
         history.replaceState({}, '', d.path);
       }
@@ -1108,10 +1108,10 @@ async function submitAuthorEditForm() {
 function refreshAfterProfileEdit() {
   renderAuthBox();
   paintAuthorHideStrip();
-  if (location.pathname === '/') loadWorks();
-  if (location.pathname === '/settings') renderSettingsPage();
-  if (location.pathname === '/me') renderMePage();
-  if (location.pathname.startsWith('/u/')) loadAuthor(decodeURIComponent(location.pathname.slice(3)));
+  if (zmPath() === '/') loadWorks();
+  if (zmPath() === '/settings') renderSettingsPage();
+  if (zmPath() === '/me') renderMePage();
+  if (zmPath().startsWith('/u/')) loadAuthor(decodeURIComponent(zmPath().slice(3)));
 }
 
 // ---- 表单里的头像（不关弹窗，所以不复用独立头像弹窗那套 DOM）----
@@ -1630,8 +1630,8 @@ async function loadAuthor(name) {
     if (!r.ok) { const e = new Error('authors http ' + r.status); e.status = r.status; throw e; }
     // 地址栏矫正（2026-11-13）：站内 data-nav 跳进来的还是 /u/<账号id> 或老地址，服务端 301 够不着
     //（那只管整页加载）。接口认出作者后，把地址栏 replaceState 成 canonical（个性地址优先），不刷新页面。
-    if (data.slug && name !== data.slug && location.pathname.startsWith('/u/')) {
-      history.replaceState({}, '', '/u/' + encodeURIComponent(data.slug) + location.search);
+    if (data.slug && name !== data.slug && zmPath().startsWith('/u/')) {
+      history.replaceState({}, '', zmUrl('/u/' + encodeURIComponent(data.slug)) + location.search);
     }
     // 有昵称就显示昵称（地址栏是 /u/id，链接不会失效）
     const shown = data.displayName || name;
@@ -1717,10 +1717,10 @@ async function loadAuthor(name) {
     // 有勋章页会扩栏一次，之后有记忆不再跳。没有就整页宽，别留一列空白
     if (railNow) authorRailShow(false); else authorRailHide();
     // 别人的主页 + 作者绑定了账号：给「送灯火」直送入口（2026-11-13）。
-    // 匿名作者（没绑账号）收不了直送，不显示——想支持就去作品详情页点「送灯火」，灯火记在作品上。
+    // 2026-12-04 送灯火全站下掉：canTip 恒 false、按钮常驻隐藏，onclick 与面板逻辑保留便于回滚。
     const tipBtn = $('authorTipBtn');
     if (tipBtn) {
-      const canTip = !isMe && !!data.uid;
+      const canTip = false && !isMe && !!data.uid;
       tipBtn.style.display = canTip ? 'inline-flex' : 'none';
       if (canTip) tipBtn.onclick = () => {
         if (!state.user) { openAuth('login'); return; }
@@ -1822,10 +1822,11 @@ async function loadAuthor(name) {
 // H5 榜单页：真正的「榜」——按周期（7日榜/30日榜/总榜）+ 维度（综合/点赞/收藏/灯火/访客）排名，
 // 数据走专用接口 /api/rank（与 PC 排行榜同一套后端），形态作次级筛选。
 // 不再是首页换皮：首页是「浏览」（形态/分类/时间/最新），榜单是「排名」（周期+维度）。
-// 默认新作7日榜（2026-11-20 站长定）：近 7 天上架的作品本来曝光就少，默认给它们一个被看见的位置。
-// 高光榜/30日榜/总榜仍是选项，URL ?period= 照旧可指定；高光榜的「最好一周永久留档」荣誉逻辑不动。
+// 默认高光榜（2026-12-04 站长定）：高光榜记每件作品最亮的 7 天、永久留档，比「新作7日榜」更能当榜单门面。
+// 此前默认新作7日榜（2026-11-20 定，给近 7 天上架、曝光少的新作一个被看见的位置），现退到第二位仍是选项。
+// 30日榜/总榜仍是选项，URL ?period= 照旧可指定；高光榜的「最好一周永久留档」荣誉逻辑不动。
 // 2026-11-08 起「本周热榜」下线（与新作7日榜高度重叠），后端代码保留、旧链接仍可用。
-const rankH5 = { type: '全部', period: 'week', by: 'hot' };
+const rankH5 = { type: '全部', period: 'peak', by: 'hot' };
 let rankPage = 1;
 let rankHasMore = false;
 // 周期：7日榜=近 7 天上架 / 30日榜=近 30 天 / 总榜=全部作品 / 高光=历史最佳 7 天
@@ -1837,22 +1838,21 @@ const RANK_PERIODS = [
   { value: 'month', label: '30日榜' },
   { value: 'all', label: '总榜' }
 ];
-// 排序维度：与 PC 排行榜的 by 一一对应（hot/likes/favs/tips/uv）。
-// 胶囊文案**不带「榜」字**（2026-11-13 站长要求）：五个两字词在 375 宽的手机上一行放得下；
-// 带「榜」字时多出 10 个字宽，最后一个「访客榜」被挤出屏幕、整行要横滑，行高也被撑起来。
+// 排序维度：与 PC 排行榜的 by 一一对应（hot/likes/favs/uv）。
+// 「灯火」维度 2026-12-04 随送灯火下线撤掉；老链接 ?by=tips 在 loadRank 里有白名单兜底回落 hot。
+// 胶囊文案**不带「榜」字**（2026-11-13 站长要求）：四个两字词在 375 宽的手机上一行放得下；
+// 带「榜」字时多出字宽，最后一个「访客」被挤出屏幕、整行要横滑，行高也被撑起来。
 // hint 是选这个维度后显示在胶囊下方的计分说明（与小程序榜单页同款文案）
 const RANK_BYS = [
-  { value: 'hot', label: '综合', hint: '获赞×5 ＋ 收藏×8 ＋ 评论×3 ＋ 灯火人数×10 ＋ 访客×2 ＋ 回访加分（访客按人去重，一个人只算一次；同一人最多再 +2）' },
+  { value: 'hot', label: '综合', hint: '获赞×5 ＋ 收藏×8 ＋ 评论×3 ＋ 访客×2 ＋ 回访加分（访客按人去重，一个人只算一次；同一人最多再 +2；2026-12-04 起灯火不计分）' },
   { value: 'likes', label: '点赞', hint: '按点赞数排序，同一人重复点赞只算一次' },
   { value: 'favs', label: '收藏', hint: '按收藏数排序，收藏需要登录账号' },
-  { value: 'tips', label: '灯火', hint: '按送过灯火的人数排序：同一人多笔只算 1 人，人数打平比灯火总额' },
   { value: 'uv', label: '访客', hint: '按访客人数排序，一个人只算一位；网页 / 小程序 / App 同一套认人规则' }
 ];
 // 当前行右侧的分数文案（与小程序榜单页同口径）：综合=热度，其余=人数口径；高光榜=高光分
 function rankMetricText(by, w) {
   if (by === 'likes') return (w.likes || 0) + ' 人点赞';
   if (by === 'favs') return (w.favs || 0) + ' 人收藏';
-  if (by === 'tips') return (w.tipsTippers || 0) + ' 人点亮';
   if (by === 'uv') return (w.uv || 0) + ' 人访问';
   if (rankH5.period === 'peak') return '高光 ' + (w.hotScore || 0);
   return '热度 ' + (w.hotScore || 0);
@@ -1874,7 +1874,7 @@ function renderRankToday() {
   const wk = w || d;
   const bits = [];
   if (wk.works) bits.push(`<b>${Number(wk.works) || 0}</b> 件新作品上架`);
-  if (wk.tips) bits.push(`<b>${Number(wk.tips) || 0}</b> 盏灯火被点亮`);
+  // 「N 盏灯火被点亮」2026-12-04 撤（送灯火下线后不再新增，留着只会一直显示旧数）
   if (wk.comments) bits.push(`<b>${Number(wk.comments) || 0}</b> 条新评论`);
   if (wk.visitors) bits.push(`<b>${Number(wk.visitors) || 0}</b> 位朋友来逛过`);
   // 小程序同款：素净的一行灰字（计分口径说明在维度胶囊下方的 rk-hint，不挤这里）。
@@ -2023,17 +2023,18 @@ async function loadRankListH5(reset) {
 // ---------- 榜单（PC）----------
 // PC 保持原来的综合分排行榜：形态 / 周期 / 排序维度 / 数量 四个下拉 + 排行榜行。
 // H5 移动端走上面那套小程序橱窗同款筛选栏（loadRankH5），两套互不影响，共用「今日动态」。
-const rankState = { period: 'week', by: 'hot', limit: 30, type: '全部', cat: '全部' };
+// 默认周期与 H5 对齐为高光榜（2026-12-04 站长定）；URL ?period= 仍可覆盖。
+const rankState = { period: 'peak', by: 'hot', limit: 30, type: '全部', cat: '全部' };
 // PC 排序下拉按钮上显示的是「排序：xxx」，不再带「按」字，避免「排序 按访问次数」读着别扭
-const BY_SHORT = { hot: '综合', likes: '点赞', favs: '收藏', tips: '打赏人数', pv: '访问次数', uv: '访问人数' };
+// tips 映射 2026-12-04 撤（打赏人数维度随送灯火下线一并下掉）；BY_SCORE_LABEL 同理
+const BY_SHORT = { hot: '综合', likes: '点赞', favs: '收藏', pv: '访问次数', uv: '访问人数' };
 // 榜单行右侧（窄屏）只显示当前维度的一个大数字，label 跟着排序走
-const BY_SCORE_LABEL = { hot: '热度', likes: '获赞', favs: '收藏', tips: '灯火', pv: '访问', uv: '访客' };
+const BY_SCORE_LABEL = { hot: '热度', likes: '获赞', favs: '收藏', pv: '访问', uv: '访客' };
 // 图例一句话说明跟着排序走：选什么排序，下面就解释什么
 const BY_LEGEND = {
-  hot: '综合分 = 获赞×5 + 收藏×8 + 评论×3 + 灯火人数×10 + 访客人数×2 + 回访加分（同一人最多再 +2）',
+  hot: '综合分 = 获赞×5 + 收藏×8 + 评论×3 + 访客人数×2 + 回访加分（同一人最多再 +2）',
   likes: '按累计获赞数排序：作品上架以来收到的点赞，同一身份只计 1 次',
   favs: '按累计被收藏数排序：作品上架以来被收藏的次数',
-  tips: '按送过灯火的人数排序：同一人多笔只算 1 人，人数打平比灯火总额；送灯火 = 为作品投票，每位送过的朋友折 10 分进综合分',
   pv: '按访问次数排序：所选周期内详情页被打开的次数，同一个人反复打开也会累加；访问次数只做展示，计分用的是访客人数',
   uv: '按访客人数排序：所选周期内有多少人打开过详情页，一个人只算 1 个；综合分里的访客分就是它 ×2，反复回来看还会攒一点回访加分（打开次数×0.1＋回访天数×0.1，同一人各最多 10，最多再 +2 分）（网页 / 小程序 / App 同一套认人规则）'
 };
@@ -2050,21 +2051,19 @@ const PERIOD_HINT = {
 // 图例一句话说明跟着「排序 + 周期」走（weekhot 分支仅剩旧链接会用到）
 function byLegend(by, period) {
   if (period === 'weekhot') {
-    if (by === 'hot') return '本周热度 = 本周获赞×5 + 本周收藏×8 + 本周评论×3 + 本周灯火人数×10 + 本周访客×2 + 回访加分（同一人最多再 +2）';
+    if (by === 'hot') return '本周热度 = 本周获赞×5 + 本周收藏×8 + 本周评论×3 + 本周访客×2 + 回访加分（同一人最多再 +2）';
     if (by === 'likes') return '按本周新增获赞排序（点赞时间戳自 2026-11-07 起记录，之前的赞不参与）';
     if (by === 'favs') return '按本周新增被收藏数排序';
-    if (by === 'tips') return '按本周送过灯火的人数排序：同一人多笔只算 1 人，人数打平比灯火总额';
   }
   if (period === 'peak') {
-    if (by === 'hot') return '高光分 = 窗口获赞×5 + 收藏×8 + 评论×3 + 灯火人数×10 + 窗口访客×2 + 回访加分（同一人最多再 +2），取上架以来最亮的连续 7 天';
+    if (by === 'hot') return '高光分 = 窗口获赞×5 + 收藏×8 + 评论×3 + 窗口访客×2 + 回访加分（同一人最多再 +2），取上架以来最亮的连续 7 天';
     if (by === 'likes') return '按最佳窗口内的获赞数排序（不足 7 天按实际天数算）';
     if (by === 'favs') return '按最佳窗口内的被收藏数排序';
-    if (by === 'tips') return '按最佳窗口内送过灯火的人数排序：同一人多笔只算 1 人，人数打平比灯火总额';
     if (by === 'pv') return '按最佳窗口内的访问次数排序';
     if (by === 'uv') return '按最佳窗口内的独立访客数排序，同一人只算 1 个';
   }
   if (period === 'all') {
-    if (by === 'hot') return '综合分 = 获赞×5 + 收藏×8 + 评论×3 + 灯火人数×10 + 访客人数×2 + 回访加分（同一人最多再 +2）。总榜排序对上架 14 天内的新作有加成：首 7 天 ×1.3、8–14 天 ×1.15，只影响排序，行上显示的仍是真实综合分';
+    if (by === 'hot') return '综合分 = 获赞×5 + 收藏×8 + 评论×3 + 访客人数×2 + 回访加分（同一人最多再 +2）。总榜排序对上架 14 天内的新作有加成：首 7 天 ×1.3、8–14 天 ×1.15，只影响排序，行上显示的仍是真实综合分';
     return BY_LEGEND[by] || BY_LEGEND.hot;
   }
   return BY_LEGEND[by] || BY_LEGEND.hot;
@@ -2175,6 +2174,8 @@ async function loadRank(period, by, limit, type, cat) {
   if (limit) rankState.limit = limit;
   if (type) rankState.type = type;
   if (cat) rankState.cat = cat;
+  // 排序维度白名单兜底：2026-12-04 起灯火维度撤了，老分享链接 /rank?by=tips 打开时回落综合，别让下拉显示 undefined
+  if (!RANK_BYS.some(b => b.value === rankState.by)) rankState.by = 'hot';
   // 周期/排序/数量都已收进下拉胶囊：同步面板勾选态与按钮上的当前值
   document.querySelectorAll('#rankPeriodPanel .dd-opt').forEach(b =>
     b.classList.toggle('active', b.dataset.period === rankState.period));
@@ -2204,7 +2205,6 @@ async function loadRank(period, by, limit, type, cat) {
     const scoreOf = w => cur === 'hot' ? (w.hotScore || 0)
       : cur === 'likes' ? (w.likes || 0)
       : cur === 'favs' ? (w.favs || 0)
-      : cur === 'tips' ? (w.tipsTippers || 0)
       : cur === 'pv' ? (w.pv || 0) : (w.uv || 0);
     const scoreLabel = cur === 'hot' && rankState.period === 'peak' ? '高光' : (BY_SCORE_LABEL[cur] || '热度');
     $('rankList').innerHTML = list.length ? list.map(w => {
@@ -2224,8 +2224,7 @@ async function loadRank(period, by, limit, type, cat) {
           <span class="${cur === 'likes' ? 'on' : ''}" title="获赞数">${ic('heart')} ${w.likes || 0}</span>
           <span class="${cur === 'favs' ? 'on' : ''}" title="被收藏数">${ic('star')} ${w.favs || 0}</span>
           ${w.commentCount ? `<span title="评论与提问数">${ic('chat')} ${w.commentCount}</span>` : ''}
-          <span class="${cur === 'tips' ? 'on' : ''}" title="打赏人数：累计有多少个不同用户送过灯火，同一人多笔只算 1 人${cur === 'tips' ? '（排序依据）' : ''}">${ic('lamp')} ${w.tipsTippers || 0}</span>
-          ${cur === 'hot' ? `<span class="on" title="综合分 = 获赞×5 + 收藏×8 + 评论×3 + 灯火人数×10 + 访客人数×2，另有回访加分（打开次数×0.1＋回访天数×0.1，同一人各最多 10 次 / 10 天，最多再 +2 分）；灯火按送过的人数算，同一人送多笔只算 1 人；访客按人去重——登录按账号、小程序按设备、网页和 App 按本机标识，一个人只算 1 个，反复刷新不加分，系数 2 是各项最低的（点开看一眼比点赞、收藏轻得多）；同一身份只能赞一次，匿名评论不计分">${ic('bolt')} ${w.hotScore || 0}</span>` : ''}
+          ${cur === 'hot' ? `<span class="on" title="综合分 = 获赞×5 + 收藏×8 + 评论×3 + 访客人数×2，另有回访加分（打开次数×0.1＋回访天数×0.1，同一人各最多 10 次 / 10 天，最多再 +2 分）；访客按人去重——登录按账号、小程序按设备、网页和 App 按本机标识，一个人只算 1 个，反复刷新不加分，系数 2 是各项最低的（点开看一眼比点赞、收藏轻得多）；同一身份只能赞一次，匿名评论不计分">${ic('bolt')} ${w.hotScore || 0}</span>` : ''}
           <span class="${cur === 'pv' ? 'on' : ''}" title="访问次数：本周期详情页被打开的次数，同一个人反复打开也会累加（排序依据）">${ic('bars')} ${w.pv || 0}</span>
           <span class="${cur === 'uv' ? 'on' : ''}" title="访问人数：本周期有多少人打开过这件作品的详情页，同一个人只算 1 个（排序依据）">${ic('person')} ${w.uv || 0}</span>
         </div>
@@ -2391,19 +2390,30 @@ function renderJournalRack() {
   rack.hidden = false;
 }
 
-// ---------- 期刊邮件订阅框（2026-12-02） ----------
-// 榜单右栏 + /journals 独立页共用一份样式口径；一个邮箱同时订周榜和月榜，
-// 服务端发双重确认邮件，点确认才算订上。提交成功只提示「去邮箱点确认」，不假装已经订好。
-const journalSubState = { email: '', busy: false, done: false, checked: {}, checkAt: 0 };
+// ---------- 期刊邮件订阅框（2026-12-02，12-04 加刊种选择） ----------
+// 榜单右栏 + /journals 独立页共用一份样式口径；周刊 / 月刊 / 两个一起，用户自选。
+// 新邮箱走双重确认；已确认的邮箱改刊种服务端直接生效、不再发信——提示必须分开写，
+// 12-04 站长反馈的「已经订过还显示确认邮件已发出、又收不到」就是以前一律套同一句话的锅。
+const journalSubState = { email: '', freq: 'both', busy: false, status: '' };
+let journalSubTipTimer = 0;
 function journalSubHtml() {
   const s = journalSubState;
   const value = escapeHtml(s.email);
-  const tip = s.done
-    ? '<i class="jrn-sub-tip is-ok">确认邮件已发出，去邮箱点一下链接就订好了</i>'
+  const tips = {
+    sent: '确认邮件已发出，去邮箱点一下链接就订好了',
+    already: '这个邮箱已经订阅过了，刊种没变，不用再点邮件',
+    updated: '已按你选的刊种更新，不用再点邮件',
+    pending: '确认邮件还在等你点，去邮箱找一下（24 小时内有效）',
+  };
+  const tip = s.status && tips[s.status]
+    ? `<i class="jrn-sub-tip is-ok">${tips[s.status]}</i>`
     : '<i class="jrn-sub-tip">每周一寄周榜 · 每月 1 日寄月榜，随时可退订</i>';
+  const freqs = [['week', '周刊'], ['month', '月刊'], ['both', '周刊+月刊']]
+    .map(([v, t]) => `<label class="jrn-sub-freq-item"><input type="radio" name="jsubFreq" value="${v}" ${s.freq === v ? 'checked' : ''} /><span>${t}</span></label>`).join('');
   return `<div class="jrn-subscribe">
-    <div class="jrn-sub-head"><b>订阅星梦期刊</b><span>周刊 + 月刊</span></div>
+    <div class="jrn-sub-head"><b>订阅星梦期刊</b><span>自选刊种</span></div>
     ${tip}
+    <div class="jrn-sub-freq" role="radiogroup" aria-label="订阅刊种">${freqs}</div>
     <form class="jrn-sub-form" data-jsub-form>
       <input type="email" name="email" placeholder="输入你的邮箱" aria-label="订阅邮箱"
         value="${value}" maxlength="120" required autocomplete="email" />
@@ -2436,23 +2446,32 @@ async function journalSubSubmit(form) {
     const res = await fetch('/api/journal-sub', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email }),
+      body: JSON.stringify({ email, freq: s.freq }),
     });
     const d = await res.json().catch(() => ({}));
     if (!res.ok) { toast(d.error || '订阅失败，稍后再试'); return; }
-    s.done = true;
-    renderJournalRack();
     if (d.devUrl) {
       // 没配邮件通道的本地环境：直接给个入口把整条确认链路走通
+      s.status = 'sent';
       toast('本地降级：确认链接已放到控制台');
       try { window.open(d.devUrl, '_blank', 'noopener'); } catch { /* 弹窗被拦就算了 */ }
+    } else if (d.updated) {
+      s.status = 'updated';
+      toast('已按你选的刊种更新');
     } else if (d.already) {
-      toast('这个邮箱已经订阅过了');
+      s.status = 'already';
+      toast('这个邮箱已经订阅过了，刊种没变');
+    } else if (d.pending) {
+      s.status = 'pending';
+      toast('确认邮件还在等你点，去邮箱找一下');
     } else {
+      s.status = 'sent';
       toast('确认邮件已发出，去邮箱点一下');
     }
-    // 3 秒后把「已发出」提示收回，避免占着右栏
-    setTimeout(() => { s.done = false; renderJournalRack(); }, 5000);
+    renderJournalRack();
+    // 5 秒后把提示收回，避免占着右栏；重复提交要重置计时，别让上一条把新提示冲掉
+    clearTimeout(journalSubTipTimer);
+    journalSubTipTimer = setTimeout(() => { s.status = ''; renderJournalRack(); }, 5000);
   } catch {
     toast('网络不太稳，稍后再试');
   } finally {
@@ -2530,7 +2549,7 @@ function journalSheetHtml(it) {
         <span>${it.next ? '下一期：第 ' + it.next.no + ' 期 · ' + jrnRange(it.next.from, it.next.to) : '下一期正在收稿'}</span>
         <button type="button" class="btn-ghost" data-jrank="${isMonth ? 'month' : 'week'}">去看${isMonth ? '月榜' : '周榜'} ›</button>
       </div>
-      <p class="jrn-note">计分与榜单同一套：获赞×5 + 收藏×8 + 评论×3 + 灯火人数×10 + 访客×2 + 回访加分（打开次数×0.1＋回访天数×0.1，同一人各最多 10，最多再 +2 分）。每件作品只计<b>上架后头 7 天</b>的增量——周日上架的窗口会跨过截稿点往后面借几天，同样攒满 7 天，谁也不吃亏。出刊时的名次是暂定的，攒满 7 天落定；定稿后不再改写名次。${prizeConf.length ? `前三名有灯火：冠军 ${prizeConf[0]} 盏、亚军 ${prizeConf[1]} 盏、季军 ${prizeConf[2]} 盏，<b>定稿当天发放</b>（暂定榜期间名次还会变，先不发）。` : ''}</p>
+      <p class="jrn-note">计分与榜单同一套：获赞×5 + 收藏×8 + 评论×3 + 访客×2 + 回访加分（打开次数×0.1＋回访天数×0.1，同一人各最多 10，最多再 +2 分；2026-12-04 起灯火不计分，此前出刊的期次按当时口径存档、不回改）。每件作品只计<b>上架后头 7 天</b>的增量——周日上架的窗口会跨过截稿点往后面借几天，同样攒满 7 天，谁也不吃亏。出刊时的名次是暂定的，攒满 7 天落定；定稿后不再改写名次。${prizeConf.length ? `前三名有灯火：冠军 ${prizeConf[0]} 盏、亚军 ${prizeConf[1]} 盏、季军 ${prizeConf[2]} 盏，<b>定稿当天发放</b>（暂定榜期间名次还会变，先不发）。` : ''}</p>
     </div>`;
 }
 
@@ -2598,6 +2617,10 @@ function bindJournalRack() {
     });
     body.addEventListener('input', e => {
       if (e.target && e.target.name === 'email') journalSubState.email = e.target.value;
+    });
+    // 刊种单选只记状态，不重绘——重绘会打断邮箱输入和焦点
+    body.addEventListener('change', e => {
+      if (e.target && e.target.name === 'jsubFreq') journalSubState.freq = e.target.value;
     });
   }
   const sheet = $('journalSheet');

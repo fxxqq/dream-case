@@ -4,6 +4,31 @@ function setupUploadForm() {
   const MAX_GALLERY = 9;          // 服务端宣传图上限（详情页除封面外最多 9 张）
   const MAX_GALLERY_ITEMS = 10;   // 上传列表总容量：第 1 张自动当封面 + 9 张宣传图
 
+  // ---- 英文版折叠块（2026-12-03 /en）----
+  // 站长口径：checkbox 默认不选，勾了才展开英文标题/摘要/介绍三栏；选填，
+  // 没填的字段英文面（/en）回落中文原文。回填/复位都走这两个函数，别散着写。
+  const enToggleEl = document.getElementById('enToggle');
+  const enFieldsEl = document.getElementById('enFields');
+  if (enToggleEl && enFieldsEl) {
+    enToggleEl.addEventListener('change', () => { enFieldsEl.hidden = !enToggleEl.checked; });
+  }
+  // 回填：src 里带任一英文字段就勾选展开；全空保持默认收起（新投稿/没存过英文的作品）
+  function fillEnFields(src) {
+    if (!enToggleEl || !enFieldsEl) return;
+    const v = k => String((src && src[k]) || '').trim();
+    const has = v('titleEn') || v('summaryEn') || v('introEn');
+    enToggleEl.checked = !!has;
+    enFieldsEl.hidden = !has;
+    if (form.titleEn) form.titleEn.value = v('titleEn');
+    if (form.summaryEn) form.summaryEn.value = v('summaryEn');
+    if (form.introEn) form.introEn.value = v('introEn');
+  }
+  function resetEnFields() {
+    if (!enToggleEl || !enFieldsEl) return;
+    enToggleEl.checked = false;
+    enFieldsEl.hidden = true;
+  }
+
   // ---- 作品形态（多选）----
   function selectedTypes() {
     return [...form.querySelectorAll('input[name="types"]:checked')].map(i => i.value);
@@ -1170,6 +1195,8 @@ function setupUploadForm() {
     if (accbReset) accbReset.style.display = 'none';
     $('authorField').style.display = state.user ? 'none' : 'block';
     form.reset();
+    // 英文版折叠块一起归零（2026-12-03 /en）：form.reset 只清值，展开态要手动收起
+    resetEnFields();
     // 按形态的链接框是 JS 动态渲染的，form.reset() 管不到；先塞空值，
     // 让随后 setSelectedTypes/restoreDraft 的渲染不会把上一份投稿的链接带进新表单
     pendingLinkValues = {};
@@ -1335,6 +1362,7 @@ function setupUploadForm() {
         else if (nti) { nti.style.display = 'none'; nti.value = ''; }
       }
       form.prompt.value = d.prompt || '';
+      fillEnFields(d);   // 草稿里的英文版内容一并恢复（老草稿没有这些字段，全空保持收起）
       form.site.value = d.site || '';
       setQuickLookValues(d.quick);   // 老草稿没有 quick 字段，传 undefined 就是全部清零
       // 兼容旧草稿的单 link 字段：填进当前主形态的输入框
@@ -1380,6 +1408,13 @@ function setupUploadForm() {
       if (form.wname) fd.set('wname', form.wname.value);
       if (form.wtag) fd.set('wtag', form.wtag.value);
       fd.set('prompt', form.prompt.value);
+      // 英文版内容（2026-12-03 /en）：勾了「提供英文版」才随表单提交；没勾就不带键，
+      // 服务端按「没填存空串」处理，行为与老表单完全一致。草稿保存也走这段，一起带上。
+      if (form.enToggle && form.enToggle.checked) {
+        if (form.titleEn) fd.set('titleEn', form.titleEn.value);
+        if (form.summaryEn) fd.set('summaryEn', form.summaryEn.value);
+        if (form.introEn) fd.set('introEn', form.introEn.value);
+      }
       fd.set('site', form.site.value);
       // 「一眼看懂」五件套：steps 按原样传（一行一步），服务端统一拆成数组存
       const ql = quickLookValues();
@@ -1494,6 +1529,7 @@ function setupUploadForm() {
     if (Array.isArray(d.types) && d.types.length) setSelectedTypes(d.types);
     fillWorkTitle(d);
     form.prompt.value = d.prompt || '';
+    fillEnFields(d);   // 草稿里的英文版内容一并恢复（老草稿没有这些字段，全空保持收起）
     form.site.value = d.site || '';
     setQuickLookValues(d);   // 服务端草稿把五件套存在草稿对象自己身上（applyContentFields）
     pendingLinkValues = (d.links && Object.keys(d.links).length) ? d.links
@@ -1599,7 +1635,8 @@ function setupUploadForm() {
         ? '灯火解锁：访客要先花灯火解锁，才看得到网页链接、下载链接和小程序码。卡片上会标「N 盏解锁」。'
         : v === '1'
           ? '需要付费：卡片上会标出具体收费形式——部分免费 / 会员专享 / 单篇购买 / 订阅制 / 一次买断 / 试用后付费（拿不准就选「形式不定」）。站内不代收钱，费用结算在你自己那边。'
-          : '免费作品不显示任何收费标记，访客随时能在详情页给作者送灯火；想设门槛就选「需要灯火解锁」或「需要付费（形式可选）」。';
+          // 2026-12-04 送灯火入口下掉：原文案里「访客随时能送灯火」已不成立，改成点赞收藏口径
+          : '免费作品不显示任何收费标记，访客可以自由点赞收藏；想设门槛就选「需要灯火解锁」或「需要付费（形式可选）」。';
     }
   }
   form.querySelectorAll('input[name="paid"]').forEach(r => r.addEventListener('change', updatePaidModelField));
@@ -1662,6 +1699,8 @@ function setupUploadForm() {
     setSelectedTypes(typesOf(w));
     fillWorkTitle(w);
     form.prompt.value = w.intro || '';
+    // 英文版内容回填（2026-12-03 /en）：作者存过英文就展开勾上，没存保持默认收起
+    fillEnFields(w);
     setQuickLookValues(w);   // 「一眼看懂」回填（老作品多半是空的，空着就保持收起）
     posUI.reset();   // AI 提示条回到初始态：上一件作品的「已填入 / 确认替换」不能带进来
     if (gapFocus) { qlUI.setOpen(true); qlUI.paint(); }   // 补全进来直接展开：缺的那栏就藏在这一块里
@@ -2168,7 +2207,7 @@ function setupUploadForm() {
   // 站内所有「提交作品」入口（＋菜单 / hero / 指南 CTA / 我的页…）都走这里，
   // 当前页跳 /publish；已经在发布页再点只滚回顶部，不清空填到一半的表单。
   $('openUpload').onclick = () => {
-    if (location.pathname === '/publish') { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    if (zmPath() === '/publish') { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
     navigate('/publish');
   };
   $('closeUpload').onclick = tryCloseUpload;
@@ -2861,7 +2900,7 @@ function setupUploadForm() {
         }
         // 详情弹窗还开着（URL 仍是 /w/xxx）就把内容刷成刚存下的样子；?full=1 整页模式不弹窗，
         // 和以前 route() 在整页视图直接 return 的口径一致
-        if (location.pathname === '/w/' + encodeURIComponent(editedId) && !isFullView()) openWork(editedId, false);
+        if (zmPath() === '/w/' + encodeURIComponent(editedId) && !isFullView()) openWork(editedId, false);
       } else {
         // 投完跳去「最新」看自己的作品：这是程序跳转，不写 dm_sort——
         // 用户可能习惯「最热」，不该因为投了一次稿就把习惯改掉
@@ -3148,7 +3187,7 @@ function goCrumbHome() {
     sessionStorage.setItem('dmDetailFrom', JSON.stringify({ path: '/', search: '', y, at: Date.now() }));
   } catch { /* 隐私模式写不进就按顶部处理 */ }
   skipNextListReload = true;
-  history.pushState({}, '', '/');
+  history.pushState({}, '', zmUrl('/'));
   route();
   // route 只读一次 dmDetailFrom 算 keepScrollY，算完就恢复原值，别把详情来源改坏。
   try {
@@ -3157,7 +3196,7 @@ function goCrumbHome() {
   } catch { /* 同上 */ }
 }
 function leaveDetailNav(keepList) {
-  if (!location.pathname.startsWith('/w/')) return;
+  if (!zmPath().startsWith('/w/')) return;
   if (detailLeaving) return; // 连点 ✕：别把 back() 打两份，多退一页就窜到别的页面了
   if (history.state && history.state.dm === 'work') {
     detailLeaving = true;
@@ -3185,7 +3224,7 @@ function leaveDetailNav(keepList) {
     route();
     return;
   }
-  history.pushState({}, '', '/'); route();
+  history.pushState({}, '', zmUrl('/')); route();
 }
 
 function setupDetailActions() {
@@ -3236,7 +3275,16 @@ function setupDetailActions() {
   $('thumbPrev').onclick = () => galEl.scrollBy({ left: -260, behavior: 'smooth' });
   $('thumbNext').onclick = () => galEl.scrollBy({ left: 260, behavior: 'smooth' });
   galEl.addEventListener('scroll', updateThumbArrows, { passive: true });
-  window.addEventListener('resize', updateThumbArrows);
+  window.addEventListener('resize', () => {
+    updateThumbArrows();
+    // 2026-12-04：窗口变了大图显示高度也变，箭头锁定的位置要跟着重算一次
+    const media = $('detailMedia');
+    if (media && galState.arrowTop != null) {
+      galState.arrowTop = null;
+      media.style.removeProperty('--gal-arrow-top');
+      lockGalleryArrowTop();
+    }
+  });
 
   // 操作栏「评论 N」→ 滚到评论区并聚焦输入框；评论区在截图和介绍之后，不滚很难被发现
   $('detailCmt').onclick = () => {
@@ -3320,6 +3368,11 @@ function setupDetailActions() {
   const TMA_TXT_WORK = '不花自己的灯火：进小程序打开这件作品，看完一支视频广告，平台就代你送 50 盏（每天 3 次）';
   const TMA_TXT_AUTHOR = '不花自己的灯火：进小程序打开 TA 的作品，看完一支视频广告，平台就代你送 50 盏（每天 3 次）';
   const setTipMiniAdText = t => { const em = $('tipMiniAd') && $('tipMiniAd').querySelector('.tma-txt em'); if (em) em.textContent = t; };
+  // 2026-12-04 看广告代送入口下掉（线上 24 笔里 23 笔是站长侧、真实外部仅 1 笔，无真实收入）。
+  // 面板各入口已全站隐藏，这条黄条再补一道常驻隐藏，防止历史链接/残留 hook 把它露出来。
+  // 出码接口与文案逻辑都留着，回滚删掉这一行即可。
+  const miniAd = $('tipMiniAd');
+  if (miniAd) miniAd.style.display = 'none';
 
   // 档位按钮：作品打赏和作者直送共用同一套
   const renderTipAmounts = () => {
@@ -3377,7 +3430,7 @@ function setupDetailActions() {
     tipWorkTarget = null;
     tipSelAmount = 0;
     // 直送模式也亮「小程序看广告替送 50 盏」：没有作品可挂，点黄条时现挑 TA 最热的一件出码
-    $('tipMiniAd').style.display = '';
+    // 2026-12-04 入口下掉：黄条常驻隐藏（原来这里会 style.display='' 重新点亮），文案逻辑留着便于回滚
     setTipMiniAdText(TMA_TXT_AUTHOR);
     $('tipPanelTitle').textContent = `给 @${shown} 送灯火`;
     $('tipNote').textContent = '灯火全额转到作者账上；每人每天给同一位作者最多送 50 盏（同一网络下也一样，最多分 5 笔）。';
@@ -3395,7 +3448,7 @@ function setupDetailActions() {
     // 居中弹窗：点「送灯火」立刻有反馈，不会再被当成点了没反应
     showModal(p);
     // 看广告代送黄条两种模式都亮：作品模式挂当前作品，作者直送模式点黄条时现挑作品出码
-    $('tipMiniAd').style.display = '';
+    // 2026-12-04 入口下掉：同上，不再重新点亮黄条
     setTipMiniAdText(TMA_TXT_WORK);   // 两种模式共用一条黄条，文案跟着模式切回来
     updateTipBalance();
     // 最近打赏名单（打开时拉一次），顺手校准总额（别人可能刚打赏过）
@@ -3910,10 +3963,10 @@ function setupDetailActions() {
       hideModal(detailModal);
       if (turningOff) {
         showToast('已取消拉黑，该作者的作品恢复显示', undefined, 'ok');
-        if (!location.pathname.startsWith('/w/')) route();
+        if (!zmPath().startsWith('/w/')) route();
       } else {
         // 拉黑生效：回到列表页重新渲染（重新带过滤条件），作者的全部作品都会消失
-        if (location.pathname.startsWith('/w/')) {
+        if (zmPath().startsWith('/w/')) {
           leaveDetailNav(false); // 不保留列表：拉黑后要按新过滤重拉
         } else {
           route();

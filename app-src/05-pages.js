@@ -87,7 +87,8 @@ function bindSeoRail() {
         likeBtn.classList.toggle('active', liked);
         if (label(likeBtn)) label(likeBtn).textContent = liked ? '已赞' : '点赞';
       }
-      // 自己的作品：与详情弹窗口径一致，不给点赞/收藏/送灯火/屏蔽（举报留着）
+      // 自己的作品：与详情弹窗口径一致，不给点赞/收藏/屏蔽（举报留着）
+      // 2026-12-04 送灯火已从 SSR 撤掉，tipBtn 取不到节点、下面这段显隐对它是空转；保留便于回滚
       [likeBtn, favBtn, tipBtn, blockBtn].forEach(b => {
         if (b) b.style.display = w.owned ? 'none' : '';
       });
@@ -142,6 +143,7 @@ function bindSeoRail() {
   });
 
   // 送灯火：与卡片直送同一套面板（setupDetailActions 注入的 hook）
+  // 2026-12-04 入口已下掉，SSR 不再出 data-seo-tip；这段保留给回滚，没有节点时不会绑上
   if (tipBtn) tipBtn.addEventListener('click', e => {
     e.stopPropagation();
     if (!state.user) { openAuth('login'); return; }
@@ -242,7 +244,7 @@ function ensureHomeH1() {
 }
 
 function navigate(path) {
-  history.pushState({}, '', path);
+  history.pushState({}, '', zmUrl(path));
   route();
   // 2026-12-02 站长反馈：页脚「也想展示自己的作品」点进 /promote 后仍停在页脚。
   // SPA 只切 display，浏览器不会像整页加载那样自动回顶；route() 里的 restoreScroll()
@@ -302,17 +304,17 @@ function closeAllViews(keepId) {
 // 导航高亮：榜单页亮「榜单」，造梦酒馆页亮「造梦酒馆」，外宣指南页亮「外宣指南」，
 // 收藏/点赞独立页亮头像下拉里对应的那条，其余按当前排序亮对应按钮
 function updateNavActive() {
-  const onRank = location.pathname === '/rank';
-  const onWish = location.pathname === '/bar' || location.pathname.startsWith('/bar/');
-  const onGuide = location.pathname === '/guide';
+  const onRank = zmPath() === '/rank';
+  const onWish = zmPath() === '/bar' || zmPath().startsWith('/bar/');
+  const onGuide = zmPath() === '/guide';
   // 2026-11-27 站长改主意：首页不亮「发现」，只有进 /discover 才亮
   //（11-26 曾按站头参考图让首页也点亮，实际看着像误选中，撤掉）
-  const onDiscover = location.pathname === '/discover';
-  const onCreators = location.pathname === '/creators';
-  const onMini = location.pathname === '/mini';
-  const onColumn = location.pathname === '/column' || location.pathname.startsWith('/column/');
+  const onDiscover = zmPath() === '/discover';
+  const onCreators = zmPath() === '/creators';
+  const onMini = zmPath() === '/mini';
+  const onColumn = zmPath() === '/column' || zmPath().startsWith('/column/');
   // 移动端底部 Tab 高亮：橱窗=首页/作品详情/作者页，其余按路径精确匹配
-  const p = location.pathname;
+  const p = zmPath();
   const tabKey = p === '/discover' ? 'discover'
     : p === '/me' || p === '/following' || p.startsWith('/list/') ? 'me'
     : onRank ? 'rank'
@@ -1147,7 +1149,7 @@ function discPcLoadFull() {
       discPcPool = items;
       discPcTotal = Number(d.total) || items.length;
       discPcPoolReady = true;
-      if (location.pathname === '/discover') {
+      if (zmPath() === '/discover') {
         discPcRenderZones();
         discPcRenderCats();
         discPcRenderList();
@@ -1156,7 +1158,7 @@ function discPcLoadFull() {
       return true;
     } catch {
       showToast('更多作品没加载出来，稍后再试', undefined, 'err');
-      if (location.pathname === '/discover') discPcRenderList();
+      if (zmPath() === '/discover') discPcRenderList();
       return false;
     } finally {
       discPcFullLoad = null;
@@ -2168,7 +2170,7 @@ function captureRef() {
   try { url = new URL(location.href); } catch { return; }
   const ref = String(url.searchParams.get('ref') || '').trim();
   if (!ref) return;
-  const workId = (location.pathname.match(/^\/w\/([A-Za-z0-9_-]+)/) || [])[1] || '';
+  const workId = (zmPath().match(/^\/w\/([A-Za-z0-9_-]+)/) || [])[1] || '';
   const ok = /^[\w\u4e00-\u9fa5·]{2,50}$/.test(ref);
   if (ok) {
     try {
@@ -2239,7 +2241,7 @@ function captureCodeClaim() {
     // 详情页带作品 id 当锚点（同暗号多件时优先认这件）；主链/其它页没有锚点就留空，
     // 交服务端按暗号全站找（/api/claim/by-code），同样按作者名匹配、整批认领。
     let workId = '';
-    const m = location.pathname.match(/^\/w\/([^/]+)\/?$/);
+    const m = zmPath().match(/^\/w\/([^/]+)\/?$/);
     if (m) {
       workId = m[1];
       try { workId = decodeURIComponent(workId); } catch {}
@@ -2327,7 +2329,7 @@ async function runCodeClaim() {
     loadMyClaims();
     await refreshMeViewIfActive();
     // 主链没锚点，没有可原地刷新的作品详情；用户点「我的作品」即可看到
-    if (p.workId && (location.pathname === '/w/' + p.workId || (state.currentWork && state.currentWork.id === p.workId))) {
+    if (p.workId && (zmPath() === '/w/' + p.workId || (state.currentWork && state.currentWork.id === p.workId))) {
       openWork(p.workId, false);
     }
   } catch {
@@ -2481,7 +2483,7 @@ async function submitIpClaim() {
     await loadMe();
     loadMyClaims();
     await refreshMeViewIfActive();
-    if (location.pathname === '/') loadWorks();
+    if (zmPath() === '/') loadWorks();
   } catch (err) {
     go.disabled = false; go.textContent = '确认认领';
     showToast(err.message, undefined, 'err');
@@ -2520,7 +2522,7 @@ function captureFr() {
   try { url = new URL(location.href); } catch { return; }
   const fr = String(url.searchParams.get('fr') || '').trim().toLowerCase();
   if (!/^[a-z0-9_-]{2,24}$/.test(fr)) return;
-  const workId = (location.pathname.match(/^\/w\/([A-Za-z0-9_-]+)/) || [])[1] || '';
+  const workId = (zmPath().match(/^\/w\/([A-Za-z0-9_-]+)/) || [])[1] || '';
   // 本次落地地址里就带 ref 时优先用它（captureFr 跑在 captureRef 前面，refStore 这时还是空的）
   const ref = String(url.searchParams.get('ref') || '').trim() || ((refStore() || {}).ref || '');
   try { localStorage.setItem(FR_KEY, JSON.stringify({ fr, workId, at: Date.now() })); }
@@ -2836,7 +2838,7 @@ let routeStarted = false;
 function route() {
   const initialRoute = !routeStarted;
   routeStarted = true;
-  const path = location.pathname;
+  const path = zmPath();
   // /promote 的算价卡被挂到 body 上做底部固定栏（避开视图进场动画形成的 fixed 包含块），
   // 离开这一页要收掉，别让它飘在别的页面底部。
   if (path !== '/promote') {
@@ -2903,9 +2905,12 @@ function route() {
   // 服务端渲染整页的静态页：/chronicle（编年史）、/rules（作品规范）、/install（安装到桌面）、/invite（邀请收录）、/column（精选专栏）——SPA 只负责藏首页、给标题
   const isChronicle = path === '/chronicle';
   const isColumn = path === '/column' || path.startsWith('/column/');
+  // 英文面（2026-12-03 /en）：整页 SSR，与 /column 同一套「保留 SEO 区块、藏首页」的逻辑；
+  // 标题已由服务端按英文写好，下面 setTitle 分支要跳过，别被中文标题盖掉
+  const isEnPage = path === '/en' || path === '/en/column';
   // 品牌橱窗页：企业合作内容的落地页，标题由服务端按品牌写好，SPA 不覆盖
   const isBrandPage = path.startsWith('/brand/');
-  const isStaticPage = isChronicle || isColumn || isBrandPage || path === '/about' || path === '/rules' || path === '/install' || path === '/invite' || path === '/ads' || path === '/enterprise' || path === '/open' || path === '/app'
+  const isStaticPage = isChronicle || isColumn || isEnPage || isBrandPage || path === '/about' || path === '/rules' || path === '/install' || path === '/invite' || path === '/ads' || path === '/enterprise' || path === '/open' || path === '/app'
     || path === '/alipay/pay' || path === '/alipay/return';   // 支付宝网页支付：付款页与同步回跳结果页，整页 SSR，别被 SPA 当垃圾删掉
   document.body.classList.toggle('on-work', isWorkPage);
   document.body.classList.toggle('on-bar-post', isBarPost);
@@ -2924,8 +2929,9 @@ function route() {
     if (seoEl) {
       seoEl.style.display = '';
       $('homeView').style.display = 'none';
-      // 品牌橱窗页的 title 由服务端按品牌生成（「品牌名 · 一句话 - 品牌橱窗」），这里别覆盖成「作品规范」
-      if (!isBrandPage) setTitle(isChronicle ? '造梦编年史'
+      // 品牌橱窗页的 title 由服务端按品牌生成（「品牌名 · 一句话 - 品牌橱窗」），这里别覆盖成「作品规范」；
+      // 英文面（/en、/en/column）的 title 也是服务端按英文生成的，同样跳过
+      if (!isBrandPage && !isEnPage) setTitle(isChronicle ? '造梦编年史'
         : isColumn ? '精选专栏'
         : (path === '/install' ? '安装到桌面'
         : path === '/ads' ? '投放合作'
@@ -2944,7 +2950,7 @@ function route() {
     const guard = 'seoReload:' + path;
     if (sessionStorage.getItem(guard)) { sessionStorage.removeItem(guard); return; }
     sessionStorage.setItem(guard, '1');
-    location.assign(path);
+    location.assign(zmUrl(path));
     return;
   }
 
@@ -2962,7 +2968,7 @@ function route() {
   if (path === '/bar') {
     const oldP = new URLSearchParams(location.search).get('p');
     if (oldP) {
-      history.replaceState({}, '', '/bar/' + encodeURIComponent(oldP));
+      history.replaceState({}, '', zmUrl('/bar/' + encodeURIComponent(oldP)));
       return route();
     }
   }
@@ -3021,7 +3027,7 @@ function route() {
     const rt = rqs.get('type'); if (rt) { rankH5.type = rt; rankState.type = rt; }
     const rc = rqs.get('category'); if (rc) rankState.cat = rc;
     const rp = rqs.get('period'); if (['weekhot', 'week', 'month', 'all', 'peak'].includes(rp)) { rankH5.period = rp; rankState.period = rp; }
-    const rb = rqs.get('by'); if (['hot', 'likes', 'favs', 'tips', 'uv'].includes(rb)) { rankH5.by = rb; rankState.by = rb; }
+    const rb = rqs.get('by'); if (['hot', 'likes', 'favs', 'uv'].includes(rb)) { rankH5.by = rb; rankState.by = rb; }
     if (!keepList) {
       loadRankView(); // 不重置筛选，保留用户上次选的那一套
     } else {
@@ -3053,7 +3059,7 @@ function route() {
     if (cmpParam === 'want' || cmpParam === 'chat') {
       setBarCompose(cmpParam);
       focusBarComposer();
-      history.replaceState({}, '', '/bar' + (pParam ? '?p=' + encodeURIComponent(pParam) : ''));
+      history.replaceState({}, '', zmUrl('/bar' + (pParam ? '?p=' + encodeURIComponent(pParam) : '')));
     }
     // ?want=…：找找没翻到东西时把他的原话带过来，落地就填进想法框——他改两个字就能发，
     // 不用到了酒馆再从头想一遍怎么写。同样用完即摘，别让刷新/后退重复灌一次。
@@ -3063,7 +3069,7 @@ function route() {
       const wi = $('wishInput');
       if (wi) wi.value = wantParam;
       focusBarComposer();
-      history.replaceState({}, '', '/bar' + (pParam ? '?p=' + encodeURIComponent(pParam) : ''));
+      history.replaceState({}, '', zmUrl('/bar' + (pParam ? '?p=' + encodeURIComponent(pParam) : '')));
       showToast('已经放进想法框，改两个字就能发', 2600);
     }
     // 话题过滤只活在这一次停留里：从别处重新进酒馆就回全部闲聊，

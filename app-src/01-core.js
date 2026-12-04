@@ -20,6 +20,22 @@
 // 站点图标（统一在 /icons.js 里定义）：取不到就返回空串，不影响页面其他内容
 const ic = (name, size) => (window.Icons ? Icons.icon(name, size) : '');
 
+// ---------- 英文面 /en 前缀：逻辑路径与地址栏路径的换算（2026-12-04）----------
+// 为什么要这一层：站点 50+ 路由、100+ 处 location.pathname 判断全是按「/w/:id」这种逻辑路径
+// 写的。英文面地址栏是 /en/w/:id，如果让每处都自己剥前缀，漏一处就错一个页面。
+// 约定：所有「判断当前是什么页」的地方用 zmPath()（永远返回逻辑路径）；
+// 只有真正往地址栏写地址时才用 zmUrl()（英文面把逻辑路径补全 /en 前缀）。
+// 服务端已在入口剥前缀（server.js 的 isEnPath），两端口径一致。
+function zmIsEnPath() { return /^\/en(\/|$)/.test(location.pathname); }
+function zmPathOf(p) { return /^\/en(\/|$)/.test(p) ? (p.replace(/^\/en/, '') || '/') : p; }
+function zmPath() { return zmPathOf(location.pathname); }
+function zmUrl(path) {
+  if (!zmIsEnPath()) return path;
+  // 已经是 /en 开头、或站外/资源地址就原样返回，别重复加前缀
+  if (/^\/en(\/|$)/.test(path) || !path.startsWith('/')) return path;
+  return '/en' + path;
+}
+
 // ---------- 英文模式的海外优先推荐（2026-12-03）----------
 // 站长口径：切到英文后，首页精选与发现页优先给海外作品（纯英文站 / 中外文切换站，
 // 后台勾的 overseas 标记），让海外访客第一眼看到的是自己用得上的东西。
@@ -378,7 +394,16 @@ let FEAT_TAG = FEAT_TAG_INIT;
 // 现在开关里直接只列这块屏幕能渲染的档位（6 列要视口 ≥1500，每张卡才够 226px）。
 // 断点必须跟 style.css「桌面列数分档」一一对应，改那边记得同步这边。
 const COL_BREAK = [[1500, 6], [1260, 5], [1000, 4]];
+// 2026-12-04 本周精选放右侧：桌面 ≥1024 首页变双栏后，作品列表在左栏，
+// 可用宽 = 视口 - 右栏 300 - 栏间距 20。断点表不变、量尺换成「减去右栏后的视口宽」，
+// 与 style.css 末尾双栏补丁的分档一一对应：≥1260 视口左栏 900px 固定 4 列（每张 210px），
+// 1024~1259 交给 CSS auto-fill / 三级选择器压到 3 列。列表元素不可见（人在别的页面）时不减，避免误伤。
+function homeRailShrink() {
+  return !!(gallery && gallery.offsetWidth > 0 && gallery.closest('.home-main-layout')) &&
+    window.matchMedia('(min-width:1024px)').matches;
+}
 function maxGalleryCols() {
+  if (homeRailShrink()) return window.innerWidth >= 1260 ? 4 : 0;
   const vw = window.innerWidth;
   for (const [min, n] of COL_BREAK) if (vw >= min) return n;
   return 0;   // <1000：列数由 CSS auto-fill 自己算，没有可选项
@@ -400,8 +425,10 @@ function applyGalleryCols() {
 function syncColsToggle() {
   const box = document.getElementById('colsToggle');
   if (!box) return;
-  // 列数只对卡片网格有意义：列表 / 无图模式下整块收起（2026-11-18 站长）
-  if (state.view !== 'card') { box.hidden = true; return; }
+  // 列数只对卡片网格有意义：列表 / 无图模式下整块收起（2026-11-18 站长）。
+  // 12-04 首页双栏固定 4 列，5/6 列放不下，站长确认整组开关不再显示；
+  // 这里先于档位计算直接隐藏，避免本机存过 5/6 列时又露出一个点不动的入口。
+  if (state.view !== 'card' || homeRailShrink()) { box.hidden = true; return; }
   const max = maxGalleryCols();
   const eff = effGalleryCols();
   box.hidden = max < 5;      // 只有 4 列一种可能时（1000~1259）整块收起，别占位
@@ -411,10 +438,11 @@ function syncColsToggle() {
     b.classList.toggle('active', n === eff);
   });
 }
-// 一页加载「4 行」：每行几列取当前真实栅格（桌面按用户选的 4/5，窄屏按 CSS 自适应回落），
-// 这样首屏正好铺满 4 行，不会出现加载完还剩半行、或者一屏全是骨架的情况。
+// 一页加载「5 行」（2026-12-04 站长：原来 4 行太少、一会就到底）：每行几列取当前真实栅格
+// （桌面按用户选的 4/5，窄屏按 CSS 自适应回落），这样首屏正好铺满 5 行，
+// 不会出现加载完还剩半行、或者一屏全是骨架的情况。
 // 列数变化（切 4/5 列、窗口跨断点）必须从第 1 页重新拉，否则分页偏移会重复/漏项。
-const ROWS_PER_PAGE = 4;
+const ROWS_PER_PAGE = 5;
 // 行式视图（列表 / 无图）共用的两个口径：一行一个作品，页大小、列数都按 1 行算。
 // 无图模式 = 列表行去掉缩略图（gallery 挂 noimg-mode，CSS 收图），信息密度更高、首屏更快
 const isRowView = () => state.view === 'list' || state.view === 'compact';
@@ -432,9 +460,11 @@ function galleryCols() {
   return n >= 1 && n <= 6 ? n : state.cols;
 }
 function pageSizeOf(page = state.page) {
-  if (isRowView()) return ROWS_PER_PAGE * 5;   // 行式模式一屏 20 条
-  const base = galleryCols() * ROWS_PER_PAGE;            // 4 列 16 条 / 5 列 20 条
-  // 首格宣传卡也占一格：第 1 页少拉一件，首屏才是整 4 行（否则 16+1=17 卡会多出一条尾巴）；
+  // 行式模式一屏 20 条：原本写 ROWS_PER_PAGE * 5，12-04 网格改 5 行后会连带变 25，
+  // 站长没要求动列表视图，写死 20 保持不变。
+  if (isRowView()) return 20;
+  const base = galleryCols() * ROWS_PER_PAGE;            // 4 列 20 条 / 5 列 25 条
+  // 首格宣传卡也占一格：第 1 页少拉一件，首屏才是整 5 行（否则 base+1 会多出一条尾巴）；
   // 「加载更多」的后续页没有宣传卡，按整页条数拉，保证网格继续对齐
   const promoCell = page === 1 && listPromoAd() ? 1 : 0;
   return Math.max(1, base - promoCell);
@@ -1110,7 +1140,7 @@ async function toggleFav(id) {
     if (!res.ok) throw new Error(d.error || '收藏失败');
     if (typeof d.favs === 'number') paintFavCount(id, d.favs);
     // 在收藏页（/favs）里取消收藏：卡片当场摘掉，别让已取消的还挂在「我的收藏」里
-    if (!added && location.pathname === '/favs') {
+    if (!added && zmPath() === '/favs') {
       document.querySelectorAll(`.card[data-id="${id}"], .work-row[data-id="${id}"]`).forEach(el => el.remove());
       const fg = $('favGallery'), fe = $('favEmpty');
       if (fg && !fg.children.length && fe) fe.style.display = 'block';

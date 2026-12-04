@@ -37,16 +37,39 @@ function renderTypePicker() {
 // 精选区：数据没变就不动 DOM（静默刷新），避免闪烁与滚动位置跳动
 let featuredSig = null; // 初始 null：精选为空时 sig='' 也不能命中，必须走到隐藏分支收起骨架
 // 详情弹窗图片切换：封面图 + 宣传图合成一个列表，左右箭头循环
-let galState = { list: [], offset: 1, idx: 0 }; // offset：宣传图在 list 中的起始下标
+let galState = { list: [], offset: 1, idx: 0, arrowTop: null }; // offset：宣传图在 list 中的起始下标
+
+// 2026-12-04：整页详情的大图高度跟图走，原来箭头按容器 50% 定位，切到高矮不同的图时
+// 会跟着上下跳。第一次加载时把箭头钉在「首图中心距卡片顶部」这个位置，之后换图不再重算；
+// 弹窗态大图区本来就是固定高度，不需要这道锁。
+function lockGalleryArrowTop() {
+  const media = $('detailMedia'), img = $('detailImg');
+  if (!media || !img || galState.arrowTop != null || !img.offsetHeight) return;
+  if (!document.body.classList.contains('on-work')) return;
+  const pad = parseFloat(getComputedStyle(media).paddingTop) || 0;
+  galState.arrowTop = pad + img.offsetHeight / 2;
+  media.style.setProperty('--gal-arrow-top', galState.arrowTop + 'px');
+}
+
 function setDetailImage(i) {
   const { list, offset } = galState;
   if (!list.length) return;
   galState.idx = (i + list.length) % list.length;
-  $('detailImg').src = imgUrl(list[galState.idx], 1200);
+  const img = $('detailImg');
+  img.src = imgUrl(list[galState.idx], 1200);
+  if (img.complete && img.offsetHeight) lockGalleryArrowTop();
+  else img.addEventListener('load', lockGalleryArrowTop, { once: true });
   document.querySelectorAll('#detailGallery img').forEach((im, k) =>
     im.classList.toggle('active', offset + k === galState.idx));
   const active = document.querySelector('#detailGallery img.active');
-  if (active) active.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
+  // 2026-12-04：原来用 scrollIntoView 让缩略图居中，但它会连带滚动整个页面；
+  // 切换到更高的图片把缩略图顶出视口时，整张详情卡会突然上跳。只滚画廊自身。
+  const gal = $('detailGallery');
+  if (active && gal && gal.scrollWidth > gal.clientWidth) {
+    const ga = gal.getBoundingClientRect(), aa = active.getBoundingClientRect();
+    const left = Math.max(0, gal.scrollLeft + aa.left - ga.left + aa.width / 2 - gal.clientWidth / 2);
+    gal.scrollTo({ left, behavior: 'smooth' });
+  }
 }
 
 // 缩略图条两端箭头：只有在对应方向还能滚时才显示
@@ -150,8 +173,8 @@ function imgFullKey(e) {
   else if (e.key === 'ArrowRight') imgFullShow(galState.idx + 1);
 }
 // 精选入选理由：告诉用户「它为什么被选进来」，而不是只丢一堆数据。
-// 后端按 分数 = 获赞×5 + 收藏×8 + 评论×3 + 灯火人数×10 + 访客×2 + 回访加分逐项算，
-// （回访加分 = 打开次数×0.1 ＋ 回访天数×0.1，同一人各最多 10、合计最多 +2；它进总分但不进下面这个理由挑选）
+// 后端按 分数 = 获赞×5 + 收藏×8 + 评论×3 + 访客×2 + 回访加分逐项算，
+// （2026-12-04 起灯火不计分；回访加分 = 打开次数×0.1 ＋ 回访天数×0.1，同一人各最多 10、合计最多 +2；它进总分但不进下面这个理由挑选）
 // 哪个乘完权重最大就给哪个徽章（tip/fav/like/cmt/uv）；全零走 new。
 // （edit「编辑精选」已停用：后台手选不再进这 20 个名额，这一格留给老缓存兜底）
 const FEAT_REASONS = {
@@ -160,6 +183,7 @@ const FEAT_REASONS = {
   like: { text: '人气最高', cls: 'is-like', tip: '近 14 天获赞最多的作品之一' },
   fav: { text: '收藏飙升', cls: 'is-fav', tip: '近 14 天被收藏最多的作品之一' },
   cmt: { text: '话题热议', cls: 'is-cmt', tip: '近 14 天被评论最多的作品之一' },
+  // tip「灯火最亮」2026-12-04 起服务端不再生成，映射留着兜底老缓存里已生成的角标
   tip: { text: '灯火最亮', cls: 'is-tip', tip: '近 14 天收到灯火支持最多的作品之一' },
   uv: { text: '本周热看', cls: 'is-uv', tip: '近 14 天打开人数最多的作品之一' },
   // 旧缓存里可能还有 fresh；2026-11-30 起不再让用户看到「最近新上」，先按新晋上榜兜底
@@ -228,8 +252,8 @@ function featAuthorHtml(w) {
 // 角标按「独立标签 > 增补默认标签 > 自动角标」三级回落（见 featReasonHtml）。
 // 卡上的数据是累计口径（打开次数 / 看过人数都是全历史），近 14 天数据只用于选谁进来；
 // 精选卡版式：首页「本周精选」和发现页共用（点击开详情由调用方绑定）
-// 灰字用服务端按句读切好的 featLine（约 56 字、收在标点），不再用 160 字 introText 被 CSS 切成半句；
-// 老数据没带 featLine 时回落 introText，SSR 直出也用同一套口径。
+// 灰字 2026-12-04d 起优先作者手填的一句话 titleTag，没填才回落服务端按句读切好的 featLine
+// （约 42 字、收在标点），再没有才用 160 字 introText；SSR 直出同口径（server.js ssrFeatCard）。
 // 2026-11-25 三改：站长说二改把卡削瘦了，恢复「推荐标签 + 作者」行；数据行标签压成「次 / 人」，
 // 图标和 hover 提示仍说明口径；
 // 240px 窄卡里两三位数加收藏数时，原来的「次打开 / 人看过」会顶到卡片右边框。
@@ -240,9 +264,12 @@ function featCardHtml(w, i) {
         <img src="${imgUrl(w.thumb, 400)}" srcset="${imgSet(w.thumb)}" sizes="(max-width: 640px) 45vw, 240px" alt="${escapeHtml(w.title)}" loading="lazy" />
         <div class="feat-sub">${featReasonHtml(w)}${featAuthorHtml(w)}</div>
         <div class="featured-body">
-          <div class="featured-title" title="${escapeHtml(w.title)}">${escapeHtml(w.title)}</div>
-          ${(w.featLine || w.introText) ? `<div class="featured-intro">${escapeHtml(w.featLine || w.introText)}</div>` : ''}
-          <div class="featured-meta" title="累计：详情页被打开 ${w.pvAll || 0} 次，共 ${w.uvAll || 0} 位访客打开过（同一人只算 1 个，作者本人打开不计）"><span class="fm-i" title="累计被打开的次数：同一个人反复打开也会累加"><span class="ico s-ico">${ic('eye')}</span>${w.pvAll || 0} 次</span><span class="fm-i" title="累计有多少人打开过：同一个人只算 1 个，作者本人打开不计"><span class="ico s-ico">${ic('person')}</span>${w.uvAll || 0} 人</span>${(w.favs || 0) > 0 ? `<span class="fm-i" title="被收藏次数"><span class="ico s-ico">${ic('star')}</span>${w.favs}</span>` : ''}</div>
+          <!-- 2026-12-04d 名字/一句话分两行：第一行 titleName 回落 title，第二行 titleTag 回落 featLine → introText。
+               之前第一行是完整 title（名字+一句话挤一起）、第二行是正文首句 featLine，站长说层级不对。
+               title 属性（hover 提示）仍给完整标题，不丢信息；SSR 直出同口径（server.js ssrFeatCard）。 -->
+          <div class="featured-title" title="${escapeHtml(w.title)}">${escapeHtml(w.titleName || w.title)}</div>
+          ${(w.titleTag || w.featLine || w.introText) ? `<div class="featured-intro">${escapeHtml(w.titleTag || w.featLine || w.introText)}</div>` : ''}
+          <div class="featured-meta" title="累计：详情页被打开 ${w.pvAll || 0} 次，共 ${w.uvAll || 0} 位访客打开过（同一人只算 1 个，作者本人打开不计）"><span class="fm-i" title="累计被打开的次数：同一个人反复打开也会累加"><span class="ico s-ico">${ic('eye')}</span>${w.pvAll || 0} 次</span><span class="fm-i" title="累计有多少人打开过：同一个人只算 1 个，作者本人打开不计"><span class="ico s-ico">${ic('person')}</span>${w.uvAll || 0} 人</span>${(w.favs || 0) > 0 ? `<span class="fm-i fm-fav" title="被收藏次数"><span class="ico s-ico">${ic('star')}</span>${w.favs}</span>` : ''}</div>
         </div>
         <span class="feat-arrow"><span class="ico">${ic('arrowout')}</span></span>
       </div>`;
@@ -286,6 +313,7 @@ function adoptSsrFeatured() {
   bindFeatCards(row);
   setupFeatInfo();
   setupFeatCarousel();
+  setupFeatRail();
   updateFeatNav();
   refreshPendingFeatAi(list);
   bootFeatUsed = true;
@@ -324,6 +352,7 @@ async function loadFeatured() {
     bindFeatCards(row);
     setupFeatInfo();
     setupFeatCarousel();
+    setupFeatRail();
     row.scrollLeft = keepLeft;
     updateFeatNav();
     refreshPendingFeatAi(list);
@@ -436,6 +465,105 @@ function setupFeatCarousel() {
       e.preventDefault();
       row.scrollBy({ left: (e.key === 'ArrowRight' ? 1 : -1) * step(), behavior: 'smooth' });
     });
+  }
+}
+
+/* ============ 右栏分页轮换（2026-12-04 站长定）============
+   桌面 ≥1024 竖栏每屏 6 条、底部圆点、自动轮换；窄屏精选仍是通栏横滑，不受影响。
+   圆点数 = ceil(总数/6)（25 条 → 5 个点）；末页不满 6 条时窗口上移补齐，每个点都看满 6 条。
+   翻页按真实卡片 offsetTop 定位（紧凑卡有无简介高度不同，不按等高硬算）。
+   2026-12-04d 站长：点圆点改「左右滑动」切换，不再上下滚动——上下滚时相邻两批
+   同时露半截、层次糊在一起；整批水平滑出/滑入，一批走干净下一批才从反方向进来。
+   轮换周期复用首屏叠层卡的换卡间隔（后台「本周精选配置」BOOT.heroCycleSec，5~120 秒兜底）。
+   hover 暂停、切走标签页 / SPA 切到别的视图跳过这一拍；loadFeatured 重渲染或跨断点
+   resize 都会整页重建（idx 归零可接受）。 */
+const FEAT_RAIL_PAGE = 6;
+let featRailTimer = null;
+function setupFeatRail() {
+  const row = $('featRow'), dotsBox = $('featDots'), section = $('featuredSection');
+  if (featRailTimer) { clearInterval(featRailTimer); featRailTimer = null; }
+  if (!row || !dotsBox || !section || section.hidden) return;
+  const reset = () => { dotsBox.hidden = true; dotsBox.innerHTML = ''; row.style.maxHeight = ''; row.style.overflowY = ''; };
+  // 窄屏 / 精选不足一屏：不裁切、不轮换，通栏横滑照旧
+  if (!window.matchMedia('(min-width:1024px)').matches) { reset(); return; }
+  const cards = Array.from(row.querySelectorAll('.featured-card'));
+  if (cards.length <= FEAT_RAIL_PAGE) { reset(); return; }
+  // 2026-12-04d 左右滑动切页：先归零再量偏移，避免 resize 重建时带着旧 scrollTop 算出错的 tops；
+  // 顺手取消上一次切页可能还在跑的位移动画（同一批 DOM 复用，残留 forwards 会让卡片透明）。
+  row.scrollTop = 0;
+  if (row.getAnimations) row.getAnimations({ subtree: true }).forEach(a => a.cancel());
+  const rowTop = row.getBoundingClientRect().top;
+  const topOf = el => el.getBoundingClientRect().top - rowTop;
+  const pageCount = Math.ceil(cards.length / FEAT_RAIL_PAGE);
+  // 每页起点索引 = 第 i×6 张；末页起点上移到「倒数第 6 张」，保证每页都是整 6 条。
+  // starts 与 tops 分开留着：tops 给 scrollTop 落位，starts 给左右动画取「当前页那 6 张卡」。
+  const starts = Array.from({ length: pageCount }, (_, i) =>
+    Math.min(i * FEAT_RAIL_PAGE, cards.length - FEAT_RAIL_PAGE));
+  const tops = starts.map(s => topOf(cards[s]));
+  row.style.overflowY = 'hidden';               // 自动轮换接管翻页，不给手动滚动
+  // 每屏高度 = 本页第 6 张卡底边 − 本页第 1 张卡顶边（两页都是整 6 条）。
+  // 2026-12-04e 修「底下多露一条」：原来按 topOf(cards[6])（第 7 张上缘、scrollTop=0 基准）
+  // 算 maxHeight，但 land() 把 scrollTop 设成 tops[0]（第 1 张上缘，吃掉了 row 的 4px 顶部 padding），
+  // 卡片整体上移 4px → 第 7 张卡露 ~4px 边。改成用卡片自身底边量，与 scrollTop 基准无关。
+  const pageLast = cards[FEAT_RAIL_PAGE - 1];
+  row.style.maxHeight = (topOf(pageLast) + pageLast.getBoundingClientRect().height - tops[0]) + 'px';
+  dotsBox.innerHTML = tops.map((_, i) =>
+    '<button type="button" class="feat-dot" aria-label="精选第 ' + (i + 1) + ' 页"></button>').join('');
+  dotsBox.hidden = false;
+  const dots = Array.from(dotsBox.children);
+  let idx = 0, curPage = 0, sliding = false;
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // 左右滑动切页：当前 6 张先水平滑出+淡出 → 瞬间换 scrollTop → 新 6 张从反方向滑入。
+  // 只在视觉上做水平位移，DOM 仍是竖排 + scrollTop 裁切，不动 SSR 直出和卡片结构。
+  // animate 首参=false 用于初始化/兜底直接落位，不播动画（首屏不能闪）。
+  const paint = (animate) => {
+    dots.forEach((d, i) => {
+      d.classList.toggle('is-active', i === idx);
+      d.setAttribute('aria-current', i === idx ? 'true' : 'false');
+    });
+    const land = () => { row.scrollTop = tops[idx]; curPage = idx; };
+    if (!animate || reduce || !row.animate) { land(); return; }
+    if (sliding) {   // 动画中又点了点：撤掉在跑的动画，直接落到最新目标页
+      if (row.getAnimations) row.getAnimations({ subtree: true }).forEach(a => a.cancel());
+      sliding = false; land(); return;
+    }
+    const dir = idx > curPage ? 1 : -1;   // 1=往后翻（旧页向左出）/ -1=往前翻（旧页向右出）
+    const oldCards = cards.slice(starts[curPage], starts[curPage] + FEAT_RAIL_PAGE);
+    sliding = true;
+    const D = 240, DX = 34;
+    const outs = oldCards.map(c => c.animate(
+      [{ transform: 'translateX(0)', opacity: 1 }, { transform: 'translateX(' + (-dir * DX) + 'px)', opacity: 0 }],
+      { duration: D, easing: 'ease-in', fill: 'forwards' }));
+    Promise.all(outs.map(a => a.finished)).then(() => {
+      land();                                    // 换页：旧卡已淡出，新卡未起动画，同帧无闪
+      outs.forEach(a => a.cancel());             // 撤 forwards，旧卡恢复（已滚出视口，看不见）
+      const newCards = cards.slice(starts[idx], starts[idx] + FEAT_RAIL_PAGE);
+      const ins = newCards.map(c => c.animate(
+        [{ transform: 'translateX(' + (dir * DX) + 'px)', opacity: 0 }, { transform: 'translateX(0)', opacity: 1 }],
+        { duration: D, easing: 'ease-out' }));
+      Promise.all(ins.map(a => a.finished)).then(() => { sliding = false; }).catch(() => { sliding = false; });
+    }).catch(() => { outs.forEach(a => a.cancel()); sliding = false; land(); });
+  };
+  const arm = () => {
+    if (featRailTimer) clearInterval(featRailTimer);
+    const ms = Math.min(120000, Math.max(5000, Math.round((Number(BOOT && BOOT.heroCycleSec) || 20) * 1000)));
+    featRailTimer = setInterval(() => {
+      if (document.hidden || !section.offsetParent) return;   // 切走标签页 / 别的视图：跳过这一拍
+      idx = (idx + 1) % pageCount;
+      paint(true);
+    }, ms);
+  };
+  dots.forEach((d, i) => d.addEventListener('click', () => { idx = i; paint(true); arm(); }));
+  // 鼠标悬停暂停（条目本身可点，自动滚走很烦），移出继续
+  row.onmouseenter = () => { if (featRailTimer) { clearInterval(featRailTimer); featRailTimer = null; } };
+  row.onmouseleave = arm;
+  paint(false);
+  arm();
+  // 跨断点 resize：整页重建。只挂一次
+  if (!row._railResizeInit) {
+    row._railResizeInit = 1;
+    let t = null;
+    window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => setupFeatRail(), 200); });
   }
 }
 /* ============ 首屏叠层轮播（2026-11-27）============
@@ -1445,6 +1573,48 @@ function bindUpcoming(row) {
   });
 }
 
+// ---------- 首页右栏「酒馆最热」（2026-12-04）----------
+// 站长定：首页右栏本周精选下方加一栏酒馆最热的闲聊帖，5 条。
+// 数据复用 /api/bar/board?chats=5 的近 7 日热度口径（和服务端近7日热门同一份算法，别各算一份），
+// 只取 kind=chat——用户要的是「帖子」，想法（找工具）有自己的入口，不在这里复述。
+// 点击走 openBarPostRoute(id, true)：帖子独立页自己拉数据，不用首页先加载酒馆 feed；
+// 它记下来源路径+滚动位置，返回时还原首页，不会把人丢回顶部。
+let homeBarHotSig = '';
+let homeBarHotLoading = false;   // init 首屏与 pageshow 首次触发可能撞一起，合并成一次请求
+function homeBarHotItemHtml(it, i) {
+  const text = String(it.title || '').replace(/\s+/g, ' ').trim();
+  return `<button type="button" class="hbh-card${i === 0 ? ' is-first' : ''}" data-hbh="${escapeHtml(it.id)}">` +
+    `<span class="hbh-no">${i + 1}</span>` +
+    `<span class="hbh-body"><span class="hbh-text">${escapeHtml(text)}</span>` +
+    `<small class="hbh-meta">${escapeHtml(it.meta || '')}</small></span></button>`;
+}
+async function loadHomeBarHot(force) {
+  const sec = $('homeBarHot'), list = $('homeBarHotList');
+  if (!sec || !list) return;   // 只有首页右栏有这个容器，别的页面不白拉接口
+  // 列表重渲染不丢点击：委托绑一次在容器上
+  if (!list._hbhBound) {
+    list._hbhBound = 1;
+    list.addEventListener('click', e => {
+      const card = e.target.closest('button[data-hbh]');
+      if (card) openBarPostRoute(card.dataset.hbh, true);
+    });
+  }
+  if (homeBarHotLoading) return;
+  homeBarHotLoading = true;
+  try {
+    const d = await (await fetch('/api/bar/board?chats=5', { cache: 'no-store' })).json();
+    const chats = (Array.isArray(d && d.hot) ? d.hot : []).filter(x => x && x.kind === 'chat').slice(0, 5);
+    // 正文摘要+热度数进签名：静默刷新时帖子碰杯数变了也能跟上，没变就不动 DOM（防抖）
+    const sig = chats.map(c => c.id + '|' + c.meta).join(',');
+    if (sig === homeBarHotSig && !force) return;
+    homeBarHotSig = sig;
+    if (!chats.length) { sec.hidden = true; list.innerHTML = ''; return; }
+    sec.hidden = false;
+    list.innerHTML = chats.map(homeBarHotItemHtml).join('');
+  } catch { sec.hidden = true; }   // 拉失败就整块收起，宁可少一栏也别留空框
+  finally { homeBarHotLoading = false; }
+}
+
 // 后台改了精选/置顶/审核/删除 → 前台静默同步（不整页重载、不打断浏览）
 // 同浏览器多标签：BroadcastChannel + localStorage 双通道即时通知；其他设备：切回标签页/聚焦时拉一次
 (function setupSilentSync() {
@@ -1452,10 +1622,11 @@ function bindUpcoming(row) {
     // 只刷新精选区（数据没变连 DOM 都不动）＋详情弹窗里的精选标签，
     // 不重载页面、不打断浏览，滚动位置和轮播位置都保留。
     // 榜单/酒馆/作者页上没有精选区，别白拉两个接口（pageshow 在首次加载时也会触发一次）
-    if (location.pathname === '/bar') { loadUpcoming(); return; }   // 酒馆右栏「即将上线」跟着后台静默同步
-    const needFeat = location.pathname === '/' || location.pathname.startsWith('/w/');
+    if (zmPath() === '/bar') { loadUpcoming(); return; }   // 酒馆右栏「即将上线」跟着后台静默同步
+    const needFeat = zmPath() === '/' || zmPath().startsWith('/w/');
     if (!needFeat) return;
     loadFeatured();
+    if (zmPath() === '/') loadHomeBarHot();   // 首页右栏「酒馆最热」跟着后台静默同步（详情页没有这个容器）
     if (state.sort === 'wander') loadWanderIntoGallery(true, false);   // 节流版：聚焦时不会反复取卡推进队列
   };
   if ('BroadcastChannel' in window) {

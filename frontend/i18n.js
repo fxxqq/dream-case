@@ -88,6 +88,8 @@
     '小程序版更顺手 ›': 'Try the Mini Program version ›',
     '点亮灯火': 'light up lanterns',
     '本周精选': 'Featured This Week',
+    '酒馆最热': 'Tavern Favorites',
+    '去酒馆 ›': 'Tavern ›',
     '随便逛逛': 'Just browsing',
     '最新': 'Latest',
     '最热': 'Hottest',
@@ -318,7 +320,11 @@
   var observing = false;
 
   function $(id) { return document.getElementById(id); }
+  function isEnUrl() { return /^\/en(\/|$)/.test(location.pathname); }
   function readLang() {
+    // 2026-12-04 全站 /en 前缀：地址带 /en 就是英文面，优先级最高（爬虫/分享链接
+    // 直接进英文页靠它，不能让 localStorage 偏好把服务端声明的 en 改回中文）。
+    if (isEnUrl()) return 'en';
     var saved = 'zh';
     try { saved = localStorage.getItem(LANG_KEY) || 'zh'; } catch (e) { /* 隐私模式没存储就用中文 */ }
     var q = null;
@@ -331,12 +337,17 @@
   }
   function writeLang(v) {
     try { localStorage.setItem(LANG_KEY, v); } catch (e) { /* 忽略 */ }
-    // 同步到 URL，分享出去的链接保持同一种语言；不刷新页面
+    // 同步到 URL：英文面走 /en 前缀（中文路径前加 /en，/ → /en），中文面去掉前缀。
+    // 只 replaceState 不刷新，分享出去的链接就是当前语言的地址。
     try {
       var u = new URL(location.href);
-      if (v === 'en') u.searchParams.set('lang', 'en');
-      else u.searchParams.delete('lang');
-      history.replaceState(null, '', u.pathname + u.search + u.hash);
+      if (v === 'en' && !isEnUrl()) {
+        u.pathname = u.pathname === '/' ? '/en' : '/en' + u.pathname;
+      } else if (v === 'zh' && isEnUrl()) {
+        u.pathname = u.pathname.replace(/^\/en/, '') || '/';
+      }
+      u.searchParams.delete('lang');   // 旧 ?lang=en 口径淘汰，统一成路径
+      history.replaceState(history.state, '', u.pathname + u.search + u.hash);
     } catch (e) { /* file:// 等场景跳过 */ }
   }
 
@@ -408,8 +419,17 @@
       if (!b) return;
       var v = b.getAttribute('data-lang');
       if (v === lang) return;
+      // 2026-12-04 全站 /en：/en 与 /en/column 是服务端手写的英文 SSR 页，结构和中文版
+      // 完全不同，只能整页跳转让服务端重渲染；其余页面（/w、/discover…）中英共用一套 DOM，
+      // 无刷新换 DOM 即可（爬虫直接拿服务端标签，不点按钮，SEO 不受影响）。
+      var p = location.pathname;
+      var specialPage = /^\/en(\/column)?\/?$/.test(p) || p === '/column' || p === '/';
+      writeLang(v);   // 先把地址栏换成目标语言前缀（/en/... ↔ /...）
+      if (specialPage) {
+        try { location.reload(); } catch (e2) { /* 忽略 */ }
+        return;
+      }
       lang = v;
-      writeLang(v);
       document.documentElement.setAttribute('lang', v === 'en' ? 'en' : 'zh-CN');
       syncPill();
       // 全量重扫：切回中文要把译文还原成 WeakMap 里的原文
@@ -469,7 +489,11 @@
     // 独立英文页自带全英文 DOM 和自己的切换入口，别重复挂胶囊
     if (location.pathname === '/global' || location.pathname === '/global.html') return;
     lang = readLang();
-    document.documentElement.setAttribute('lang', lang === 'en' ? 'en' : 'zh-CN');
+    // 英文面（2026-12-03 /en）的 <html lang="en"> 由服务端声明（data-ssr-lang 标记），
+    // 爬虫拿到的就是 en；这里只在用户「主动」切语言时才覆盖，初始 lang 跟服务端走，
+    // 免得英文页被 i18n 初始化按 localStorage 偏好改回 zh-CN（语言声明与正文打架）。
+    var ssrLang = document.documentElement.getAttribute('data-ssr-lang');
+    if (!ssrLang) document.documentElement.setAttribute('lang', lang === 'en' ? 'en' : 'zh-CN');
     ensureStyle();
     buildPill();
     if (lang === 'en') applyTree(document.body);

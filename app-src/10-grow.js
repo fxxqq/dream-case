@@ -307,7 +307,39 @@ ${b.one}
 · 是否有中文文档：是 / 否
 · 截图：<附 1~2 张>
 
-README 记得补一句话简介 + 截图 + 快速上手命令，这是被收录的硬门槛。`
+README 记得补一句话简介 + 截图 + 快速上手命令，这是被收录的硬门槛。`,
+
+  'indie-list': b => `【中国独立开发者项目列表 · 自荐 issue / PR】
+
+标题（可选）：<你的名字> - [GitHub](<主页链接>)
+
+正文（按仓库 CONTRIBUTING 格式）：
+#### <你的名字> - [GitHub](<主页链接>)
+* :white_check_mark: [${b.name}](${b.link})：${b.short}，<再补一句独特之处或具体数字>
+
+展开版（可一并贴进正文）：
+· 项目名称：${b.name}
+· 一句话介绍：${b.one}
+· 项目地址：${b.link}
+${b.repo ? `· 源码：${b.repo}\n` : ''}${b.sameLink ? '' : `· 站内详情：${b.page}\n`}· 状态：:white_check_mark: 已上线（未上线改 :clock8:）
+
+提醒：主版面只收打开即用的网站或 App，不收开发者工具和论坛；链接必须能打开。`,
+
+  'ruanyf-weekly': b => `【科技爱好者周刊 · 投稿 issue】
+
+标题：【软件自荐】${b.name}：${b.short}
+
+正文（别只贴链接）：
+· 项目地址：${b.link}
+${b.repo ? `· 源码：${b.repo}\n` : ''}${b.sameLink ? '' : `· 站内详情：${b.page}\n`}· 一句话介绍：${b.one}
+
+核心特点（1~3 条，写清和同类比不一样在哪）：
+1. 
+2. 
+
+截图 / Demo：<附 1~3 张真实截图，开源项目补仓库和协议>
+
+提醒：周刊每周五发布，编辑会筛选；链接尽量国内可直连，纯广告腔容易被略过。`
 };
 
 const PROMO_GENERIC = b => `【通用投稿文案】
@@ -580,9 +612,23 @@ function unitPriceText(sp, sv) {
   return n === 1 ? `${sp} 盏/次` : `${sp} 盏 / ${n} 次`;
 }
 
+// 包段位折扣角标（2026-12-03）：服务端把原价记在 originalPack、把现价放在 showPacks[0]，
+// 这里只做展示，不参与计价。后台改档价后折扣自动重算，页面不会留着过期的「6折」；
+// 现价涨回原价或更高就不显示——别把涨价说成打折。
+function packDiscountOf(s) {
+  if (!s || !s.fixedPack) return null;
+  const now = Number((s.showPacks || [])[0]) || 0;
+  const orig = Number(s.originalPack) || 0;
+  if (!now || !orig || now >= orig) return null;
+  return { now, orig, label: s.discountLabel || `${Math.round(now / orig * 100) / 10}折` };
+}
+function discBadgeHtml(disc) {
+  return disc ? `<span class="zm-disc">${escapeHtml(disc.label)}</span>` : '';
+}
+
 // 内测位白名单兜底：老服务/缓存接口可能还没下发 onSale:false，这里也得拦住不让人选。
 // 服务端定义才是源头，这里只列「已明确关掉个人投放」的 key，避免误伤正常位。
-// 2026-12-03 页脚徽章位已开放 10000 盏 / 30 天，从白名单移除；以后再有关闭的位只在这里加。
+// 2026-12-03 页脚徽章位已开放 6000 盏 / 30 天（6 折），从白名单移除；以后再有关闭的位只在这里加。
 const PENDING_SLOT_KEYS = new Set([]);
 const slotIsPending = s => !!s && (s.onSale === false || PENDING_SLOT_KEYS.has(s.key));
 
@@ -624,7 +670,7 @@ function normalizeRedeemSel() {
   const showPacks = cfg.showPacks || [];
   const clickPacks = (cfg.clickPacks || []).filter(v => v > 0);
   const links = curRedeemLinks();
-  // 固定档位位（页脚徽章位 10000 盏 / 30 天）：只卖曝光包，用户/旧状态选了点击也拉回来。
+  // 固定档位位（页脚徽章位 6000 盏 / 30 天）：只卖曝光包，用户/旧状态选了点击也拉回来。
   if (cfg.viewOnly) redeemSel.mode = 'view';
   const mode = redeemMode();
   redeemSel.mode = mode;
@@ -704,8 +750,9 @@ function redeemFootHtml() {
   const soon = slotIsPending(cfg);
   const left = Math.max(0, bal - price);
   // 计费说明跟着模式走：参考图那句「每 100 次有效曝光 6 灯火」用当前位的锁价现算，别写死数字
+  const footDisc = packDiscountOf(cfg);
   const feeNote = cfg.fixedPack
-    ? `一档一价：${cfg.defaultDays || 30} 天内最多 ${cfg.showPacks[0]} 次有效曝光，按次扣费；同一访客 24 小时内不重复计算，到期没投完按原价退回。`
+    ? `${footDisc ? `${footDisc.label}优惠：原价 ${footDisc.orig} 盏，现在 ${cfg.showPacks[0]} 盏 / ${cfg.defaultDays || 30} 天；` : ''}一档一价：${cfg.defaultDays || 30} 天内最多 ${cfg.showPacks[0]} 次有效曝光，按次扣费；同一访客 24 小时内不重复计算，到期没投完按原价退回。`
     : (redeemMode() === 'view'
       ? `按曝光计费：每 ${cfg.showViews || 1} 次有效曝光 ${cfg.showPoints || 1} 灯火，同一访客 24 小时内不重复计算。`
       : `按点击计费：${redeemSel.ext && !cfg.internalOnly ? '外链' : '站内'} ${effClickUnit()} 盏/次，只有真被点开才扣。`);
@@ -1383,8 +1430,9 @@ function renderRedeem() {
   const noWork = !works.length;
   const cp = cfg.clickPoints || 2;
   const extCp = cfg.extClickPoints || cp * 2;
+  const unitDisc = packDiscountOf(cfg);
   const showUnit = cfg.fixedPack
-    ? `${(cfg.showPacks || [])[0] || 0} 盏 / ${cfg.defaultDays || 30} 天`
+    ? `${(cfg.showPacks || [])[0] || 0} 盏 / ${cfg.defaultDays || 30} 天${unitDisc ? `（${unitDisc.label}，原价 ${unitDisc.orig} 盏）` : ''}`
     : unitPriceText(cfg.showPoints, cfg.showViews);
   // 预览示意图里填上真实选中的作品：用户买之前就能看到自己的广告长什么样
   // 独占位已经有人在投：这一单只能排队。买之前把「要等谁、等多久」摆在明面上
@@ -1414,12 +1462,13 @@ function renderRedeem() {
     const soon = slotIsPending(s);   // 小程序位：审核期先展示，买不了
     // 刚发布的作品买「首页第一格」：位置本来就被自己的新作品占着，先在卡里说清楚（下单前还会再确认一次）
     const fresh = freshWarnOf(s, selWork);
+    const disc = packDiscountOf(s);
     // 小程序位保留原来的扫码入口；网页位卡片上的「看效果 ↗」2026-12-03 站长又让去掉，
     // 所以卡片标题这里不再挂那枚按钮（算价卡里的同名入口先留着）。都不误触选位。
     const peekHtml = s.platform === 'mini'
       ? `<span class="rs-peek" data-slotqr="${escapeHtml(s.key)}" role="button" title="小程序里的页面网页上看不到：点开出一张码，扫码直达这个页面，亲眼看看你的广告长什么样、在哪儿">查看投放效果 ›</span>`
       : '';
-    return `<button type="button" class="redeem-slot${on ? ' is-on' : ''}${soon ? ' is-soon' : ''}" data-rslot="${escapeHtml(s.key)}">
+    return `<button type="button" class="redeem-slot${on ? ' is-on' : ''}${soon ? ' is-soon' : ''}${disc ? ' has-disc' : ''}" data-rslot="${escapeHtml(s.key)}">
         <span class="rs-main"><b>${escapeHtml(s.name)}${s.exclusive ? '<i class="rs-exclusive">独占</i>' : ''}${soon ? '<i class="rs-soon">内测中</i>' : ''}${peekHtml}</b>
           <small>${escapeHtml(s.where || '')}</small>
           ${s.note ? `<small class="rs-note">${escapeHtml(s.note)}</small>` : ''}
@@ -1430,7 +1479,7 @@ function renderRedeem() {
             : (s.exclusive && !soon ? '<small class="rs-free">现在空着，买到就能上首页第一格</small>' : '')}
         </span>
         <span class="rs-price">${s.fixedPack
-          ? `<small>${s.defaultDays || 30} 天包段</small>${(s.showPacks || [])[0] || 0}<i>盏</i>`
+          ? `<small>${s.defaultDays || 30} 天包段</small>${(s.showPacks || [])[0] || 0}<i>盏</i>${discBadgeHtml(disc)}${disc ? `<span class="zm-was">原价 ${disc.orig} 盏</span>` : ''}`
           : `<small>曝光单价</small>${s.showPoints}<i>盏 / ${(s.showViews || 1) === 1 ? '次曝光' : `${s.showViews} 次曝光`}</i>`}</span>
       </button>`;
   };
@@ -1487,7 +1536,7 @@ function renderRedeem() {
   const packsHtml = mode === 'view'
     ? `<div class="redeem-packs">${(cfg.showPacks || []).map(v => `
         <button type="button" class="redeem-pack${v === redeemSel.views ? ' is-on' : ''}" data-rviews="${v}">
-          <b>${cfg.fixedPack ? `${v} 次曝光 / ${cfg.defaultDays || 30} 天` : `${v} 次曝光`}</b><small>${Math.round(v / (cfg.showViews || 1) * (cfg.showPoints || 1))} 灯火</small>
+          <b>${cfg.fixedPack ? `${v} 次曝光 / ${cfg.defaultDays || 30} 天 ${discBadgeHtml(unitDisc)}` : `${v} 次曝光`}</b><small>${Math.round(v / (cfg.showViews || 1) * (cfg.showPoints || 1))} 灯火${unitDisc ? ` · 原价 ${unitDisc.orig} 盏` : ''}</small>
         </button>`).join('')}
         ${cfg.fixedPack ? '' : `<label class="redeem-pack rp-custom${isCustomView ? ' is-on' : ''}" title="自己填次数：1-${showMax} 之间任意整数都行">
           <b><input type="number" class="rp-input" data-rqty="views" inputmode="numeric" min="1" max="${showMax}" value="${isCustomView && redeemSel.views ? redeemSel.views : ''}" placeholder="自定义" /></b>
@@ -1528,7 +1577,7 @@ function renderRedeem() {
     ? `<b>怎么选：</b>这个位两种包「花同样的钱」对应的点击率约 <b>${equivCtr}%</b>（每 100 次曝光被点开约 ${equivCtrHits} 次就打平），这个位近 90 天<b>实测点击率约 ${realCtr}%</b>——两个数咬得很紧，选哪边成本都差不多：想攒曝光选<b>曝光包</b>，只想为真点开的人付费就选<b>点击包</b>。`
     : `<b>怎么选：</b>封面标题够亮眼、看一眼就想点的作品，选<b>曝光包</b>更划算——点得多，按曝光算反而便宜；要访客多看几次才会点的作品（工具、需要琢磨的东西），选<b>点击包</b>更稳——只为真点开的人付费。这个位两种包「花同样的钱」对应的点击率约是 <b>${equivCtr}%</b>（每 100 次曝光被点开约 ${equivCtrHits} 次就打平）：预估你的作品能明显超过它就选曝光包，够不着或拿不准就选点击包。`}</div>`;
   const modeNote = cfg.fixedPack
-    ? `包段位：一档 <b>${(cfg.showPacks || [])[0] || 0} 盏 / ${cfg.defaultDays || 30} 天</b>，被看到一次扣一次；点开的人只计数、<b>不另收费</b>，去向固定为作品详情页。`
+    ? `包段位：一档 <b>${(cfg.showPacks || [])[0] || 0} 盏 / ${cfg.defaultDays || 30} 天</b>${unitDisc ? `（<b>${unitDisc.label}</b>，原价 ${unitDisc.orig} 盏）` : ''}，被看到一次扣一次；点开的人只计数、<b>不另收费</b>，去向固定为作品详情页。`
     : (mode === 'view'
     ? '曝光包：被看到一次扣一次，点开的人只计数、<b>不另收费</b>；去向固定为作品详情页。'
     : `点击包：只有被点开才扣。去向在下一步选${cfg.internalOnly ? '，这个位置只跳站内详情页' : `：站内 ${cp} 盏/次，跳官网 / 下载 ${extCp} 盏/次`}。`);
@@ -1560,9 +1609,10 @@ function renderRedeem() {
     const actors = Number.isFinite(s.activeUsers) ? s.activeUsers : (s.activeCount || 0);
     // 2026-12-02 随机位：这五个面上还跑着别人的「随机单」，标出来免得买家以为只有定点投的人。
     const randomUsers = Number.isFinite(s.randomUsers) ? s.randomUsers : 0;
+    const disc = packDiscountOf(s);
     // 单价跟着计费方式走：切到点击包就报点击价，别让人以为还是 3 盏/次曝光
     const priceText = s.fixedPack
-      ? `${(s.showPacks || [])[0] || 0} 盏 / ${s.defaultDays || 30} 天`
+      ? `${(s.showPacks || [])[0] || 0} 盏 / ${s.defaultDays || 30} 天${discBadgeHtml(disc)}${disc ? `<span class="zm-was">原价 ${disc.orig} 盏</span>` : ''}`
       : (mode === 'view'
         ? `${s.showPoints} 盏 / ${(s.showViews || 1) === 1 ? '次曝光' : `${s.showViews} 次`}`
         : `${s.clickPoints || s.extClickPoints || 0} 盏 / 次点击`);
@@ -1589,13 +1639,14 @@ function renderRedeem() {
       // 按目标位次把点名的位插回去：先排未点名的位（保持服务端原顺序），
       // 再按位次从小到大插入，先插的不会把后面目标位次挤乱。
       const inTier = list.filter(s => slotPrice(s) === price);
+      const tierDisc = packDiscountOf(inTier[0]);
       const row = inTier.filter(s => !(s.key in SLOT_ROW_POS));
       Object.keys(SLOT_ROW_POS)
         .filter(k => inTier.some(s => s.key === k))
         .sort((a, b) => SLOT_ROW_POS[a] - SLOT_ROW_POS[b])
         .forEach(k => row.splice(Math.min(SLOT_ROW_POS[k] - 1, row.length), 0, inTier.find(s => s.key === k)));
       return `<div class="calc-pill-tier">
-        <span class="calc-pill-tier-label">${price} 盏<br /><small>/ ${(inTier[0] && inTier[0].fixedPack) ? `${inTier[0].defaultDays || 30} 天` : (mode === 'view' ? '次曝光' : '次点击')}</small></span>
+        <span class="calc-pill-tier-label">${price} 盏<br /><small>/ ${(inTier[0] && inTier[0].fixedPack) ? `${inTier[0].defaultDays || 30} 天` : (mode === 'view' ? '次曝光' : '次点击')}</small>${discBadgeHtml(tierDisc)}${tierDisc ? `<span class="zm-was">原价 ${tierDisc.orig}</span>` : ''}</span>
         <div class="calc-pills">${row.map(pillOf).join('')}</div>
       </div>`;
     }).join('');
@@ -2045,7 +2096,9 @@ function renderRedeem() {
         </div>
       </div>`;
     }
-    // 页脚友链区徽章位（2026-12-01；12-03 示意图跟着实物改成左侧方形图标）：
+    // 页脚友链区徽章位（2026-12-01；12-03 示意图跟着实物改成左侧方形图标；
+    // 12-04 三块统一成「左侧方图 + 右侧眉标/品牌」：新集＝友链徽章原文 Featured on，
+    // CakeGrowth＝返利广告位「推广合作」，中间产品投放＝「作者自荐」）：
     // 友链徽章那一行的示意，底下两枚固定徽章 + 中间自己的自荐卡。
     // 放在兜底之前，别让它掉进详情弹窗那张图（踩过的坑）。
     if (cfg.key === 'footer-badge') {
@@ -2056,8 +2109,8 @@ function renderRedeem() {
         <div class="rp-fb-links"><i></i><i></i><i></i><i></i><i></i></div>
         <div class="rp-fb-row">
           <div class="rp-fb-fixed"><span class="rp-fb-mark">Featured on</span><b>新趣集</b></div>
-          <div class="rp-ad rp-ad-thumb">${rpFbIcon}<span class="rp-ad-txt"><span class="ico">${ic('promo')}</span> ${selWork ? rpWorkTitle : '你的作品'}</span></div>
-          <div class="rp-fb-fixed is-cf"><b>CakeGrowth</b></div>
+          <div class="rp-ad rp-ad-thumb">${rpFbIcon}<span class="rp-ad-txt"><span class="rp-fb-mark">作者自荐</span><b>${selWork ? rpWorkTitle : '你的作品'}</b></span></div>
+          <div class="rp-fb-fixed is-cf"><span class="rp-fb-mark">推广合作</span><b>CakeGrowth</b></div>
         </div>
       </div>`;
     }
@@ -2079,7 +2132,8 @@ function renderRedeem() {
     'detail': `↑ 作品卡出现在<b>详情弹窗右栏</b>，和作者名片同列，<br />PC 宽屏最多 ${rpDisp.detailSide || 3} 条竖排轮展；它只出现在<b>别人的</b>作品详情页，<br />投出去后用「我的投放 → 看效果」亲眼确认`,
     'list-first': '↑ 你的作品会以一张原生卡片出现在<br />首页作品列表的第一个位置',
     'discover-first': '↑ 你的作品会以一张原生卡片出现在<br />发现页作品网格的第一个位置',
-    'discover-lamp': '↑ 你的作品会以一张原生卡片出现在<b>发现页第二排的某一格</b>，<br />每次进页面随机落点；第一格有自荐卡时照样在第二排露出，<br />卡片不显示「自荐」标识，多位投放每次随机挑一条',
+    // 2026-12-04 站长：这位一次只随机展示 1 件作品（不像右栏能同屏多条），买前就把「曝光积累慢」讲清楚，免得作者误以为投了就一直露出
+    'discover-lamp': '↑ 你的作品会以一张原生卡片出现在<b>发现页第二排的某一格</b>，<br />每次进页面<b>只随机展示 1 件作品</b>，多人同投也只挑 1 条、浏览期间不切换；<br />同屏不会并排出现多条，<b>曝光积累会比较慢</b>，想快一点可以选右栏位；<br />第一格有自荐卡时照样露出，卡片不显示「自荐」标识',
     'mini-home-first': '↑ 你的作品会以一张原生卡片出现在<br />小程序首页作品流的第一个位置（独占）',
     'mini-bar': '↑ 作品卡出现在小程序酒馆顶部，<br />一次展示一条，多位投放时每次随机一条',
     'mini-rank-line': '↑ 一行文字出现在小程序榜单分段栏下方，<br />多位投放时每次随机展示一条（只投这一处）',
@@ -2092,7 +2146,7 @@ function renderRedeem() {
     'cr-side': `↑ 竖排卡在创作者页右栏，<br />PC 宽屏最多 ${rpDisp.crSide || 3} 条同屏`,
     'bar-post': `↑ 竖排卡在酒馆帖子详情页右栏，<br />读帖子的人兴趣最集中；PC 宽屏最多 ${rpDisp.barPostSide || 2} 条同屏`,
     'hero': '↑ 作品卡出现在<b>首页首屏右列</b>那叠轮播里，<br />和高光榜优秀作品、企业认证作品一起等概率轮展，<br />20 秒换一张，手机上这一块不显示',
-    'footer-badge': '↑ 你的作品卡出现在<b>页脚友链区</b>，和新趣集 / CakeGrowth 徽章并排，<br />全站每个页面拉到底都能看到；多位投放每次随机展示一条'
+    'footer-badge': '↑ 你的作品卡出现在<b>页脚友链区</b>，带「作者自荐」眉标，和新趣集 / CakeGrowth 徽章并排，<br />全站每个页面拉到底都能看到；多位投放每次随机展示一条'
   };
   const previewNoteHtml = PREVIEW_NOTE[cfg.key]
     || '↑ 广告展示在这里：上面这张图高亮的位置就是它的落点，<br />投出去后用「我的投放 → 看效果」亲眼确认';
@@ -2171,7 +2225,7 @@ function renderRedeem() {
         <div class="redeem-steps">
           <div class="redeem-sec">
             <!-- 2026-12-02：快捷档位已挪到上面「计费方式与档位」一行，这里只留期限和口径说明 -->
-            <div class="redeem-sec-head">投放期限<span>${cfg.fixedDays ? `固定 ${cfg.maxDays || 30} 天 · ${(cfg.showPacks || [])[0] || 0} 盏一档` : `默认 14 天 · 单价 ${showUnit}`}</span></div>
+            <div class="redeem-sec-head">投放期限<span>${cfg.fixedDays ? `固定 ${cfg.maxDays || 30} 天 · ${(cfg.showPacks || [])[0] || 0} 盏一档${unitDisc ? ` · ${unitDisc.label}（原价 ${unitDisc.orig} 盏）` : ''}` : `默认 14 天 · 单价 ${showUnit}`}</span></div>
             ${daysHtml}
             <p class="rmode-note">${modeNote}</p>
             <p class="rmode-note redeem-disclaimer"><b>灯火推广位为作者自荐，非站方背书。</b>卡片会显示作者署名，方便你辨认信息来源；发现违规内容可在作品页底部投诉。</p>
@@ -2494,7 +2548,7 @@ async function peekRedeem(slot, workId) {
   }
   if (slot === 'hero') {
     // 首屏叠层卡：带去首页首屏，把投放者自己的卡翻到最前面，别再误落进「详情位」兜底分支
-    if (location.pathname !== '/') navigate('/');
+    if (zmPath() !== '/') navigate('/');
     setTimeout(() => window.scrollTo({ top: 0, behavior: 'smooth' }), 60);
     if (window.innerWidth < 1024) {
       showToast('首屏叠层卡只在电脑宽屏显示；用电脑打开首页，首屏右列那叠卡里带「自荐」角标的就是你的');
@@ -2519,7 +2573,7 @@ async function peekRedeem(slot, workId) {
     return;
   }
   if (slot === 'list-first' || slot === 'mini-home-first') {
-    if (location.pathname !== '/') navigate('/');
+    if (zmPath() !== '/') navigate('/');
     window.scrollTo({ top: 0, behavior: 'smooth' });
     showToast(slot === 'list-first' ? '你的作品卡就在首页列表第一格' : '你的作品卡在小程序首页作品流第一格（网页上看不到，要在微信里打开小程序）');
     return;
@@ -2531,14 +2585,14 @@ async function peekRedeem(slot, workId) {
     return;
   }
   if (slot === 'footer-badge') {
-    // 页脚位全站每页都有：回首页直接拉到底，那排徽章旁边带「自荐」角标的就是自己的
-    if (location.pathname !== '/') navigate('/');
+    // 页脚位全站每页都有：回首页直接拉到底，那排徽章旁边带「作者自荐」眉标的就是自己的
+    if (zmPath() !== '/') navigate('/');
     setTimeout(() => {
       const f = document.querySelector('.site-footer');
       if (f) f.scrollIntoView({ block: 'end', behavior: 'smooth' });
       else window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
     }, 80);
-    showToast('你的作品卡在页面最底部友链区，和新趣集 / CakeGrowth 徽章并排（带「自荐」角标）');
+    showToast('你的作品卡在页面最底部友链区，和新趣集 / CakeGrowth 徽章并排（带「作者自荐」眉标）');
     return;
   }
   // 详情位：随机开一件别人的热门作品
@@ -3997,7 +4051,7 @@ async function openStats(mode) {
     </p>
     <p class="stats-tip stats-promo-tip">
       作品想被更多人看到？<a href="/guide" class="stats-promo-link">看外宣指南 →</a>
-      9 个适合发新品的地方，每个都配好了现成文案；也可以打开作品详情页点「外宣包」一键生成。
+      11 个适合发新品的地方，每个都配好了现成文案；也可以打开作品详情页点「外宣包」一键生成。
     </p>`;
 
   bindStatsLine(body);

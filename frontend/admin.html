@@ -410,6 +410,17 @@
     /* 名字 / 一句话介绍拆开展示：介绍小一号灰字，跟前台卡片口径一致 */
     .row-title .row-intro { font-weight:400; font-size:12px; color:var(--muted); }
     .row-meta { font-size:12px; color:var(--muted); }
+    /* 英文版折叠块（2026-12-03 /en）：与前台投稿表单同款，虚线框示意选填扩展项 */
+    .en-block { margin-top:10px; padding:10px 12px; border:1px dashed var(--border); border-radius:10px; }
+    .en-block .en-toggle-label { display:flex; align-items:center; gap:8px; font-size:13px; cursor:pointer; }
+    /* .field input 会给所有输入 100% 宽，这里把复选框收回原生尺寸，说明文字才不会被挤成两行 */
+    .en-block .en-toggle-label input[type="checkbox"] { flex:0 0 auto; width:15px; height:15px; min-width:0; padding:0; margin:0; border:0; background:none; accent-color:var(--primary); cursor:pointer; }
+    .en-block .en-toggle-sub { color:var(--muted); font-size:12px; }
+    .en-block [hidden] { display:none; }
+    .en-block > div { display:grid; gap:6px; margin-top:10px; }
+    .en-block > div label { font-size:12px; color:var(--muted); }
+    .en-block input[type="text"],
+    .en-block textarea { width:100%; box-sizing:border-box; font-size:13px; line-height:1.6; padding:8px 10px; border:1px solid var(--border); border-radius:8px; background:var(--card); color:var(--text); font-family:inherit; resize:vertical; }
     /* 本周精选标签胶囊：与前台 style.css 的 .feat-reason 同一套值（含自动角标配色） */
     .feat-reason { flex:none; font-size:10px; font-weight:600; line-height:1;
       padding:3px 6px; border-radius:5px; white-space:nowrap; border:1px solid transparent; }
@@ -1792,6 +1803,19 @@
             <textarea name="prompt" rows="4" maxlength="3000"
                       placeholder="介绍一下：做什么用的、怎么体验、有什么亮点（支持 Markdown，切到「预览」看效果）"></textarea>
             <div class="md-preview" id="adminMdPreview" hidden></div>
+            <!-- 英文版内容（2026-12-03 /en）：与前台投稿表单同口径——checkbox 默认不选，勾了展开；
+                 三栏值随 FormData 自动带上（FormData(workForm) 收全部 named 控件），没填传空串 -->
+            <div class="en-block">
+              <label class="en-toggle-label"><input type="checkbox" name="enToggle" id="adminEnToggle" /> 提供英文版<span class="en-toggle-sub">（英文页展示与海外搜索用，选填）</span></label>
+              <div id="adminEnFields" hidden>
+                <label>英文标题</label>
+                <input type="text" name="titleEn" maxlength="100" placeholder="English title" />
+                <label>英文摘要</label>
+                <input type="text" name="summaryEn" maxlength="200" placeholder="One-line English summary" />
+                <label>英文介绍</label>
+                <textarea name="introEn" rows="3" maxlength="3000" placeholder="English introduction (Markdown supported)"></textarea>
+              </div>
+            </div>
           </div>
           <p class="ai-write-row">
             <button type="button" class="ai-write-btn" id="adminAiIntro"><span aria-hidden="true">✦</span> AI 帮写</button>
@@ -6833,6 +6857,29 @@
     // ---- 新建 / 编辑弹窗 ----
     const editorMask = $('editorMask');
     const workForm = $('workForm');
+    // 英文版折叠块（2026-12-03 /en）：checkbox 勾选才展开；回填/复位统一走 helper
+    const adminEnToggleEl = $('adminEnToggle');
+    const adminEnFieldsEl = $('adminEnFields');
+    if (adminEnToggleEl && adminEnFieldsEl) {
+      adminEnToggleEl.addEventListener('change', () => { adminEnFieldsEl.hidden = !adminEnToggleEl.checked; });
+    }
+    // 回填：w 里带任一英文字段就勾选展开；全空复位收起
+    function adminFillEnFields(src) {
+      if (!adminEnToggleEl || !adminEnFieldsEl) return;
+      const v = k => String((src && src[k]) || '').trim();
+      const has = v('titleEn') || v('summaryEn') || v('introEn');
+      adminEnToggleEl.checked = !!has;
+      adminEnFieldsEl.hidden = !has;
+      const set = (n, val) => { const el = workForm.elements[n]; if (el) el.value = val; };
+      set('titleEn', v('titleEn')); set('summaryEn', v('summaryEn')); set('introEn', v('introEn'));
+    }
+    function adminResetEnFields() {
+      if (!adminEnToggleEl || !adminEnFieldsEl) return;
+      adminEnToggleEl.checked = false;
+      adminEnFieldsEl.hidden = true;
+      const set = (n) => { const el = workForm.elements[n]; if (el) el.value = ''; };
+      set('titleEn'); set('summaryEn'); set('introEn');
+    }
 
     // 名字上限（2026-11-13 站长改）：最长 20，汉字/全角算 2、其他算 1。
     // HTML maxlength 只数字符、数不了宽度，输入框上已去掉 maxlength，改由这里在输入时截断；
@@ -8168,6 +8215,8 @@
       editingId = id || null;
       if (!id) inviteEditingRegId = null;   // 新建作品不算编辑登记册条目
       workForm.reset();
+      // 英文版折叠块一起归零（2026-12-03 /en）：form.reset 只清值，展开态要手动收起
+      adminResetEnFields();
       // 按形态的链接框是 JS 动态渲染的，不受 form.reset() 管；先塞空值，
       // 让随后 adminSetTypes/restoreDraft 的渲染不会把上一件作品的链接带进新建表单
       adminPendingLinkValues = {};
@@ -8238,6 +8287,8 @@
           adminRenderLinkInputs();
         }
         workForm.prompt.value = w.intro || '';
+        // 英文版内容回填（2026-12-03 /en）：存过英文就展开勾上，没存保持默认收起
+        adminFillEnFields(w);
         existingCover = w.image || '';
         existingQr = w.qrcode || '';
         // 老数据里若把封面也写进了 images（历史遗留），过滤掉，避免同一张图在列表里出现两次
@@ -8316,6 +8367,10 @@
           claimBonusPoints: workForm.claimBonusPoints ? workForm.claimBonusPoints.value : '',
           claimBonusReason: workForm.claimBonusReason ? workForm.claimBonusReason.value : '',
           prompt: workForm.prompt.value, site: workForm.site.value,
+          // 英文版内容（2026-12-03 /en）：后台草稿也存全，续填不丢
+          titleEn: (workForm.elements.titleEn ? workForm.elements.titleEn.value : ''),
+          summaryEn: (workForm.elements.summaryEn ? workForm.elements.summaryEn.value : ''),
+          introEn: (workForm.elements.introEn ? workForm.elements.introEn.value : ''),
           keywordsText: ($('workKeywords') ? $('workKeywords').value : ''),
           // 阶段 / 完成度 / 预计上线 + 一眼看懂五件套：后台草稿也要存全，
           // 不然关掉弹窗再打开，前台填过的这块白填
@@ -8361,6 +8416,7 @@
         }
         adminRenderLinkInputs();
         workForm.prompt.value = d.prompt || '';
+        adminFillEnFields(d);   // 后台草稿里的英文版内容一并恢复（老草稿无字段，全空收起）
         // 阶段 / 完成度 / 预计上线 + 一眼看懂五件套（老草稿没有这些键 → 走默认值）
         setFormRadio('stage', ['live', 'reviewing', 'wip'].includes(d.stage) ? d.stage : 'live');
         if ($('adminProgressRange')) $('adminProgressRange').value = d.progress || 40;

@@ -201,13 +201,16 @@ function isLikedNow(w) {
   try { return localStorage.getItem('liked:' + w.id) === '1'; } catch { return false; }
 }
 
-// ---------- 卡片操作：一颗 ✦，hover 散开五件事（2026-11-15 站长要的） ----------
-// 封面上只留一颗按钮；鼠标靠近这颗 ✦（触屏点这颗）时，五个动作沿四分之一圆弧扇出：
-// 分享 / 点赞 / 收藏 / 送灯火 / 屏蔽。收起来时全部缩回那颗按钮里、opacity 归零。
+// ---------- 卡片操作：一颗 ✦，hover 散开四件事（2026-11-15 站长要的；2026-12-04 下掉送灯火） ----------
+// 封面上只留一颗按钮；鼠标靠近这颗 ✦（触屏点这颗）时，四个动作沿四分之一圆弧扇出：
+// 分享 / 点赞 / 收藏 / 屏蔽。收起来时全部缩回那颗按钮里、opacity 归零。
+// 2026-12-04：站长嫌互动入口太多，送灯火全站下掉（线上 24 笔广告代送里 23 笔是站长侧，
+// 真实外部仅 1 笔）。服务端接口和历史打赏数据都留着；要恢复把 ca-lamp 加回 acts 即可，
+// 扇面按颗数自动铺档，不用改 CSS。
 //
 // 位置不在 JS 里算：每颗只拿一个序号 --i，角度 = 起角 + i × 间隔，全在 CSS 里算；
 // 半径 --r 和直径 --sz 按卡片宽度（cqw）自适应，窄卡自动收小。
-// 动作数量是会变的（自己的作品没有屏蔽/送灯火，预告中、审核中的作品没有赞/收藏），
+// 动作数量是会变的（自己的作品没有屏蔽，预告中、审核中的作品没有赞/收藏），
 // 所以用的是「固定弦长」而不是「固定弧长」：几颗就铺几档，5 颗正好铺满四分之一弧，
 // 3 颗就收成一小把 —— 颗距始终一样，不会出现「少两颗就散成三颗孤零零的球」。
 // 发现页的作品对比：勾选态只放在这里，地址栏用 ?compare= 同步（replaceState，不重跑 route）。
@@ -226,15 +229,14 @@ function cardActionsHtml(w) {
   const mk = (cls, attrs, ico, tip) =>
     ({ cls, attrs, ico, tip });
   const acts = [];
-  // 顺序：分享 → 点赞 → 收藏 → 送灯火 → 屏蔽（--i 是扇面序号：第一颗从正上方起，沿弧往左铺到最左端）
+  // 顺序：分享 → 点赞 → 收藏 → 屏蔽（--i 是扇面序号：第一颗从正上方起，沿弧往左铺到最左端）
+  // 2026-12-04：ca-lamp（送灯火）整颗移除，见本文件顶部说明
   acts.push(mk('ca-share', `data-share-work="${w.id}" aria-label="分享"`, ic('sharecard'), '分享'));
   if (!coming) {
     acts.push(mk('ca-like' + (liked ? ' active' : ''), `data-likework="${w.id}" aria-label="点赞"`, ic('heart'), liked ? '取消赞' : '点赞'));
     acts.push(mk('ca-fav' + (faved ? ' active' : ''), `data-fav="${w.id}" aria-label="收藏"`, ic('fav'), faved ? '已收藏' : '收藏'));
   }
   if (!w.owned) {
-    // 送灯火放在屏蔽之前：屏蔽是「最后一下、最不想被误点」的那颗，压在最外端
-    acts.push(mk('ca-lamp', `data-tipwork="${w.id}" aria-label="送灯火"`, ic('lamp'), '送灯火'));
     // 屏蔽：只对自己生效，图标收在扇面里不再常驻封面（免得误触）
     acts.push(mk('ca-block', `data-blockwork="${w.id}" data-bw-title="${escapeHtml(w.title)}" aria-label="屏蔽这个作品"`, ic('block'), '屏蔽'));
   }
@@ -243,7 +245,7 @@ function cardActionsHtml(w) {
   ).join('');
   return `<div class="card-actions">
         <span class="ca-glow" aria-hidden="true"></span>
-        <button type="button" class="ca-trigger" aria-label="分享、点赞、收藏、送灯火、屏蔽" aria-expanded="false" title="分享 · 点赞 · 收藏 · 送灯火 · 屏蔽"><span class="ca-spark">${ic('sparkle')}</span><span class="ca-dot" aria-hidden="true"></span></button>
+        <button type="button" class="ca-trigger" aria-label="分享、点赞、收藏、屏蔽" aria-expanded="false" title="分享 · 点赞 · 收藏 · 屏蔽"><span class="ca-spark">${ic('sparkle')}</span><span class="ca-dot" aria-hidden="true"></span></button>
         ${items}
       </div>`;
 }
@@ -586,6 +588,8 @@ function bindCardNode(el) {
   });
   // 送灯火：卡片上直接送（2026-11-15）。面板里的文案（转给作者 / 记在作品上）要 `claimed`
   // 这类只有详情接口才给的字段，所以先按 id 拉一份完整作品，再交给详情那套面板 —— 不打开详情弹窗。
+  // 2026-12-04 入口已下掉（扇面不再生成 ca-lamp）：这段绑定留着不删，历史卡片若还带着
+  // data-tipwork 仍能点、也方便将来回滚；没有匹配节点时 forEach 天然空转，无副作用。
   el.querySelectorAll('[data-tipwork]').forEach(btn => {
     btn.addEventListener('click', e => {
       e.stopPropagation();
@@ -841,7 +845,7 @@ async function undoBlockWork(id) {
     renderAuthBox();
     showToast('已恢复显示', undefined, 'ok');
     // 撤销要把刚摘掉的卡片放回来，重新拉一遍当前列表最省事
-    if (location.pathname.startsWith('/w/')) route();
+    if (zmPath().startsWith('/w/')) route();
     else loadWorks(true);
   } catch (err) {
     showToast(err.message || '恢复失败，去「屏蔽管理」里试试', undefined, 'err');
@@ -890,7 +894,7 @@ async function loadCategories() {
   } catch { /* 统计失败不影响筛选 */ }
   await loadScenes();   // 场景选项与计数（失败就是空数组：筛选条少一项，其余照常）
   renderFilters();
-  if (location.pathname === '/rank' && !isH5View()) {   // 榜单下拉的数字与图标/选项补齐
+  if (zmPath() === '/rank' && !isH5View()) {   // 榜单下拉的数字与图标/选项补齐
     renderRankTypePanel();
     renderRankCatPanel();
   }
@@ -1239,13 +1243,16 @@ function adHtml(a, opts) {
   const newTab = !isBrand && !adWorkId;
   // 自荐位必须露出作者署名（《互联网广告可识别性执法指南》第八条）：运营广告没有作者，留空不渲染。
   const adAuthor = a.source === 'redeem' ? (a.authorName || (a.work && a.work.authorName) || '') : '';
+  // 2026-12-04 站长：页脚徽章位里的产品投放，角标写成「作者自荐」——比单写「自荐」更清楚，
+  // 也和旁边 CakeGrowth 的「推广合作」眉标成套。其他位保持原「自荐 / 广告」口径不动。
+  const badgeText = a.source === 'redeem' ? (footerIcon ? '作者自荐' : '自荐') : '广告';
   return `<div class="ad-card-wrap">
     <a class="ad-card${hasImg ? ' has-img' : ''}${isText ? ' ad-text-card' : ''}${compact ? ' ad-compact' : ''}" href="${escapeHtml(a.url)}"
       ${newTab ? 'target="_blank" ' : ''}rel="noopener nofollow sponsored" data-ad="${escapeHtml(a.id)}"${adWorkId ? ` data-ad-work="${escapeHtml(adWorkId)}"` : ''}>
       ${img}
       <span class="ad-body">
         ${iconHtml}
-        <span class="ad-badge${a.source === 'redeem' ? ' is-redeem' : ''}">${a.source === 'redeem' ? '自荐' : '广告'}</span>
+        <span class="ad-badge${a.source === 'redeem' ? ' is-redeem' : ''}">${badgeText}</span>
         ${a.title ? `<b class="ad-title">${escapeHtml(a.title)}</b>` : ''}
         ${adAuthor ? `<span class="ad-author">作者 ${escapeHtml(adAuthor)}</span>` : ''}
         ${a.desc ? `<span class="ad-desc">${escapeHtml(a.desc)}</span>` : ''}
@@ -1705,7 +1712,7 @@ function renderAdSlot(el, slot, opts = {}) {
 function renderAllAdSlots() {
   // 招商页本身就是来卖广告位的：页脚通栏在这里不渲染。
   // 否则一边报价卖位置、一边在底部挂「这块位置还空着」的招租卡，自己拆自己台。
-  const onSalesPage = location.pathname === '/ads';
+  const onSalesPage = zmPath() === '/ads';
   document.querySelectorAll('[data-ad-slot]').forEach(el => {
     if (onSalesPage && el.dataset.adSlot === 'footer') return;
     renderAdSlot(el, el.dataset.adSlot);
@@ -2264,7 +2271,7 @@ document.addEventListener('click', e => {
 document.addEventListener('click', e => {
   const a = e.target.closest && e.target.closest('#seoContent a[data-act]');
   if (!a) return;
-  const m = location.pathname.match(/^\/w\/([A-Za-z0-9_-]+)/);
+  const m = zmPath().match(/^\/w\/([A-Za-z0-9_-]+)/);
   if (m) trackAction(m[1], a.dataset.act, a.dataset.atype);
 }, true);
 
