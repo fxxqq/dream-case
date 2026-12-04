@@ -713,6 +713,14 @@ async function openWork(id, push = true, opts = {}) {
       pkBtn.style.display = w.owned ? '' : 'none';
       pkBtn.onclick = w.owned ? () => openPromoKit(w) : null;
     }
+    // 作品档案页（2026-12-04）：跟「外宣包」相邻但不受作者限制——档案是公开的证明页，
+    // 浏览者也能打开、顺手复制嵌入卡贴到自己站上，双向导流的入口本来就该对所有人开。
+    // 新标签页打开：档案页是整页 SSR，当前详情弹窗留着别关，方便对照。
+    const caseBtn = $('casePageBtn');
+    if (caseBtn) {
+      caseBtn.style.display = '';
+      caseBtn.onclick = () => window.open('/case/' + encodeURIComponent(w.id), '_blank', 'noopener');
+    }
 
     const qrBox = $('detailQrBox');
     const qrZoomBtn = $('qrZoom');

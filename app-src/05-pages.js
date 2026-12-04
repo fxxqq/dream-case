@@ -2910,8 +2910,10 @@ function route() {
   const isEnPage = path === '/en' || path === '/en/column';
   // 品牌橱窗页：企业合作内容的落地页，标题由服务端按品牌写好，SPA 不覆盖
   const isBrandPage = path.startsWith('/brand/');
+  // 作品档案页（2026-12-04）：整页 SSR，服务端已按作品写好标题与内容，SPA 只藏首页、不覆盖标题
+  const isCasePage = path.startsWith('/case/');
   const isStaticPage = isChronicle || isColumn || isEnPage || isBrandPage || path === '/about' || path === '/rules' || path === '/install' || path === '/invite' || path === '/ads' || path === '/enterprise' || path === '/open' || path === '/app'
-    || path === '/alipay/pay' || path === '/alipay/return';   // 支付宝网页支付：付款页与同步回跳结果页，整页 SSR，别被 SPA 当垃圾删掉
+    || path === '/alipay/pay' || path === '/alipay/return' || isCasePage;   // 支付宝网页支付：付款页与同步回跳结果页，整页 SSR，别被 SPA 当垃圾删掉
   document.body.classList.toggle('on-work', isWorkPage);
   document.body.classList.toggle('on-bar-post', isBarPost);
   if (wasBarPost && !isBarPost) {
@@ -2930,8 +2932,9 @@ function route() {
       seoEl.style.display = '';
       $('homeView').style.display = 'none';
       // 品牌橱窗页的 title 由服务端按品牌生成（「品牌名 · 一句话 - 品牌橱窗」），这里别覆盖成「作品规范」；
-      // 英文面（/en、/en/column）的 title 也是服务端按英文生成的，同样跳过
-      if (!isBrandPage && !isEnPage) setTitle(isChronicle ? '造梦编年史'
+      // 英文面（/en、/en/column）的 title 也是服务端按英文生成的，同样跳过；
+      // /case/ 档案页标题带作品名，也是服务端写好的，别覆盖成通用静态页标题
+      if (!isBrandPage && !isEnPage && !isCasePage) setTitle(isChronicle ? '造梦编年史'
         : isColumn ? '精选专栏'
         : (path === '/install' ? '安装到桌面'
         : path === '/ads' ? '投放合作'

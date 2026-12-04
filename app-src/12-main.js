@@ -29,7 +29,8 @@ async function init() {
   // 作品详情页 /w/ 除外（完整页面模式要展示它，route 里再处理）；编年史 /chronicle、作品规范 /rules、
   // 安装页 /install、邀请页 /invite、精选专栏 /column 整页靠它渲染，也保留
   // 注意：这里和 route() 里的 isStaticPage 是两份判断，改路由时两处要同步
-  const keepSeo = zmPath().startsWith('/w/') ||
+  // /case/ 作品档案页（2026-12-04）：整页 SSR，给作者截图 / 嵌入用；漏了会被当垃圾删掉只剩空首页
+  const keepSeo = zmPath().startsWith('/w/') || zmPath().startsWith('/case/') ||
     zmPath() === '/chronicle' || zmPath() === '/about' || zmPath() === '/rules' || zmPath() === '/install' || zmPath() === '/invite' ||
     zmPath() === '/ads' ||
     zmPath() === '/enterprise' ||   // 企业产品入驻页：同样整页 SSR

@@ -198,7 +198,7 @@ html[data-page="tasks"] #tasksView { display: block !important; }
 html[data-page="author"] #creatorCard { display: none !important; }
 
 @media (min-width: 901px) {
-  html[data-page="author"] #authorBody { grid-template-columns: minmax(0, 1fr) 272px; }
+  html[data-page="author"] #authorBody { grid-template-columns: minmax(0, 1fr) 300px; }
   html[data-page="author"] #authorSide { display: block !important; }
   html[data-page="author"] #authorSideSkel { display: block !important; }
 }
@@ -6016,13 +6016,13 @@ body.on-work #detailModal .modal.detail.is-mobile .gal-arrow { top: var(--gal-ar
    窄屏时收到作品上方——移动端没有右栏，放底部等于看不见 */
 .author-body {
   display: grid; grid-template-columns: minmax(0, 1fr);
-  gap: 20px; align-items: start;
+  gap: 24px; align-items: start;   /* 2026-12-04 与榜单/首页双栏列间距统一 24px，左栏宽度对齐 */
 }
-.author-body.has-side { grid-template-columns: minmax(0, 1fr) 272px; }
+.author-body.has-side { grid-template-columns: minmax(0, 1fr) 300px; }
 .author-left { min-width: 0; }
 .author-side { position: sticky; top: 84px; margin-top: 32px; }   /* 32px = 档案卡的 margin-top，顶对齐 */
 
-/* 右栏加载占位（2026-11-14）：加载中先占住 272px 那一列，别让档案卡按整页宽先画一遍。
+/* 右栏加载占位（2026-11-14 建，12-04 跟随右栏 272→300）：加载中先占住 300px 那一列，别让档案卡按整页宽先画一遍。
    高度取右栏两张卡的大致位置（作品数据卡 + 勋章卡），回填时上下不跳。
    纯灰块 + 一条循环的光带，比转圈安静；手机没有右栏，直接不显示 */
 .author-side-skel {
@@ -18330,6 +18330,9 @@ html[data-theme="jade"] {
   width: 1px; height: 24px; flex-shrink: 0; align-self: center;
   background: rgba(30, 34, 70, .12);
 }
+/* 2026-12-04 站长截图反馈「挤」：原来竖线两侧只有 filter-bar 的 14px gap，
+   排序组和筛选容器几乎贴着；左右各加 6px，两段之间留出呼吸位，仍在一行内、不换行。 */
+.filter-bar .bar-sep { margin: 0 6px; }
 @media (max-width: 1120px) {
   .filter-bar .bar-sep { display: none; }
 }
@@ -18443,7 +18446,7 @@ html[data-theme="jade"] {
 .alog-card.alog-empty .btn-primary { margin-top: 14px; }
 
 /* 12-03 17:08 写作入口整卡挪到主页右栏（站长补图的那张卡）：居中铅笔 + 一句话标题 + 一行说明 + 主色按钮。
-   右栏只有 272px，字号和留白都收一档；访客态 JS 直接 display:none，不留空卡。 */
+   右栏收在 300px（12-04 全站双栏拉齐，原 272px），字号和留白仍收一档；访客态 JS 直接 display:none，不留空卡。 */
 .alog-side-card {
   margin-top: 14px; padding: 20px 16px 18px; text-align: center;
   background: var(--tk98); border: 1px dashed var(--tk86); border-radius: 16px;
@@ -19541,6 +19544,16 @@ body.on-work #detailModal .dc-identity .detail-stats {
 .hero .hero-hot .hh-badge.is-hot { color: #d8434f; background: rgba(216, 67, 79, .10); }
 .hero .hero-hot .hh-badge.is-new { color: #0d9463; background: rgba(13, 148, 99, .12); }
 /* ========== 降噪补丁结束 ========== */
+/* 2026-12-04 二次反馈：降噪后词条「字号偏小、颜色偏淡」，存在感不够。
+   只调词条自身——字号 11.5→12、字重加到 600、底色 6%→12%；不恢复描边/阴影/实底圆点，
+   那正是上一轮判定为噪音的东西。字号只给 .hero-hot-word 单独加，不动 .hero-hot 容器
+   的 font-size / min-height（那两处是 12-04 压低补丁按 em 算好的，改了会顶动下方内容）。 */
+.hero .hero-hot-word {
+  font-size: 12px; font-weight: 600;
+  background: rgba(var(--tk68-rgb), .12);
+}
+.hero .hero-hot-word:hover { background: rgba(var(--tk68-rgb), .2); }
+.hero .hero-hot .hh-badge { font-size: 10px; font-weight: 600; }
 
 /* ========== 2026-12-04 首屏 hero 整体压低（纯间距，不动字号/内容/结构）==========
    背景：站长觉得首屏太高。实测桌面 hero 417px：右侧叠层卡容器 388px 是主撑高，
@@ -19567,7 +19580,7 @@ body.on-work #detailModal .dc-identity .detail-stats {
    手机 ≤640 整块隐藏的规则在原媒体查询里，不用动。
    结构（index.html）：#homeView > .home-main-layout > [.home-feat-side 精选 | .home-main-col 广告+筛选+列表] */
 @media (min-width: 1024px) {
-  .home-main-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
+  .home-main-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; align-items: start; }   /* 12-04 列间距 20→24，与榜单/作者/创作者页左栏同宽 */
   .home-main-col { grid-column: 1; grid-row: 1; min-width: 0; }
   .home-feat-side { grid-column: 2; grid-row: 1; min-width: 0; margin-top: 40px; }
   /* 精选榜单空了（站长后台清空 / 没有候选）时右栏不占位：列表自动回到单栏全宽 */

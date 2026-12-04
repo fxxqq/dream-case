@@ -2392,6 +2392,7 @@ function renderJournalRack() {
 
 // ---------- 期刊邮件订阅框（2026-12-02，12-04 加刊种选择） ----------
 // 榜单右栏 + /journals 独立页共用一份样式口径；周刊 / 月刊 / 两个一起，用户自选。
+// 12-04 站长定：默认就是两个一起，刊种按钮按默认项打头，别把人往单订上带。
 // 新邮箱走双重确认；已确认的邮箱改刊种服务端直接生效、不再发信——提示必须分开写，
 // 12-04 站长反馈的「已经订过还显示确认邮件已发出、又收不到」就是以前一律套同一句话的锅。
 const journalSubState = { email: '', freq: 'both', busy: false, status: '' };
@@ -2408,7 +2409,7 @@ function journalSubHtml() {
   const tip = s.status && tips[s.status]
     ? `<i class="jrn-sub-tip is-ok">${tips[s.status]}</i>`
     : '<i class="jrn-sub-tip">每周一寄周榜 · 每月 1 日寄月榜，随时可退订</i>';
-  const freqs = [['week', '周刊'], ['month', '月刊'], ['both', '周刊+月刊']]
+  const freqs = [['both', '周刊+月刊'], ['week', '周刊'], ['month', '月刊']]
     .map(([v, t]) => `<label class="jrn-sub-freq-item"><input type="radio" name="jsubFreq" value="${v}" ${s.freq === v ? 'checked' : ''} /><span>${t}</span></label>`).join('');
   return `<div class="jrn-subscribe">
     <div class="jrn-sub-head"><b>订阅星梦期刊</b><span>自选刊种</span></div>

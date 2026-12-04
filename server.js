@@ -8698,7 +8698,9 @@ function cardDigest(s, max = 22) {
 }
 
 // 本周精选卡的一句话简介：只取第一句（收在 。！？；），首句太长退到逗号；
-// 上限 42 字（精选卡灰字两行放得下，44 字实测还会切掉两个字），不补「…」——半句加省略号还是半句。
+// 上限 42 字（精选卡灰字两行放得下，44 字实测还会切掉两个字）。
+// 2026-12-04 站长截图反馈：首屏叠层卡的简介断成「Skillry 是一个面向 Claude Code、Codex」，
+// 并列列举被顿号切断，读着像句子没写完/词重复。顿号只分隔并列词、不是句子边界，不能当断点。
 function featLineDigest(s, max = 42) {
   const plain = String(s || '').replace(/\s+/g, ' ').trim();
   if (!plain) return '';
@@ -8707,9 +8709,15 @@ function featLineDigest(s, max = 42) {
   const head = chars.slice(0, max).join('');
   const firstStop = plain.search(/[。！？!?；;]/);
   if (firstStop >= 8 && firstStop + 1 <= max) return plain.slice(0, firstStop + 1).trim();
-  const clause = Math.max(head.lastIndexOf('，'), head.lastIndexOf(','), head.lastIndexOf('、'));
+  // 只认逗号：顿号断会把「A、B、C 等」截成「A、B」，是最像 bug 的那种残句
+  const clause = Math.max(head.lastIndexOf('，'), head.lastIndexOf(','));
   if (clause >= 10) return chars.slice(0, clause).join('').trim();
-  return head.replace(/[，,。.、：:；;\s]+$/, '').trim();
+  // 没有句子边界时硬截，但退到最近的空格 / 顿号，别把英文单词切两半；
+  // 末尾补「…」明示这是摘要——原来不补，半截句子看着就是显示错误。
+  let cut = head;
+  const breakAt = Math.max(cut.lastIndexOf(' '), cut.lastIndexOf('、'));
+  if (breakAt >= 18) cut = cut.slice(0, breakAt);   // 退太多就宁可硬截，别只剩几个字
+  return cut.replace(/[\s，,。.、：:；;]+$/, '').trim() + '…';
 }
 
 // 只返回对外的字段（user 传入时附加 owned 标记）
@@ -18270,7 +18278,9 @@ function createRedeemCore(user, body, opts) {
   promoteQueued(slot);   // 独占位：先看有没有排队的人该接上
 
   const mine = redemptions.filter(r => r.userId === user.id);
-  const myActive = mine.filter(r => r.status === 'active');
+  // 2026-12-04 修：站长代投（comp）不占作者「同时最多 N 条在投」的名额，跟 31246 行的设计注释对齐。
+  // 此前把 comp 单也计入 active，作者自己只投了 3 条就被 5 条上限拦下（站长本人号实测）。
+  const myActive = mine.filter(r => r.status === 'active' && !r.comp);
   const myQueuedHere = mine.filter(r => r.status === 'queued' && r.slot === slot);
   const myActiveHere = myActive.filter(r => r.slot === slot);
   if (cfg.exclusive && (myActiveHere.length >= cfg.maxActive || myQueuedHere.length >= cfg.maxQueued)) {
@@ -18638,7 +18648,8 @@ app.post('/api/xpay/order', async (req, res) => {
     expireRedemptions();
     const mine = redemptions.filter(r => r.userId === user.id);
     const cfg = redeemCfg(g.slot);
-    if (mine.filter(r => r.status === 'active').length >= cfg.maxActive) {
+    // 2026-12-04 修：跟上方的灯火下单计数同口径，站长代投（comp）不占名额
+    if (mine.filter(r => r.status === 'active' && !r.comp).length >= cfg.maxActive) {
       return res.status(400).json({ error: `同时最多 ${cfg.maxActive} 条投放，先等其中一条投完或撤下再来` });
     }
     if (mine.some(r => (r.status === 'active' || r.status === 'queued') && r.workId === work.id && r.slot === g.slot)) {
@@ -33880,6 +33891,140 @@ app.get('/w/:id', (req, res) => {
   }
 
   sendHtml(res, shell(headHtml, seo.workArticle(base, ssrWork, trail, withAuthorNames(related), { full: fullPage, moreByAuthor: withAuthorNames(moreByAuthor) })));
+});
+
+// 作品档案页（/case/:id，2026-12-04）：给作者「展示 + 证明 + 分发」用的公开证明页。
+// 为什么另开一页而不是塞进 /w/:id 详情：详情页是 SPA 弹窗、带一整屏站内导航，截图和贴到
+// 官网/GitHub 都太重；档案页只有作品本身的可公开数据 + 一段可复制的嵌入代码，自包含、好截图。
+// 数据全部现算自既有来源（works.json / 互动账本 / 期刊定稿档案），不新造指标、不落新文件。
+// 收录口径跟 /w/:id 一致：noindex,follow + canonical 指回详情页——这是同一件作品的另一个视图，
+// 425 件作品各多一页全索引会再次踩 AdSense「规模化低价值内容」的拒审点（12-03 B 方案）。
+// 嵌入方式不用 iframe：站点 CSP frame-ancestors 只放 self + Google，第三方套不了；
+// 改给一段自包含 HTML（内联样式 + 回链），作者贴到任意网站/GitHub README 都能显示。
+app.get('/case/:id', (req, res) => {
+  const base = seo.baseUrl(req);
+  const raw = works.find(x => x.id === req.params.id);
+  const deny = () => {
+    const headHtml = seo.head({
+      title: `页面不存在 - ${seo.SITE_NAME}`,
+      description: '该作品可能已下架或未通过审核。',
+      canonical: base + '/', noindex: true
+    });
+    return sendHtml(res, shell(headHtml, notFoundBlock(base)), 404);
+  };
+  if (!raw || !isPublished(raw)) return deny();
+  const viewer = currentUser(req);
+  const isOwner = !!(viewer && raw.userId && viewer.id === raw.userId);
+  if ((!isVisible(raw) || raw.hidden) && !isAdmin(req) && !isOwner) return deny();
+
+  const w = publicWork(raw, viewer);
+  // 去重访客跟详情接口 viewsUv 同源（workPvUv 按账号/本机/设备去重），别另算一套。
+  const uv = workPvUv(raw.id, 36500).uv;
+  // 星梦期刊上榜：定稿档案 data/journals.json 的 list 逐条带 rank，统计上榜次数与最好名次。
+  // 不用「精选次数」——featured 只存当前状态、没有历史存档，硬算就是编指标。
+  let journalTimes = 0, journalBest = 0;
+  for (const t of ['week', 'month']) {
+    for (const key of Object.keys(journals[t] || {})) {
+      const iss = journals[t][key];
+      for (const it of (Array.isArray(iss.list) ? iss.list : [])) {
+        if (it.id !== raw.id) continue;
+        journalTimes++;
+        const r = Number(it.rank) || 0;
+        if (r > 0 && (!journalBest || r < journalBest)) journalBest = r;
+      }
+    }
+  }
+
+  const caseUrl = base + '/case/' + encodeURIComponent(raw.id);
+  const detailUrl = base + '/w/' + encodeURIComponent(raw.id);
+  // 嵌入卡里的封面必须绝对地址：相对 /uploads/... 贴到别人站上会指向对方域名。站外图原样。
+  const thumbSrc = String(w.thumb || w.image || '');
+  const absThumb = thumbSrc.indexOf('/uploads/') === 0
+    ? seo.absolute(base, thumbSrc)
+    : (thumbSrc ? thumbSrc : seo.absolute(base, '/logo.svg'));
+  const embedName = w.titleName || w.title;
+  const embedTag = w.titleTag || '';
+  // 眉标只说「我的作品 / 造梦橱窗」——作者自述型，不暗示被本站收录或背书（12-04 徽章口径）。
+  const embedHtml = `<a href="${caseUrl}" style="display:inline-flex;align-items:center;gap:10px;padding:10px 14px;border:1px solid #e5e8ec;border-radius:10px;background:#fff;text-decoration:none;font:14px/1.5 -apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif;color:#1f2329;box-shadow:0 1px 3px rgba(0,0,0,.05)">
+  <img src="${absThumb}" alt="" width="40" height="40" style="width:40px;height:40px;border-radius:8px;object-fit:cover;display:block;flex:none">
+  <span style="display:flex;flex-direction:column;gap:2px;min-width:0">
+    <span style="font-size:11px;color:#8a9099">我的作品 · 造梦橱窗</span>
+    <span style="font-weight:600;color:#1f2329">${seo.esc(embedName + (embedTag ? ' ' + embedTag : ''))}</span>
+  </span>
+</a>`;
+
+  const headHtml = seo.head({
+    title: `${w.title} · 作品档案 - ${seo.SITE_NAME}`,
+    description: truncateText(`${w.title} 的公开作品档案：${w.introText || '独立开发者作品'}。被 ${uv} 人看过，获赞 ${w.likes}，收藏 ${w.favs}。`, 150),
+    canonical: detailUrl,
+    type: 'website',
+    noindex: 'follow'
+  });
+
+  // 页内样式只服务这一页，不进 style.css——那一线只能走 --hunks 补丁，整文件覆盖会冲掉线上压缩版。
+  const block = `<div id="seoContent" class="seo-wrap case-page">
+  <style>
+  .case-page .case-head{display:flex;gap:16px;align-items:flex-start;padding:30px 0 18px}
+  .case-page .case-cover{width:76px;height:76px;flex:none;border-radius:12px;object-fit:cover;background:#f2f3f5}
+  .case-page .case-tt{font-size:22px;font-weight:700;margin:0 0 6px;line-height:1.4}
+  .case-page .case-by{font-size:13px;color:var(--muted)}
+  .case-page .case-intro{font-size:14px;line-height:1.85;color:var(--text);margin:0 0 18px;max-width:720px;white-space:pre-wrap}
+  .case-page .case-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:0 0 22px}
+  .case-page .case-cell{background:#fff;border:1px solid var(--border);border-radius:10px;padding:14px 16px}
+  .case-page .case-n{display:block;font-size:22px;font-weight:700;color:var(--primary);line-height:1.3}
+  .case-page .case-l{display:block;font-size:12px;color:var(--muted);margin-top:4px}
+  .case-page .case-note{font-size:13px;color:var(--muted);line-height:1.8;margin:0 0 22px;padding:10px 14px;background:#fafbfc;border-radius:8px}
+  .case-page .case-embed{background:#fff;border:1px solid var(--border);border-radius:12px;padding:18px 20px;margin-bottom:22px}
+  .case-page .case-embed h2{font-size:16px;margin:0 0 8px}
+  .case-page .case-embed p{font-size:13px;color:var(--muted);line-height:1.75;margin:0 0 12px}
+  .case-page .case-code{width:100%;box-sizing:border-box;min-height:150px;font:12px/1.6 ui-monospace,Consolas,monospace;border:1px solid var(--border);border-radius:8px;padding:12px;background:#fafbfc;color:var(--text);resize:vertical}
+  .case-page .case-btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+  .case-page .case-btns a,.case-page .case-btns button{font-size:13px;padding:8px 16px;border-radius:8px;border:1px solid var(--primary);background:var(--primary);color:#fff;cursor:pointer;text-decoration:none;line-height:1.5}
+  .case-page .case-btns a.ghost,.case-page .case-btns button.ghost{background:#fff;color:var(--primary)}
+  @media(max-width:640px){.case-page .case-grid{grid-template-columns:repeat(2,1fr)}.case-page .case-head{gap:12px}.case-page .case-cover{width:60px;height:60px}}
+  </style>
+  ${seo.breadcrumbHtml(base, [{ name: '首页', href: '/' }, { name: w.title, href: '/w/' + raw.id }, { name: '作品档案' }])}
+  <div class="case-head">
+    <img class="case-cover" src="${seo.esc(absThumb)}" alt="" loading="eager">
+    <div>
+      <h1 class="case-tt">${seo.esc(w.title)}</h1>
+      <div class="case-by">作者 ${seo.esc(w.authorName || w.author || '')} · ${seo.esc(String(w.createdAt || '').slice(0, 10))} 上架</div>
+    </div>
+  </div>
+  <p class="case-intro">${seo.esc(w.introText || '')}</p>
+  <div class="case-grid">
+    <div class="case-cell"><span class="case-n">${uv}</span><span class="case-l">看过的人</span></div>
+    <div class="case-cell"><span class="case-n">${w.likes || 0}</span><span class="case-l">获赞</span></div>
+    <div class="case-cell"><span class="case-n">${w.favs || 0}</span><span class="case-l">收藏</span></div>
+    <div class="case-cell"><span class="case-n">${w.commentCount || 0}</span><span class="case-l">评论</span></div>
+  </div>
+  <p class="case-note">${journalTimes
+    ? `星梦期刊上榜 ${journalTimes} 次${journalBest ? `，最好第 ${journalBest} 名` : ''}。上榜按定稿档案记，截稿后再过 7 天定稿，不再回改。`
+    : '还没上过星梦期刊。上榜按近 7 天增量评，截稿后再过 7 天定稿。'}</p>
+  <div class="case-embed">
+    <h2>把这张卡片放到你的网站</h2>
+    <p>复制下面这段代码，贴到你的官网、GitHub README 或文档里。卡片显示「我的作品」，由你自述、不由本站背书；点卡片回到这个档案页。数据随站内更新。</p>
+    <textarea class="case-code" id="caseCode" readonly spellcheck="false">${seo.esc(embedHtml)}</textarea>
+    <div class="case-btns">
+      <button type="button" id="caseCopy">复制嵌入代码</button>
+      <a class="ghost" href="/guide">看外宣指南：11 个可发新品的地方</a>
+      <a class="ghost" href="/w/${encodeURIComponent(raw.id)}">查看作品详情</a>
+    </div>
+  </div>
+  <p class="seo-more"><a class="btn-ghost" href="/">← 返回首页</a></p>
+  <script>
+  (function(){
+    var b=document.getElementById('caseCopy'),t=document.getElementById('caseCode');
+    if(!b||!t)return;
+    b.onclick=function(){
+      var done=function(){b.textContent='已复制';setTimeout(function(){b.textContent='复制嵌入代码';},1800);};
+      if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t.value).then(done,function(){t.select();document.execCommand('copy');done();});}
+      else{t.select();document.execCommand('copy');done();}
+    };
+  })();
+  </script>
+</div>`;
+  sendHtml(res, shell(headHtml, block));
 });
 
 // 小程序体验页（/mini/:id）：给推广位 / 广告位当落地页用

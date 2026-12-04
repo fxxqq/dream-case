@@ -172,10 +172,11 @@ body{
   <section class="sub-box" id="subBox" aria-label="订阅星梦期刊">
     <div class="sub-head"><b>订阅星梦期刊</b><span>自选刊种，出刊就送到邮箱</span></div>
     <p class="sub-tip" id="subTip">确认邮件点一下才生效 · 随时可退订 · 不发广告</p>
+    <!-- 12-04 站长定：默认项排第一，别把人往单订上带 -->
     <div class="sub-freq" role="radiogroup" aria-label="订阅刊种">
+      <label><input type="radio" name="subFreq" value="both" checked /><span>周刊 + 月刊</span></label>
       <label><input type="radio" name="subFreq" value="week" /><span>周刊（每周一）</span></label>
       <label><input type="radio" name="subFreq" value="month" /><span>月刊（每月 1 日）</span></label>
-      <label><input type="radio" name="subFreq" value="both" checked /><span>周刊 + 月刊</span></label>
     </div>
     <form class="sub-form" id="subForm">
       <input type="email" name="email" id="subEmail" placeholder="输入你的邮箱" aria-label="订阅邮箱" maxlength="120" required autocomplete="email" />

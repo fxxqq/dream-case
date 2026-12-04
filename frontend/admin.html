@@ -1502,6 +1502,8 @@
         <span class="pv-item" title="小程序今日访问次数"><em>小程序</em><b id="miniPvToday">0</b> PV</span>
         <span class="pv-item" title="小程序今日独立设备数"><em>小程序</em><b id="miniUvToday">0</b> UV</span>
         <span class="pv-item" title="今日新增注册用户数（不含企业认证账号；括号里按建号来源分开：网页 / 小程序）"><em>今日注册</em><b id="usersToday">0</b> 人（网页 <b id="usersTodayWeb">0</b> · 小程序 <b id="usersTodayMini">0</b>）</span>
+        <!-- 2026-12-04 站长：在账金额从支付订单卡片提到顶栏常驻；微信 + 支付宝合计，只站长可见（钱的接口 requireOwner） -->
+        <span class="pv-item" id="incomeBannerWrap" style="display:none" title="微信虚拟支付 + 支付宝现金订单：已支付、未退款的金额合计"><em>在账金额</em><b id="incomeBanner">¥0.00</b></span>
       </span>
       <a class="btn btn-ghost" href="/">返回网站</a>
       <span class="spacer"></span>
@@ -2538,7 +2540,7 @@
       const btn = $('refreshBtn');
       if (btn.classList.contains('busy')) return;
       btn.classList.add('busy');
-      Promise.allSettled([loadStats(), renderTab(currentTab)]).finally(() => {
+      Promise.allSettled([loadStats(), loadIncomeBanner(), renderTab(currentTab)]).finally(() => {
         btn.classList.remove('busy');
       });
     };
@@ -2575,7 +2577,7 @@
       $('refreshBtn').classList.add('show');
       $('sideToggleBtn').style.display = 'inline-flex';
       $('pvBanner').style.display = '';
-      if (entered) { loadStats(); renderTab(currentTab); return; }
+      if (entered) { loadStats(); loadIncomeBanner(); renderTab(currentTab); return; }
       entered = true;
       // 进后台先问一次「我是谁、我能碰哪些模块」：左侧菜单按它裁，顶部按它写。
       // 万一拿不到（网络抖动）就当没有权限信息、不裁剪；服务端该拦的照样拦，不会因此提权。
@@ -2585,6 +2587,7 @@
         paintWho();
         const switched = applyPermNav();
         loadStats();
+        loadIncomeBanner();
         if (!switched) renderTab(currentTab);
       });
       // 角标要能自己醒：每 60 秒拉一次待办数（有人申请管理员 / 投稿 / 回信，不用手动刷新才知道）。
@@ -2696,6 +2699,27 @@
       $('logoutBtn').style.display = 'none';
       $('refreshBtn').classList.remove('show', 'busy');
       if (msg) toast(msg);
+    }
+
+    // 2026-12-04 站长：顶栏「在账金额」= 微信 / 支付宝两处 sum.incomeFen 相加（已付未退）。
+    // 支付 tab 里原来的分渠道卡片不动，顶栏只是常驻总数；钱的接口只站长能读，非站长直接藏掉。
+    function updateIncomeBanner(xp, al) {
+      const wrap = $('incomeBannerWrap');
+      if (!wrap) return;
+      if (!ADMIN_ME || !ADMIN_ME.isOwner) { wrap.style.display = 'none'; return; }
+      const fen = ((xp && xp.sum && xp.sum.incomeFen) || 0) + ((al && al.sum && al.sum.incomeFen) || 0);
+      $('incomeBanner').textContent = '¥' + (fen / 100).toFixed(2);
+      wrap.style.display = '';
+    }
+    async function loadIncomeBanner() {
+      if (!ADMIN_ME || !ADMIN_ME.isOwner) { updateIncomeBanner(); return; }
+      try {
+        const [xp, al] = await Promise.all([
+          api('/api/admin/xpay-orders'),
+          api('/api/admin/alipay-orders').catch(() => null),
+        ]);
+        updateIncomeBanner(xp, al && !al.error ? al : null);
+      } catch { /* 钱的接口暂时拿不到就先不显示，别打断后台其它数据 */ }
     }
 
     async function loadStats() {
@@ -3254,6 +3278,8 @@
           api('/api/admin/alipay-orders').catch(e => ({ error: e.message })),
         ]);
         lastXpay = d; lastAlipay = al;
+        // 顶栏金额跟着订单一起刷新：退款 / 补发后不用再点一次顶部刷新
+        updateIncomeBanner(d, al && !al.error ? al : null);
         renderXpayOrders(d);
         renderAlipayOrders(al);
       } catch (e) {

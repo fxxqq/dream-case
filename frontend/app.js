@@ -11799,8 +11799,10 @@ function route() {
   const isEnPage = path === '/en' || path === '/en/column';
   // 品牌橱窗页：企业合作内容的落地页，标题由服务端按品牌写好，SPA 不覆盖
   const isBrandPage = path.startsWith('/brand/');
+  // 作品档案页（2026-12-04）：整页 SSR，服务端已按作品写好标题与内容，SPA 只藏首页、不覆盖标题
+  const isCasePage = path.startsWith('/case/');
   const isStaticPage = isChronicle || isColumn || isEnPage || isBrandPage || path === '/about' || path === '/rules' || path === '/install' || path === '/invite' || path === '/ads' || path === '/enterprise' || path === '/open' || path === '/app'
-    || path === '/alipay/pay' || path === '/alipay/return';   // 支付宝网页支付：付款页与同步回跳结果页，整页 SSR，别被 SPA 当垃圾删掉
+    || path === '/alipay/pay' || path === '/alipay/return' || isCasePage;   // 支付宝网页支付：付款页与同步回跳结果页，整页 SSR，别被 SPA 当垃圾删掉
   document.body.classList.toggle('on-work', isWorkPage);
   document.body.classList.toggle('on-bar-post', isBarPost);
   if (wasBarPost && !isBarPost) {
@@ -11819,8 +11821,9 @@ function route() {
       seoEl.style.display = '';
       $('homeView').style.display = 'none';
       // 品牌橱窗页的 title 由服务端按品牌生成（「品牌名 · 一句话 - 品牌橱窗」），这里别覆盖成「作品规范」；
-      // 英文面（/en、/en/column）的 title 也是服务端按英文生成的，同样跳过
-      if (!isBrandPage && !isEnPage) setTitle(isChronicle ? '造梦编年史'
+      // 英文面（/en、/en/column）的 title 也是服务端按英文生成的，同样跳过；
+      // /case/ 档案页标题带作品名，也是服务端写好的，别覆盖成通用静态页标题
+      if (!isBrandPage && !isEnPage && !isCasePage) setTitle(isChronicle ? '造梦编年史'
         : isColumn ? '精选专栏'
         : (path === '/install' ? '安装到桌面'
         : path === '/ads' ? '投放合作'
@@ -14501,6 +14504,7 @@ function renderJournalRack() {
 
 // ---------- 期刊邮件订阅框（2026-12-02，12-04 加刊种选择） ----------
 // 榜单右栏 + /journals 独立页共用一份样式口径；周刊 / 月刊 / 两个一起，用户自选。
+// 12-04 站长定：默认就是两个一起，刊种按钮按默认项打头，别把人往单订上带。
 // 新邮箱走双重确认；已确认的邮箱改刊种服务端直接生效、不再发信——提示必须分开写，
 // 12-04 站长反馈的「已经订过还显示确认邮件已发出、又收不到」就是以前一律套同一句话的锅。
 const journalSubState = { email: '', freq: 'both', busy: false, status: '' };
@@ -14517,7 +14521,7 @@ function journalSubHtml() {
   const tip = s.status && tips[s.status]
     ? `<i class="jrn-sub-tip is-ok">${tips[s.status]}</i>`
     : '<i class="jrn-sub-tip">每周一寄周榜 · 每月 1 日寄月榜，随时可退订</i>';
-  const freqs = [['week', '周刊'], ['month', '月刊'], ['both', '周刊+月刊']]
+  const freqs = [['both', '周刊+月刊'], ['week', '周刊'], ['month', '月刊']]
     .map(([v, t]) => `<label class="jrn-sub-freq-item"><input type="radio" name="jsubFreq" value="${v}" ${s.freq === v ? 'checked' : ''} /><span>${t}</span></label>`).join('');
   return `<div class="jrn-subscribe">
     <div class="jrn-sub-head"><b>订阅星梦期刊</b><span>自选刊种</span></div>
@@ -15465,6 +15469,14 @@ async function openWork(id, push = true, opts = {}) {
     if (pkBtn) {
       pkBtn.style.display = w.owned ? '' : 'none';
       pkBtn.onclick = w.owned ? () => openPromoKit(w) : null;
+    }
+    // 作品档案页（2026-12-04）：跟「外宣包」相邻但不受作者限制——档案是公开的证明页，
+    // 浏览者也能打开、顺手复制嵌入卡贴到自己站上，双向导流的入口本来就该对所有人开。
+    // 新标签页打开：档案页是整页 SSR，当前详情弹窗留着别关，方便对照。
+    const caseBtn = $('casePageBtn');
+    if (caseBtn) {
+      caseBtn.style.display = '';
+      caseBtn.onclick = () => window.open('/case/' + encodeURIComponent(w.id), '_blank', 'noopener');
     }
 
     const qrBox = $('detailQrBox');
@@ -29677,7 +29689,8 @@ async function init() {
   // 作品详情页 /w/ 除外（完整页面模式要展示它，route 里再处理）；编年史 /chronicle、作品规范 /rules、
   // 安装页 /install、邀请页 /invite、精选专栏 /column 整页靠它渲染，也保留
   // 注意：这里和 route() 里的 isStaticPage 是两份判断，改路由时两处要同步
-  const keepSeo = zmPath().startsWith('/w/') ||
+  // /case/ 作品档案页（2026-12-04）：整页 SSR，给作者截图 / 嵌入用；漏了会被当垃圾删掉只剩空首页
+  const keepSeo = zmPath().startsWith('/w/') || zmPath().startsWith('/case/') ||
     zmPath() === '/chronicle' || zmPath() === '/about' || zmPath() === '/rules' || zmPath() === '/install' || zmPath() === '/invite' ||
     zmPath() === '/ads' ||
     zmPath() === '/enterprise' ||   // 企业产品入驻页：同样整页 SSR
