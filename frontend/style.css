@@ -738,6 +738,7 @@ html.dm-quiet .rv { opacity: 1 !important; translate: none !important; transitio
 /* 「记住筛选条件」（2026-11-17 重排）：紧跟五项筛选，视觉上就是「记住这几个」。
    一整块轻底色 + 左分隔线跟筛选胶囊区分开，说明文字常驻，不用点开才知道记什么。 */
 .remember-filters {
+  position: relative;  /* 2026-12-04：给不占布局的 hover 提示当定位锚点 */
   display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0;
   padding: 4px 10px 4px 12px; border-radius: 9px;
   background: var(--tk96); border: 1px solid var(--tk94);
@@ -758,9 +759,19 @@ html.dm-quiet .rv { opacity: 1 !important; translate: none !important; transitio
 /* 2026-11-17 三改：说明文字不再常驻（太吵、把整块撑宽），默认收起，
    悬停「记住筛选条件」时才在右侧展开；勾选后常驻——勾了要能看到「已记住」的确认。
    手机端没有悬停，h5 那份保持常驻（.remember-filters-h5 不匹配下面这条）。 */
+/* 2026-12-04 修 hover 抖动：原先 hint 从 display:none 切到 inline，整块突然撑宽约 180px，
+   .filter-bar 是 flex-wrap，宽度不够就把「记住」挤到下一行，下方「全部作品」跟着跳。
+   改成绝对定位浮层：不占布局宽度，hover / 勾选都不改变筛选栏高度。 */
 .remember-filters .remember-hint { display: none; }
 .remember-filters:hover .remember-hint,
-.remember-filters:has(input:checked) .remember-hint { display: inline; }
+.remember-filters:has(input:checked) .remember-hint {
+  display: block;
+  position: absolute; left: calc(100% + 8px); top: 50%; transform: translateY(-50%);
+  z-index: 5; max-width: 260px;
+  padding: 5px 9px; border-radius: 7px;
+  background: var(--card); border: 1px solid var(--tk90);
+  box-shadow: 0 3px 12px rgba(var(--tk58-rgb), .12);
+}
 .remember-filters:has(input:checked) .remember-hint { color: var(--tk58); }
 .remember-filters-h5 {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;

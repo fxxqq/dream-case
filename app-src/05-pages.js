@@ -3208,6 +3208,10 @@ function route() {
     loadFeatured();
     loadWorks();
   }
+  // 2026-12-04 修：从 /w/ 等整页模式回首页时重建右栏精选分页。
+  // 内页里 #homeView 是 display:none，setupFeatRail 量不到卡片高度；
+  // 这里视图已可见，重量为 6 条/屏的高度并重建圆点，避免右栏只剩一条空壳。
+  if (typeof setupFeatRail === 'function') setupFeatRail();
   updateNavActive();
   restoreScroll();
 }

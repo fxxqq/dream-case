@@ -484,6 +484,11 @@ function setupFeatRail() {
   if (featRailTimer) { clearInterval(featRailTimer); featRailTimer = null; }
   if (!row || !dotsBox || !section || section.hidden) return;
   const reset = () => { dotsBox.hidden = true; dotsBox.innerHTML = ''; row.style.maxHeight = ''; row.style.overflowY = ''; };
+  // 2026-12-04 修：/w/ 等内页是整页模式，#homeView 被 CSS display:none。
+  // 这时量到的卡片 rect 全是 0，会把 maxHeight 写成 0px 并建好圆点；
+  // 之后 SPA 回首页，loadFeatured 因签名没变直接早退，右栏就只剩一条空壳 + 圆点。
+  // 不可见时干脆不测量、不建点，回首页由 route() 再调一次重建。
+  if (!section.offsetParent) { reset(); return; }
   // 窄屏 / 精选不足一屏：不裁切、不轮换，通栏横滑照旧
   if (!window.matchMedia('(min-width:1024px)').matches) { reset(); return; }
   const cards = Array.from(row.querySelectorAll('.featured-card'));

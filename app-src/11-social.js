@@ -520,9 +520,12 @@ function showKeywordInSuggest(kw) {
   if (!input || !q) return;
   input.value = q;
   pushSearchHistory(q);
-  // 手机端输入框收在放大镜覆盖层里，不开覆盖层则下拉跟着一起藏在页面外
+  // 手机端输入框收在放大镜覆盖层里，不开覆盖层则下拉跟着一起藏在页面外。
+  // 2026-12-04 修：这标记只属于手机覆盖层；桌面搜索框本来就在 hero 常驻，挂上后
+  // 捕获阶段的「点覆盖层外收起」会把全页点击都 stopPropagation 掉（卡片靠更早的
+  // 捕获委托才侥幸能用），热词一点就整个页面点不动。
   const inner = document.querySelector('.header-inner');
-  if (inner) inner.classList.add('search-open');
+  if (inner && window.matchMedia('(max-width: 640px)').matches) inner.classList.add('search-open');
   if (typeof input._sgOpen === 'function') input._sgOpen(true);
   else { const panel = $('searchSuggest'); if (panel) panel.hidden = false; }
   input.focus();
@@ -765,7 +768,9 @@ function setupSearchSuggest() {
     // 输入框里有词时覆盖层保持展开（collapseMobile 里管），只有「取消」能带词收起
     const box = panel.closest('.search-box');
     document.addEventListener('click', e => {
-      if (!inner.classList.contains('search-open')) return;
+      // 12-04 双保险：search-open 是手机覆盖层的开关，桌面（>640px）即使残留这个类
+      // 也不该吞点击，否则从手机宽度切到桌面时同样会出现「整页点不动」。
+      if (!inner.classList.contains('search-open') || !window.matchMedia('(max-width: 640px)').matches) return;
       if (box.contains(e.target) || mBtn.contains(e.target)) return;
       e.stopPropagation();
       collapseMobile();

@@ -7155,6 +7155,11 @@ function setupFeatRail() {
   if (featRailTimer) { clearInterval(featRailTimer); featRailTimer = null; }
   if (!row || !dotsBox || !section || section.hidden) return;
   const reset = () => { dotsBox.hidden = true; dotsBox.innerHTML = ''; row.style.maxHeight = ''; row.style.overflowY = ''; };
+  // 2026-12-04 修：/w/ 等内页是整页模式，#homeView 被 CSS display:none。
+  // 这时量到的卡片 rect 全是 0，会把 maxHeight 写成 0px 并建好圆点；
+  // 之后 SPA 回首页，loadFeatured 因签名没变直接早退，右栏就只剩一条空壳 + 圆点。
+  // 不可见时干脆不测量、不建点，回首页由 route() 再调一次重建。
+  if (!section.offsetParent) { reset(); return; }
   // 窄屏 / 精选不足一屏：不裁切、不轮换，通栏横滑照旧
   if (!window.matchMedia('(min-width:1024px)').matches) { reset(); return; }
   const cards = Array.from(row.querySelectorAll('.featured-card'));
@@ -12092,6 +12097,10 @@ function route() {
     loadFeatured();
     loadWorks();
   }
+  // 2026-12-04 修：从 /w/ 等整页模式回首页时重建右栏精选分页。
+  // 内页里 #homeView 是 display:none，setupFeatRail 量不到卡片高度；
+  // 这里视图已可见，重量为 6 条/屏的高度并重建圆点，避免右栏只剩一条空壳。
+  if (typeof setupFeatRail === 'function') setupFeatRail();
   updateNavActive();
   restoreScroll();
 }
@@ -27399,9 +27408,12 @@ function showKeywordInSuggest(kw) {
   if (!input || !q) return;
   input.value = q;
   pushSearchHistory(q);
-  // 手机端输入框收在放大镜覆盖层里，不开覆盖层则下拉跟着一起藏在页面外
+  // 手机端输入框收在放大镜覆盖层里，不开覆盖层则下拉跟着一起藏在页面外。
+  // 2026-12-04 修：这标记只属于手机覆盖层；桌面搜索框本来就在 hero 常驻，挂上后
+  // 捕获阶段的「点覆盖层外收起」会把全页点击都 stopPropagation 掉（卡片靠更早的
+  // 捕获委托才侥幸能用），热词一点就整个页面点不动。
   const inner = document.querySelector('.header-inner');
-  if (inner) inner.classList.add('search-open');
+  if (inner && window.matchMedia('(max-width: 640px)').matches) inner.classList.add('search-open');
   if (typeof input._sgOpen === 'function') input._sgOpen(true);
   else { const panel = $('searchSuggest'); if (panel) panel.hidden = false; }
   input.focus();
@@ -27644,7 +27656,9 @@ function setupSearchSuggest() {
     // 输入框里有词时覆盖层保持展开（collapseMobile 里管），只有「取消」能带词收起
     const box = panel.closest('.search-box');
     document.addEventListener('click', e => {
-      if (!inner.classList.contains('search-open')) return;
+      // 12-04 双保险：search-open 是手机覆盖层的开关，桌面（>640px）即使残留这个类
+      // 也不该吞点击，否则从手机宽度切到桌面时同样会出现「整页点不动」。
+      if (!inner.classList.contains('search-open') || !window.matchMedia('(max-width: 640px)').matches) return;
       if (box.contains(e.target) || mBtn.contains(e.target)) return;
       e.stopPropagation();
       collapseMobile();
