@@ -15,7 +15,7 @@
  * 配置放 data/sms.json（不进仓库）：
  *   { "enabled": true, "accessKeyId": "...", "accessKeySecret": "...",
  *     "signName": "恒创联众", "templateCode": "100001",
- *     "templateParam": "{\"code\":\"##code##\",\"min\":\"##min##\"}", "validTime": 21600 }
+ *     "templateParam": "{\"code\":\"##code##\",\"min\":\"##min##\"}", "validTime": 7200 }
  *
  * enabled=false（或配置缺失）时全部降级为「控制台打印验证码」，
  * 本地能把注册、绑定、校验整条链跑通，不需要真实密钥、不产生费用。
@@ -143,13 +143,16 @@ const RULE = {
   alertAt: [0.6, 0.8, 1],
 };
 
-// 验证码有效期（2026-11-21 站长拍板）：默认 6 小时。站点只有实名合规这一处用短信，
-// 站长想省短信费——码在 6 小时内都能用，就不用为了同一个动作反复发。代价是泄露窗口变大，
-// 所以上限就卡在 6 小时，后台也能随时调短。阿里云 ValidTime 单位是秒，没有文档化的上限，
-// 这里自己设上限比让配置失控要好。
-const DEFAULT_VALID_TIME = 6 * 60 * 60;
+// 验证码有效期：站点只有实名合规这一处用短信，站长想省短信费——码在有效期内都能用，
+// 就不用为了同一个动作反复发。代价是泄露窗口变大，所以设上限，后台也能随时调短。
+// 2026-11-21 站长拍板默认 6 小时（21600 秒）。2026-12-02 线上排障发现发码全部失败，
+// 根因就是阿里云 dypnsapi 的 ValidTime 有未写进文档的硬上限：实测 21600/14400/10800
+// 一律报「isv.INVALID_PARAMETERS / 非法参数: Expire Invalid」，7200（2 小时）起返回 OK。
+// 故把上限从 6 小时压到 2 小时——留比实测上限更小的口子，免得哪天阿里云再收紧又把发码打挂。
+// 后台表单 max 与文案、前端兜底 ttl 都跟着这个口径，改这里要同步那两处。
+const DEFAULT_VALID_TIME = 2 * 60 * 60;
 const MIN_VALID_TIME = 60;
-const MAX_VALID_TIME = 6 * 60 * 60;
+const MAX_VALID_TIME = 2 * 60 * 60;
 
 function today() { return new Date().toISOString().slice(0, 10); }
 
@@ -227,7 +230,7 @@ function createSmsService(opts) {
     loadConf();                                   // 先读一次，别把后台之外手改的字段覆盖掉
     const n = Math.round(Number(v));
     if (!Number.isFinite(n) || n < MIN_VALID_TIME || n > MAX_VALID_TIME) {
-      return { ok: false, error: '验证码有效期需在 1–360 分钟之间' };
+      return { ok: false, error: '验证码有效期需在 1–120 分钟之间' };
     }
     conf.validTime = n;
     try {
@@ -406,6 +409,77 @@ function createSmsService(opts) {
     if (t && t.unref) t.unref();
   }
 
+  // ---------- 短信投递回执（2026-12-02）----------
+  // 为什么需要：SendSmsVerifyCode 返回 OK 只代表「提交成功」，空号/停机/欠费是运营商回执阶段
+  // 才判失败（截图里那批「停机、空号、暂停」就是这类）。不收回执的话，前端已经提示「已发送」，
+  // 用户却永远收不到码——2026-12-02 站长要求把这类失败明确提示给用户。
+  // 为什么用 OutId 关联：阿里云回执里的 phone_number 是脱敏的（138****0000），对不上用户；
+  // 发码时透传一个自建 OutId，回执原样带回来，靠它反查这次发码属于哪台设备/哪个号。
+  // OutId 用随机 hex 而非手机号或 HMAC：它会出现在前端请求和回执里，不能泄露号码信息。
+  // 落盘原因同频控：回执可能晚到、进程可能重启，内存映射一重启就断链。
+  const reportFile = path.join(dataDir, 'sms-report.json');
+  const REPORT_KEEP_MS = 24 * 3600e3;   // 回执只需覆盖验证码有效期（≤2h）；留 24h 足够用户查，再长无意义
+  let reports = new Map();              // outId -> { phoneHash, at, result?, errCode?, errMsg?, reportAt? }
+  function saveReportsNow() {
+    try {
+      const out = {};
+      const cut = Date.now() - REPORT_KEEP_MS;
+      for (const [k, v] of reports) if (v && v.at > cut) out[k] = v;
+      fs.writeFileSync(reportFile, JSON.stringify(out) + '\n', { mode: 0o600 });
+    } catch { /* 回执落盘失败不影响主流程 */ }
+  }
+  let reportSaveTimer = null;
+  function saveReportsSoon() {
+    if (reportSaveTimer) return;
+    reportSaveTimer = setTimeout(() => { reportSaveTimer = null; saveReportsNow(); }, 1000);
+    if (reportSaveTimer && reportSaveTimer.unref) reportSaveTimer.unref();
+  }
+  (function loadReports() {
+    try {
+      const o = JSON.parse(fs.readFileSync(reportFile, 'utf8')) || {};
+      const cut = Date.now() - REPORT_KEEP_MS;
+      for (const [k, v] of Object.entries(o)) if (v && Number(v.at) > cut) reports.set(k, v);
+    } catch { /* 首次运行或文件损坏：从零开始 */ }
+  })();
+  try { process.on('exit', () => { try { saveReportsNow(); } catch {} }); } catch {}
+
+  // 发码时登记一条待回执记录，返回 OutId 透传给阿里云（后端再返回给前端轮询）
+  function newOutId(phoneHash) {
+    const id = crypto.randomBytes(12).toString('hex');
+    reports.set(id, { phoneHash: String(phoneHash || ''), at: Date.now() });
+    saveReportsSoon();
+    return id;
+  }
+  // 收阿里云 HTTP 批量推送的回执（数组，可能多条/重复）。按 out_id 精确匹配，返回本次写入条数。
+  // 注意：回执里的手机号是脱敏的，一律不采信 phone_number 字段，只认 out_id。
+  function applyReports(list) {
+    let n = 0;
+    const now = Date.now();
+    for (const it of (Array.isArray(list) ? list : [])) {
+      if (!it || typeof it !== 'object') continue;
+      const id = String(it.out_id || '');
+      if (!id || !reports.has(id)) continue;   // 不是本站发的 / 已过期清理：直接丢，防止伪造回执写脏数据
+      const rec = reports.get(id);
+      // 回执不保证幂等，重复推送直接覆盖即可；以 report_time 较新的为准，避免旧回执盖掉新结论
+      const rt = Date.parse(String(it.report_time || ''));
+      if (rec.reportAt && Number.isFinite(rt) && rt < rec.reportAt) continue;
+      rec.result = it.success === true ? 'delivered' : 'failed';
+      rec.errCode = String(it.err_code || '');
+      rec.errMsg = String(it.err_msg || '');
+      rec.reportAt = Number.isFinite(rt) ? rt : now;
+      n++;
+    }
+    if (n) saveReportsSoon();
+    return n;
+  }
+  // 前端轮询投递结果：pending（还没回执）/ delivered / failed / unknown（无此 OutId 或已过期）
+  function reportOf(outId) {
+    const rec = reports.get(String(outId || ''));
+    if (!rec) return { status: 'unknown' };
+    if (!rec.result) return { status: 'pending' };
+    return { status: rec.result, errCode: rec.errCode || '', errMsg: rec.errMsg || '' };
+  }
+
   // 本地伪通道：未配置密钥时把验证码打到控制台，并把码存在内存按号对应，
   // 这样本地能把「发码 → 输码 → 校验」整条链跑通，不需要真实短信。
   const localCodes = new Map();
@@ -481,7 +555,7 @@ function createSmsService(opts) {
     checkAlert();
 
     if (!ready()) {
-      // 降级模式：控制台打码。6 位纯数字，有效期跟线上一个口径（默认 6 小时），避免本地测出来的行为和线上不一样。
+      // 降级模式：控制台打码。6 位纯数字，有效期跟线上一个口径（默认 2 小时），避免本地测出来的行为和线上不一样。
       if (mode() === 'misconfigured') {
         return { ok: false, error: '短信通道配置不完整，请联系管理员', code: 'NOT_CONFIGURED' };
       }
@@ -498,6 +572,7 @@ function createSmsService(opts) {
       const minutes = Math.max(1, Math.round(validTime() / 60));
       const tparam = String(conf.templateParam || '{"code":"##code##","min":"##min##"}')
         .replace(/##min##/g, String(minutes));
+      const outId = newOutId(phoneKey(phone));
       const model = await callApi('SendSmsVerifyCode', {
         PhoneNumber: phone,
         SignName: conf.signName,
@@ -510,10 +585,11 @@ function createSmsService(opts) {
         DuplicatePolicy: 1,                            // 新码覆盖旧码，避免旧码还能用
         Interval: 60,                                  // 与本地频控对齐
         ReturnVerifyCode: false,                       // 生产绝不开：开了验证码会明文回到响应里
+        OutId: outId,                                  // 回执原样带回，靠它把「空号/停机」提示到具体这次发码
       }, conf);
-      log('sms_send', { phone: mask(phone), ip, ok: true, biz: model && model.BizId ? String(model.BizId).slice(0, 40) : '' });
+      log('sms_send', { phone: mask(phone), ip, ok: true, outId, biz: model && model.BizId ? String(model.BizId).slice(0, 40) : '' });
       pb.lastSentAt = now; pb.sentCount = (Number(pb.sentCount) || 0) + 1; saveRateSoon();
-      return { ok: true, mode: 'live' };
+      return { ok: true, mode: 'live', outId };
     } catch (e) {
       log('sms_send', { phone: mask(phone), ip, ok: false, d: e.code || e.message });
       // 余额/套餐耗尽跟「这次发失败」不是一回事：它意味着从现在起所有人都收不到码，
@@ -584,6 +660,8 @@ function createSmsService(opts) {
     ready,
     send,
     check,
+    applyReports,
+    reportOf,
     setEnabled,
     setVerifyBonus,
     setValidTime,

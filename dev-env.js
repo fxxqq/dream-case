@@ -259,7 +259,11 @@ module.exports = function createDevEnv({ dataDir, frontendDir }) {
     if (!ENABLED || typeof html !== 'string' || !html) return html;
     if (html.includes('id="dm-dev-env"')) return html;      // 已经注过就别注第二遍
     const tag = '<script id="dm-dev-env">(' + devEnvClient.toString() + ')(' + JSON.stringify(snapshot()) + ');</script>';
-    if (/<\/body>/i.test(html)) return html.replace(/<\/body>/i, tag + '</body>');
+    // 必须插在「最后一个」</body> 前：有些页面（如 admin.html）的 JS 字符串字面量里
+    // 也写了 '</body>'，用 replace 匹配到第一个会把注入脚本塞进 JS 字符串，
+    // 注入内容里的 </script> 进而提前闭合外层 <script>，整页 JS 变成裸文本。
+    const i = html.toLowerCase().lastIndexOf('</body>');
+    if (i !== -1) return html.slice(0, i) + tag + html.slice(i);
     return html + tag;
   }
 

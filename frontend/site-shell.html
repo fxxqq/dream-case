@@ -12,6 +12,10 @@
   2026-11-26 站长先定：顶导只留发现/榜单/创作者，酒馆从顶导撤下（首页副标题与页脚仍有入口），
   「更多」里只放小程序、App、公众号三项，照参考图复刻。（16:32 又试过把酒馆放进「更多」，站长看了撤回。）
   当日站长再定：把「酒馆」加回顶导，放在榜单与创作者之间。
+  2026-12-02 站长再定：「发现」挪到顶导最后一个页面入口（榜单→酒馆→创作者→发现→更多），
+  首页与独立页共用这份模板，只改这里一处。移动端底部 tab 顺序不动。
+  2026-12-03 B 方案：作品详情页整体降索引，原创内容上位，顶导加「精选」直达 /column
+  （放在榜单之后，PC 上榜单因 .nav-rank{order:-1} 仍排第一）；移动底 tab 不动。
 -->
 <header class="site-header">
   <div class="sh-inner">
@@ -19,10 +23,13 @@
     <nav class="sh-nav" aria-label="主导航">
       <div class="nav-tabs">
 <!--NAV_START-->
-        <a class="nav-btn nav-discover" href="/discover" data-nav data-tip="按平台和分类逛作品——iOS、安卓、小程序、游戏、效率工具都在这儿" aria-label="发现：按平台和分类逛作品，iOS、安卓、小程序、游戏、效率工具都在这儿"><i class="ico" data-ico="globe"></i> 发现</a>
+        <!-- 2026-12-02 站长要求「发现」挪到顶导最后一个页面入口；「更多」是下拉菜单，保持末尾不动。
+             PC 上榜单置顶仍由 style.css / site-shell.css 的 .nav-rank{order:-1} 控制，DOM 顺序以这里为准。 -->
         <a class="nav-btn nav-rank" href="/rank" data-nav data-tip="作品热度排行：访客、收藏、评论、灯火加权计分，每周换一届" aria-label="榜单：作品的热度排行，访客、收藏、评论、灯火加权计分，每周换一届"><i class="ico" data-ico="rank"></i> 榜单</a>
+        <a class="nav-btn nav-picks" href="/column" data-nav data-tip="编辑实际用过的软件清单与评价，按类目更新" aria-label="精选：编辑实际用过的软件清单与评价，按类目更新"><i class="ico" data-ico="sparkle"></i> 精选</a>
         <a class="nav-btn" href="/bar" data-nav data-tip="说出你想要的作品，等创作者认领实现；也能闲聊、安利、分享" aria-label="造梦酒馆：说出你想要的作品，等创作者认领实现，也能闲聊、安利、分享"><i class="ico" data-ico="wish"></i> 酒馆</a>
         <a class="nav-btn" href="/creators" data-nav data-tip="认识认真造梦的创作者，看他们的作品与访客" aria-label="创作者：认识认真造梦的创作者，看他们的作品与访客"><i class="ico" data-ico="shelf"></i> 创作者</a>
+        <a class="nav-btn nav-discover" href="/discover" data-nav data-tip="按平台和分类逛作品——iOS、安卓、小程序、游戏、效率工具都在这儿" aria-label="发现：按平台和分类逛作品，iOS、安卓、小程序、游戏、效率工具都在这儿"><i class="ico" data-ico="globe"></i> 发现</a>
         <div class="nav-more" id="navMore">
           <button type="button" class="nav-btn nav-more-btn" id="navMoreBtn" aria-haspopup="true" aria-expanded="false" aria-controls="navMoreMenu">更多<svg class="nm-caret lucide lucide-chevron-down" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
           <div class="nav-more-menu" id="navMoreMenu" role="menu" aria-label="更多入口" hidden>

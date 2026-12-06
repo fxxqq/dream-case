@@ -106,8 +106,10 @@
   .sh-nav .nav-tabs .nav-btn:hover{color:#6b3ce4;background:rgba(107,60,228,.07)}
   .sh-nav .nav-tabs .nav-btn.active{color:#6b3ce4;background:#ebeaff;font-weight:600;box-shadow:none}
   .sh-nav .nav-tabs > .nav-btn > .ico{display:none}
-  /* 2026-11-26 站长定：PC 端榜单提到最前，与发现互换（首页同款在 style.css）。
-     DOM 顺序不动，只调视觉顺序，移动端底部 tab 不受影响。 */
+  /* 2026-11-26 站长定：PC 端榜单排到最前（首页同款在 style.css）。
+     2026-12-02 站长把「发现」挪到顶导最后一个页面入口，DOM 顺序已改为
+     榜单→酒馆→创作者→发现→更多；这条 order 保留，确保 PC 上榜单始终第一。
+     移动端底部 tab 不受影响。 */
   .sh-nav .nav-tabs .nav-rank{order:-1}
   .nav-more{position:relative;display:inline-flex}
   /* 独立页没引 style.css，button 的浏览器默认边框要在这里自己抹掉 */

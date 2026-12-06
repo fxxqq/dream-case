@@ -1,0 +1,1431 @@
+// 造梦橱窗 - 前端逻辑
+'use strict';
+
+// ---------- 客户端形态上报 ----------
+// 后台要看「最后活跃的端」，但服务端从 UA 只能分出微信内/手机/平板/电脑：
+// 装到桌面的 PWA 用的是同一个浏览器 UA，display-mode 只有在页面里才知道。
+// 做法：standalone 时落一个 dm_cli=pwa 的 cookie（一年），普通浏览器打开时顺手清掉。
+// 用 cookie 而不是请求头，是因为它跟着每一个请求自动走 —— fetch / sendBeacon / XHR / 图片都不用管。
+(function () {
+  try {
+    const standalone = (window.matchMedia && (window.matchMedia('(display-mode: standalone)').matches
+      || window.matchMedia('(display-mode: minimal-ui)').matches)) || window.navigator.standalone === true;
+    const has = document.cookie.indexOf('dm_cli=') !== -1;
+    if (standalone && !has) document.cookie = 'dm_cli=pwa; path=/; max-age=31536000; SameSite=Lax';
+    // 浏览器里打开 → 之前装的 PWA 标记要清掉，否则卸载掉桌面图标后还会一直被算成 PWA
+    else if (!standalone && has) document.cookie = 'dm_cli=; path=/; max-age=0; SameSite=Lax';
+  } catch { /* 拿不到就退回按 UA 判断，不影响页面 */ }
+})();
+
+// 站点图标（统一在 /icons.js 里定义）：取不到就返回空串，不影响页面其他内容
+const ic = (name, size) => (window.Icons ? Icons.icon(name, size) : '');
+
+// ---------- 英文面 /en 前缀：逻辑路径与地址栏路径的换算（2026-12-04）----------
+// 为什么要这一层：站点 50+ 路由、100+ 处 location.pathname 判断全是按「/w/:id」这种逻辑路径
+// 写的。英文面地址栏是 /en/w/:id，如果让每处都自己剥前缀，漏一处就错一个页面。
+// 约定：所有「判断当前是什么页」的地方用 zmPath()（永远返回逻辑路径）；
+// 只有真正往地址栏写地址时才用 zmUrl()（英文面把逻辑路径补全 /en 前缀）。
+// 服务端已在入口剥前缀（server.js 的 isEnPath），两端口径一致。
+function zmIsEnPath() { return /^\/en(\/|$)/.test(location.pathname); }
+function zmPathOf(p) { return /^\/en(\/|$)/.test(p) ? (p.replace(/^\/en/, '') || '/') : p; }
+function zmPath() { return zmPathOf(location.pathname); }
+function zmUrl(path) {
+  if (!zmIsEnPath()) return path;
+  // 已经是 /en 开头、或站外/资源地址就原样返回，别重复加前缀
+  if (/^\/en(\/|$)/.test(path) || !path.startsWith('/')) return path;
+  return '/en' + path;
+}
+
+// ---------- 英文模式的海外优先推荐（2026-12-03）----------
+// 站长口径：切到英文后，首页精选与发现页优先给海外作品（纯英文站 / 中外文切换站，
+// 后台勾的 overseas 标记），让海外访客第一眼看到的是自己用得上的东西。
+// 三条硬约束：
+//  1) 只调整顺序、不藏着别的作品——「优先」不是「只显示」，中文作品仍在后面照常露出；
+//  2) 只在英文模式生效，中文模式原样返回，老访客的排序一点不变；
+//  3) 稳定排序：海外作品之间保持服务端给的原顺序（精选当天的洗牌位、发现页的热度位），
+//     不二次打乱，否则运营在后台调的精选权重就白费了。
+const isEnLang = () => !!(window.ZMI18n && window.ZMI18n.isEn && window.ZMI18n.isEn());
+function preferOverseas(list) {
+  if (!isEnLang() || !Array.isArray(list) || !list.length) return list;
+  const head = [], tail = [];
+  for (const w of list) (w && w.overseas === true ? head : tail).push(w);
+  return head.concat(tail);
+}
+
+// ---------- 全局启动动画第二段（2026-12-01）----------
+// 静态 boot-splash 在 index.html 里先把白屏挡住；app.js 到货后这里接手：
+// 建一层 app-splash 淡入撤掉静态屏，播约 1.5s 再自毁。SPA 切页不会重播——
+// 模块级 splashDone 管本页，sessionStorage 管同标签页的刷新/回退，两层闸都要。
+// 品牌图 URL 与 index.html 的 <img class="mark"> 逐字同步，换图只改这两处。
+// 2026-12-02：原外链 CDN 鉴权串过期返回 403，改用站长提供的本地图，外链以后也会再过期，本地才稳。
+const SPLASH_MARK_URL = '/splash-emblem-dawn.jpg';
+let splashDone = false;
+(function startAppSplash() {
+  if (splashDone) return;
+  const boot = document.getElementById('boot-splash');
+  const seen = (() => { try { return sessionStorage.getItem('dm_splash_done') === '1'; } catch { return false; } })();
+  if (seen) {
+    splashDone = true;
+    if (boot) boot.remove();
+    return;
+  }
+  splashDone = true;
+  try { sessionStorage.setItem('dm_splash_done', '1'); } catch { /* 隐私模式下不落盘，本页仍只播一次 */ }
+
+  const el = document.createElement('div');
+  el.className = 'app-splash';
+  el.setAttribute('role', 'status');
+  el.setAttribute('aria-label', '造梦橱窗加载中');
+  el.innerHTML =
+    '<div class="splash-mark-wrap"><img class="app-splash-mark" src="' + SPLASH_MARK_URL + '" alt="" draggable="false" /></div>' +
+    '<div class="app-splash-name">造梦橱窗</div>' +
+    '<div class="app-splash-bar"><span></span></div>' +
+    '<div class="app-splash-tip">正在点亮灯火</div>';
+  const img = el.querySelector('.app-splash-mark');
+  if (img) img.onerror = () => { img.hidden = true; };  // 外链图挂了就露底下的 CSS 天灯，不显示破图
+  document.body.appendChild(el);
+
+  // 先让新层画出来，再撤静态屏：两层都是整屏，中间不留一帧空白。
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (!boot) return;
+    boot.classList.add('is-leaving');
+    setTimeout(() => boot.remove(), 500);
+  }));
+
+  const phases = ['正在点亮灯火', '整理你的橱窗', '唤醒提灯人', '马上就好'];
+  const tip = el.querySelector('.app-splash-tip');
+  let step = 0;
+  const tick = setInterval(() => {
+    step += 1;
+    if (tip) tip.textContent = phases[step % phases.length];
+  }, 480);
+  // 减弱动效的用户不折腾 1.5s，但语义态（加载完就撤）照旧。
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  setTimeout(() => {
+    clearInterval(tick);
+    el.classList.add('is-leaving');
+    setTimeout(() => el.remove(), reduce ? 0 : 600);
+  }, reduce ? 400 : 1500);
+})();
+
+// ---------- 非首屏脚本按需加载 ----------
+// 分享卡、短信滑块、投稿二维码体检、PWA 安装二维码只在具体交互里用到，
+// 没必要跟着 app.js 在每个页面首屏同步下载。promise 缓存保证同页只插一次 <script>。
+// 解析失败也 resolve(false)，调用方各走自己的兜底文案，不制造未捕获 rejection。
+const lazyScripts = Object.create(null);
+function ensureScript(src, globalName) {
+  if (window[globalName]) return Promise.resolve(true);
+  if (lazyScripts[src]) return lazyScripts[src];
+  lazyScripts[src] = new Promise(resolve => {
+    const s = document.createElement('script');
+    s.src = src;
+    s.onload = () => resolve(!!window[globalName]);
+    s.onerror = () => resolve(false);
+    document.head.appendChild(s);
+  });
+  return lazyScripts[src];
+}
+
+// 三处「生成分享卡片」入口共用：等脚本真正加载完再开，避免刚改成就点、脚本还没到。
+function openShareCard(w) {
+  if (!w) return;
+  // 2026-11-30：弹窗 DOM 改成 template 按需克隆后，sharecard.js 里用的是原生 getElementById，
+  // 它不会像本文件的 $() 那样把模板挂进文档。不先在这里把分享卡片弹窗克隆出来，
+  // ShareCard.open 的 showModal(null)/canvas 空引用会静默失败，表现就是「点分享没反应」。
+  $('shareModal');
+  ensureScript('/sharecard.js', 'ShareCard').then(ok => {
+    if (ok && window.ShareCard) window.ShareCard.open(w);
+    else showToast('分享卡片没加载出来，请刷新页面重试', undefined, 'err');
+  });
+}
+
+// 图片地址：本站上传的图走 /t/<宽>/<文件名>（服务端按需转 webp 并缓存），
+// 站外图片（广告位、外链封面）原样返回。卡片只给 400 档，详情页才给 1200。
+// 注意（2026-11-14 记录，未改）：存量数据的 thumb 存的是本站绝对地址
+// （https://本站域名/uploads/x.jpg），indexOf('/uploads/') !== 0 会直接原样返回 ——
+// 也就是全站其实一直没走缩图、都在直出原图。要切回缩图得先确认两件事再动：
+// ① 线上 /t/ 对 jpg/png/webp 各档都稳；② 数据里把绝对地址归一成 /uploads/…（或这里先剥域名）。
+function imgUrl(u, width) {
+  // width 只能取服务端支持的档位（server.js THUMB_SIZES：400/800/1200/1600），
+  // 传别的档位 /t/ 路由会 404 —— 期刊架用 200/120 裂过一回（2026-11-15）。
+  u = String(u || '');
+  if (u.indexOf('/uploads/') !== 0) return u;
+  return '/t/' + width + '/' + u.slice('/uploads/'.length);
+}
+// 响应式候选：手机 45vw / 平板 30vw / 桌面 260px 左右
+function imgSet(u) {
+  return `${imgUrl(u, 400)} 400w, ${imgUrl(u, 800)} 800w`;
+}
+
+// GitHub 优质原创作者勋章：star 达标 + 归属已验证 → 服务端提报，站长在后台「用户 → 标签」里确认后才有
+// （见 server.js 的 applyGithubBadge 与 /api/admin/users/tags）。卡片 / 列表空间小，只挂一个金色小奖章；详情页和作者主页用文字胶囊（.author-tag.gh）。
+const GH_BADGE_TAG = 'GitHub 优质原创作者';
+const GH_MEDAL =
+  '<svg viewBox="0 0 20 20" aria-hidden="true">' +
+  '<circle cx="10" cy="9" r="6.2" fill="#e2a63c"/>' +
+  '<path d="M10 5.2l1.15 2.33 2.57.37-1.86 1.81.44 2.56L10 11.06 7.7 12.27l.44-2.56-1.86-1.81 2.57-.37z" fill="#fff"/>' +
+  '<path d="M7.1 14.2l-1.05 3.5 3.95-1.75 3.95 1.75-1.05-3.5" fill="#c8881d"/>' +
+  '</svg>';
+const hasGhBadge = tags => Array.isArray(tags) && tags.includes(GH_BADGE_TAG);
+const ghMedalHtml = tags => (hasGhBadge(tags) ? `<i class="gh-medal" title="${GH_BADGE_TAG}">${GH_MEDAL}</i>` : '');
+
+// 企业认证（2026-11-17）：站长人工核验营业执照后在后台贴的资质标签（CERT_TAG，不进标签库）。
+// 服务端存 u.cert = { subject, at }，作品载荷带 authorCert、作者接口带 cert。
+// 展示：详情弹窗 / 作者主页用蓝V胶囊（.author-tag.cert，盾形对勾 + 文字）；
+// 卡片 / 列表空间小，缩成无字小盾章（.cert-mini）。悬停显示认证主体与时间，点击不出弹层。
+const CERT_TAG = '企业认证';
+const CERT_SHIELD_PILL =
+  '<svg class="cert-shield" viewBox="0 0 16 16" aria-hidden="true">' +
+  '<path d="M8 1l2 2h3v3l2 2-2 2v3h-3l-2 2-2-2H3v-3L1 8l2-2V3h3l2-2z" fill="#fff"/>' +
+  '<path d="M5.2 8.2l2 2 3.6-4" stroke="#185FA5" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>' +
+  '</svg>';
+const CERT_SHIELD_MINI =
+  '<svg viewBox="0 0 16 16" aria-hidden="true">' +
+  '<path d="M8 1l2 2h3v3l2 2-2 2v3h-3l-2 2-2-2H3v-3L1 8l2-2V3h3l2-2z" fill="#185FA5"/>' +
+  '<path d="M5.2 8.2l2 2 3.6-4" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>' +
+  '</svg>';
+function certTip(cert) {
+  return cert && cert.subject
+    ? `企业认证 · 已核验主体：${cert.subject}${cert.at ? '（' + String(cert.at).slice(0, 10) + ' 核验）' : ''}`
+    : '企业认证 · 已核验';
+}
+const certPillHtml = (cert) => `<i class="author-tag cert" title="${escapeHtml(certTip(cert))}">${CERT_SHIELD_PILL}${escapeHtml(CERT_TAG)}</i>`;
+const certMiniHtml = (cert) => (cert && cert.subject ? `<i class="cert-mini" title="${escapeHtml(certTip(cert))}">${CERT_SHIELD_MINI}</i>` : '');
+
+// 荣誉标签圆章（2026-11-17）：标签从长胶囊改成小圆章，文字全部收进悬停提示（title + aria-label），
+// 章面只留一枚图案。不同类型的认证配不同图案（data-ti 供 CSS 换图标），认不出的回落金星章。
+// 按关键词认，不按全等：后台贴的老标签是「github优质原创作者」这种小写写法，全等匹配会漏。
+const tagBadgeKind = (t) => /github/i.test(t) ? 'gh'
+  : /体验官/.test(t) ? 'thumb'
+  : /奖|赛|冠军|榜|第[\d一二三四五六七八九十]+名/.test(t) ? 'cup'
+  : /元老|创始/.test(t) ? 'crown'
+  : 'star';
+const tagBadgeHtml = (t) => {
+  const kind = tagBadgeKind(t);
+  return `<i class="author-tag${kind === 'gh' ? ' gh' : ''}" data-ti="${kind}" aria-label="${escapeHtml(t)}" title="${escapeHtml(t)}">${escapeHtml(t)}</i>`;
+};
+
+let CATEGORIES = ['全部'];
+let SCENES = [];   // 场景（上班干活/学习充电/过日子…）：{ key, name, desc, count }，来自 /api/scene-meta，只含已配置且有作品的
+let typeCounts = {}, catCounts = {}, totalWorks = 0; let osCounts = { open: 0, closed: 0 }; // 筛选下拉选项的计数
+let TYPES = ['全部', 'Web', 'iOS', 'Android', 'macOS', 'Windows', 'Linux', '小程序', '浏览器插件', '机器人', 'API'];
+let renderCatPickerFn = null; // 投稿表单的分类胶囊渲染（loadCategories 后刷新）
+const MAX_CATS = 3;           // 应用分类最多可选个数
+
+// ---------- 排序记忆（dm_sort） ----------
+// 用户亲手点过「随便逛逛 / 最新 / 最热」，就记在本机，下次打开首页还是这个排序；
+// 口径跟卡片/列表（dm_view）、每行 4/5/6 列（dm_cols）一致：记浏览器，换设备不跟随。
+// 只记「亲手点的」——搜索 / 筛选 / 收藏 / 投稿完成后程序自动切到「最新」（wanderBreakoutLatest、
+// 投稿成功跳列表）属于一次性跳转，不写这条记忆，否则用户只是搜过一次，习惯就被永久改掉了。
+const SORT_KEY = 'dm_sort';
+const SORT_VALUES = ['wander', 'latest', 'hot'];
+function readSavedSort() {
+  try {
+    const v = localStorage.getItem(SORT_KEY);
+    return SORT_VALUES.includes(v) ? v : 'wander';   // 没记过 / 记的值不认识 → 默认随便逛逛
+  } catch { return 'wander'; }                        // 隐私模式读不到 localStorage：回默认
+}
+function saveSort(v) {
+  if (!SORT_VALUES.includes(v)) return;               // 只认这三个值，别的写进来一律忽略
+  try { localStorage.setItem(SORT_KEY, v); } catch { /* 隐私模式存不了，本次会话内照样生效 */ }
+}
+// PC 排序按钮的点亮态跟着 state.sort：index.html 里不写死 active（写死「随便逛逛」的话，
+// 记着最新/最热的用户会先看到错的按钮亮一下），首屏由下面的 try 立刻点亮
+function syncSortToggle() {
+  document.querySelectorAll('#sortToggle .st-btn').forEach(b =>
+    b.classList.toggle('active', b.dataset.sort === state.sort));
+}
+
+// ---------- 筛选条件记忆（dm_filters，由「记住我的选择」开关控制） ----------
+// 形态 / 场景 / 分类 / 开源 / 时间：只有用户勾选了筛选行的「记住我的选择」才落盘，
+// 没勾就是「这一次看看」，刷新回到全部。开关自身也记本机（dm_filters_remember），
+// 勾过下次打开还是勾着；取消勾选会删掉已存的筛选，下次打开就是干净的「全部」。
+// 搜索时程序自动复位筛选永远不写这条记忆，跟开关无关。
+const FILTERS_KEY = 'dm_filters';
+const REMEMBER_KEY = 'dm_filters_remember';
+const FILTER_KEYS = ['type', 'scene', 'category', 'openSource', 'range', 'payment'];
+function readRemember() {
+  try { return localStorage.getItem(REMEMBER_KEY) === '1'; } catch { return false; }  // 默认不勾
+}
+function readSavedFilters() {
+  const out = {};
+  if (!readRemember()) return out;   // 开关没勾：不理旧记忆（用户可能刚取消勾选）
+  try {
+    const saved = JSON.parse(localStorage.getItem(FILTERS_KEY) || 'null');
+    if (saved && typeof saved === 'object') {
+      FILTER_KEYS.forEach(k => {
+        const v = saved[k];
+        // 分类/场景是后台下发的，初始化时还没加载完，没法按选项白名单校验；
+        // 这里挡住非字符串和超长脏值，显示时一律走 escapeHtml。
+        if (typeof v !== 'string' || !v.length || v.length > 30) return;
+        // 静态档位按白名单校验，别让手改的脏值把手机 tab 显示成「undefined」
+        if (k === 'type' && !TYPES.includes(v)) return;
+        if (k === 'openSource' && !['全部', '开源', '闭源'].includes(v)) return;
+        if (k === 'range' && !['全部', '近3天', '近7天', '近30天'].includes(v)) return;
+        if (k === 'payment' && !['全部', '免费', '部分免费', '付费'].includes(v)) return;
+        out[k] = v;
+      });
+    }
+  } catch { /* 隐私模式 / 老版本脏数据：按没记过处理 */ }
+  return out;
+}
+const SAVED_FILTERS = readSavedFilters();
+function saveFilters() {
+  if (!state.rememberFilters) return;   // 没勾「记住我的选择」：本次筛选只在当前会话生效
+  const cur = {};
+  FILTER_KEYS.forEach(k => { cur[k] = state[k]; });
+  try { localStorage.setItem(FILTERS_KEY, JSON.stringify(cur)); } catch { /* 存不了不影响本次会话 */ }
+  // 筛选只在「最新/最热」下生效，随便逛逛不认筛选；点筛选时已 breakout 到最新，
+  // 顺手把这个排序也记下来，否则刷新后 sorting 回到随便逛逛，记住的筛选看着有、列表却不按它走。
+  if (state.sort !== 'wander') saveSort(state.sort);
+}
+// 勾选/取消「记住我的选择」：开关状态自己也要记，否则下次打开又变回未勾、用户以为没记住。
+// 取消时把已存的筛选删掉——下次打开是真·没记忆，不是「关着但还留着旧选择」。
+function setRememberFilters(on) {
+  state.rememberFilters = !!on;
+  try {
+    if (on) localStorage.setItem(REMEMBER_KEY, '1');
+    else { localStorage.removeItem(REMEMBER_KEY); localStorage.removeItem(FILTERS_KEY); }
+  } catch { /* 隐私模式存不了，本次会话内照样按开关走 */ }
+  syncRememberToggle();
+  if (on) saveFilters();   // 勾上时把当前选择一并记下来，不用再点一次筛选
+}
+function syncRememberToggle() {
+  document.querySelectorAll('[data-remember-filters]').forEach(el => {
+    if (el.type === 'checkbox') el.checked = state.rememberFilters;
+    else el.classList.toggle('active', state.rememberFilters);
+  });
+  // 常驻说明：把「记住的是什么」直接写出来，别让用户猜。勾上后换成确认态。
+  document.querySelectorAll('.remember-hint').forEach(el => {
+    el.textContent = state.rememberFilters
+      ? '已记住上方筛选 · 下次打开照旧'
+      : '下次打开仍保持上方筛选';
+  });
+}
+
+const state = {
+  sort: readSavedSort(),   // 默认随便逛逛：随机推荐（docs/discover-spec-v1.md）；点过最新/最热则按记忆来
+  rememberFilters: readRemember(),   // 「记住我的选择」开关，默认关
+  type: SAVED_FILTERS.type || '全部',
+  category: SAVED_FILTERS.category || '全部',
+  scene: SAVED_FILTERS.scene || '全部',      // 场景筛选：全部 / work / study / life / create / relax / family（key 由 /api/scene-meta 下发）
+  openSource: SAVED_FILTERS.openSource || '全部', // 是否开源筛选：全部 / 开源 / 闭源（后端 os=open|closed，可见性不受影响）
+  range: SAVED_FILTERS.range || '全部',      // 发布时间筛选：全部 / 近3天 / 近7天 / 近30天
+  payment: SAVED_FILTERS.payment || '全部',  // 付费情况筛选：全部 / 免费 / 部分免费 / 付费（后端 payment=free|freemium|paid）
+  q: '',
+  page: 1,
+  hasMore: false,
+  currentWork: null,
+  commentKind: 'comment', // 发言类型：comment 评论 / question 提问
+  replyTo: null,          // 正在回复的评论：{ rootId, targetId }
+  tools: [],
+  user: null,
+  providers: {}, // 可用的第三方登录：{ github: true }（服务端没配 GitHub 应用时为 false）
+  favs: [], // 当前登录用户收藏的作品 id（服务端存储，按收藏时间倒序）
+  blocked: [], // 当前登录用户屏蔽过的作品 id（服务端存储，同步过来用于展示数量）
+  blockedUsers: [], // 当前登录用户拉黑的作者用户名（TA 的所有作品都不再展示给我）
+  myClaims: [], // 我的作品认领申请 [{ workId, status }]
+  pendingClaim: '', // 匿名投稿者点「存到我名下」带来的投稿凭据，登录/注册成功后自动认领
+  // 链接带 ?c=<认领暗号>（兼容 ?claim=）：{ code, workId }，作者打开→确认→登录/注册后当场认领。
+  // workId 空 = 主链 ?c= 进来（走 /api/claim/by-code 全站找）；有值 = 详情页带锚点（走 /api/works/:id/claim）。
+  // 与 pendingClaim 分开存：那是投稿凭据走 /api/claim/by-token，这是暗号（两条入口都能整批认领同作者同暗号的件）。
+  pendingCodeClaim: null,
+  myFeedback: [], // 我提过的意见反馈（含与站长的往来），来自 /api/me/feedback 与 /api/feedback/mine
+  // 展示方式：card 卡片网格 / list 一行一个的紧凑列表 / compact 无图模式（行式去缩略图）
+  // （记住用户的选择）
+  // 2026-11-07：手机端默认「列表」，与小程序首页一致；PC 仍默认卡片。
+  // 用户手动切过的以本机记录为准，改默认值不覆盖老用户的选择。
+  view: (() => {
+    const saved = localStorage.getItem('dm_view');
+    if (saved === 'card' || saved === 'list' || saved === 'compact') return saved;
+    return window.matchMedia('(max-width: 640px)').matches ? 'list' : 'card';
+  })(),
+  // 卡片网格每行几个：4 / 5 / 6（记住用户的选择，窄屏自动回落到响应式列数）
+  cols: [4, 5, 6].includes(Number(localStorage.getItem('dm_cols'))) ? Number(localStorage.getItem('dm_cols')) : 4
+};
+
+// app.js 在 body 末尾同步加载，这里 DOM 已经齐了：先按记忆的排序点亮排序按钮，
+// 不等 route()/setupHeader()（中间还要 await 登录态），否则刷新时「随便逛逛」会先亮一下再跳走。
+try { syncSortToggle(); } catch { /* 排序按钮不在本页 DOM 上就算了，不影响首屏 */ }
+try { syncRememberToggle(); } catch { /* 首页才有的开关，别的页没有就算了 */ }
+
+// 从作品详情弹窗退回列表页时置为 true：列表 DOM 仍然完整，route() 不要重新拉取，
+// 否则已加载的分页会丢失、「展示更多」按钮重新出现，看起来像整页刷新
+let skipNextListReload = false;
+// 详情回退导航的防重入标记：连点 ✕ 时不能把 history.back() 打两份，否则会多退一页
+let detailLeaving = false;
+
+let modalTemplateMap = null;
+const $ = id => {
+  const live = document.getElementById(id);
+  if (live) return live;
+  if (!modalTemplateMap) {
+    modalTemplateMap = new Map();
+    document.querySelectorAll('template[data-modal-root]').forEach(tpl => {
+      tpl.content.querySelectorAll('[id]').forEach(el => modalTemplateMap.set(el.id, tpl));
+    });
+  }
+  const tpl = modalTemplateMap.get(id);
+  if (!tpl) return null;
+  const root = tpl.content.firstElementChild;
+  if (!root) return null;
+  document.body.appendChild(root);
+  if (window.Icons) window.Icons.hydrate(root);
+  return document.getElementById(id);
+};
+const gallery = $('gallery');
+// 首屏直出的启动数据（server.js 的 bootJsonOf 写进 #dm-boot）：本周精选 + 广告位。
+// 有它就让首屏省掉两个请求、少等一个来回；没有（非首页 / 直出失败 / 老缓存）就照旧走接口。
+const BOOT = (() => {
+  try {
+    const el = document.getElementById('dm-boot');
+    return el ? JSON.parse(el.textContent) : null;
+  } catch { return null; }
+})();
+// 精选标签（2026-11-17，晚改「每件作品一个」）：接口里每件作品带 featTag = {text,color,bg,border}，
+// 有就画这一件自己的标签；没有的，增补件回落 FEAT_TAG（默认标签，留空字服务端兜「站长精选」），
+// 算法件照旧按数据自动出角标（人气最高/收藏飙升…）。首屏随 #dm-boot 直出，之后每次 /api/featured 都带回最新值。
+const FEAT_TAG_INIT = (BOOT && BOOT.featuredTag) || null;
+let FEAT_TAG = FEAT_TAG_INIT;
+// 卡片网格列数：4 / 5 / 6 由用户选（存本机），窄屏由 CSS 回落到响应式列数
+//
+// 2026-11-15 22:20：屏幕真放不下就不给这个选项。
+// 原来 1440 / 1366 的本子点「6 列」实际还是 5 列（CSS 分档压回去了），点了像没反应；
+// 现在开关里直接只列这块屏幕能渲染的档位（6 列要视口 ≥1500，每张卡才够 226px）。
+// 断点必须跟 style.css「桌面列数分档」一一对应，改那边记得同步这边。
+const COL_BREAK = [[1500, 6], [1260, 5], [1000, 4]];
+// 2026-12-04 本周精选放右侧：桌面 ≥1024 首页变双栏后，作品列表在左栏，
+// 可用宽 = 视口 - 右栏 300 - 栏间距 20。断点表不变、量尺换成「减去右栏后的视口宽」，
+// 与 style.css 末尾双栏补丁的分档一一对应：≥1260 视口左栏 900px 固定 4 列（每张 210px），
+// 1024~1259 交给 CSS auto-fill / 三级选择器压到 3 列。列表元素不可见（人在别的页面）时不减，避免误伤。
+function homeRailShrink() {
+  return !!(gallery && gallery.offsetWidth > 0 && gallery.closest('.home-main-layout')) &&
+    window.matchMedia('(min-width:1024px)').matches;
+}
+function maxGalleryCols() {
+  if (homeRailShrink()) return window.innerWidth >= 1260 ? 4 : 0;
+  const vw = window.innerWidth;
+  for (const [min, n] of COL_BREAK) if (vw >= min) return n;
+  return 0;   // <1000：列数由 CSS auto-fill 自己算，没有可选项
+}
+// 实际生效的列数 = 用户选的「最多几张」与屏幕上限取小（选 6 记在本机，屏幕变宽会自己回来）
+function effGalleryCols() {
+  const max = maxGalleryCols();
+  return max ? Math.min(state.cols, max) : state.cols;
+}
+function applyGalleryCols() {
+  if (!gallery) return;
+  const n = effGalleryCols();
+  gallery.classList.toggle('cols-4', n === 4);
+  gallery.classList.toggle('cols-5', n === 5);
+  gallery.classList.toggle('cols-6', n === 6);
+}
+// 列数开关的显隐/选中态：只留下真能生效的档位，选中态跟实际列数走
+// （存了 6 列但在 1440 的本子上打开，看到的是 5 列亮着，而不是一个点了没反应的 6）
+function syncColsToggle() {
+  const box = document.getElementById('colsToggle');
+  if (!box) return;
+  // 列数只对卡片网格有意义：列表 / 无图模式下整块收起（2026-11-18 站长）。
+  // 12-04 首页双栏固定 4 列，5/6 列放不下，站长确认整组开关不再显示；
+  // 这里先于档位计算直接隐藏，避免本机存过 5/6 列时又露出一个点不动的入口。
+  if (state.view !== 'card' || homeRailShrink()) { box.hidden = true; return; }
+  const max = maxGalleryCols();
+  const eff = effGalleryCols();
+  box.hidden = max < 5;      // 只有 4 列一种可能时（1000~1259）整块收起，别占位
+  box.querySelectorAll('.ct-btn').forEach(b => {
+    const n = Number(b.dataset.cols);
+    b.hidden = !max || n > max;
+    b.classList.toggle('active', n === eff);
+  });
+}
+// 一页加载「5 行」（2026-12-04 站长：原来 4 行太少、一会就到底）：每行几列取当前真实栅格
+// （桌面按用户选的 4/5，窄屏按 CSS 自适应回落），这样首屏正好铺满 5 行，
+// 不会出现加载完还剩半行、或者一屏全是骨架的情况。
+// 列数变化（切 4/5 列、窗口跨断点）必须从第 1 页重新拉，否则分页偏移会重复/漏项。
+const ROWS_PER_PAGE = 5;
+// 行式视图（列表 / 无图）共用的两个口径：一行一个作品，页大小、列数都按 1 行算。
+// 无图模式 = 列表行去掉缩略图（gallery 挂 noimg-mode，CSS 收图），信息密度更高、首屏更快
+const isRowView = () => state.view === 'list' || state.view === 'compact';
+// 列表容器统一在这里同步视图类：list-mode 负责行式布局，noimg-mode 只在无图模式挂上
+function syncViewClass(g) {
+  if (!g) return;
+  g.classList.toggle('list-mode', isRowView());
+  g.classList.toggle('noimg-mode', state.view === 'compact');
+}
+function galleryCols() {
+  if (isRowView()) return 1;                     // 行式模式一行一条，按固定条数更自然
+  if (!gallery) return state.cols;
+  const tpl = (getComputedStyle(gallery).gridTemplateColumns || '').trim();
+  const n = tpl ? tpl.split(/\s+/).filter(Boolean).length : 0;
+  return n >= 1 && n <= 6 ? n : state.cols;
+}
+function pageSizeOf(page = state.page) {
+  // 行式模式一屏 20 条：原本写 ROWS_PER_PAGE * 5，12-04 网格改 5 行后会连带变 25，
+  // 站长没要求动列表视图，写死 20 保持不变。
+  if (isRowView()) return 20;
+  const base = galleryCols() * ROWS_PER_PAGE;            // 4 列 20 条 / 5 列 25 条
+  // 首格宣传卡也占一格：第 1 页少拉一件，首屏才是整 5 行（否则 base+1 会多出一条尾巴）；
+  // 「加载更多」的后续页没有宣传卡，按整页条数拉，保证网格继续对齐
+  const promoCell = page === 1 && listPromoAd() ? 1 : 0;
+  return Math.max(1, base - promoCell);
+}
+let detailModal = null;
+let toolModal = null;
+let uploadModal = null;
+let submitChoiceModal = null;
+let reportModal = null;
+let blockedModal = null;
+let blockWorkModal = null;
+let statsModal = null;
+let nickModal = null;
+let slugModal = null;
+const toast = $('toast');
+
+const TYPE_ICONS = { 'Web': '🌐', 'iOS': '🍎', 'Android': '🤖', 'macOS': '💻', 'Windows': '🪟', 'Linux': '🐧', '小程序': '📱', '浏览器插件': '🧩', '机器人': '🦾', 'API': '🔌' };
+// 形态的 SVG 图标（icons.js）：UI 控件（下拉/角标/表单胶囊）优先用它；
+// 没映射的形态回退 emoji；纯文本场景（typeText，会被 escapeHtml）始终用 emoji
+const TYPE_SVG = {
+  'Web': 'web', 'iOS': 'ios', 'Android': 'android', 'macOS': 'mac', 'Windows': 'win',
+  'Linux': 'linux', '小程序': 'mini', '浏览器插件': 'ext', '机器人': 'robot', 'API': 'api'
+};
+function typeIcoHtml(t) {
+  const k = TYPE_SVG[t];
+  return `<span class="ico tico">${ic(k || 'other')}</span>`;
+}
+
+// ---------- 弹窗滚动锁定 ----------
+// 有界面 Chrome 里 body{overflow:hidden} 会把视口滚动条抽走，光给 body 补 padding-right
+// 只保住文档流宽度：.site-header 这类 width:100% 的粘性元素仍会缩 15px，右边缘一开弹窗就跳。
+// 现在把实测槽位宽挪到 html 的 padding-right，body 用等量负 margin 抵消（见 style.css）：
+// 站内内容、站头、fixed 悬浮层和弹窗居中基准从头到尾不变。
+let scrollLockCount = 0;
+let scrollLockY = 0;
+function lockScroll() {
+  if (++scrollLockCount > 1) return;
+  scrollLockY = window.scrollY;
+  // 有滚动条时 innerWidth - clientWidth = 槽位宽（Windows 约 15px）；触屏叠层滚动条为 0。
+  const gap = Math.max(0, window.innerWidth - document.documentElement.clientWidth);
+  document.documentElement.style.setProperty('--zm-lock-gap', gap + 'px');
+  document.documentElement.classList.add('scroll-lock-gap');
+  document.body.classList.add('scroll-locked');
+}
+function unlockScroll() {
+  if (!scrollLockCount) return;
+  if (--scrollLockCount) return;
+  document.body.classList.remove('scroll-locked');
+  document.documentElement.classList.remove('scroll-lock-gap');
+  document.documentElement.style.removeProperty('--zm-lock-gap');
+  window.scrollTo(0, scrollLockY);
+}
+let interactiveReady = false;
+function ensureInteractiveSetups() {
+  if (interactiveReady) return;
+  interactiveReady = true;
+  authModal = $('authModal');
+  detailModal = $('detailModal');
+  toolModal = $('toolModal');
+  uploadModal = $('uploadModal');
+  submitChoiceModal = $('submitChoiceModal');
+  reportModal = $('reportModal');
+  blockedModal = $('blockedModal');
+  blockWorkModal = $('blockWorkModal');
+  statsModal = $('statsModal');
+  nickModal = $('nickModal');
+  slugModal = $('slugModal');
+  setupDetailActions();
+  setupHeader();
+  setupNavMore();
+  setupPublishMenu();
+  setupUploadForm();
+  refreshDraftHint();
+  setupMdEditor();
+  setupCommentKindTabs();
+  setupCommentEmoji();
+  setupAuthForms();
+  setupSubmitChoice();
+  setupEmailAuth();
+  setupPhoneVerify();
+  setupPhoneKeep();
+  setupFeedback();
+  setupCollections();
+  setupCompare();
+  setupPromoKit();
+  setupPublishOk();
+  setupFriendApply();
+}
+
+const modalStack = [];
+const modalReturnFocus = new WeakMap();
+function modalPanel(el) {
+  return el.querySelector('.modal') || el;
+}
+function modalFocusable(el) {
+  return Array.from(el.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),textarea:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])'))
+    .filter(node => !node.hidden && node.getClientRects().length);
+}
+function syncModalInert() {
+  const top = modalStack[modalStack.length - 1] || null;
+  Array.from(document.body.children).forEach(el => {
+    if (/^(SCRIPT|TEMPLATE|LINK)$/.test(el.tagName)) return;
+    if (top && el !== top && !el.inert) {
+      el.dataset.dmModalInert = '1';
+      el.inert = true;
+    } else if ((!top || el === top) && el.dataset.dmModalInert) {
+      el.inert = false;
+      delete el.dataset.dmModalInert;
+    }
+  });
+}
+function showModal(el) {
+  if (!el) return;
+  ensureInteractiveSetups();
+  const wasOpen = el.style.display === 'flex';
+  el.style.display = 'flex';
+  if (wasOpen) return;
+  modalReturnFocus.set(el, document.activeElement);
+  modalStack.push(el);
+  const panel = modalPanel(el);
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-modal', 'true');
+  if (!panel.hasAttribute('aria-label') && !panel.hasAttribute('aria-labelledby')) {
+    const title = panel.querySelector('h1[id],h2[id],h3[id],[data-modal-title]');
+    if (title) {
+      if (!title.id) title.id = el.id + 'Title';
+      panel.setAttribute('aria-labelledby', title.id);
+    } else {
+      panel.setAttribute('aria-label', '对话框');
+    }
+  }
+  syncModalInert();
+  lockScroll();
+  requestAnimationFrame(() => {
+    if (modalStack[modalStack.length - 1] !== el) return;
+    const first = modalFocusable(panel)[0];
+    if (first) first.focus({ preventScroll: true });
+  });
+}
+function hideModal(el) {
+  if (!el) return;
+  // 作品详情现在是独立整页（body.on-work）而不是遮罩弹窗：统一从 hideModal 这里摘掉
+  // 页面标记，route() 切走时用 closeAllViews 关详情才不会把「整页态」带到下一页。
+  if (el === detailModal) document.body.classList.remove('on-work');
+  const wasHidden = el.style.display === 'none';
+  el.style.display = 'none';
+  const idx = modalStack.indexOf(el);
+  if (idx < 0) { if (!wasHidden) unlockScroll(); return; }
+  const wasTop = idx === modalStack.length - 1;
+  modalStack.splice(idx, 1);
+  unlockScroll();
+  syncModalInert();
+  if (wasTop) {
+    const previous = modalReturnFocus.get(el);
+    if (previous && previous.isConnected) previous.focus({ preventScroll: true });
+  }
+}
+
+// 发布产品独立页（2026-11-30）：/publish 复用 #uploadModal 这一份表单 DOM，
+// 只把遮罩摘成整页（body.publish-page-mode 交给 CSS 摆三栏）。不另克隆一份表单，
+// 免得两套 ID / 两套事件分叉；编辑作品仍走原来的 showModal 弹窗链路。
+let publishEntered = false;
+// 发布进度的刷新句柄（12-01）：setupUploadForm 里赋值；进发布页时要先刷一遍，
+// 否则「还差 N 项必填」要等用户第一次敲键盘才出现
+let refreshPubProgress = () => {};
+// 11-30：发布独立页把「极速填写 / AI 投稿」提到表单顶部显眼处，两块 DOM 只在整页/弹窗态之间搬家，
+// 不克隆、不重写事件。原位锚点用 #pubStepMore（两块后面的「完善资料」锚点），离开时按原顺序插回。
+function arrangePublishQuickTools(enter) {
+  const quick = $('pubQuickstart');
+  const fill = $('aiFillBox');
+  const feed = $('aiFeedBox');
+  const anchor = $('pubStepName');
+  if (!quick || !fill || !feed || !anchor) return;
+  if (enter) {
+    if (fill.parentElement !== quick) quick.appendChild(fill);
+    if (feed.parentElement !== quick) quick.appendChild(feed);
+  } else {
+    if (fill.parentElement === quick) anchor.parentElement.insertBefore(fill, anchor);
+    if (feed.parentElement === quick) anchor.parentElement.insertBefore(feed, anchor);
+  }
+}
+function showPublishPage() {
+  const el = $('uploadModal');
+  if (!el) return;
+  arrangePublishQuickTools(true);
+  // 弹窗模板首次取出来时挂在 body 末尾；整页态必须搬进 main，否则会被排到页脚下面。
+  // 退出时搬回 body，编辑作品那条 showModal 链路完全不受影响。
+  const main = document.querySelector('main.container') || document.body;
+  if (el.parentElement !== main) main.appendChild(el);
+  document.body.classList.add('publish-page-mode');
+  refreshPubProgress();   // 必须在 class 加完之后再刷，否则 updatePubProgress 会提前 return
+  el.style.display = 'block';   // 整页态用 block；仍是「非 none」，预览轮询照常跑
+  el.removeAttribute('role');
+  el.removeAttribute('aria-modal');
+  const t = $('modalTitle');
+  if (t) t.textContent = '发布产品';
+}
+function leavePublishPage() {
+  if (!document.body.classList.contains('publish-page-mode')) return;
+  arrangePublishQuickTools(false);
+  const el = $('uploadModal');
+  if (el) { el.style.display = 'none'; document.body.appendChild(el); resetUploadForm(); }
+  document.body.classList.remove('publish-page-mode');
+  publishEntered = false;
+}
+// 新投稿的各条路（草稿恢复、登录后继续）统一从这里进：整页态别再压回弹窗。
+function openSubmissionForm() {
+  if (document.body.classList.contains('publish-page-mode')) showPublishPage();
+  else showModal(uploadModal);
+}
+function closeSubmissionForm() {
+  if (document.body.classList.contains('publish-page-mode')) { resetUploadForm(); return; }
+  hideModal(uploadModal);
+}
+
+// 作品详情的「独立整页」显示：沿用原来的详情 DOM 和所有事件绑定（评论、解锁、认领…
+// 都不用重写），只是不再压进 modalStack、不锁背景滚动、不加遮罩——body.on-work 让
+// CSS 把 #detailModal 铺成页面内容区。display 仍用 flex，兼容全站
+// `detailModal.style.display === 'flex'` 的判定（去重、返回滚动备忘等）。
+function showDetailPage() {
+  if (!detailModal) return;
+  // 从卡片进来时背景还是首页/榜单：收干净，别在整页详情底下露出半截列表。
+  // closeAllViews 会顺手关掉详情自己，所以顺序是「先收 → 再标整页 → 再显示」。
+  closeAllViews();
+  // 详情 DOM 原本是 body 末尾的模板节点（弹窗形态无所谓位置）；整页形态必须挂进
+  // <main>，否则会排在页脚后面，看起来像"页脚下面又粘了一张卡"。
+  const mainEl = document.querySelector('main.container') || document.querySelector('main');
+  if (mainEl && detailModal.parentElement !== mainEl) mainEl.appendChild(detailModal);
+  // 直链 /w/:id 时 SSR 正文先顶着，等详情数据到了再换掉，中间不留白屏。
+  const seoEl = document.querySelector('main > #seoContent');
+  if (seoEl) seoEl.style.display = 'none';
+  document.body.classList.add('on-work');
+  detailModal.style.display = 'flex';
+  hideCollPop();
+  paintDetailBack();   // 返回条文案按当前来源页写（榜单/发现/首页…）
+}
+document.addEventListener('keydown', e => {
+  const top = modalStack[modalStack.length - 1];
+  if (!top) return;
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    e.stopPropagation();
+    const close = top.querySelector('.close-btn,[data-modal-close]');
+    if (close) close.click(); else hideModal(top);
+    return;
+  }
+  if (e.key !== 'Tab') return;
+  const items = modalFocusable(modalPanel(top));
+  if (!items.length) { e.preventDefault(); modalPanel(top).focus(); return; }
+  const first = items[0], last = items[items.length - 1];
+  if (e.shiftKey && (document.activeElement === first || !top.contains(document.activeElement))) {
+    e.preventDefault(); last.focus();
+  } else if (!e.shiftKey && (document.activeElement === last || !top.contains(document.activeElement))) {
+    e.preventDefault(); first.focus();
+  }
+}, true);
+// ===== 手机键盘遮挡弹窗输入框的兜底 =====
+// iOS 键盘弹出时不压缩布局视口，fixed 遮罩里的弹窗照旧垂直居中，输入框正好被键盘盖住。
+// 用 visualViewport 估算键盘高度（innerHeight - 可视高 - 视口顶部偏移），键盘弹出时把
+// 可见弹窗临时改为顶对齐、max-height 压进可视区，并把焦点输入框滚到可视范围中央；
+// 键盘收起还原。桌面 / 无 visualViewport 的老浏览器自然走不到这条路径。
+(function keyboardModalGuard() {
+  const vv = window.visualViewport;
+  if (!vv) return;
+  let raf = 0;
+  function apply() {
+    raf = 0;
+    const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+    const open = kb > 120; // 阈值过滤地址栏伸缩这类小幅变化
+    document.querySelectorAll('.modal-mask').forEach((mask) => {
+      if (mask.style.display === 'none') return;
+      const modal = mask.querySelector('.modal');
+      if (!modal) return;
+      if (open) {
+        mask.style.alignItems = 'flex-start';
+        modal.style.maxHeight = (vv.height - 16) + 'px';
+      } else if (mask.dataset.kbGuard) {
+        // 只清理自己改过的样式，别覆盖业务代码可能设置的值
+        mask.style.alignItems = '';
+        modal.style.maxHeight = '';
+      }
+      mask.dataset.kbGuard = open ? '1' : '';
+    });
+    const ae = document.activeElement;
+    if (open && ae && /^(INPUT|TEXTAREA)$/.test(ae.tagName) && ae.closest('.modal-mask')) {
+      setTimeout(() => {
+        try { ae.scrollIntoView({ block: 'center' }); } catch (_) { ae.scrollIntoView(); }
+      }, 60); // 等浏览器按新视口完成布局再滚
+    }
+  }
+  function schedule() { if (!raf) raf = requestAnimationFrame(apply); }
+  vv.addEventListener('resize', schedule);
+  vv.addEventListener('scroll', schedule);
+  // 键盘弹出动画有时不触发 resize（焦点切换但键盘高度不变），聚焦输入框后也补一次
+  document.addEventListener('focusin', (e) => {
+    if (!e.target || !/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
+    if (!e.target.closest('.modal-mask')) return;
+    setTimeout(schedule, 280); // 等键盘开始弹出、视口稳定后再评估
+  });
+})();
+// 点遮罩关闭弹窗：必须「按下的位置在遮罩上 + 点击落在遮罩上 + 全程位移不超过 12px」才算数。
+// 原来直接挂在 click 上，手机在遮罩上滑动、滚动、拖一下再松手，浏览器都会合成一次 click，窗口就没了
+// ——这是站里误触的主要来源。改成记录按下点、在 click 时比对全程位移后，只有真正在原地轻点才关。
+// 用 click 收尾（而不是 pointerup）是因为鼠标按下稍有位移时浏览器会发 pointercancel 取消序列，
+// 若靠 pointerup 判定会把「手抖的正常点击」也吞掉。
+const MASK_CLOSE_SLOP = 12;
+function bindMaskClose(el, onClose) {
+  if (!el || el.dataset.maskCloseBound) return;
+  el.dataset.maskCloseBound = '1';
+  // 极老浏览器没有 PointerEvent：退回纯 click（行为等同改造前，至少不会关不掉）
+  if (!window.PointerEvent) {
+    el.addEventListener('click', e => { if (e.target === el) onClose(e); });
+    return;
+  }
+  let downX = 0, downY = 0, dist = 0, downOnMask = false;
+  el.addEventListener('pointerdown', e => {
+    // 只认主指针：双指缩放的第二根手指不参与判定；按在弹窗内容里的也不算
+    downOnMask = e.isPrimary !== false && e.target === el;
+    dist = 0;
+    downX = e.clientX;
+    downY = e.clientY;
+  });
+  el.addEventListener('pointermove', e => {
+    if (!downOnMask) return;
+    // 记最大偏移：来回滑动也算动过，不能因为起止点重合就判成点击
+    dist = Math.max(dist, Math.hypot(e.clientX - downX, e.clientY - downY));
+  });
+  el.addEventListener('click', e => {
+    const armed = downOnMask;
+    downOnMask = false;                   // 一次按下只消费一次
+    if (!armed || e.target !== el) return; // 在弹窗里按下、松手落到遮罩上，算拖拽不算点遮罩
+    if (dist > MASK_CLOSE_SLOP) return;    // 滑过了，是误触
+    onClose(e);
+  });
+}
+// 移动端形态：宣传图按手机竖屏比例展示与压缩；其余按 PC 宽幅
+const MOBILE_TYPES = ['小程序', 'iOS', 'Android'];
+const LINK_LABEL = {
+  'Web': '🌐 打开网站', 'iOS': '🍎 App Store', 'Android': '🤖 Android 版',
+  'macOS': '💻 Mac 版', 'Windows': '🪟 Windows 版', 'Linux': '🐧 Linux 版',
+  // 小程序形态的链接是介绍页/官网，点开的是网页，不能标「微信扫码打开」；
+  // 真要进小程序，用详情页下方那张小程序码（11-27 站长反馈：按钮写着扫码打开，点开却是官网）
+  '小程序': '了解详情', '浏览器插件': '🧩 前往安装', '机器人': '🦾 体验机器人', 'API': '🔌 查看文档'
+};
+// 收费形式（标注「需要付费」时可选）→ 中文标签
+const PAID_MODELS = { freemium: '部分免费', freeuse: '免费能用（有付费功能）', member: '会员专享', onetime: '单篇购买', subscription: '订阅制', buyout: '一次买断', trial: '试用后付费', lamp: '灯火解锁' };
+// 灯火解锁不是「付费墙」：作品本身不标价，所以 paid 标记为 false，单独看 paidModel
+// （送灯火 donation 2026-11-07 下线：打赏是全站通用能力，不再作为作品标注）
+const NON_PAID_MODELS = ['lamp'];
+// 各形态的访问方式规则：Web → 链接必填；其他形态链接选填；小程序 → 二维码必填
+const TYPE_LINK_FIELD = {
+  'Web':   { link: true,  qr: false, label: '网站地址 *',   ph: 'https://你的网站地址' },
+  '小程序': { link: false, qr: true },
+  'iOS':   { link: false, qr: false, label: '下载链接（选填）', ph: 'https://App Store / 下载页链接' },
+  'Android': { link: false, qr: false, label: '下载链接（选填）', ph: 'https://下载页 / 应用商店链接' },
+  'macOS': { link: false, qr: false, label: '下载链接（选填）', ph: 'https://官网下载页 / 安装包链接' },
+  'Windows': { link: false, qr: false, label: '下载链接（选填）', ph: 'https://官网下载页 / 安装包链接' },
+  'Linux': { link: false, qr: false, label: '下载链接（选填）', ph: 'https://官网下载页 / 安装包链接' },
+  '浏览器插件': { link: false, qr: false, label: '安装链接（选填）', ph: 'https://Chrome / Edge 商店链接' },
+  '机器人': { link: false, qr: false, label: '体验链接（选填）', ph: 'https://机器人对话页链接' },
+  'API':   { link: false, qr: false, label: '文档链接（选填）', ph: 'https://API 文档地址' }
+};
+// 链接必填的形态：只有 Web
+const LINK_REQUIRED_TYPES = ['Web'];
+
+// 源码仓库白名单：开源标注是站方的门面，仓库地址必须落在真实的代码托管站上（与 server.js 的
+// REPO_HOSTS 保持一致；服务端才是最终关口，这里只负责点提交前立刻告诉用户）
+const REPO_HOSTS = [
+  'github.com', 'gitlab.com', 'bitbucket.org', 'sourceforge.net', 'codeberg.org', 'git.sr.ht', 'huggingface.co',
+  'gitee.com', 'gitcode.com', 'atomgit.com', 'codeup.aliyun.com', 'coding.net', 'gitlink.org.cn'
+];
+const REPO_HINT_OK = '只收国内外开源代码托管站的仓库页面：GitHub、Gitee、GitLab、Bitbucket、GitCode、AtomGit、Codeberg、SourceForge、CODING、阿里云效等。';
+const REPO_HINT_BAD = '这个站点不在名单里：请填 GitHub / Gitee / GitLab / Bitbucket / GitCode / AtomGit 等开源代码托管站的仓库页；自建 GitLab 请联系站长人工核验。';
+const REPO_HINT_LEGACY = '这是原来填的仓库地址（不在开源托管站名单内）。不改就保持原样；要改请换成 GitHub、Gitee 等开源代码托管站的仓库页。';
+// 允许子域名（gist.github.com / codeup.aliyun.com），"github.com.xx.com" 这种冒充的不算
+function repoHostOk(v) {
+  const s = String(v || '').trim();
+  if (!s) return true;                     // 空值交给「必填」校验，不在这里报错
+  let host = '';
+  try {
+    host = new URL(/^https?:\/\//i.test(s) ? s : 'https://' + s).hostname.toLowerCase().replace(/^www\./, '');
+  } catch { return false; }
+  return REPO_HOSTS.some(base => host === base || host.endsWith('.' + base));
+}
+// 老数据原样保存放行：否则改个标题都过不了校验
+function repoValueOk(v) {
+  const s = String(v || '').trim();
+  return !s || s === repoBaseline || repoHostOk(s);
+}
+
+// 作品形态可多选：types 数组为主，兼容旧的单值 type
+function typesOf(w) {
+  if (Array.isArray(w.types) && w.types.length) return w.types;
+  return [w.type || 'Web'];
+}
+function typeText(w) {
+  return typesOf(w).map(t => escapeHtml(t)).join(' · ');
+}
+// 同 typeText，但已映射 SVG 的形态内联成图标（卡片封面上的深色胶囊用，放不进纯文本上下文）
+function typeTextHtml(w) {
+  return typesOf(w).map(t => {
+    const k = TYPE_SVG[t];
+    return `<span class="ico tico">${ic(k || 'other')}</span> ${escapeHtml(t)}`;
+  }).join(' · ');
+}
+function linkLabelOf(types) {
+  // 按固定优先级取，不按形态勾选顺序：小程序常被填在 Web 前头，但它那条 link 是介绍页/官网，
+  // 点开是网页。让 Web 等真实网页形态先出「打开网站」，和 SSR 页（seo.js）口径一致；
+  // 只有小程序形态时才落「了解详情」，真要进小程序用下面的小程序码。
+  for (const t of ['Web', 'iOS', 'Android', 'macOS', 'Windows', 'Linux', '小程序', '浏览器插件', '机器人', 'API']) {
+    if (types.indexOf(t) !== -1 && LINK_LABEL[t]) return LINK_LABEL[t].replace(/^[^A-Za-z\u4e00-\u9fa5]+/, '');
+  }
+  return '访问作品';
+}
+// 按钮去重用的链接指纹（2026-11-17）：投稿里官网常写 https://x.com、Web 链接写 https://x.com/，
+// 字符串不等但其实是同一个地址，会并排冒出「官网」+「打开网站」两颗按钮。
+// 只抹平末尾斜杠 / 协议主机大小写 / 默认端口；query、hash 保留，免得把不同下载页误判成同一个。
+function canonLinkKey(u) {
+  const s = String(u || '').trim();
+  if (!s) return '';
+  try {
+    const x = new URL(/^https?:\/\//i.test(s) ? s : 'https://' + s);
+    return x.protocol + '//' + x.host.toLowerCase() + x.pathname.replace(/\/+$/, '') + x.search + x.hash;
+  } catch { return s.replace(/\/+$/, ''); }
+}
+// 官方下载地址识别（2026-11-18 口径收紧）：只有下载链接落在官方应用商店（App Store / Google Play
+// 这类商店白名单）才缀「官方」小标签。作者官网同域、网盘、蒲公英 / fir 等私人分发链接一律不标。
+const OFFICIAL_STORE_HOSTS = [
+  'apps.apple.com',              // App Store（iOS / macOS 应用共用）
+  'testflight.apple.com',        // TestFlight 内测
+  'play.google.com',             // Google Play
+  'apps.microsoft.com', 'store.microsoft.com',   // Microsoft Store
+  'chromewebstore.google.com', 'microsoftedge.microsoft.com', 'addons.mozilla.org', // 浏览器扩展官方商店
+  'appgallery.huawei.com', 'appgallery.cloud.huawei.com', 'app.mi.com', // 华为 / 小米应用商店
+  'sj.qq.com', 'myapp.com'       // 应用宝
+];
+function officialStoreOk(url) {
+  const hostOf = s => {
+    try { return new URL(/^https?:\/\//i.test(s) ? s : 'https://' + s).hostname.toLowerCase().replace(/^www\./, ''); }
+    catch { return ''; }
+  };
+  const host = hostOf(url);
+  if (!host) return false;
+  return OFFICIAL_STORE_HOSTS.some(base => host === base || host.endsWith('.' + base));
+}
+// 每个形态对应的访问按钮图标（按钮里用 SVG，不用 emoji）
+const LINK_ICON = {
+  'Web': 'web', 'iOS': 'ios', 'Android': 'android', 'macOS': 'mac', 'Windows': 'win',
+  'Linux': 'linux', '小程序': 'mini', '浏览器插件': 'ext', '机器人': 'robot', 'API': 'api'
+};
+// ---------- 按形态的多个链接（多平台应用：iOS/Android/macOS… 各填各的） ----------
+function linkConfOf(t) {
+  return TYPE_LINK_FIELD[t] || { label: '作品链接（选填）', ph: 'https://...' };
+}
+// 读取表单里所有按形态的链接输入框 → { 类型: 地址 }
+function collectLinkValues(root) {
+  const out = {};
+  (root || document.getElementById('uploadForm')).querySelectorAll('input[data-ltype]').forEach(i => {
+    const v = i.value.trim();
+    if (v) out[i.dataset.ltype] = v;
+  });
+  return out;
+}
+// 草稿/编辑回填时先暂存，applyTypeFields 渲染链接输入框时消费
+let pendingLinkValues = null;
+function renderLinkInputs(types, values) {
+  const box = $('linkInputs');
+  if (!box) return;
+  const prev = values || pendingLinkValues || collectLinkValues();
+  pendingLinkValues = null;
+  const nonMini = types.filter(t => t !== '小程序');
+  if (!nonMini.length) { box.innerHTML = ''; return; }
+  if (nonMini.length === 1) {
+    const t = nonMini[0], c = linkConfOf(t);
+    $('linkLabel').textContent = c.label;
+    box.innerHTML = `<input type="text" name="link" data-ltype="${escapeHtml(t)}" maxlength="500" autocomplete="off"
+      placeholder="${escapeHtml(c.ph)}" value="${escapeHtml(prev[t] || '')}" />`;
+  } else {
+    $('linkLabel').textContent = '各平台链接（选填，哪个平台有就填哪个）';
+    box.innerHTML = nonMini.map(t => {
+      const c = linkConfOf(t);
+      return `<div class="lpt-row">
+        <span class="lpt-name">${typeIcoHtml(t)} ${escapeHtml(t)}</span>
+        <input type="text" name="link_${escapeHtml(t)}" data-ltype="${escapeHtml(t)}" maxlength="500" autocomplete="off"
+          placeholder="${escapeHtml(c.ph.replace(' *', ''))}" value="${escapeHtml(prev[t] || '')}" />
+      </div>`;
+    }).join('');
+  }
+  // 只有 Web 的地址必填（表单 novalidate，配合提交时的中文校验提示）
+  const web = box.querySelector('input[data-ltype="Web"]');
+  if (web) web.required = true;
+}
+// 多形态合并规则：含小程序 → 需要二维码；含网站 → 链接必填；其他形态链接选填
+function ruleOfTypes(types) {
+  const qr = types.indexOf('小程序') !== -1;
+  const link = types.indexOf('Web') !== -1;
+  // 除纯小程序外都展示链接框（后台新增的自定义形态同样支持填链接）
+  const other = types.filter(t => t !== '小程序');
+  const hasLinkField = other.length > 0;
+  const t = other.find(x => TYPE_LINK_FIELD[x]) || other[0];
+  const base = (t && TYPE_LINK_FIELD[t]) || { link: false, qr: false, label: '作品链接（选填）', ph: 'https://...' };
+  return { link, qr, hasLinkField, label: base.label, ph: base.ph };
+}
+function isMobileTypes(types) { return types.some(t => MOBILE_TYPES.indexOf(t) !== -1); }
+
+// ---------- 基础工具 ----------
+// 从接口回包里取一句能给用户看的错误文案。2026-12-03：
+// 编辑提交曾弹「[object Object]」——回包的 error 偶尔是对象，直接塞进 new Error()
+// 会被转成「[object Object]」。统一在这里挑字符串字段，别再让对象漏进提示。
+function errText(e, fallback) {
+  if (typeof e === 'string' && e) return e;
+  if (e && typeof e === 'object') {
+    for (const k of ['message', 'error', 'msg']) {
+      if (typeof e[k] === 'string' && e[k]) return e[k];
+    }
+  }
+  return fallback || '操作失败，请稍后再试';
+}
+// action（可选）：{ label, onClick } —— 在 toast 右侧挂一个按钮，用于「撤销」这类可回退操作。
+// 挂了按钮的 toast 停留时间拉长到 6 秒，否则手还没移到按钮上提示就没了。
+function showToast(msg, ms, type, action) {   // type: 'ok' 绿勾 | 'err' 红叹号 | 不传 = 纯文字
+  // 2026-12-03：编辑作品提交失败的截图里弹的是「[object Object]」——
+  // 某条链路把接口回包 / Error 对象直接当文案传进来了。统一在这里兜底：
+  // 只接受字符串，对象读它的 message / error 字段，再不行给一句通用文案，
+  // 别让 [object Object] 这种开发态字样漏到用户眼前。
+  if (msg && typeof msg === 'object') msg = msg.message || msg.error || '操作没成功，请稍后再试';
+  if (typeof msg !== 'string') msg = String(msg == null ? '' : msg);
+  toast.innerHTML = '';
+  if (type === 'ok' || type === 'err') {
+    const ic = document.createElement('span');
+    ic.className = 'toast-ic ' + type;
+    ic.textContent = type === 'ok' ? '✓' : '!';
+    toast.appendChild(ic);
+  }
+  const span = document.createElement('span');
+  span.textContent = msg;
+  toast.appendChild(span);
+  if (action && action.label) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'toast-act';
+    btn.textContent = action.label;
+    btn.onclick = e => {
+      e.stopPropagation();
+      toast.classList.remove('show');
+      try { action.onClick(); } catch { /* 撤销失败由调用方自己提示 */ }
+    };
+    toast.appendChild(btn);
+  }
+  toast.classList.add('show');
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => toast.classList.remove('show'), ms || (action ? 6000 : 2400));
+}
+// 展示名：作品带 authorName（服务端按账号查昵称），评论带 displayName；
+// 账号（author/username）只用于链接和身份判定，界面上尽量不直接露出来
+const dname = w => (w && (w.authorName || w.author)) || '';
+// 作品作者行的展示文本：匿名发布的作品不带 @ 前缀，只显示「匿名」
+const aname = w => (w && w.anonymous ? '匿名' : '@' + dname(w));
+// 带「头像圆点」一起出现时的作者名：@ 前缀省掉，避免「创 @创客77」这种重复感
+const anamePlain = w => (w && w.anonymous ? '匿名' : dname(w));
+const cname = c => (c && (c.displayName || c.username)) || '';
+
+// ---------- 兜底头像着色 ----------
+// 没有真实头像时按稳定 key 生成固定底色：同人永远同色，不同人颜色不同。
+// key 优先用账号名（唯一且不随改名变化），显示名只在没有账号信息时兜底；
+// 匿名楼层不走这里，保持灰底。
+function avaColor(key) {
+  let h = 0;
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+  return `hsl(${h % 360}, 62%, 48%)`;
+}
+// ---------- 头像节点 ----------
+// 只认站内 /uploads/av-*：第三方链接一律不渲染（防盗链、追踪像素、挂马图都挡在外面）。
+// 服务端已经存成 256 见方的 webp，前端不用再挑尺寸。
+const AVA_RE = /^\/uploads\/av-[A-Za-z0-9_-]+\.webp$/;
+function safeAvatarUrl(u) { return typeof u === 'string' && AVA_RE.test(u) ? u : ''; }
+
+// 字母块打底，有图就盖一层 <img>，图挂了由 onerror 自己摘掉 —— 底下的字母和底色自然露出来。
+// 不用 JS 记「这张图加载失败过」：URL 会变（换头像/删图），记状态反而会记错。
+function avaHtml(name, avatar, cls, noColor, colorKey) {
+  const text = escapeHtml((name || '?').slice(0, 1).toUpperCase());
+  const key = colorKey || name;
+  const bg = noColor ? '' : (key ? `background:${avaColor('u:' + key)};color:#fff` : '');
+  const url = safeAvatarUrl(avatar);
+  const img = url
+    ? `<img src="${escapeHtml(url)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">`
+    : '';
+  return `<span class="${cls}"${bg ? ` style="${bg}"` : ''}>${text}${img}</span>`;
+}
+
+// 已经渲染好的头像容器（作者页 / 我的页那种固定节点）走这里重刷内容
+function paintAvatar(el, name, avatar) {
+  if (!el) return;
+  el.style.background = name ? avaColor('u:' + name) : '';
+  el.style.color = '#fff';
+  el.innerHTML = escapeHtml((name || '?').slice(0, 1).toUpperCase())
+    + (safeAvatarUrl(avatar)
+      ? `<img src="${escapeHtml(safeAvatarUrl(avatar))}" alt="" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">`
+      : '');
+}
+
+function escapeHtml(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, m => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[m]));
+}
+function formatDate(iso) {
+  const d = new Date(iso);
+  const diff = Date.now() - d.getTime();
+  if (diff < 3600e3) return Math.max(1, Math.round(diff / 60000)) + ' 分钟前';
+  if (diff < 86400e3) return Math.round(diff / 3600e3) + ' 小时前';
+  if (diff < 7 * 86400e3) return Math.round(diff / 86400e3) + ' 天前';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+// ---------- 收藏（需登录，存服务端 user.favs，跨设备同步） ----------
+// 页面上所有展示收藏数的地方都带 data-fav-count=作品id，改一处即可全局同步
+function paintFavCount(id, n) {
+  const val = Math.max(0, parseInt(n, 10) || 0);
+  document.querySelectorAll(`[data-fav-count="${CSS.escape(String(id))}"]`).forEach(el => {
+    el.dataset.count = val;
+    el.textContent = (el.dataset.prefix || '') + val;
+  });
+  // 计数归零时把整段藏起来（零值不展示的口径，见 cardStatsHtml）
+  document.querySelectorAll(`[data-fav-seg="${CSS.escape(String(id))}"]`).forEach(el =>
+    el.classList.toggle('is-zero', val === 0));
+  if (state.currentWork && state.currentWork.id === id) state.currentWork.favs = val;
+}
+// 评论数同步（卡片/列表/详情共用，发评论或删评论后调用）
+function paintCommentCount(id, n) {
+  const val = Math.max(0, parseInt(n, 10) || 0);
+  document.querySelectorAll(`[data-comment-count="${CSS.escape(String(id))}"]`).forEach(el => {
+    el.dataset.count = val;
+    el.textContent = (el.dataset.prefix || '') + val;
+  });
+  document.querySelectorAll(`[data-cmt-seg="${CSS.escape(String(id))}"]`).forEach(el =>
+    el.classList.toggle('is-zero', val === 0));
+  if (state.currentWork && state.currentWork.id === id) state.currentWork.commentCount = val;
+}
+function bumpFavCount(id, delta) {
+  const el = document.querySelector(`[data-fav-count="${CSS.escape(String(id))}"]`);
+  let base = 0;
+  if (el) base = parseInt(el.dataset.count, 10) || 0;
+  else if (state.currentWork && state.currentWork.id === id) base = state.currentWork.favs || 0;
+  else return;
+  paintFavCount(id, base + delta);
+}
+// 未登录时点收藏，记住是哪个作品，登录成功后自动补上
+let pendingFavId = null;
+
+function isFav(id) { return (state.favs || []).includes(id); }
+
+// 返回 true=已收藏 / false=已取消 / null=未执行（未登录或失败）
+async function toggleFav(id) {
+  if (!state.user) {
+    pendingFavId = id;
+    openAuth('login');
+    showToast('登录后才能收藏，收藏会跟着账号走');
+    return null;
+  }
+  const added = !isFav(id);
+  // 本机先生效，服务端返回真实总数后再校准
+  if (added) state.favs.unshift(id);
+  else state.favs = state.favs.filter(x => x !== id);
+  bumpFavCount(id, added ? 1 : -1);
+  try {
+    const res = await fetch('/api/works/' + encodeURIComponent(id) + '/fav', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ on: added })
+    });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || '收藏失败');
+    if (typeof d.favs === 'number') paintFavCount(id, d.favs);
+    // 在收藏页（/favs）里取消收藏：卡片当场摘掉，别让已取消的还挂在「我的收藏」里
+    if (!added && zmPath() === '/favs') {
+      document.querySelectorAll(`.card[data-id="${id}"], .work-row[data-id="${id}"]`).forEach(el => el.remove());
+      const fg = $('favGallery'), fe = $('favEmpty');
+      if (fg && !fg.children.length && fe) fe.style.display = 'block';
+    }
+    return added;
+  } catch (err) {
+    // 失败回滚，避免界面和服务端不一致
+    if (added) state.favs = state.favs.filter(x => x !== id);
+    else state.favs.unshift(id);
+    bumpFavCount(id, added ? -1 : 1);
+    showToast(err.message || '操作失败，请稍后再试', undefined, 'err');
+    return null;
+  }
+}
+
+// 详情页点赞按钮态：图标红底 + 文案「点赞 / 已赞」一起变。
+// 点赞从 2026-11-08 起可取消，所以必须让用户看得出当前是已赞状态，否则第二下点了像没反应。
+function paintLikeBtn(w, liked) {
+  const btn = $('detailLike');
+  if (!btn) return;
+  btn.classList.toggle('liked', !!liked);
+  const lb = $('detailLikeLabel');
+  if (lb) lb.textContent = liked ? '已赞' : '点赞';
+  btn.title = liked ? '再点一次取消点赞' : '给这件作品点个赞';
+  btn.setAttribute('aria-label', liked ? '取消点赞' : '点赞');
+  if (w) w.liked = !!liked;
+}
+
+// 详情「点赞」按钮上的数字：0 不显示（零值不展示的口径与卡片一致），
+// 按钮宽度靠 min-width 稳住，数字出现/消失不会挤动旁边
+function paintDetailLikes(n) {
+  const el = $('detailLikes');
+  if (!el) return;
+  const v = Math.max(0, parseInt(n, 10) || 0);
+  el.textContent = v;
+  el.classList.toggle('is-zero', v === 0);
+}
+
+// 同步某个作品在页面上的所有 ★ 按钮状态
+function paintFavButtons(id) {
+  document.querySelectorAll(`[data-fav="${CSS.escape(String(id))}"]`).forEach(btn =>
+    btn.classList.toggle('active', isFav(id)));
+}
+// 全量刷新已渲染的 ★（合并本机收藏、退出登录后用）
+function repaintAllFavStars() {
+  document.querySelectorAll('[data-fav]').forEach(btn =>
+    btn.classList.toggle('active', isFav(btn.dataset.fav)));
+}
+
+// 把本机旧版（收藏不需要登录那会儿）的收藏并入当前账号，只补不删
+async function mergeLocalFavs() {
+  let local = [];
+  try { local = JSON.parse(localStorage.getItem('favWorks') || '[]'); } catch { local = []; }
+  if (!Array.isArray(local) || !local.length) return;
+  try {
+    const res = await fetch('/api/favs/merge', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids: local })
+    });
+    const d = await res.json();
+    if (!res.ok) return; // 失败就留着旧数据，下次登录再补
+    if (Array.isArray(d.favs)) state.favs = d.favs;
+    localStorage.removeItem('favWorks');
+    repaintAllFavStars();
+    if (d.added) showToast(`已把本机 ${d.added} 个收藏同步到账号`, undefined, 'ok');
+  } catch {}
+}
+function renderDetailFav(id) {
+  const el = document.getElementById('detailFav');
+  if (!el) return;
+  const faved = isFav(id);
+  el.classList.toggle('faved', faved);
+  el.title = faved ? '已收藏，再点一次取消' : '收藏后可在「我的收藏」里找到';
+  // 2026-11-13：按钮只剩「图标 + 数字」，文字收进 .sr-label（读屏 + 悬停提示）。
+  // 数字节点必须原地改字，不能重绘 innerHTML——paintFavCount 靠 data-fav-count 定位它。
+  const lb = el.querySelector('.sr-label');
+  if (lb) { lb.textContent = faved ? '已收藏' : '收藏'; return; }
+  el.innerHTML = `<span class="ico b-ico">${ic('fav')}</span> ${faved ? '已收藏' : '收藏'}`;
+}
+
+// ---------- 登录 / 注册 ----------
+// 注册昵称预填：空着最差——不填的人会顶着随手拼的账号名上墙（账号名还可能像手机号）。
+// 直接给一个带站点调性的名字，不满意自己改或点「换一个」。
+// 词库与 server.js 的老用户补名保持一致（同一套名字，新老用户风格统一）。
+//
+// 2026-11-14 扩充：原来只有「做小程序的老张」这一个句式（45×65≈2900 种）。人一多，墙上
+// 一眼望去全是「XX 的老X」/「XX 的阿X」，像同一批脚本注册的号，跟「造梦」两个字也不搭。
+// 现在改成八套句式按权重摇，各有各的长相：
+//   A 做小程序的清和     20%  主味，最像人自己写的简介（老词库原样留在这一套里）
+//   B 凌晨三点的小林     12%  时间 / 场景，名字自带画面
+//   C 需求翻译官老周     12%  职业绰号，同行黑话，最好记
+//   D 在改第九版的老王   10%  一句近况，自带故事
+//   E 夜里发光的猫       20%  造梦橱窗的意象，让墙上不只有「人 + 职业」
+//   F 第七个做插件的      8%  编号梗，凑组合也不重样
+//   G 国服第一调参侠     12%  自称头衔，段子味（省服/小区/工位/家里，一档档往下掉）
+//   H 分号研究所所长      6%  江湖名号，三截拼，比 G 更冷一点
+// 组合数约 1.9 万（原来 2900）。前 11 个动作 / 前 14 个称呼必须留在原位、不改顺序——
+// 已经发出去的老名字都长这样，改了风格就断了。
+// 名字长度上限 16 字（server 的 NICK_RE），每套模板拼出来都在 6-13 字，留了余量。
+const NICK_ACTS = [
+  // —— 原始词库（保留）——
+  '做小程序', '做网站', '做 AI 应用', '做插件', '做游戏', '写代码', '做工具', '折腾 AI', '独立开发', '做产品', '做设计',
+  // —— 端上 / 模型 / 数据 / 内容 / 增长 ——
+  '做 App', '写前端', '写后端', '做自动化', '做机器人', '训练模型', '调模型', '玩提示词', '做副业', '做开源',
+  '做笔记', '做效率工具', '做浏览器插件', '做小工具', '做数据看板', '做落地页', '做知识库', '做 Agent', '做工作流', '写脚本',
+  '做爬虫', '做 SaaS', '做公众号', '做视频', '做内容', '做自媒体', '做增长', '做界面', '画原型', '做导航站',
+  '做书签', '做翻译工具', '做问答机器人', '做语音应用',
+  // —— 小东西 / 生活向：这块是「造梦橱窗」的主场，别只写技术名词 ——
+  '做小游戏', '做记账本', '做倒数日', '做习惯打卡', '做电子书', '做播客', '做菜谱', '做像素画',
+  '做壁纸站', '做配色工具', '做表单', '做简历', '做闹钟', '做便签', '做旅行手账', '做课程表',
+  '做自习室', '做截图工具', '做词云', '做日程表', '做电子宠物', '做桌面挂件', '做图标', '做动效',
+  '剪视频', '做数据清洗', '做订阅提醒', '做小夜灯'
+];
+const NICK_WHO = [
+  // —— 原始词库（保留）——
+  '老张', '小李', '小王', '老陈', '阿May', '小周', '阿灿', '小满', '阿吉', '大鹏', '阿星', '小鹿', '老白', '阿飞',
+  // —— 老X / 小X / 阿X / 大X 四组 ——
+  '老刘', '老李', '老王', '老赵', '老孙', '老徐', '老黄', '老吴', '老郑', '老马', '老范', '老许',
+  '小陈', '小林', '小杨', '小黄', '小徐', '小郭', '小何', '小高', '小罗', '小郑', '小梁', '小宋', '小唐', '小冯', '小苏', '小丁',
+  '阿杰', '阿伟', '阿涛', '阿锋', '阿亮', '阿龙', '阿明', '阿华', '阿坤', '阿诚', '阿哲', '阿宁', '阿原', '阿泽', '阿木', '阿海', '阿德', '阿俊', '阿峰',
+  '大熊', '大伟', '大康', '大川',
+  // —— 再补一轮常见姓，摊薄「老张/小李」的密度 ——
+  '老杨', '老何', '老罗', '老唐', '老宋', '老冯', '老蒋', '老谢', '老韩', '老曹', '老彭', '老程',
+  '小魏', '小蒋', '小薛', '小潘', '小顾', '小钟', '小夏', '小常', '小温', '小严',
+  '阿元', '阿楠', '阿鑫', '阿骏', '阿朗', '阿墨', '阿岚', '阿树',
+  '大志', '大勇', '大磊', '大山',
+  // —— 正名式的两个字名字：不是「老/小/阿」，读起来更像一个人 ——
+  '清和', '子昂', '亦舟', '南风', '木木', '小野', '知夏', '半夏', '望舒', '拾一', '一鸣', '青禾',
+  // —— 昵称式的名字：站里很多作者本来就用这种 id ——
+  '橘子', '年糕', '薄荷', '青柠', '栗子', '柚子', '豆浆', '芝麻', '布丁', '芋圆', '麦芽', '馒头'
+];
+// B：时间 / 场景（自带「的」，后面直接接称呼）
+const NICK_SCENES = [
+  '凌晨三点的', '下班路上的', '周日下午的', '周一早上的', '通宵之后的', '等编译的', '跑测试的', '加完班的',
+  '深夜十二点的', '周末不休息的', '在改 bug 的', '被需求追着跑的', '看着进度条发呆的', '洗完澡才想到功能的',
+  '孩子睡了以后的', '通勤四十分钟的', '午休做副业的', '在地铁上画原型的', '一边带娃一边写代码的', '开着两个编辑器的'
+];
+// C：职业绰号（不带姓，后面直接接称呼）
+const NICK_TITLES = [
+  '前端焊工', '接口接线员', '需求翻译官', '像素修补匠', '配色纠结者', '排版强迫症', '命名困难户', '按钮调色师',
+  '正则玩家', '日志侦探', '加载动画师', '空状态设计师', '报错观察员', '原型画手', '滚动条美学家', '弹窗守门人',
+  '表格魔法师', '动效手艺人', '像素搬运工', '需求拆解员', '小屏适配员', '暗色模式信徒', '字体纠结者', '间距校准员'
+];
+// D：一句近况（自带「的」）
+const NICK_STAGES = [
+  '需求又改了的', '在改第九版的', '刚把 bug 修好的', '上线前夜的', '刚跑通第一版的', '正在删代码的',
+  '准备重构的', '代码刚写完的', '刚被评审的', '第一版就上线的', '把 demo 存下来的', '又加了个功能的',
+  '正在补注释的', '刚回滚完的', '还在调间距的', '刚把需求翻译完的', '刚下掉一个功能的', '正在想名字的',
+  '在收尾的', '上线第二天又改的'
+];
+// E：造梦橱窗的意象（整名，不再拼称呼）
+const NICK_IMAGES = [
+  '夜里发光的猫', '会走路的台灯', '住在云端的鲸', '橱窗里的月亮', '修星星的人', '收集回声的人',
+  '折纸飞机的人', '会自己充电的猫', '怕黑的萤火虫', '睡在键盘上的猫', '抽屉里的星星', '替月亮值班的人',
+  '会写日记的闹钟', '住在玻璃罐里的海', '只在下雨出现的猫', '会飞的小台灯', '云上的守夜人', '深夜的缝补匠',
+  '给月亮打补丁的人', '把梦折起来的人', '会说话的纸飞机', '窗台上的小行星', '把星星放回去的人',
+  '夜市里的灯匠', '会走路的抽屉', '住在网页里的猫', '替人许愿的猫', '住在橱窗里的灯', '凌晨的摆渡人', '收灯的人'
+];
+// F：编号梗（「第七个做插件的」）
+const NICK_NUMS = ['二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十七', '二十三', '四十二', '八十八'];
+// G：自称头衔（「国服第一调参侠」「小区第一像素警察」）——段子味，但一读就知道在自嘲。
+// 段位从「国服」一档档掉到「家里」，越掉越好笑，别只留国服那一个。
+const NICK_RANKS = [
+  '国服第一', '省服第一', '市服第一', '区服第一', '小区第一', '楼道第一', '工位第一', '家里第一', '全家第一',
+  '楼下第一', '楼栋第一', '办公室第一'
+];
+const NICK_RANK_TITLES = [
+  '调参侠', '复制粘贴大师', '删代码选手', '改需求选手', '像素警察', '分号守护者', '报错收藏家',
+  '快捷键大师', '原型速写师', '空状态大师', '起名困难选手', '空格敏感者', '深夜提交选手',
+  '自动化狂人', '加载动画专家', '间距测量员', '手搓轮子大师', '脚手架收藏家', '注释补写员',
+  '样式调试员', '代码考古员', '视觉走查员', '配色辩论冠军', '两像素校准师', '发版选手', '回滚选手'
+];
+// H：江湖名号（「分号研究所所长」「报错收容所看门人」）——三截拼，比 G 更冷一点。
+// 注意别用「管理员」：那两个字被 nameImpersonation 当冒充站方拦掉（RESERVED_ROOTS_ZH）。
+const NICK_ORGS = ['研究所', '俱乐部', '收容所', '同好会', '互助会', '档案馆', '观察站'];
+const NICK_ORG_THINGS = ['分号', '报错', '空状态', '暗色模式', '加载动画', '像素', '快捷键', '需求变更', '重构', '起名', '间距', '进度条', '按钮', '字体', '图标', '文案'];
+const NICK_ORG_ROLES = ['所长', '会员', '会长', '常驻', '看门人', '荣誉会员', '名誉所长'];
+
+const nickPick = arr => arr[(Math.random() * arr.length) | 0];
+// 权重加起来 100：摇一个 0-100 的数，落到哪套用哪套
+const NICK_MAKERS = [
+  { w: 20, f: () => { const act = nickPick(NICK_ACTS); return act + (/[\w]$/.test(act) ? ' 的' : '的') + nickPick(NICK_WHO); } },
+  { w: 12, f: () => nickPick(NICK_SCENES) + nickPick(NICK_WHO) },
+  { w: 12, f: () => nickPick(NICK_TITLES) + nickPick(NICK_WHO) },
+  { w: 10, f: () => nickPick(NICK_STAGES) + nickPick(NICK_WHO) },
+  { w: 20, f: () => nickPick(NICK_IMAGES) },
+  { w: 8, f: () => { const act = nickPick(NICK_ACTS); return '第' + nickPick(NICK_NUMS) + '个' + act + (/[\w]$/.test(act) ? ' 的' : '的'); } },
+  { w: 12, f: () => nickPick(NICK_RANKS) + nickPick(NICK_RANK_TITLES) },
+  { w: 6, f: () => nickPick(NICK_ORG_THINGS) + nickPick(NICK_ORGS) + nickPick(NICK_ORG_ROLES) }
+];
+function nickByTemplate() {
+  let r = Math.random() * 100;
+  for (const m of NICK_MAKERS) { r -= m.w; if (r < 0) return m.f(); }
+  return NICK_MAKERS[0].f();
+}
+let lastNick = '';
+function randomNick() {
+  // 起手把 n 设成上一次的值：保证至少进一次循环（否则第二次调用会原地返回空串）
+  let n = lastNick;
+  for (let i = 0; i < 24; i++) {
+    const cand = nickByTemplate();
+    // 太长（理论上不会）就重摇，别塞一个注册时会被 NICK_RE 打回来的名字
+    if (cand !== lastNick && cand.length <= 16) { n = cand; break; }
+  }
+  lastNick = n;
+  return n;
+}
+// force=false：只在输入框空着、或上次是自动填的时候换（别冲掉用户自己写的名字）
+function fillRegNick(force) {
+  const inp = $('regNick');
+  if (!inp) return;
+  if (!force && (inp.value.trim() && inp.dataset.auto !== '1')) return;
+  const n = randomNick();
+  if (!n) return;   // 兜底：摇不出名字就别把用户已经有的名字清掉
+  inp.value = n;
+  inp.dataset.auto = '1';
+}
+
+let authModal = null;
+let pendingPublish = false;
+// 微信扫码投稿：扫码不跳出页面，表单还开着，登录后别 reset 掉已经填的内容/图片（11-27）
+let keepUploadOnAuth = false;
+let editId = null; // 编辑模式下的作品 id
+// 编辑时的原仓库地址：老数据的仓库可能不在白名单里，没改动就放行，别让人改个标题都保存不了
+let repoBaseline = '';
+let editWorkFn = null; // setupUploadForm 内部注入
+// 「一眼看懂」折叠块的对外句柄：setupUploadForm 里注入实现，编辑器之外（重置/回填）也能用。
+// 用空实现兜底，保证在任何调用顺序下都不会因为「还没初始化」而炸掉。
+const qlUI = { setOpen: () => {}, paint: () => {} };
+// 「一句话定位」的 AI 写一句：同样在 setupUploadForm 里注入。编辑器外面（补全条带进来时）
+// 要能重置提示、也能直接触发一次生成，所以留一份句柄，别让逻辑只活在按钮的 onclick 里。
+const posUI = { reset: () => {}, gen: async () => {} };
+// 站长账号编辑任意作品：详情里「灯火解锁」作品的 link / 二维码是空的，直接拿它回填会把它们存丢。
+// 点入口时单独要一份未锁定的编辑数据（?edit=1 只对站长账号生效），再交给同一套编辑器。
+async function openAdminEdit(w) {
+  if (!w) return;
+  if (!editWorkFn) { showToast('编辑器还没准备好，刷新页面再试', undefined, 'err'); return; }
+  try {
+    const r = await fetch(`/api/works/${encodeURIComponent(w.id)}?edit=1`, { cache: 'no-store' });
+    const full = await r.json().catch(() => ({}));
+    if (!r.ok || full.error) { showToast(full.error || '作品加载失败，请重试', undefined, 'err'); return; }
+    full.adminEdit = true;   // 服务端已带；这里再兜一层，防止中间层改写了标记
+    editWorkFn(full);
+  } catch {
+    showToast('网络异常，请稍后再试', undefined, 'err');
+  }
+}
+let resetUploadForm = () => {}; // setupUploadForm 内部注入（afterAuth 等外部也会调用）
+let restoreUploadDraft = () => false; // 恢复本地草稿（闭包内注入）
+let clearUploadDraft = () => {}; // 清除草稿（提交成功后调用）
+let saveUploadDraft = () => {};  // 扫码投稿前先落一份草稿，setupUploadForm 内部注入
+let startNewSubmission = () => {}; // 新投稿入口（草稿恢复等整条链路），setupUploadForm 内部注入；/publish 直达也走它
+let refreshUploadAfterAuth = () => {}; // 扫码登录后只刷新投稿表单的登录态相关 UI，不清空内容
+let refreshDraftHint = () => {}; // 重新数一遍草稿份数（setupUploadForm 内部注入）
+
+// ---------- 草稿角标：告诉用户「草稿箱里还有几份没提交」----------
+// 之前草稿完全隐形（只有点「＋ 提交作品」才自动续填），用户根本不知道入口在哪。
+// 角标挂在头部「＋ 提交作品」和手机「我的」页的「提交作品」格子上，达到 DRAFT_DOT_MIN 才显示。
+// 只显示数字、不放「草稿」二字：头部按钮在 641–700px 会被 font-size:0 压成单个「＋」，
+// 带文字的角标会跟着消失；绝对定位的小圆点在所有断点都不动布局。
+// 只有 1 份时不挂角标：点进去本来就是续填它，没有「挑哪份」的问题，常驻一个「1」纯属催人
+// （作者反馈：看着像永远清不掉的待办）。2 份以上才有得选，才值得提醒；表单顶部草稿条仍会说明在续填哪份。
+const DRAFT_DOT_MIN = 2;
+let draftHint = 0;   // 已知的草稿份数（缓存在内存里，「我的」页重渲染时用它同步回填）
+function paintDraftHint() {
+  document.querySelectorAll('[data-draft-dot]').forEach(el => {
+    if (draftHint >= DRAFT_DOT_MIN) {
+      el.textContent = draftHint > 9 ? '9+' : String(draftHint);
+      el.hidden = false;
+      el.title = `还有 ${draftHint} 份草稿待续填`;
+    } else {
+      el.hidden = true;
+      el.textContent = '';
+      el.removeAttribute('title');
+    }
+  });
+}
+let applyTypeFieldsFn = () => {}; // setupUploadForm 内部注入：按形态切换链接/二维码字段
+let updateRepoFieldFn = () => {}; // setupUploadForm 内部注入：开源时显示/必填源码仓库
+let resetTipPanel = () => {}; // setupDetailActions 内部注入：换作品时重置打赏面板（openWork 调用）
+let openAuthorTipPanelHook = null; // setupDetailActions 内部注入：作者页直送灯火面板（loadAuthor 调用；null = 还没初始化完）
+let openWorkTipPanelHook = null;   // setupDetailActions 内部注入：卡片上直接给作品送灯火（不打开详情弹窗）
+
+// ---------- 登录态快照：消除刷新时右上角登录区「从空到满」的闪动 ----------
+// loadMe 要等 /api/me 一个来回，期间 #authBox 是空的，刷新时「签到 / 灯火 / 铃铛 / 头像」
+// 会突然蹦出来，整个头部跟着晃一下。把上次登录态的轻量快照存 localStorage，init() 一开始
+// 就按快照先画一版（首绘之前，视觉上无跳变），等 /api/me 回来再用真实数据重画校准。
+// 会话过期 / 换号时快照画错一下下就被真实接口纠正，代价可接受。

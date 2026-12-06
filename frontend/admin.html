@@ -122,6 +122,9 @@
     .ps-sub .tr-3 b { min-width:22px; font-weight:600; color:#9a9ab0; }
     .ps-sub .tr-3 i { min-width:30px; color:#b8b8c8; }
     .ps-sub span { color:#9a9ab0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    /* 来源明细超过 6 条时给个展开口，默认按当前口径把近24小时热点顶上来，老来路仍能展开看 */
+    .ps-more { align-self:flex-start; margin:2px 0 1px; padding:0; border:none; background:none; color:var(--muted); font-size:11px; cursor:pointer; }
+    .ps-more:hover { color:var(--primary); }
     /* 外链点击 · 作品榜：标题/次数一行、条形一行、类型与时间一行，窄列里也不挤成一团 */
     .ol-wrow { padding:8px 0; border-top:1px dashed #eef0f7; }
     /* 支付订单 tab（2026-11-23）：概览小磁贴 / 状态徽标 / 操作按钮 / 提示条 */
@@ -407,6 +410,17 @@
     /* 名字 / 一句话介绍拆开展示：介绍小一号灰字，跟前台卡片口径一致 */
     .row-title .row-intro { font-weight:400; font-size:12px; color:var(--muted); }
     .row-meta { font-size:12px; color:var(--muted); }
+    /* 英文版折叠块（2026-12-03 /en）：与前台投稿表单同款，虚线框示意选填扩展项 */
+    .en-block { margin-top:10px; padding:10px 12px; border:1px dashed var(--border); border-radius:10px; }
+    .en-block .en-toggle-label { display:flex; align-items:center; gap:8px; font-size:13px; cursor:pointer; }
+    /* .field input 会给所有输入 100% 宽，这里把复选框收回原生尺寸，说明文字才不会被挤成两行 */
+    .en-block .en-toggle-label input[type="checkbox"] { flex:0 0 auto; width:15px; height:15px; min-width:0; padding:0; margin:0; border:0; background:none; accent-color:var(--primary); cursor:pointer; }
+    .en-block .en-toggle-sub { color:var(--muted); font-size:12px; }
+    .en-block [hidden] { display:none; }
+    .en-block > div { display:grid; gap:6px; margin-top:10px; }
+    .en-block > div label { font-size:12px; color:var(--muted); }
+    .en-block input[type="text"],
+    .en-block textarea { width:100%; box-sizing:border-box; font-size:13px; line-height:1.6; padding:8px 10px; border:1px solid var(--border); border-radius:8px; background:var(--card); color:var(--text); font-family:inherit; resize:vertical; }
     /* 本周精选标签胶囊：与前台 style.css 的 .feat-reason 同一套值（含自动角标配色） */
     .feat-reason { flex:none; font-size:10px; font-weight:600; line-height:1;
       padding:3px 6px; border-radius:5px; white-space:nowrap; border:1px solid transparent; }
@@ -557,6 +571,8 @@
     .user-table .works-more { flex:0 0 auto; color:var(--muted); font-size:11px; }
     .user-table .row-actions { display:flex; gap:4px; flex-wrap:wrap; }
     .user-table .row-actions .btn { white-space:nowrap; padding:2px 7px; font-size:11px; }
+    /* 2026-12-02 站长登录：只读预览入口跟「操作 ▾」并排，别再多用一行；只有站长看得到 */
+    .user-table .row-actions .act-viewas { color:#5b3ec7; border-color:#d8cdf7; background:#f7f4ff; }
     /* 标签编辑入口归位到「身份标签」列：平时收起，鼠标停上来才露 ✎，不占常驻宽度 */
     .user-table .utags-cell { position:relative; min-height:18px; padding-right:20px; }
     .user-table .utags-edit { position:absolute; right:0; top:50%; transform:translateY(-50%);
@@ -1316,6 +1332,13 @@
     .pm-bar .pm-prio select { max-width:96px; }
     .pm-bar .pm-prio.is-owner { color:#b45309; }
     .pm-bar .pm-filters { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-left:auto; }
+    /* 各推广位数据表（2026-12-01）：沿用 .rd-table 骨架，这里只补「第二行小字」和停售位的弱化。
+       17 列宽表靠 .rd-scroll 横向滚动，别为了塞进一屏把数字缩到看不清。 */
+    .pm-slot-stats { padding:0; margin:14px 0; }
+    .pm-slot-stats .pm-bar h4 span { margin-left:10px; }
+    .pm-slot-table th:first-child, .pm-slot-table td:first-child { min-width:210px; }
+    .pm-slot-table td .pm-sk { display:block; margin-top:2px; font-size:10.5px; font-weight:400; color:var(--muted); line-height:1.4; }
+    .pm-slot-table tr.is-off td { opacity:.6; }
     @media (max-width:700px) {
       .pm-bar { padding:10px 12px; }
       .pm-bar .pm-filters { margin-left:0; width:100%; }
@@ -1431,6 +1454,37 @@
       .wx-gen-bar select { flex:1 1 100%; }
       .wx-frame { height:620px; }
     }
+
+    /* 屏蔽记录（2026-11-30）：作品表「屏蔽 N」角标的展开版，表格只读 + 清除降权一个动作 */
+    .blk-head { display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:10px; margin:0 0 10px; }
+    .blk-head h3 { margin:0; font-size:16px; }
+    .blk-head p { margin:4px 0 0; font-size:12px; color:var(--muted); }
+    .blk-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:10px 12px; margin-bottom:10px; background:#fff; border:1px solid var(--border); border-radius:10px; }
+    .blk-toolbar input, .blk-toolbar select { padding:6px 9px; border:1px solid var(--border); border-radius:8px; background:#fafafe; font:inherit; font-size:12.5px; color:var(--text); }
+    .blk-toolbar input { width:230px; max-width:100%; }
+    .blk-filters { display:flex; flex-wrap:wrap; gap:5px; }
+    .blk-filter { padding:5px 9px; border:1px solid var(--border); border-radius:7px; background:#fff; color:var(--muted); font:inherit; font-size:12px; cursor:pointer; }
+    .blk-filter:hover { border-color:#c9c9ea; }
+    .blk-filter.on { background:#5b5bd6; color:#fff; border-color:#5b5bd6; }
+    .blk-count { margin-left:auto; font-size:12px; color:var(--muted); }
+    .blk-wrap { background:#fff; border:1px solid var(--border); border-radius:10px; overflow:auto; }
+    .blk-table { width:100%; min-width:980px; border-collapse:collapse; font-size:12.5px; }
+    .blk-table th { position:sticky; top:0; z-index:1; background:#fafaff; text-align:left; font-weight:600; color:var(--muted); white-space:nowrap; }
+    .blk-table th, .blk-table td { padding:9px 11px; border-bottom:1px solid #f0f1f7; vertical-align:middle; }
+    .blk-table tbody tr:hover { background:#fcfcff; }
+    .blk-title { font-weight:600; color:var(--text); }
+    .blk-sub { display:block; margin-top:2px; font-size:11.5px; color:var(--muted); }
+    .blk-num { font-variant-numeric:tabular-nums; font-weight:600; }
+    .blk-num.warn { color:#d48806; }
+    .blk-voters { display:flex; flex-wrap:wrap; gap:4px 6px; }
+    .blk-voter { display:inline-flex; align-items:center; gap:5px; padding:4px 7px; background:#f7f7fc; border:1px solid #e9e9f2; border-radius:7px; font-size:11.5px; }
+    .blk-voter b { font-weight:600; }
+    .blk-voter em { font-style:normal; color:var(--muted); }
+    .blk-detail-row td { background:#fafaff; }
+    .blk-note { margin-top:10px; padding:10px 12px; background:#fafaff; border:1px solid var(--border); border-radius:10px; font-size:12px; color:var(--muted); line-height:1.75; }
+    .blk-link { color:#5b5bd6; text-decoration:none; }
+    .blk-link:hover { text-decoration:underline; }
+    @media (max-width:720px){ .blk-count { margin-left:0; width:100%; } }
   </style>
 </head>
 <body>
@@ -1448,6 +1502,8 @@
         <span class="pv-item" title="小程序今日访问次数"><em>小程序</em><b id="miniPvToday">0</b> PV</span>
         <span class="pv-item" title="小程序今日独立设备数"><em>小程序</em><b id="miniUvToday">0</b> UV</span>
         <span class="pv-item" title="今日新增注册用户数（不含企业认证账号；括号里按建号来源分开：网页 / 小程序）"><em>今日注册</em><b id="usersToday">0</b> 人（网页 <b id="usersTodayWeb">0</b> · 小程序 <b id="usersTodayMini">0</b>）</span>
+        <!-- 2026-12-04 站长：在账金额从支付订单卡片提到顶栏常驻；微信 + 支付宝合计，只站长可见（钱的接口 requireOwner） -->
+        <span class="pv-item" id="incomeBannerWrap" style="display:none" title="微信虚拟支付 + 支付宝现金订单：已支付、未退款的金额合计"><em>在账金额</em><b id="incomeBanner">¥0.00</b></span>
       </span>
       <a class="btn btn-ghost" href="/">返回网站</a>
       <span class="spacer"></span>
@@ -1509,6 +1565,7 @@
             <div class="side-items">
               <button class="tab" data-tab="users">用户管理</button>
               <button class="tab" data-tab="regstats">注册统计</button>
+              <button class="tab" data-tab="regcodestats">验证注册</button>
               <button class="tab" data-tab="reports">投诉处理</button>
               <button class="tab" data-tab="claims">认领申请</button>
               <button class="tab" data-tab="anonip">匿名投稿</button>
@@ -1539,6 +1596,7 @@
             <div class="side-items">
               <button class="tab active" data-tab="pending">待审核</button>
               <button class="tab" data-tab="all">全部作品</button>
+              <button class="tab" data-tab="blockrec">屏蔽记录</button>
               <button class="tab" data-tab="offline">已下架</button>
               <button class="tab" data-tab="featured">本周精选</button>
               <button class="tab" data-tab="jury">众人小法官</button>
@@ -1747,6 +1805,19 @@
             <textarea name="prompt" rows="4" maxlength="3000"
                       placeholder="介绍一下：做什么用的、怎么体验、有什么亮点（支持 Markdown，切到「预览」看效果）"></textarea>
             <div class="md-preview" id="adminMdPreview" hidden></div>
+            <!-- 英文版内容（2026-12-03 /en）：与前台投稿表单同口径——checkbox 默认不选，勾了展开；
+                 三栏值随 FormData 自动带上（FormData(workForm) 收全部 named 控件），没填传空串 -->
+            <div class="en-block">
+              <label class="en-toggle-label"><input type="checkbox" name="enToggle" id="adminEnToggle" /> 提供英文版<span class="en-toggle-sub">（英文页展示与海外搜索用，选填）</span></label>
+              <div id="adminEnFields" hidden>
+                <label>英文标题</label>
+                <input type="text" name="titleEn" maxlength="100" placeholder="English title" />
+                <label>英文摘要</label>
+                <input type="text" name="summaryEn" maxlength="200" placeholder="One-line English summary" />
+                <label>英文介绍</label>
+                <textarea name="introEn" rows="3" maxlength="3000" placeholder="English introduction (Markdown supported)"></textarea>
+              </div>
+            </div>
           </div>
           <p class="ai-write-row">
             <button type="button" class="ai-write-btn" id="adminAiIntro"><span aria-hidden="true">✦</span> AI 帮写</button>
@@ -1839,6 +1910,14 @@
           <label>源码仓库地址 *</label>
           <input type="text" name="repo" maxlength="500" placeholder="https://github.com/用户名/仓库" />
           <p class="form-hint" id="repoHint">只收国内外开源代码托管站的仓库页面：GitHub、Gitee、GitLab、Bitbucket、GitCode、AtomGit、Codeberg、SourceForge、CODING、阿里云效等。</p>
+        </div>
+        <!-- 海外站标记（2026-12-02）：纯英文站 / 网站里能中外文切换的，勾上即进发现页「海外」专区 -->
+        <div class="field">
+          <label>海外站标记</label>
+          <div class="os-picker">
+            <label class="os-opt"><input type="checkbox" name="overseas" value="1" /><span>海外站（纯英文 / 中外文切换）</span></label>
+          </div>
+          <p class="form-hint">逐一核实过网站语言后勾选；保存即生效，新上架作品也能这样加进海外专区。</p>
         </div>
         <div class="field">
           <label>是否收费（选填）</label>
@@ -2288,6 +2367,18 @@
     </div>
   </div>
 
+  <!-- 屏蔽记录：清除降权用自定义弹窗确认，不弹浏览器原生 confirm（2026-11-30） -->
+  <div class="modal-mask" id="blkResetMask">
+    <div class="modal" style="max-width:520px">
+      <h2>清除屏蔽降权</h2>
+      <div id="blkResetBody"></div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" id="blkResetCancel">取消</button>
+        <button type="button" class="btn btn-primary" id="blkResetOk">确认清除</button>
+      </div>
+    </div>
+  </div>
+
   <script src="/vendor/echarts.min.js"></script>
   <script src="/icons.js"></script>
   <script src="/md.js"></script>
@@ -2449,7 +2540,7 @@
       const btn = $('refreshBtn');
       if (btn.classList.contains('busy')) return;
       btn.classList.add('busy');
-      Promise.allSettled([loadStats(), renderTab(currentTab)]).finally(() => {
+      Promise.allSettled([loadStats(), loadIncomeBanner(), renderTab(currentTab)]).finally(() => {
         btn.classList.remove('busy');
       });
     };
@@ -2486,7 +2577,7 @@
       $('refreshBtn').classList.add('show');
       $('sideToggleBtn').style.display = 'inline-flex';
       $('pvBanner').style.display = '';
-      if (entered) { loadStats(); renderTab(currentTab); return; }
+      if (entered) { loadStats(); loadIncomeBanner(); renderTab(currentTab); return; }
       entered = true;
       // 进后台先问一次「我是谁、我能碰哪些模块」：左侧菜单按它裁，顶部按它写。
       // 万一拿不到（网络抖动）就当没有权限信息、不裁剪；服务端该拦的照样拦，不会因此提权。
@@ -2496,6 +2587,7 @@
         paintWho();
         const switched = applyPermNav();
         loadStats();
+        loadIncomeBanner();
         if (!switched) renderTab(currentTab);
       });
       // 角标要能自己醒：每 60 秒拉一次待办数（有人申请管理员 / 投稿 / 回信，不用手动刷新才知道）。
@@ -2609,6 +2701,27 @@
       if (msg) toast(msg);
     }
 
+    // 2026-12-04 站长：顶栏「在账金额」= 微信 / 支付宝两处 sum.incomeFen 相加（已付未退）。
+    // 支付 tab 里原来的分渠道卡片不动，顶栏只是常驻总数；钱的接口只站长能读，非站长直接藏掉。
+    function updateIncomeBanner(xp, al) {
+      const wrap = $('incomeBannerWrap');
+      if (!wrap) return;
+      if (!ADMIN_ME || !ADMIN_ME.isOwner) { wrap.style.display = 'none'; return; }
+      const fen = ((xp && xp.sum && xp.sum.incomeFen) || 0) + ((al && al.sum && al.sum.incomeFen) || 0);
+      $('incomeBanner').textContent = '¥' + (fen / 100).toFixed(2);
+      wrap.style.display = '';
+    }
+    async function loadIncomeBanner() {
+      if (!ADMIN_ME || !ADMIN_ME.isOwner) { updateIncomeBanner(); return; }
+      try {
+        const [xp, al] = await Promise.all([
+          api('/api/admin/xpay-orders'),
+          api('/api/admin/alipay-orders').catch(() => null),
+        ]);
+        updateIncomeBanner(xp, al && !al.error ? al : null);
+      } catch { /* 钱的接口暂时拿不到就先不显示，别打断后台其它数据 */ }
+    }
+
     async function loadStats() {
       try {
         const s = await api('/api/admin/stats');
@@ -2626,9 +2739,12 @@
         // 统计卡不再常驻每个 tab 顶部：作品/互动这几张挪到「注册统计」页顶上（rsKpiRow）。
         // 待办类（待审核/已下架/待看反馈/待审认领）在左侧标签上有角标，不丢信息。
         // 外宣渠道来源：外宣包链接带 ?fr=<平台>，落地时上报，按访问量排序
+        // 2026-12-03 站长：这个来源看板暂时不在后台展示。采集和接口都留着，
+        // 哪天要恢复把 SHOW_PROMO_SRC 改回 true 就行，别把统计链路一起删了。
+        const SHOW_PROMO_SRC = false;
         const promo = Array.isArray(s.promo) ? s.promo : [];
         const psBox = $('promoSrc');
-        if (promo.length) {
+        if (SHOW_PROMO_SRC && promo.length) {
           const max = Math.max(...promo.map(p => p.pv || 0), 1);
           psBox.style.display = '';
           psBox.innerHTML = `<h4>外宣渠道来源<span>访问本身不产生灯火；带 ref 的外宣链接带来的注册已计入「外宣注册」。兑换 = 用这个渠道的兑换码领灯火的人（老用户也算）</span></h4>` +
@@ -2663,6 +2779,8 @@
     // 访问人数（UV，去重）/ 访问次数（PV，每次打开都算）二选一，默认人数；选择记在本地
     let trMode = 'uv';
     try { if (localStorage.getItem('dm_tr_mode') === 'pv') trMode = 'pv'; } catch {}
+    // 来源明细「展开全部」是本次查看的临时状态：切人数/次数口径重画时保持，刷新页面就收回去
+    const expandedRefHosts = new Set();
     async function loadTraffic() {
       try {
         // loadStats 刚拉过就直接复用；否则自己拉一份（切 tab / 点刷新都走这里）
@@ -2712,7 +2830,8 @@
         </div>`;
       };
       // 来源明细链接：服务端按 host 归好组（与来源榜同名），每条是「对方站内具体页面」+ 四档数字（与主行同口径）。
-      // 每个域名最多展开 6 条；明细数据 2026-11-15 起才记录，之前的日子聚合不出链接，只会少不会错。
+      // 默认显示 6 条、按当前口径（近24小时人数/次数）降序：当天新帖累计还低，不能被老帖挤出榜；
+      // 多出来的点「展开全部」再看，不直接丢数据。明细 2026-11-15 起才记录，之前的日子只会少不会错。
       const refPages = Array.isArray(t.refPages) ? t.refPages : [];
       const pagesByHost = {};
       refPages.forEach(p => {
@@ -2721,13 +2840,20 @@
       });
       const subTip = isUv ? '近24小时 / 7 天 / 30 天 / 累计：从这个页面来的去重人数' : '近24小时 / 7 天 / 30 天 / 累计：从这个页面打开的次数';
       const subNum = p => `<span class="tr-3" title="${subTip}"><b>${val(p.u1, p.c1)}</b><i>${val(p.u7, p.c7)}</i><i>${val(p.u30, p.c30)}</i><i>${val(p.uAll, p.cAll)}</i></span>`;
+      const firstNum = p => isUv ? (p.u1 || 0) : (p.c1 || 0);
+      const totalNum = p => isUv ? (p.uAll || 0) : (p.cAll || 0);
       const subRows = host => {
-        const list = pagesByHost[host] || [];
+        const list = (pagesByHost[host] || []).slice().sort((a, b) =>
+          firstNum(b) - firstNum(a) || totalNum(b) - totalNum(a) || String(a.name).localeCompare(String(b.name)));
         if (!list.length) return '';
-        return '<div class="ps-subs">' + list.slice(0, 6).map(p => p.url
+        const open = expandedRefHosts.has(host);
+        const more = list.length > 6
+          ? `<button type="button" class="ps-more" data-ref-host="${esc(host)}">${open ? '收起' : '展开全部 ' + list.length + ' 条'}</button>`
+          : '';
+        return '<div class="ps-subs">' + (open ? list : list.slice(0, 6)).map(p => p.url
           ? `<div class="ps-sub"><a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer" title="打开来路页面（新窗口）&#10;${esc(p.name)}">${esc(p.name)}</a>${subNum(p)}</div>`
           : `<div class="ps-sub"><span title="单日明细链接过多时溢出合并，不指向具体页面">${esc(p.name)}</span>${subNum(p)}</div>`
-        ).join('') + '</div>';
+        ).join('') + more + '</div>';
       };
       const refsBody = refs.length
         ? refs.map(x => row(x.name, val(x.u1, x.c1), val(x.u7, x.c7), val(x.u30, x.c30), val(x.uAll, x.cAll),
@@ -2766,6 +2892,14 @@
             <span>站内跳转 ${num(val(w1.innerUv, w1.inner), val(w7.innerUv, w7.inner), val(w30.innerUv, w30.inner), val(wAll.innerUv, wAll.inner))}</span>
           </div>
         </div>`;
+      // 来源明细展开/收起：状态只记在本次查看里，重画后仍然展开，刷新页面收回默认 6 条
+      panel.querySelectorAll('.ps-more').forEach(btn => {
+        btn.onclick = () => {
+          const h = btn.dataset.refHost;
+          if (expandedRefHosts.has(h)) expandedRefHosts.delete(h); else expandedRefHosts.add(h);
+          renderTraffic(lastStats);
+        };
+      });
       // 人数 / 次数切换：只重画这一块，不动别的 tab
       panel.querySelectorAll('.tr-mode').forEach(btn => {
         btn.onclick = () => {
@@ -3085,6 +3219,7 @@
       if (tab === 'pending') return loadWorks('pending');
       if (tab === 'offline') return loadWorks('offline');
       if (tab === 'all') return loadWorks('全部');
+      if (tab === 'blockrec') return loadBlockRecords();
       if (tab === 'reports') return loadReports();
       if (tab === 'jury') return loadJury();
       if (tab === 'claims') return loadClaims();
@@ -3116,6 +3251,7 @@
       if (tab === 'searchkw') return loadSearchKw();
       if (tab === 'behavior') return loadBehavior();
       if (tab === 'regstats') return loadRegStats();
+      if (tab === 'regcodestats') return loadRegCodeStats();
       if (tab === 'redeem') return loadRedeemEffects();
       if (tab === 'discover') return loadDiscover();
       if (tab === 'featured') return loadFeaturedAdmin();
@@ -3142,6 +3278,8 @@
           api('/api/admin/alipay-orders').catch(e => ({ error: e.message })),
         ]);
         lastXpay = d; lastAlipay = al;
+        // 顶栏金额跟着订单一起刷新：退款 / 补发后不用再点一次顶部刷新
+        updateIncomeBanner(d, al && !al.error ? al : null);
         renderXpayOrders(d);
         renderAlipayOrders(al);
       } catch (e) {
@@ -3158,6 +3296,17 @@
       const d = new Date(t), p = n => String(n).padStart(2, '0');
       return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
     };
+    // 本周成交订单（2026-12-03）：自然周（周一 00:00 起），按真正付款时间 paidAt 算；
+    // 退款单也算「成交过」，但没 paidAt 的测试单不算。微信 + 支付宝双端合计，避免只看一个收银台。
+    // 两端列表各只截前 200 单，当前远没到这个量；以后真涨到截断线要改成服务端统计。
+    function weekDealCount() {
+      const day = new Date(); day.setHours(0, 0, 0, 0);
+      const monday = new Date(day); monday.setDate(day.getDate() - ((day.getDay() + 6) % 7));
+      const from = monday.getTime();
+      const count = d => (d && d.orders ? d.orders : []).filter(o =>
+        (o.paidAt || 0) >= from && ['paid', 'delivered', 'refunded'].includes(o.status)).length;
+      return count(lastXpay) + count(lastAlipay && !lastAlipay.error ? lastAlipay : null);
+    }
     function renderXpayOrders(d) {
       const sum = d.sum || {};
       const rows = (d.orders || []).map(o => {
@@ -3185,6 +3334,7 @@
       panel.innerHTML = `
         <h2>支付订单 <span class="xp-sub">微信虚拟支付 · 现金订单</span></h2>
         <div class="xp-tiles">
+          <span class="stat-tile" title="本周一 00:00 起支付成功的订单，微信 + 支付宝合计，含已退款"><b>${weekDealCount()}</b><span>本周成交订单</span></span>
           <span class="stat-tile"><b>${sum.all || 0}</b><span>总单数</span></span>
           <span class="stat-tile"><b>¥${((sum.incomeFen || 0) / 100).toFixed(2)}</b><span>在账金额（未退）</span></span>
           <span class="stat-tile"><b>¥${((sum.refundFen || 0) / 100).toFixed(2)}</b><span>累计退款</span></span>
@@ -3349,7 +3499,7 @@
     let wxArticles = [];
     function wxFrameDoc(body) {
       return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"></head>'
-        + '<body style="margin:0;padding:24px 16px;background:#f3f4f8;">' + body + '</body></html>';
+        + '<body style="margin:0;padding:24px 16px;background:#f3f4f8;">' + body + '<\/body></html>';
     }
     function wxCopyText(text, okMsg) {
       const done = () => toast(okMsg || '已复制');
@@ -3394,7 +3544,7 @@
       const a = wxArticles[i];
       const doc = '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>星梦期刊第 '
         + a.no + ' 期 · 公众号文章</title></head><body style="margin:0;padding:24px 16px;background:#f3f4f8;">'
-        + a.html + '</body></html>';
+        + a.html + '<\/body></html>';
       const url = URL.createObjectURL(new Blob([doc], { type: 'text/html;charset=utf-8' }));
       const link = document.createElement('a');
       link.href = url;
@@ -4020,7 +4170,7 @@
           : pct >= 60 ? { t: '用量偏高', c: '#b26a00' }
             : { t: '正常', c: '#1a7f37' };
       const cost = (used * 0.039).toFixed(2);
-      const toMin = Math.max(1, Math.round(Number(d.validTime || 21600) / 60));
+      const toMin = Math.max(1, Math.round(Number(d.validTime || 7200) / 60));
       panel.innerHTML = `
         <div class="hint" style="padding:16px 18px 14px;line-height:1.85;font-size:12.5px">
           依据《网络安全法》第二十四条，提供<b>信息发布</b>（作品投稿、酒馆发帖与回应、想法池）和<b>即时通讯</b>（私信）服务，
@@ -4045,10 +4195,10 @@
         <div class="row">
           <div class="row-main">
             <div class="row-title">验证码有效期 ${toMin} 分钟</div>
-            <div class="row-meta">默认 6 小时（360 分钟）：实名核验这一处用短信；码在有效期内可以一直用，允许重发一次，第二次之后再点就不发了，省短信。改完下次发码生效，已经发出去的码不变；短信模板里的分钟数会自动跟着改。范围 1–360 分钟。</div>
+            <div class="row-meta">默认 2 小时（120 分钟）：实名核验这一处用短信；码在有效期内可以一直用，允许重发一次，第二次之后再点就不发了，省短信。改完下次发码生效，已经发出去的码不变；短信模板里的分钟数会自动跟着改。范围 1–120 分钟——上限受阿里云接口约束，超过 2 小时会导致所有发码请求失败（2026-12-02 实测）。</div>
           </div>
           <div class="row-actions">
-            <input id="smsValidMin" type="number" min="1" max="360" step="1" value="${toMin}"
+            <input id="smsValidMin" type="number" min="1" max="120" step="1" value="${toMin}"
                    style="width:88px;padding:6px 8px;border:1px solid #ddd;border-radius:8px"${adminReadOnly() ? ' disabled' : ''} />
             <button class="btn btn-ghost btn-sm" id="smsValidSave"${adminReadOnly() ? ' disabled title="只有站长能改"' : ''}>保存</button>
           </div>
@@ -4145,7 +4295,7 @@
       if (validSave && !adminReadOnly()) {
         validSave.onclick = async () => {
           const m = Number($('smsValidMin').value);
-          if (!Number.isInteger(m) || m < 1 || m > 360) return alert('请填 1–360 之间的整数分钟');
+          if (!Number.isInteger(m) || m < 1 || m > 120) return alert('请填 1–120 之间的整数分钟');
           validSave.disabled = true;
           try {
             await api('/api/admin/sms-config', {
@@ -4162,6 +4312,179 @@
         };
       }
     }
+
+    // ---- 屏蔽记录 tab（2026-11-30）----
+    // 站长看了作品表「屏蔽 N」角标之后要能追问：谁屏蔽的、什么时候、有没有触发降权。
+    // 数据源就是同一个 block-stats 反查表，这里只摊开呈现，不另记一本账。
+    let blkData = null;
+    let blkRows = [];
+    let blkQ = '', blkFilter = 'all', blkSort = 'last';
+    let blkResetTarget = '';
+    const blkOpen = new Set();
+    const blkTime = t => t ? new Date(Number(t)).toLocaleString('zh-CN', { hour12: false }) : '—';
+    const blkStateTag = s => ({
+      shifted: '<span class="tag bad">已降权</span>',
+      active: '<span class="tag warn">生效中</span>',
+      reset: '<span class="tag">已重置</span>',
+      expired: '<span class="tag">已过期</span>',
+      orphan: '<span class="tag bad">作品已删</span>'
+    }[s] || '<span class="tag">—</span>');
+
+    async function loadBlockRecords() {
+      panel.innerHTML = '<div class="empty">加载中…</div>';
+      try {
+        const d = await api('/api/admin/block-records');
+        blkData = d || {};
+        blkRows = Array.isArray(d.items) ? d.items : [];
+        renderBlockRecords();
+      } catch (e) {
+        if (e.status === 401 || e.status === 403) return backToLogin('口令已失效，请重新输入');
+        panel.innerHTML = '<div class="empty">加载失败：' + esc(e.message) + '</div>';
+      }
+    }
+
+    function blkVisibleRows() {
+      const q = blkQ.trim().toLowerCase();
+      const rows = blkRows.filter(x => {
+        if (blkFilter !== 'all' && x.state !== blkFilter) return false;
+        if (!q) return true;
+        return [x.title, x.author, x.authorName, x.id].some(v => String(v || '').toLowerCase().includes(q));
+      });
+      rows.sort((a, b) => {
+        if (blkSort === 'score') return b.score - a.score || b.lastAt - a.lastAt;
+        if (blkSort === 'count') return b.total - a.total || b.lastAt - a.lastAt;
+        if (blkSort === 'title') return String(a.title).localeCompare(String(b.title), 'zh-CN');
+        return b.lastAt - a.lastAt || b.score - a.score;
+      });
+      return rows;
+    }
+
+    function renderBlockRecords() {
+      const s = (blkData && blkData.summary) || {};
+      const rule = (blkData && blkData.rule) || {};
+      const tile = (n, label) => `<div class="stat-tile"><b>${n || 0}</b><span>${label}</span></div>`;
+      const filters = [['all','全部'],['active','生效中'],['shifted','已降权'],['reset','已重置'],['expired','已过期'],['orphan','孤儿票']];
+      const sorts = [['last','最近屏蔽'],['score','按计分'],['count','按票数'],['title','按作品名']];
+      panel.innerHTML = `
+        <div class="blk-head">
+          <div><h3>屏蔽产品记录</h3><p>作品表「屏蔽 N」角标的展开版：一件作品一行，点「明细」看是谁在什么时候屏蔽的。</p></div>
+          <button type="button" class="btn btn-ghost btn-sm" id="blkReload">刷新</button>
+        </div>
+        <div class="stats blk-stats">
+          ${tile(s.works, '有屏蔽记录的作品')}
+          ${tile(s.activeVotes, '生效中的票')}
+          ${tile(s.downweighted, '已触发降权')}
+          ${tile(s.ownerVotes, '站长票')}
+          ${tile(s.orphan, '孤儿票')}
+        </div>
+        <div class="blk-toolbar">
+          <input id="blkQ" placeholder="搜作品名 / 作者 / 作品 ID" value="${esc(blkQ)}">
+          <div class="blk-filters">${filters.map(([k, n]) => `<button type="button" class="blk-filter${blkFilter === k ? ' on' : ''}" data-blk-filter="${k}">${n}</button>`).join('')}</div>
+          <select id="blkSort">${sorts.map(([k, n]) => `<option value="${k}"${blkSort === k ? ' selected' : ''}>${n}</option>`).join('')}</select>
+          <span class="blk-count" id="blkCount"></span>
+        </div>
+        <div class="blk-wrap">
+          <table class="blk-table">
+            <thead><tr><th>作品</th><th>作者</th><th>屏蔽票</th><th>计分 / 降权</th><th>最近屏蔽</th><th>重置 / 到期</th><th>状态</th><th>操作</th></tr></thead>
+            <tbody id="blkBody"></tbody>
+          </table>
+        </div>
+        <div class="blk-note">口径：站长一票 ${rule.ownerWeight || 3} 分、普通账号一票 ${rule.userWeight || 1} 分，满 ${rule.threshold || 2} 分首页「最新」降权，最多 ${rule.cap || 8} 位；每张票只在 ${rule.windowDays || 30} 天内有效。「清除降权」只清计票，用户自己看不到这件作品的偏好不会被撤销，之后新的屏蔽会重新计入。</div>`;
+      renderBlockTable();
+    }
+
+    function renderBlockTable() {
+      const body = $('blkBody');
+      if (!body) return;
+      const rows = blkVisibleRows();
+      const cnt = $('blkCount');
+      if (cnt) cnt.textContent = `显示 ${rows.length} 件 / 共 ${blkRows.length} 件`;
+      panel.querySelectorAll('.blk-filter').forEach(b => b.classList.toggle('on', b.dataset.blkFilter === blkFilter));
+      if (!rows.length) {
+        body.innerHTML = '<tr><td colspan="8"><div class="empty">没有符合条件的记录。</div></td></tr>';
+        return;
+      }
+      body.innerHTML = rows.map(x => {
+        const open = blkOpen.has(x.id);
+        const voters = x.voters || [];
+        const main = `<tr>
+          <td><a class="blk-title blk-link" href="${esc(x.link)}" target="_blank" rel="noopener">${esc(x.title)}</a><span class="blk-sub">ID ${esc(x.id)}</span></td>
+          <td>${esc(x.authorName || x.author || '—')}${x.author && x.authorName && x.author !== x.authorName ? `<span class="blk-sub">@${esc(x.author)}</span>` : ''}</td>
+          <td><span class="blk-num${x.active ? ' warn' : ''}">${x.active}</span><span class="blk-sub">共 ${x.total} 票${x.ownerVotes ? ` · 站长 ${x.ownerVotes}` : ''}</span></td>
+          <td>${x.shift ? `<span class="tag bad">降 ${x.shift} 位</span>` : '<span class="zero">未降权</span>'}<span class="blk-sub">${x.score} 分${x.ownerVotes ? `（站长 ${x.ownerVotes}×3）` : ''}</span></td>
+          <td>${blkTime(x.lastAt)}</td>
+          <td>${x.resetAt ? blkTime(x.resetAt) : '—'}${x.nextExpireAt ? `<span class="blk-sub">下票到期 ${blkTime(x.nextExpireAt)}</span>` : ''}</td>
+          <td>${blkStateTag(x.state)}</td>
+          <td><div class="row-actions"><button type="button" class="btn btn-ghost btn-sm" data-blk-detail="${esc(x.id)}">${open ? '收起' : '明细'}</button>${x.score ? `<button type="button" class="btn btn-ghost btn-sm" data-blk-reset="${esc(x.id)}">清除降权</button>` : ''}</div></td>
+        </tr>`;
+        const detail = open ? `<tr class="blk-detail-row"><td colspan="8">
+          ${voters.length ? `<div class="blk-voters">${voters.map(v => `<span class="blk-voter"><b>@${esc(v.name)}</b><em>${v.owner ? '站长 · 3 分' : '1 分'}</em><span>${v.at ? blkTime(v.at) : '时间未记录'}</span>${v.active ? '<span class="tag ok">生效</span>' : '<span class="tag">过期</span>'}</span>`).join('')}</div>` : '<span class="zero">没有可展示的投票明细</span>'}
+          <div class="blk-sub" style="margin-top:8px">${x.intro ? esc(x.intro) + ' · ' : ''}${x.state === 'orphan' ? '作品已删除，只留屏蔽存档' : '状态：' + esc(x.status)}</div>
+        </td></tr>` : '';
+        return main + detail;
+      }).join('');
+    }
+
+    // 清除降权是「改排序、不改个人偏好」：用自定义弹窗把后果写清楚再动手。
+    const blkResetMask = $('blkResetMask');
+    function blkAskReset(id) {
+      const r = blkRows.find(x => x.id === id);
+      if (!r) return;
+      blkResetTarget = id;
+      const days = (blkData && blkData.rule && blkData.rule.windowDays) || 30;
+      $('blkResetBody').innerHTML = `<p style="margin:0 0 10px;font-size:13px">确认清除「${esc(r.title)}」的屏蔽降权？</p>
+        <ul style="margin:0;padding-left:20px;color:var(--muted);font-size:12.5px;line-height:1.9">
+          <li>它会回到按发布时间本该在的位置（当前降 ${r.shift} 位）</li>
+          <li>屏蔽过它的账号仍然看不到它，个人偏好保留</li>
+          <li>只清计票；之后新的屏蔽会重新计入（每张票 ${days} 天内有效）</li>
+        </ul>`;
+      showModal(blkResetMask);
+    }
+    async function blkDoReset() {
+      const id = blkResetTarget;
+      if (!id) return;
+      const btn = $('blkResetOk');
+      btn.disabled = true;
+      try {
+        await api('/api/admin/works/' + encodeURIComponent(id) + '/block-reset', { method: 'POST' });
+        hideModal(blkResetMask);
+        blkResetTarget = '';
+        toast('已清除屏蔽降权');
+        loadBlockRecords();
+      } catch (e) {
+        toast('清除失败：' + (e.message || '未知错误'));
+      } finally { btn.disabled = false; }
+    }
+    $('blkResetCancel').onclick = () => hideModal(blkResetMask);
+    $('blkResetOk').onclick = blkDoReset;
+    bindMaskClose(blkResetMask, () => hideModal(blkResetMask));
+
+    // 搜索 / 筛选只重绘表格，不整页重建——不然输入一个字焦点就没了。
+    panel.addEventListener('input', e => {
+      if (currentTab !== 'blockrec' || e.target.id !== 'blkQ') return;
+      blkQ = e.target.value;
+      renderBlockTable();
+    });
+    panel.addEventListener('change', e => {
+      if (currentTab !== 'blockrec' || e.target.id !== 'blkSort') return;
+      blkSort = e.target.value;
+      renderBlockTable();
+    });
+    panel.addEventListener('click', e => {
+      if (currentTab !== 'blockrec') return;
+      const f = e.target.closest('[data-blk-filter]');
+      if (f) { blkFilter = f.dataset.blkFilter; renderBlockTable(); return; }
+      if (e.target.closest('#blkReload')) return void loadBlockRecords();
+      const d = e.target.closest('[data-blk-detail]');
+      if (d) {
+        const id = d.dataset.blkDetail;
+        if (blkOpen.has(id)) blkOpen.delete(id); else blkOpen.add(id);
+        renderBlockTable();
+        return;
+      }
+      const r = e.target.closest('[data-blk-reset]');
+      if (r) return void blkAskReset(r.dataset.blkReset);
+    });
 
     // ---- 搜索词 tab：站内真实搜索意图（来源 /api/works?q=） ----
     // 屏蔽名单：拉黑的词不进前台「大家最近在搜」热搜榜（统计口径不变，只是前台不再展示）。
@@ -4876,6 +5199,61 @@
         names.map((c, i) => `<span class="rs-col-chip${rsColHidden(key, i) ? ' off' : ''}" data-rs-col="${key}:${i}" title="点一下隐藏 / 恢复这一列">${c}</span>`).join('') + '</div>';
     }
 
+    // ---- 验证注册统计（2026-12-03）----
+    // 回答「新入口有多少人用、手机还是邮箱多」。注册数认 users 的 regFrom（不被日志清理抹掉），
+    // 发码数认安全日志，所以「注册 / 发码」只是转化参考，不是严格漏斗（日志只留 180 天）。
+    let rcDays = 30;
+    async function loadRegCodeStats() {
+      panel.innerHTML = '<div class="empty">统计中…</div>';
+      try {
+        renderRegCodeStats(await api('/api/admin/regcode-stats?days=' + rcDays));
+      } catch (e) {
+        if (e.status === 401 || e.status === 403) backToLogin('口令已失效，请重新输入');
+        else panel.innerHTML = '<div class="empty">加载失败：' + esc(e.message) + '</div>';
+      }
+    }
+
+    function renderRegCodeStats(d) {
+      d = d || {};
+      const t = d.total || {};
+      const daily = Array.isArray(d.daily) ? d.daily : [];
+      const range = '<span class="bh-range">' + [[7, '近 7 天'], [30, '近 30 天'], [90, '近 90 天'], [0, '全部']].map(([n, label]) =>
+        `<button class="btn ${n === rcDays ? 'btn-primary' : 'btn-ghost'} btn-sm" data-rc-days="${n}">${label}</button>`).join('') + '</span>';
+      const maxReg = Math.max(...daily.map(x => x.reg || 0), 1);
+      const rows = daily.slice().reverse().map(x => `
+        <div class="ps-row">
+          <span class="ps-name" style="min-width:56px">${esc(String(x.d || '').slice(5).replace('-', '/'))}</span>
+          <span class="ps-bar"><i style="width:${Math.max((x.reg || 0) ? 3 : 1, Math.round((x.reg || 0) / maxReg * 100))}%"></i></span>
+          <span class="ps-num"><b>${x.reg || 0}</b> 人注册（手机 ${x.phone || 0} · 邮箱 ${x.email || 0}）· 发码 ${x.send || 0}</span>
+        </div>`).join('');
+      panel.innerHTML = `
+        <div class="stats" id="rcKpiRow">
+          <span class="stat-tile"><b>${t.reg || 0}</b><span>验证注册人数</span></span>
+          <span class="stat-tile"><b>${t.phone || 0}</b><span>手机号注册</span></span>
+          <span class="stat-tile"><b>${t.email || 0}</b><span>邮箱注册</span></span>
+          <span class="stat-tile"><b>${t.passSet || 0}</b><span>注册时设好密码</span></span>
+          <span class="stat-tile"><b>${d.share || 0}%</b><span>占同期全部注册</span></span>
+          <span class="stat-tile"><b>${d.rate || 0}%</b><span>发码→注册转化</span></span>
+        </div>
+        <div class="promo-src">
+          <h4>验证注册趋势<span>注册数按账号的注册时间算，发码数按当天安全日志算（日志只留 180 天，超过的窗口发码数会偏少）${range}</span></h4>
+          ${daily.length ? rows : '<div class="sk-empty">这段时间还没有人用验证码注册。</div>'}
+        </div>
+        <div class="bh-grid">
+          <div class="bh-card"><h5>渠道构成<em>窗口内验证注册</em></h5>
+            <div class="sk-empty" style="text-align:left">手机号 <b>${t.phone || 0}</b> 人 · 邮箱 <b>${t.email || 0}</b> 人 · 合计 <b>${t.reg || 0}</b> 人${t.reg ? `（手机占 ${Math.round(t.phone / t.reg * 100)}%）` : ''}</div>
+          </div>
+          <div class="bh-card"><h5>发码与转化<em>供参考，不是严格漏斗</em></h5>
+            <div class="sk-empty" style="text-align:left">发码 <b>${t.send || 0}</b> 条（手机 ${t.sendPhone || 0} · 邮箱 ${t.sendEmail || 0}）· 注册 <b>${t.reg || 0}</b> 人 · 同期全部注册 <b>${t.regAll || 0}</b> 人</div>
+          </div>
+        </div>
+        <p class="form-hint" style="margin:10px 0">口径：验证注册 = 用手机号或邮箱验证码建号，建号时已设好密码，之后只能用「手机号 / 邮箱 + 密码」登录；入口与普通的「用户名 + 密码」注册并列，不强制。</p>`;
+      panel.querySelectorAll('[data-rc-days]').forEach(b => b.onclick = () => {
+        rcDays = Number(b.dataset.rcDays);
+        loadRegCodeStats();
+      });
+    }
+
     async function loadRegStats() {
       panel.innerHTML = '<div class="empty">统计中…</div>';
       try {
@@ -5062,10 +5440,24 @@
         const avgAll = avgPct(retAvg.all), avgWeb = avgPct(retAvg.web), avgMini = avgPct(retAvg.mini);
         const avgSub = avg => avg ? `<span class="rd-total-sub">日均 ${avg}</span>` : '';
         const nextTotalTip = '合计次日回访 ÷ 对应访客（只含次日自然日已结束的日子，今天 / 昨天不计）；人天口径，同一人多天回访会重复计';
+        // 2026-11-30 站长指出三组合计对不上：全部按所有有访客账的天累计，端列只有 11-16 起有拆分账，
+        // 各组实际计入的天数不一样。把日期区间挂到对应数字下面，说明差异来自口径而不是算错。
+        // rows 是新→旧，区间取有效天里的首尾；title 给完整年月日，格子里只显示 MM/DD 跟逐日行一致。
+        const spanText = (list, full) => {
+          if (!list.length) return '';
+          const a = list[list.length - 1].d, b = list[0].d;
+          return full ? a + ' ~ ' + b : a.slice(5).replace('-', '/') + '–' + b.slice(5).replace('-', '/');
+        };
+        const spanSub = list => {
+          const short = spanText(list, false);
+          return short ? `<span class="rd-total-sub" title="该合计实际计入的日期区间：${spanText(list, true)}">${short}</span>` : '';
+        };
+        const allSpan = spanSub(rows.filter(x => x.vis != null));
+        const splitSpan = spanSub(rows.filter(x => x.visMini != null));
         return `
         <tr class="rd-total-row">
           <td${hv(0)}>总计<span style="color:var(--muted);font-weight:400"> · 近 ${rows.length} 天</span></td>
-          <td${hv(1)}><b>${t.vis}</b></td>
+          <td${hv(1)}><b>${t.vis}</b>${allSpan}</td>
           <td${hv(2)}>${t.visNew}</td>
           <td${hv(3)}>${t.visOld}</td>
           <td${hv(4)} title="主数字＝合计回头 ${t.visOld} ÷ 合计访客 ${t.vis}（整体加权口径）${avgAll ? '；日均＝窗口内逐日回头率的算术平均 ' + avgAll + '（各天等权，账前 / 无访客的天不计）' : ''}">${pct(t.visOld, t.vis)}${avgSub(avgAll)}</td>
@@ -5074,7 +5466,7 @@
           <td${hv(7)} title="总计行不打数：逐日相加会把同一账号多天的回访重复计，没有意义；要看人数请按逐日格看">—</td>
           <td${hv(8)} title="窗口内新增非企业账号合计 ${t.n}（其中主账号 ${t.main}、微信辅助号 ${t.aux}，辅助号是小程序真实用户、同样计入）。右边注册率就拿 ${t.n} 做分子">${t.n}</td>
           <td${hv(9)} title="新增账号 ${t.n} ÷ 访客 ${t.vis}：分子就是左边显示的注册合计。账前注册没有对应访客分母，结果仅作参考">${pct(t.n, t.vis)}</td>
-          <td${hv(10)} class="vg-split">${t.hasSplit ? t.webVis : dash}</td>
+          <td${hv(10)} class="vg-split">${t.hasSplit ? t.webVis : dash}${t.hasSplit ? splitSpan : ''}</td>
           <td${hv(11)}>${t.hasSplit ? t.webNew : dash}</td>
           <td${hv(12)}>${t.hasSplit ? t.visOldWeb : dash}</td>
           <td${hv(13)} title="主数字＝合计回头 ${t.hasSplit ? t.visOldWeb : dash} ÷ 合计访客 ${t.hasSplit ? t.webVis : dash}${avgWeb ? '；日均 ' + avgWeb : ''}">${t.hasSplit ? pct(t.visOldWeb, t.webVis) : dash}${avgSub(avgWeb)}</td>
@@ -5083,7 +5475,7 @@
           <td${hv(16)} title="总计行不打数：逐日相加同一账号会重复计，没有意义">—</td>
           <td${hv(17)} title="窗口内网页端新增账号合计 ${t.webReg}；右边注册率就拿这个数做分子">${t.webReg}</td>
           <td${hv(18)} title="网页端新增账号 ${t.webReg} ÷ 网页访客 ${t.hasSplit ? t.webVis : dash}：分子就是左边显示的注册合计；网页访客账从 11-16 才有，账前注册没有分母，仅作参考">${t.hasSplit ? pct(t.webReg, t.webVis) : dash}</td>
-          <td${hv(19)} class="vg-split">${t.hasSplit ? t.miniVis : dash}</td>
+          <td${hv(19)} class="vg-split">${t.hasSplit ? t.miniVis : dash}${t.hasSplit ? splitSpan : ''}</td>
           <td${hv(20)}>${t.hasSplit ? t.miniNew : dash}</td>
           <td${hv(21)}>${t.hasSplit ? t.visOldMini : dash}</td>
           <td${hv(22)} title="主数字＝合计回头 ${t.hasSplit ? t.visOldMini : dash} ÷ 合计访客 ${t.hasSplit ? t.miniVis : dash}${avgMini ? '；日均 ' + avgMini : ''}">${t.hasSplit ? pct(t.visOldMini, t.miniVis) : dash}${avgSub(avgMini)}</td>
@@ -6494,6 +6886,29 @@
     // ---- 新建 / 编辑弹窗 ----
     const editorMask = $('editorMask');
     const workForm = $('workForm');
+    // 英文版折叠块（2026-12-03 /en）：checkbox 勾选才展开；回填/复位统一走 helper
+    const adminEnToggleEl = $('adminEnToggle');
+    const adminEnFieldsEl = $('adminEnFields');
+    if (adminEnToggleEl && adminEnFieldsEl) {
+      adminEnToggleEl.addEventListener('change', () => { adminEnFieldsEl.hidden = !adminEnToggleEl.checked; });
+    }
+    // 回填：w 里带任一英文字段就勾选展开；全空复位收起
+    function adminFillEnFields(src) {
+      if (!adminEnToggleEl || !adminEnFieldsEl) return;
+      const v = k => String((src && src[k]) || '').trim();
+      const has = v('titleEn') || v('summaryEn') || v('introEn');
+      adminEnToggleEl.checked = !!has;
+      adminEnFieldsEl.hidden = !has;
+      const set = (n, val) => { const el = workForm.elements[n]; if (el) el.value = val; };
+      set('titleEn', v('titleEn')); set('summaryEn', v('summaryEn')); set('introEn', v('introEn'));
+    }
+    function adminResetEnFields() {
+      if (!adminEnToggleEl || !adminEnFieldsEl) return;
+      adminEnToggleEl.checked = false;
+      adminEnFieldsEl.hidden = true;
+      const set = (n) => { const el = workForm.elements[n]; if (el) el.value = ''; };
+      set('titleEn'); set('summaryEn'); set('introEn');
+    }
 
     // 名字上限（2026-11-13 站长改）：最长 20，汉字/全角算 2、其他算 1。
     // HTML maxlength 只数字符、数不了宽度，输入框上已去掉 maxlength，改由这里在输入时截断；
@@ -7829,6 +8244,8 @@
       editingId = id || null;
       if (!id) inviteEditingRegId = null;   // 新建作品不算编辑登记册条目
       workForm.reset();
+      // 英文版折叠块一起归零（2026-12-03 /en）：form.reset 只清值，展开态要手动收起
+      adminResetEnFields();
       // 按形态的链接框是 JS 动态渲染的，不受 form.reset() 管；先塞空值，
       // 让随后 adminSetTypes/restoreDraft 的渲染不会把上一件作品的链接带进新建表单
       adminPendingLinkValues = {};
@@ -7852,6 +8269,7 @@
       await loadTypeOptions();
       await loadCatOptions(w ? (Array.isArray(w.categories) && w.categories.length ? w.categories : [w.category].filter(Boolean)) : []);
       setFormRadio('openSource', w ? (w.openSource === true ? '1' : '0') : '0');
+      workForm.overseas.checked = !!(w && w.overseas === true);
       setPaidFromWork(w);
       setFormRadio('anonymous', w ? (w.anonymous === true ? '1' : '0') : '0');   // 新建默认实名，省得每次手动点；编辑保持原状
       syncAnonAuthorState();
@@ -7898,6 +8316,8 @@
           adminRenderLinkInputs();
         }
         workForm.prompt.value = w.intro || '';
+        // 英文版内容回填（2026-12-03 /en）：存过英文就展开勾上，没存保持默认收起
+        adminFillEnFields(w);
         existingCover = w.image || '';
         existingQr = w.qrcode || '';
         // 老数据里若把封面也写进了 images（历史遗留），过滤掉，避免同一张图在列表里出现两次
@@ -7966,6 +8386,7 @@
           types: adminSelectedTypes(), cats: adminSelectedCats(),
           status: workForm.status.value, links: adminCollectLinks(),
           openSource: getFormRadio('openSource'),
+          overseas: !!workForm.overseas.checked,
           repo: workForm.repo.value,
           paid: getFormRadio('paid'),
           paidModel: getFormRadio('paidModel'),
@@ -7975,6 +8396,10 @@
           claimBonusPoints: workForm.claimBonusPoints ? workForm.claimBonusPoints.value : '',
           claimBonusReason: workForm.claimBonusReason ? workForm.claimBonusReason.value : '',
           prompt: workForm.prompt.value, site: workForm.site.value,
+          // 英文版内容（2026-12-03 /en）：后台草稿也存全，续填不丢
+          titleEn: (workForm.elements.titleEn ? workForm.elements.titleEn.value : ''),
+          summaryEn: (workForm.elements.summaryEn ? workForm.elements.summaryEn.value : ''),
+          introEn: (workForm.elements.introEn ? workForm.elements.introEn.value : ''),
           keywordsText: ($('workKeywords') ? $('workKeywords').value : ''),
           // 阶段 / 完成度 / 预计上线 + 一眼看懂五件套：后台草稿也要存全，
           // 不然关掉弹窗再打开，前台填过的这块白填
@@ -8000,6 +8425,7 @@
         adminSetCats(Array.isArray(d.cats) && d.cats.length ? d.cats : (d.category ? [d.category] : []));
         if ([...workForm.status.options].some(o => o.value === d.status)) workForm.status.value = d.status;
         setFormRadio('openSource', d.openSource === '1' ? '1' : '0');
+        workForm.overseas.checked = !!d.overseas;
         workForm.repo.value = d.repo || '';
         setFormRadio('paid', ['1', 'lamp'].includes(d.paid) ? d.paid : '');
         setFormRadio('paidModel', d.paid === '1' ? (d.paidModel || '') : '');
@@ -8019,6 +8445,7 @@
         }
         adminRenderLinkInputs();
         workForm.prompt.value = d.prompt || '';
+        adminFillEnFields(d);   // 后台草稿里的英文版内容一并恢复（老草稿无字段，全空收起）
         // 阶段 / 完成度 / 预计上线 + 一眼看懂五件套（老草稿没有这些键 → 走默认值）
         setFormRadio('stage', ['live', 'reviewing', 'wip'].includes(d.stage) ? d.stage : 'live');
         if ($('adminProgressRange')) $('adminProgressRange').value = d.progress || 40;
@@ -8232,6 +8659,8 @@
         if (Number(bonusNow2) > 1000) throw new Error('认领额外奖励最多 1000 盏');
         if (Number(bonusNow2) > 0 && !claimNow) throw new Error('设了认领额外奖励就要先填认领暗号，否则这笔灯火发不出去');
         const fd = new FormData(workForm);
+        // 未勾选的 checkbox 不会进 FormData，显式补 0，让编辑时能取消海外标记（2026-12-02）
+        fd.set('overseas', workForm.overseas.checked ? '1' : '0');
         // 标题两框合一：名字 + 一句话介绍拼成一个 title 再上传（wname 有 required，空值到不了这里）。
         // wname / wtag 表单里本来就有，一起传给服务端存下来——卡片按这两个字段分两行，
         // 站长手切的「日影 / mac活动追踪器-31天免试用」这类英文介绍再也不用猜。
@@ -10217,6 +10646,7 @@
     // 同一位置挂多支时前台按这里的顺序轮流播放。
     let AD_SLOTS = [], AD_LIST = [], AD_EDIT = null, AD_IMG_REMOVED = false;
     let AD_GATE = {};   // 各广告位「每人每天最多展示几次」，后端可在 data/ad-gate.json 调（0 = 不限制）
+    let FB_STATS = { badges: [], daily: [] }; // 页脚两枚固定徽章（新趣集/CakeGrowth）的曝光点击统计
 
     const notifyAds = () => {
       try { if (notifyCh) notifyCh.postMessage('ads-changed'); } catch { /* ignore */ }
@@ -10225,10 +10655,11 @@
 
     async function loadAds() {
       try {
-        const [data, disp] = await Promise.all([api('/api/admin/ads'), api('/api/admin/ad-display')]);
+        const [data, disp, fb] = await Promise.all([api('/api/admin/ads'), api('/api/admin/ad-display'), api('/api/admin/footer-badge-stats')]);
         AD_SLOTS = data.slots || [];
         AD_LIST = data.ads || [];
         AD_GATE = data.gate || {};
+        FB_STATS = fb || { badges: [], daily: [] };
         if (disp && disp.display) AD_DISPLAY = disp.display;
         // 两本账分开数：自营（站长挂的）留在本页，兑换来的推广单去「产品推荐」页管
         const ownN = AD_LIST.filter(a => a.source !== 'redeem').length;
@@ -10258,6 +10689,7 @@
             </div>
           </div>
           ${adGateBoxHtml()}
+          ${footerBadgeStatsHtml()}
           ${AD_SLOTS.map(adGroupHtml).join('')}`;
         const rb = panel.querySelector('#adReportBtn');
         if (rb) rb.onclick = openAdReport;
@@ -10333,9 +10765,11 @@
     };
 
     // 展示频控：每个招商位「每人每天最多看到几次」。只作用于页脚 / 首页底部这类内容位，
-    // 作者用灯火买的曝光位（首页顶部、第一格、详情、榜单）不受这里的限制。
-    // 推荐位同屏条数：灯火兑换的 rank 位在榜单 / 酒馆一次最多同屏几条，后台可配（data/ad-display.json）
-    let AD_DISPLAY = { rankTop: 4, rankSide: 3, barSide: 2, crSide: 3, detailSide: 3 };
+    // 作者用灯火买的曝光位（首页顶部、第一格、详情、榜单等）不受这里的限制。
+    // 推荐位同屏条数：灯火兑换位各展示面一次最多同屏几条，后台可配（data/ad-display.json）
+    // 2026-12-01 rank 拆分后键沿用旧名：rankTop=星梦榜页头通栏 / rankSide=星梦榜右栏 / barSide=酒馆右栏 /
+    // crSide=书架右栏 / detailSide=详情右栏 / barPostSide=酒馆帖子右栏（新）
+    let AD_DISPLAY = { rankTop: 4, rankSide: 3, barSide: 2, crSide: 3, detailSide: 3, barPostSide: 2 };
 
     function adDisplayBoxHtml() {
       const row = (key, label, tip) => `<label style="display:inline-flex;align-items:center;gap:8px;font-size:13px">
@@ -10349,16 +10783,101 @@
           <div class="grow">
             <div class="ad-group-name">推荐位同屏条数<span class="tag">灯火兑换</span>
               <button class="btn btn-primary btn-sm" data-addispsave style="margin-left:12px">保存</button></div>
-            <div class="ad-group-where">作者用灯火投的「推荐」在榜单 / 酒馆 / 造梦者书架 / 作品详情页一次最多同屏几条（同屏的每条都真实计费曝光）。改完保存即生效，不用重启。右栏窄，条数太大标题会被挤碎，建议 ≤4。</div>
+            <div class="ad-group-where">作者用灯火投的「推荐」在榜单 / 酒馆 / 造梦者书架 / 作品详情页 / 酒馆帖子页一次最多同屏几条（同屏的每条都真实计费曝光）。改完保存即生效，不用重启。右栏窄，条数太大标题会被挤碎，建议 ≤4。</div>
           </div>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:12px 26px;padding:2px 18px 16px">
-          ${row('rankTop', '星梦榜顶部通栏', '榜单页页头下方那条，PC 宽屏并排；900-1180 视口自动降到 3 条')}
+          ${row('rankTop', '星梦榜页头通栏', '榜单页页头下方那条，PC 宽屏并排；900-1180 视口自动降到 3 条')}
           ${row('rankSide', '星梦榜右栏竖排', '榜单页 PC 宽屏右栏的竖排卡列')}
           ${row('barSide', '酒馆右栏竖排', '造梦酒馆页右栏，窄栏一律竖排不并排')}
           ${row('crSide', '造梦者书架右栏竖排', '造梦者书架页 PC 右栏的竖排卡列')}
           ${row('detailSide', '作品详情右栏竖排', '作品详情页右栏的自荐位，窄栏竖排；2026-11-29 起默认 3 条')}
+          ${row('barPostSide', '酒馆帖子右栏竖排', '酒馆帖子详情页右栏（2026-12-01 新位），窄栏竖排')}
         </div>
+      </div>`;
+    }
+
+    // 投放价格后台可配（2026-12-01）：覆盖式——默认价在代码里，这里只显示当前生效值，
+    // 改过的字段打「改过」标。数组字段（showPacks/clickPacks）用逗号分隔输入。
+    const PM_PRICE_LABEL = {
+      showPacks: '曝光档位', clickPacks: '点击档位', showPoints: '曝光单价', clickPoints: '点击单价',
+      extClickPoints: '外链点击价', showMax: '曝光上限', clickMax: '点击上限', maxDays: '投放期限(天)'
+    };
+    const PM_PRICE_ARR = ['showPacks', 'clickPacks'];
+    function pmPriceBoxHtml() {
+      const fmt = (f, v) => PM_PRICE_ARR.includes(f) ? (Array.isArray(v) ? v.join(',') : '') : (v == null ? '' : String(v));
+      const slotCard = s => {
+        const rows = Object.keys(PM_PRICE_LABEL).filter(f => s.fields[f]).map(f => {
+          const d = s.fields[f];
+          return `<label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;min-width:210px">
+            <span style="color:#5a6080;min-width:82px">${esc(PM_PRICE_LABEL[f])}${d.overridden ? ' <b style="color:#c47f00" title="后台已改，覆盖代码默认">改过</b>' : ''}</span>
+            <input type="text" inputmode="numeric" value="${esc(fmt(f, d.value))}" data-pmpf="${esc(s.key)}|${esc(f)}" style="width:110px" />
+            <span style="color:#9aa0b8;font-size:11px">默认 ${esc(fmt(f, d.default))}</span>
+          </label>`;
+        }).join('');
+        return `<details class="ad-group" style="margin-bottom:8px" ${s.key === 'footer-badge' ? 'open' : ''}>
+          <summary style="cursor:pointer;padding:10px 18px;font-size:13.5px;font-weight:600;list-style:none">
+            <span style="display:inline-block;width:12px;text-align:center;color:#8a90a8">▸</span>
+            ${esc(s.name)} <span style="color:#9aa0b8;font-weight:400;font-size:12px">${esc(s.key)} · ${s.platform === 'mini' ? '小程序' : '网页'}</span>
+            ${Object.values(s.fields).some(f => f.overridden) ? '<span style="color:#c47f00;font-size:11px;font-weight:400">· 已改价</span>' : ''}
+          </summary>
+          <div style="display:flex;flex-wrap:wrap;gap:9px 20px;padding:4px 18px 16px">
+            ${rows}
+            <div style="width:100%;display:flex;gap:10px;margin-top:6px">
+              <button class="btn btn-primary btn-sm" data-pmpsave="${esc(s.key)}">保存这一位</button>
+              <button class="btn btn-ghost btn-sm" data-pmpreset="${esc(s.key)}">恢复默认</button>
+            </div>
+          </div>
+        </details>`;
+      };
+      return `<div class="ad-group" style="margin-bottom:14px">
+        <div class="ad-group-head"><div class="grow">
+          <div class="ad-group-name">投放价格<span class="tag">灯火 · 后台可配</span></div>
+          <div class="ad-group-where">作者用灯火买曝光的单价、预设档位和投放期限。改完点「保存这一位」即生效、不用重启；<b>只影响新下单</b>，在投的老单按下单时锁定的价格扣费、不受影响。
+          档位填数字、多个用英文逗号隔开（如 3000,9000）；「恢复默认」把这一位清回代码里的价。删掉 data/promo-price.json 配置则整表回默认。</div>
+        </div></div>
+        <div style="padding:6px 12px 4px">${(PM_PRICE.slots || []).map(slotCard).join('') || '<div style="padding:14px 18px;color:#9aa0b8">没有可配置的投放位</div>'}</div>
+      </div>`;
+    }
+
+    // 页脚两枚固定徽章单独统计：它们不进灯火投放单，也不在广告位里挂广告，
+    // 但站长要能看到各自带来的曝光/点击，所以在这里单列一张卡。
+    function footerBadgeStatsHtml() {
+      const badges = FB_STATS.badges || [];
+      const daily = FB_STATS.daily || [];
+      const cards = badges.map(b => {
+        const t = b.total || {};
+        const ctr = t.impPv ? `${((t.clkPv || 0) / t.impPv * 100).toFixed(1)}%` : '—';
+        return `<div style="flex:1;min-width:150px;padding:10px 12px;background:#f8f9fd;border:1px solid #e8eaf2;border-radius:10px">
+          <div style="font-size:13px;font-weight:600;margin-bottom:6px">${esc(b.name)}</div>
+          <div style="font-size:11px;color:#7d839a;line-height:1.7">
+            曝光 <b style="color:#3d4358">${t.impPv || 0}</b> / UV ${t.impUv || 0}<br />
+            点击 <b style="color:#3d4358">${t.clkPv || 0}</b> / UV ${t.clkUv || 0}<br />
+            点击率 <b style="color:#3d4358">${ctr}</b>
+          </div>
+        </div>`;
+      }).join('');
+      const rows = daily.slice(-7).reverse().map(d => {
+        const cells = badges.map(b => {
+          const r = d[b.key] || {};
+          return `<td style="padding:5px 8px;text-align:center">${r.impPv || 0} / ${r.impUv || 0}</td>
+                 <td style="padding:5px 8px;text-align:center">${r.clkPv || 0} / ${r.clkUv || 0}</td>`;
+        }).join('');
+        return `<tr><td style="padding:5px 8px;color:#7d839a">${esc(d.day)}</td>${cells}</tr>`;
+      }).join('');
+      return `<div class="card" style="padding:14px 18px;margin:14px 0">
+        <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:10px">
+          <b style="font-size:14px">页脚固定徽章 · 曝光/点击</b>
+          <span style="font-size:11px;color:#9aa0b4">新趣集 / CakeGrowth · 与灯火投放单分开统计</span>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:10px">${cards || '<div style="color:#9aa0b4;font-size:12px">还没有统计数据</div>'}</div>
+        ${rows ? `<table style="width:100%;margin-top:10px;border-collapse:collapse;font-size:11px">
+          <thead><tr style="color:#7d839a;background:#fafbfe">
+            <th style="padding:5px 8px;text-align:left">日期</th>
+            ${badges.map(b => `<th colspan="2" style="padding:5px 8px;text-align:center">${esc(b.name)}</th>`).join('')}
+          </tr><tr style="color:#9aa0b4">
+            <th></th>${badges.map(() => '<th style="padding:3px 8px;text-align:center">曝光 PV/UV</th><th style="padding:3px 8px;text-align:center">点击 PV/UV</th>').join('')}
+          </tr></thead><tbody>${rows}</tbody></table>` : ''}
       </div>`;
     }
 
@@ -10390,16 +10909,17 @@
       const list = AD_LIST.filter(a => a.slot === s.key && a.source !== 'redeem');
       const promoLive = AD_LIST.filter(a => a.slot === s.key && a.source === 'redeem' && a.active !== false).length;
       const pv = list.reduce((n, a) => n + ((a.stats && a.stats.pv) || 0), 0);
+      const legacy = !!s.legacy;
       return `<div class="ad-group">
         <div class="ad-group-head">
           <div class="grow">
-            <div class="ad-group-name">${esc(s.name)}<span class="tag">${esc(s.key)}</span></div>
+            <div class="ad-group-name">${esc(s.name)}<span class="tag">${esc(s.key)}</span>${legacy ? '<span class="tag bad">已停止挂新</span>' : ''}</div>
             <div class="ad-group-where">${esc(s.where)} · ${esc(s.size)} · 自营 ${list.length} 支 · 本组累计 PV ${pv}${promoLive
               ? ` · <a class="pm-jump" data-gotab="promos">${promoLive} 单产品推荐在投 ↗</a>` : ''}</div>
           </div>
           <div class="ad-head-acts">
-            <button class="btn btn-ghost btn-sm" data-adpaste="${esc(s.key)}" title="把别处复制的广告代码粘到这个位置">粘贴进来</button>
-            <button class="btn btn-primary btn-sm" data-adnew="${esc(s.key)}">＋ 挂一条</button>
+            ${legacy ? '' : `<button class="btn btn-ghost btn-sm" data-adpaste="${esc(s.key)}" title="把别处复制的广告代码粘到这个位置">粘贴进来</button>
+            <button class="btn btn-primary btn-sm" data-adnew="${esc(s.key)}">＋ 挂一条</button>`}
           </div>
         </div>
         ${list.length ? list.map((a, i) => adRowHtml(a, i, list.length)).join('')
@@ -10627,11 +11147,11 @@
         }
         if (t.hasAttribute('data-addispsave')) {
           const next = {};
-          ['rankTop', 'rankSide', 'barSide', 'crSide', 'detailSide'].forEach(k => {
+          ['rankTop', 'rankSide', 'barSide', 'crSide', 'detailSide', 'barPostSide'].forEach(k => {
             next[k] = Number(panel.querySelector(`[data-addisp="${k}"]`) && panel.querySelector(`[data-addisp="${k}"]`).value);
           });
           for (const k of Object.keys(next)) {
-            if (!Number.isInteger(next[k]) || next[k] < 1 || next[k] > 6) return toast('五个条数都要填 1-6 的整数');
+            if (!Number.isInteger(next[k]) || next[k] < 1 || next[k] > 6) return toast('条数都要填 1-6 的整数');
           }
           t.disabled = true;
           try {
@@ -10641,7 +11161,7 @@
             });
             AD_DISPLAY = (data && data.display) || AD_DISPLAY;
             notifyAds();
-            toast('已保存：榜单通栏 ' + AD_DISPLAY.rankTop + ' 条 · 榜单右栏 ' + AD_DISPLAY.rankSide + ' 条 · 酒馆右栏 ' + AD_DISPLAY.barSide + ' 条 · 书架右栏 ' + AD_DISPLAY.crSide + ' 条 · 详情右栏 ' + AD_DISPLAY.detailSide + ' 条');
+            toast('已保存：榜单通栏 ' + AD_DISPLAY.rankTop + ' 条 · 榜单右栏 ' + AD_DISPLAY.rankSide + ' 条 · 酒馆右栏 ' + AD_DISPLAY.barSide + ' 条 · 书架右栏 ' + AD_DISPLAY.crSide + ' 条 · 详情右栏 ' + AD_DISPLAY.detailSide + ' 条 · 帖子右栏 ' + AD_DISPLAY.barPostSide + ' 条');
           } finally { t.disabled = false; }
         }
         if (t.dataset.adgatesave) {
@@ -10676,6 +11196,8 @@
     // 以前这些单和站长自己挂的广告混在「广告位」页里，谁在占位、还剩多少额度都要翻着看；
     // 现在按「订单」视角单独一页：暂停 / 恢复 / 撤下退款都在这，效果走势仍看「推荐效果」。
     let pmOrders = [], pmAdMap = new Map(), pmTotals = {}, pmSlots = [], pmSlotsCfg = [];
+    // 投放价格后台可配（2026-12-01）：每个位的当前生效价 + 代码默认价，存 data/promo-price.json
+    let PM_PRICE = { slots: [], limits: {} };
     let pmStatus = 'live';   // live（在投+排队） / paused（被暂停展示） / done（已结束） / all
     let pmSlot = 'all';
     let pmQ = '';
@@ -10914,10 +11436,11 @@
       try {
         // 订单数据走 redeem-overview（买家 / 作品 / 进度 / 消耗都算好了），
         // 再拿一份 ads 判断每单「当前是否被暂停展示」——两边按 adId 对得上。
-        const [ov, adData, disp] = await Promise.all([
+        const [ov, adData, disp, price] = await Promise.all([
           api('/api/admin/redeem-overview?days=0'),
           api('/api/admin/ads'),
-          api('/api/admin/ad-display')
+          api('/api/admin/ad-display'),
+          api('/api/admin/promo-price')
         ]);
         pmOrders = Array.isArray(ov.orders) ? ov.orders : [];
         pmTotals = ov.totals || {};
@@ -10925,6 +11448,7 @@
         pmSlotsCfg = Array.isArray(ov.slotsCfg) ? ov.slotsCfg : [];   // 全部位（含没单子的），代投弹窗下拉用
         pmPriority = PM_PRIORITY_TIP[ov.priority] ? ov.priority : 'user';   // 没配过 = 优先用户
         if (disp && disp.display) AD_DISPLAY = disp.display;   // 推荐位同屏条数配置块挪到了这一页
+        if (price && Array.isArray(price.slots)) PM_PRICE = price;   // 投放价格配置块
         pmAdMap = new Map((adData.ads || []).filter(a => a.source === 'redeem').map(a => [a.id, a]));
         renderPromos();
         if (silent) {
@@ -10935,6 +11459,61 @@
         if (e.status === 401 || e.status === 403) backToLogin('口令已失效，请重新输入');
         else if (!silent) panel.innerHTML = '<div class="empty">加载失败：' + esc(e.message) + '</div>';
       }
+    }
+
+    // 按推广位统计表（2026-12-01）：服务端 redeemOverview.slots 早把每位的效果算好了，
+    // 但以前只拿来填位置下拉的数字，站长看不到「这个位到底有没有人看」。这里铺成一张表。
+    // 口径跟投放单列表同一时间窗；今日 / 近 7 天是快照。UV 逐位相加会重复算同一个人
+    // （一位多单也会重复），合计行明确标注，别拿它当全站去重人数。
+    function pmSlotStatsHtml() {
+      const nf = n => (Number(n) || 0).toLocaleString('zh-CN');
+      const lamp = n => nf(n) + ' 盏';
+      const pct = n => (Number(n) || 0).toFixed(1) + '%';
+      const sub = t => `<span class="pm-sk">${t}</span>`;
+      const rows = pmSlots.map(s => `<tr class="${s.offSale ? 'is-off' : ''}">
+        <td><b>${esc(s.name)}</b>${sub(esc(s.key) + ' · ' + (s.platform === 'mini' ? '小程序' : '网页') + (s.offSale ? ' · 停售' : ''))}</td>
+        <td>${nf(s.orders)}${sub(nf(s.active) + ' 在投 / ' + nf(s.queued) + ' 排队')}</td>
+        <td>${nf(s.authors)}</td>
+        <td>${nf(s.pv)}</td>
+        <td><b>${nf(s.uv)}</b></td>
+        <td>${nf(s.todayPv)}${sub(nf(s.todayUv) + ' 人')}</td>
+        <td>${nf(s.clicks)}</td>
+        <td>${nf(s.clickUv)}</td>
+        <td>${pct(s.ctr)}</td>
+        <td>${nf(s.used)}</td>
+        <td>${nf(s.clickUsed)}</td>
+        <td>${lamp(s.spent)}</td>
+        <td>${lamp(s.refunded)}</td>
+        <td>${lamp(s.pending)}</td>
+        <td>${nf(s.closePv)}${sub(nf(s.closeUv) + ' 人')}</td>
+        <td>${nf(s.d7pv)}</td>
+        <td>${nf(s.d7clk)}</td>
+      </tr>`).join('');
+      const t = k => pmSlots.reduce((n, s) => n + (Number(s[k]) || 0), 0);
+      const total = `<tr class="rd-total-row">
+        <td>合计<span class="rd-total-sub">${pmSlots.length} 个推广位 · UV 为逐位相加</span></td>
+        <td>${nf(t('orders'))}</td><td>—</td>
+        <td>${nf(t('pv'))}</td><td>${nf(t('uv'))}</td><td>${nf(t('todayPv'))}</td>
+        <td>${nf(t('clicks'))}</td><td>${nf(t('clickUv'))}</td>
+        <td>${pct(t('pv') ? t('clicks') / t('pv') * 100 : 0)}</td>
+        <td>${nf(t('used'))}</td><td>${nf(t('clickUsed'))}</td>
+        <td>${lamp(t('spent'))}</td><td>${lamp(t('refunded'))}</td><td>${lamp(t('pending'))}</td>
+        <td>${nf(t('closePv'))}</td><td>${nf(t('d7pv'))}</td><td>${nf(t('d7clk'))}</td>
+      </tr>`;
+      return `<div class="promo-src pm-slot-stats">
+        <div class="pm-bar"><h4 style="margin:0">各推广位数据<span>每个位一行 · 累计口径，今日 / 近 7 天为快照 · 看的人＝按访客去重的 UV</span></h4></div>
+        <div class="rd-scroll"><table class="rd-table pm-slot-table">
+          <thead><tr>
+            <th>推广位</th><th>投放单</th><th>投放人</th>
+            <th>展示 PV</th><th>看的人</th><th>今日</th>
+            <th>点击</th><th>点击人</th><th>点击率</th>
+            <th>计费曝光</th><th>计费点击</th>
+            <th>消耗</th><th>退款</th><th>待消耗</th>
+            <th>关闭</th><th>近7天曝光</th><th>近7天点击</th>
+          </tr></thead>
+          <tbody>${rows}${total}</tbody>
+        </table></div>
+      </div>`;
     }
 
     function renderPromos() {
@@ -10993,6 +11572,7 @@
           想看走势和点击率排行去「推荐效果」页。
         </div>
         ${adDisplayBoxHtml()}
+        ${pmPriceBoxHtml()}
         <div class="stats">
           ${tile(nf(pmTotals.orders), '累计投放单')}
           ${tile(nf(activeN), '在投')}
@@ -11006,6 +11586,7 @@
           ${tile(nf(pmTotals.clicks), '点击')}
           ${tile(pct(pmTotals.ctr), '点击率')}
         </div>
+        ${pmSlotStatsHtml()}
         <div class="promo-src" style="padding:0;overflow:hidden">
           <div class="pm-bar">
             <h4 style="margin:0">投放单<span>共 ${pmOrders.length} 单，当前显示 ${list.length} 单 · 最新下单在前</span></h4>
@@ -11161,6 +11742,61 @@
     function bindPromoActions() {
       panel.querySelectorAll('[data-pmstatus]').forEach(b => {
         b.onclick = () => { pmStatus = b.dataset.pmstatus; renderPromos(); };
+      });
+      // 投放价格：一位一张折叠卡，各自「保存这一位」/「恢复默认」（2026-12-01）。
+      // 只把当前这一位提交给后端（merge 语义，不会动别人改过的位）；数组档位按逗号拆。
+      panel.querySelectorAll('[data-pmpsave]').forEach(btn => {
+        btn.onclick = async () => {
+          const key = btn.dataset.pmpsave;
+          const payload = {};
+          let bad = '';
+          panel.querySelectorAll('[data-pmpf]').forEach(inp => {
+            const [k, f] = inp.dataset.pmpf.split('|');
+            if (k !== key) return;
+            const raw = inp.value.trim();
+            if (!raw) return;   // 留空 = 这一项不覆盖，走代码默认
+            if (PM_PRICE_ARR.includes(f)) {
+              const arr = raw.split(',').map(x => Number(x.trim()));
+              if (!arr.length || arr.some(v => !Number.isInteger(v) || v < 1)) { bad = PM_PRICE_LABEL[f]; return; }
+              payload[f] = arr;
+            } else {
+              const v = Number(raw);
+              if (!Number.isInteger(v) || v < 1) { bad = PM_PRICE_LABEL[f]; return; }
+              payload[f] = v;
+            }
+          });
+          if (bad) return toast(bad + ' 要填正整数（档位多个用英文逗号隔开）');
+          btn.disabled = true;
+          try {
+            const r = await api('/api/admin/promo-price', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ [key]: payload })
+            });
+            if (r && Array.isArray(r.slots)) PM_PRICE = r;
+            notifyAds();
+            toast('已保存投放价格 · 只影响新下单，在投的老单不受影响');
+            renderPromos();
+          } catch (err) { toast(err.message || '保存失败'); }
+          finally { btn.disabled = false; }
+        };
+      });
+      panel.querySelectorAll('[data-pmpreset]').forEach(btn => {
+        btn.onclick = async () => {
+          const key = btn.dataset.pmpreset;
+          if (!confirm('把「' + key + '」这一位的价格恢复成代码默认？只影响新下单。')) return;
+          btn.disabled = true;
+          try {
+            const r = await api('/api/admin/promo-price', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ [key]: {} })
+            });
+            if (r && Array.isArray(r.slots)) PM_PRICE = r;
+            notifyAds();
+            toast('已恢复默认价');
+            renderPromos();
+          } catch (err) { toast(err.message || '恢复失败'); }
+          finally { btn.disabled = false; }
+        };
       });
       const compBtn = $('pmCompNew');
       if (compBtn) compBtn.onclick = openPmComp;
@@ -11493,6 +12129,9 @@
     let plQuery = '';
     let plOnlyBusy = true;   // 默认只列有灯火往来的人（一分没动过的空账号不该占满一屏）
     const plNum = n => (Number(n) || 0).toLocaleString('zh-CN');
+    // 2026-12-02 修：表格里的灯火走 plNum 带千分位（如 9,682），直接 parseInt 会被逗号截断成 9，
+    // 弹窗「现在 N 盏」和一键激励的余额都会算错。读回数字前先把分隔符去掉。
+    const numFromCell = el => parseInt(String((el || {}).textContent || '').replace(/[,\s]/g, ''), 10);
     const PL_COLS = [
       { key: 'points', label: '余额', tip: '当前还剩的灯火' },
       { key: 'checkin', label: '签到', tip: '累计签到拿到的灯火 · 小字是累计签到天数（7 天一轮：5/5/10/10/20/20/30）' },
@@ -11885,9 +12524,11 @@
           cell: u => `<td>${u.lastClient ? `<span class="tag cli" title="最后一次活跃的端 · ${esc(fmtDateTime(u.lastClient.at || u.lastActiveAt))}">${esc(u.lastClient.text)}</span>` : '<span class="zero">—</span>'}</td>` },
         { key: 'ip', label: '归属地', w: 160, title: '归属地（只显示城市，IP 明文悬停才看得到、点一下复制）',
           cell: u => `<td>${ipMetaHtml(u)}</td>` },
-        { key: 'ops', label: '操作', w: 120, fixed: true, title: '激励 / 调整灯火 / 重置密码，鼠标停上来展开',
+        // 2026-12-02：加「站长登录」（只读预览），两个按钮并排；只有站长看得见这个入口
+        { key: 'ops', label: '操作', w: 190, fixed: true, title: '站长登录可进对方前台只读看效果；激励 / 灯火 / 重置密码在「操作 ▾」里',
           cell: u => `<td class="col-ops">
             <div class="row-actions">
+              ${ADMIN_ME && ADMIN_ME.isOwner ? `<button type="button" class="btn btn-ghost btn-sm act-viewas" title="以 @${esc(u.username)} 的身份进前台只读看效果；不能签到 / 投稿 / 送灯">站长登录</button>` : ''}
               <div class="act-more">
                 <button type="button" class="btn btn-ghost btn-sm act-more-toggle" aria-haspopup="true">操作 ▾</button>
                 <div class="more-menu">
@@ -12244,7 +12885,7 @@
         panel.innerHTML = userFilterBarHtml() + `
           <details class="hint-fold"><summary title="点开查看激励 / 灯火 / 标签 / IP 说明">!</summary>
           <div class="hint"><b>表头</b>：除 IP / 操作外都能点，点一下切升降序；灯火台账那几列和原来的「灯火明细」是同一份账。<b>用户 / 身份标签 / 同IP</b> 拆成三列：昵称和账号状态在「用户」列，荣誉标签（造梦元老等）在「身份标签」列，同IP 小号线索在「同IP」列，可在「展示列」里按需隐藏。<br />
-          <b>操作</b>：鼠标停在这一格展开菜单——激励 / 调整灯火 / 重置密码。<b>标签</b>不占操作列，移到了「身份标签」格：停上来点 ✎ 贴 / 摘。<br />
+          <b>操作</b>：站长多一个「站长登录」——以对方身份进前台<strong>只读</strong>看效果，签到 / 投稿 / 送灯等写操作全被拦掉，也不改对方的活跃和灯火；前台底部有「退出代看」一键回到自己的账号。鼠标停在「操作 ▾」展开菜单——激励 / 调整灯火 / 重置密码。<b>标签</b>不占操作列，移到了「身份标签」格：停上来点 ✎ 贴 / 摘。<br />
           灯火：数量和附言在弹窗里填，<b>附言必填</b>（写清来由，会记进对方账本并通知本人）。扣灯火扣到 0 为止。开源作品系统自动送 50 盏；GitHub star 由作者在个人菜单 /「我的」页点「更新 star 奖励」后按 1:1 发放（单仓库每日封顶 2000，超过 100 star 或归属存疑的转人工核定），非 GitHub 仓库一律人工核对发放。<br />
           <b>标签</b>：鼠标停在 TA 的「身份标签」格上点 ✎，可以贴 / 摘荣誉标签（如「优秀产品体验官」），勋章和企业认证也在这里颁发；贴上后展示在 TA 的作品卡片、详情页和作者主页，并通知本人。标签库里可以新增标签、改名（改名会同步所有人身上的标签）。<br />
           <b>⚠ 同IP</b>：注册 IP 相同的账号会互相标记（红色标签列出对方昵称），疑似同一人/小号——注意同一 WiFi 下也可能是不同人，仅供参考。<br />
@@ -12492,6 +13133,28 @@
         return;
       }
 
+      // 站长登录：以对方身份进前台只读预览（2026-12-02）。新窗口先开，await 之后再开会被弹窗拦截。
+      if (e.target.classList.contains('act-viewas')) {
+        const row = userRowOf(e.target);
+        const uname = row.dataset.uname || '';
+        if (!confirm(`以 @${uname} 的身份进前台只读预览？\n\n· 能看到 TA 的灯火 / 作品 / 消息等真实效果\n· 签到、投稿、送灯等写操作全部禁用，也不会改 TA 的活跃和灯火\n· 前台底部点「退出代看」回到你自己的账号`)) return;
+        const win = window.open('about:blank', '_blank');
+        try {
+          await api('/api/admin/users/view-as', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: row.dataset.uid, username: uname })
+          });
+          if (win) {
+            win.location.replace('/');
+            win.focus();
+          } else location.href = '/';
+        } catch (err) {
+          if (win) win.close();
+          toast(err.message || '代登失败');
+        }
+        return;
+      }
+
       // 调整灯火：一个按钮搞定，弹窗里填正数 = 送、负数 = 扣（附言必填，防止忘写来由）
       if (e.target.classList.contains('pt-open')) {
         const row = userRowOf(e.target);
@@ -12499,8 +13162,8 @@
           uid: row.dataset.uid,
           uname: row.dataset.uname || '',
           name: (row.querySelector('.row-title').textContent.trim().split(/\s+/)[0] || '').replace(/^@/, ''),
-          // 用户行上就有灯火余额，直接拿来用，不再多打一次接口
-          points: parseInt((row.querySelector('.pt-val') || {}).textContent, 10)
+          // 用户行上就有灯火余额，直接拿来用，不再多打一次接口（注意表格数字带千分位）
+          points: numFromCell(row.querySelector('.pt-val'))
         });
       }
 
@@ -12598,7 +13261,7 @@
           body: JSON.stringify({ userId: ptsTarget.uid, delta, note, fromReplies: ptsTarget.from === 'replies' })
         });
         const row = panel.querySelector(`#userList .row[data-uid="${ptsTarget.uid}"]`);
-        if (row) row.querySelector('.pt-val').textContent = r.points;
+        if (row) { const pv = row.querySelector('.pt-val'); if (pv) pv.textContent = plNum(r.points); }
         $('pointsMask').style.display = 'none';
         toast(`@${r.name} ${delta > 0 ? '+' : ''}${delta} 盏，现有 ${r.points} 盏（已发消息通知）`);
       } catch (err) { toast(err.message); }
@@ -12653,7 +13316,7 @@
       $('rwWho').value = '@' + uname + '（' + (row.querySelector('.row-title').textContent.trim().split(/\s+/)[0] || '').replace(/^@/, '') + '）';
       $('rwDelta').value = 50;
       $('rwNote').value = '';
-      rwBase = parseInt((row.querySelector('.pt-val') || {}).textContent, 10) || 0;   // 先摆余额，送多少才心里有数
+      rwBase = numFromCell(row.querySelector('.pt-val')) || 0;   // 先摆余额，送多少才心里有数（千分位先剥掉）
       renderRwBalance();
       renderRwTags();
       $('rewardMask').style.display = 'flex';
@@ -12697,7 +13360,7 @@
             body: JSON.stringify({ userId: rwTarget.uid, delta: Math.abs(val), note, chronTags: added })
           });
           const pv = rwTarget.row.querySelector('.pt-val');
-          if (pv) pv.textContent = r.points;
+          if (pv) pv.textContent = plNum(r.points);
           ptMsg = `送 ${Math.abs(val)} 盏（余额 ${r.points}）`;
         }
         $('rewardMask').style.display = 'none';
@@ -13287,16 +13950,18 @@
       // 分布各档直接在前端分桶列名单：top（n>0）+ never（n=0）已经把每件的曝光/点击/CTR 全量给过来了，
       // 不用动后端。名单按曝光人数倒序——同一档里谁CTR高一眼可见，方便挑优质作品加权。
       const kwDist = __dscQ.trim();
-      const __dscBucketOf = n => n === 0 ? '0' : n <= 5 ? '1-5' : n <= 10 ? '6-10' : n <= 29 ? '11-29' : '30+';
+      // 2026-12-01 站长改分档：旧 30+ 档挤了 437 件看不出梯队，改 50/200/500 三段；
+      // 边界必须和后端 expoOverview 的 buckets 对齐（1-50 / 51-200 / 201-500 / 500+）。
+      const __dscBucketOf = n => n === 0 ? '0' : n <= 50 ? '1-50' : n <= 200 ? '51-200' : n <= 500 ? '201-500' : '500+';
       const bucketWorks = k => [...(ov.top || []), ...(ov.never || [])]
         .filter(r => __dscBucketOf(r.n) === k && (!kwDist || __dscMatch(r, kwDist)))
         .sort((a, b) => b.n - a.n || b.clicks - a.clicks || String(a.id).localeCompare(String(b.id)));
       const distRows = [
         ['0', '还没被任何人看到——观察重点，这一格应该随时间变小'],
-        ['1-5', '刚起步'],
-        ['6-10', '正常轮转'],
-        ['11-29', '曝光较多'],
-        ['30+', '曝光人数较多（2026-11-15 起不影响取卡，只作看板观察）']
+        ['1-50', '刚起步；曝光不影响取卡，只作看板观察'],
+        ['51-200', '曝光较多'],
+        ['201-500', '曝光很多，接近新的存储上限 1000'],
+        ['500+', '曝光很高（单件存储封顶 1000，到顶后不再增长）']
       ].map(([k, d]) => {
         const list = bucketWorks(k);
         const preview = list.length
@@ -13646,7 +14311,7 @@
       const cfg = __feat.cfg || {}, colors = cfg.tagColors || {};
       const tagDefault = cfg.tagDefaultText || '站长精选';
       // 自动角标文案：与 server.js FEAT_REASONS_SSR / app.js 同一套字，key 来自接口的 featReason
-      const FEAT_REASON_TEXT = { like: '人气最高', fav: '收藏飙升', cmt: '话题热议', tip: '灯火最亮', uv: '本周热看', fresh: '最近新上', new: '新晋上榜', pick: '本周热门' };
+      const FEAT_REASON_TEXT = { like: '人气最高', fav: '收藏飙升', cmt: '话题热议', tip: '灯火最亮', uv: '本周热看', fresh: '新晋上榜', ai: 'AI 标签', new: '新晋上榜', pick: '本周热门' };
       const ro = adminReadOnly();
       let selColor = cfg.tagColor || 'violet';
       const chip = (k, text, extra) => {
@@ -13660,7 +14325,9 @@
         // 前台此刻真正展示的标签（2026-11-18）：单独标签 > 增补件默认标签 > 算法件自动角标
         const shown = own ? chip(tagKey, own.text)
           : (r.manual ? chip(cfg.tagColor || 'violet', cfg.tagText || tagDefault)
-          : `<span class="feat-reason is-${esc(r.featReason || 'new')}" title="按近 14 天数据自动变的角标">${esc(FEAT_REASON_TEXT[r.featReason] || '新晋上榜')}</span>`);
+          : r.featReason === 'ai' && r.featAiTag
+            ? `<span class="feat-reason is-new" title="AI 根据作品详情生成的四字标签">${esc(r.featAiTag)}</span>`
+            : `<span class="feat-reason is-${esc(r.featReason || 'new')}" title="按近 14 天数据自动变的角标">${esc(FEAT_REASON_TEXT[r.featReason] || '新晋上榜')}</span>`);
         // 入选身份（2026-11-19 站长要求标清）：增补件里还有一批「分数本来也够」的——
         // 它们的近 14 天综合分本来就排在算法位以内，增补只是提前占位，所以要双标记。
         const badge = r.manual
@@ -13707,7 +14374,7 @@
       panel.innerHTML = `
         <div class="hint" style="padding:16px 18px;line-height:1.75">
           首页「本周精选」的出榜配置。<strong>个数 N</strong> 默认 25：按分数取前 N 件；<strong>增补</strong>会把作品塞进榜单、并顶掉当前分数最低的一件（从靠后顺位剔除），<strong>移出</strong>的作品由分数榜后一位自动递补（进位）——所以榜单总数始终锁定在 N 件。<br />
-          <strong>标签</strong>是「每件作品一个」：在下面「当前榜单」里点某件右边的「打标签」，就能单独给它写文字 + 选颜色，算法件打了标签也会盖掉自动角标。<strong>没单独打标签的</strong>，增补件用上面的「默认标签」，算法件照旧按数据自动变（人气最高 / 收藏飙升 / 最近新上…）。<br />
+          <strong>标签</strong>是「每件作品一个」：在下面「当前榜单」里点某件右边的「打标签」，就能单独给它写文字 + 选颜色，算法件打了标签也会盖掉自动角标。<strong>没单独打标签的</strong>，增补件用上面的「默认标签」，算法件照旧按数据自动变（人气最高 / 收藏飙升…）；原「最近新上」那格已改成 AI 按作品详情打的四字标签。<br />
           <strong>入选身份</strong>看标题后面的两颗标：「算法入选」= 按分数进来的；「站长增补」= 被增补进来的。增补件如果同时带「<strong>分数也够入选</strong>」，说明它的近 14 天综合分本来就排在算法位以内——不增补它大概也能进榜，增补只是提前给它占了位（这种要撤销增补也照样在榜）。没有任何分数标记的增补件，才是纯靠站长塞进来的。<br />
           顺序照旧每天随机重排一次、当天固定——增补的不会排前面。增补 / 移出 / 标签都长期生效（按作品 ID 记着），作品下架后记录保留但自动失效。
         </div>
@@ -14298,7 +14965,7 @@
             活动兑换码：用户在前台「推荐 → 🎟 有兑换码？点这里领灯火」输入即可，灯火直接到账、进账本并发站内消息。<br />
             <b>批量码</b>：一码一人，适合发给具体用户；<b>公开口令</b>：同一个码可被多人各兑一次，适合发群里/写在作品介绍里。<br />
             <b>渠道</b>（选填）：填 2 个字母，和投放链接的 <code>?fr=</code> 用同一套（<code>vx</code>=V2EX、<code>gz</code>=公众号）。
-            生成的码会用它当前缀（<code>VX-7K3M-9QTP</code>）；兑换成功后这位用户会被打上「来源」标记，后台用户管理可以按来源筛。
+            生成的码会用它当前缀（<code>vx-7k3m-9qtp</code>）；码统一小写，输入时不区分大小写。兑换成功后这位用户会被打上「来源」标记，后台用户管理可以按来源筛。
           </div>
           <div class="form-inline" style="align-items:flex-end">
             <div class="gift-f" style="flex:2;min-width:200px">

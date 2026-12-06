@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="noindex,follow" />
+<!-- AdSense 站点所有权验证：主站由 seo.js head() 统一注入，/global 是独立页只走 sendStandalone，
+     拿不到那一段，自己写一份 meta；12-02 接入海外页广告时补 -->
+<meta name="google-adsense-account" content="ca-pub-5526491839331555" />
+<title>DreamCase Global — Discover independent creations from China</title>
+<meta name="description" content="DreamCase Global is the English edition of DreamCase: discover independent apps, tools and creative projects from Chinese makers." />
+<link rel="icon" href="/favicon.svg" />
+<link rel="stylesheet" href="/global.css" />
+<!-- 谷歌广告（2026-12-02）：海外页面向海外访客，Google 广告域名能直连，沿用主站同一发布者账号。
+     单元 slot 复用主站已上线的同尺寸单元（336×280 / 728×90 / 320×100），不必再去 AdSense 后台新建。
+     async + crossorigin 是官方加载方式；主站的回访延迟策略不照搬——海外页是独立短页，
+     两处广告都在首屏以下，没必要让回访用户多等一次交互。 -->
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5526491839331555" crossorigin="anonymous"></script>
+<!-- Google 没给创意时 ins 仍占固定宽高，会把页面撑出灰板；监听赶在 async 脚本前挂上，
+     unfilled 打标交给 CSS 收起，filled 再移除（与主站 index.html 同款口径） -->
+<script>
+  (function () {
+    function syncAdSlot(ins) {
+      var st = ins.getAttribute && ins.getAttribute('data-ad-status');
+      if (st === 'unfilled') ins.classList.add('is-unfilled');
+      else if (st === 'filled') ins.classList.remove('is-unfilled');
+    }
+    var mo = new MutationObserver(function (changes) {
+      for (var i = 0; i < changes.length; i++) {
+        if (changes[i].attributeName === 'data-ad-status') syncAdSlot(changes[i].target);
+      }
+    });
+    mo.observe(document.documentElement, { attributes: true, subtree: true, attributeFilter: ['data-ad-status'] });
+    document.addEventListener('DOMContentLoaded', function () {
+      var ins = document.querySelectorAll('ins.adsbygoogle');
+      for (var i = 0; i < ins.length; i++) syncAdSlot(ins[i]);
+    });
+  })();
+</script>
+</head>
+<body>
+<!--SITE_HEADER-->
+
+<main class="gl">
+  <!-- 首屏 -->
+  <section class="gl-hero">
+    <div class="gl-hero-inner">
+      <div class="gl-hero-copy">
+        <span class="gl-eyebrow"><span class="gl-eyebrow-dot"></span> THE GLOBAL EDITION OF DREAMCASE</span>
+        <h1>Small ideas.<br /><em>Real things.</em></h1>
+        <p class="gl-lede">A showcase of independent creations by makers in China — useful little apps, bold experiments, and side projects that grew into something people actually use.</p>
+        <div class="gl-hero-actions">
+          <a class="gl-btn gl-btn-primary" href="#explore">Explore projects <span aria-hidden="true">→</span></a>
+          <a class="gl-btn gl-btn-ghost" href="/publish">Submit your work</a>
+        </div>
+        <p class="gl-hero-note">Open to everyone. Project titles and descriptions stay in their original language.</p>
+      </div>
+      <div class="gl-spotlight" id="glSpotlight">
+        <div class="gl-spotlight-top">
+          <span class="gl-spotlight-label"><span aria-hidden="true">✦</span> IN THE SPOTLIGHT</span>
+          <span class="gl-spotlight-week">This week</span>
+        </div>
+        <div class="gl-spotlight-cover" id="glSpotCover"><span class="gl-spotlight-placeholder">Loading a project…</span></div>
+        <div class="gl-spotlight-body">
+          <h2 id="glSpotTitle">DreamCase</h2>
+          <p id="glSpotTag">Independent creations, one window at a time.</p>
+          <div class="gl-spotlight-meta">
+            <span id="glSpotAuthor">by a DreamCase maker</span>
+            <span id="glSpotStats">—</span>
+          </div>
+        </div>
+        <button class="gl-spotlight-open" id="glSpotOpen" type="button">View project <span aria-hidden="true">↗</span></button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 真实站内数据 -->
+  <section class="gl-stats-wrap">
+    <div class="gl-stats" id="glStats">
+      <div class="gl-stat"><b>—</b><span>Projects</span></div>
+      <div class="gl-stat"><b>—</b><span>Creators</span></div>
+      <div class="gl-stat"><b>—</b><span>Visitors</span></div>
+      <div class="gl-stat"><b>—</b><span>Days online</span></div>
+    </div>
+    <p class="gl-stats-source">Live numbers from the DreamCase community · updated on each page load</p>
+  </section>
+
+  <!-- 作品列表 -->
+  <section class="gl-explore" id="explore">
+    <div class="gl-sec-head">
+      <div>
+        <span class="gl-kicker">EXPLORE</span>
+        <h2>Browse the showcase</h2>
+        <p>Real projects from the community. Pick a category or search by name, maker or keyword.</p>
+      </div>
+      <div class="gl-tools">
+        <label class="gl-search">
+          <span aria-hidden="true">⌕</span>
+          <input id="glSearch" type="search" placeholder="Search projects" aria-label="Search projects" autocomplete="off" />
+        </label>
+        <label class="gl-sort">
+          <span>Sort</span>
+          <select id="glSort" aria-label="Sort projects">
+            <option value="hot">Popular</option>
+            <option value="new">Newest</option>
+          </select>
+        </label>
+      </div>
+    </div>
+    <div class="gl-chips" id="glChips" role="group" aria-label="Filter by category"></div>
+    <div class="gl-count" id="glCount"></div>
+    <div class="gl-grid" id="glGrid">
+      <div class="gl-card gl-skeleton"><div class="gl-skel-cover"></div><div class="gl-skel-line"></div><div class="gl-skel-line short"></div></div>
+      <div class="gl-card gl-skeleton"><div class="gl-skel-cover"></div><div class="gl-skel-line"></div><div class="gl-skel-line short"></div></div>
+      <div class="gl-card gl-skeleton"><div class="gl-skel-cover"></div><div class="gl-skel-line"></div><div class="gl-skel-line short"></div></div>
+      <div class="gl-card gl-skeleton"><div class="gl-skel-cover"></div><div class="gl-skel-line"></div><div class="gl-skel-line short"></div></div>
+    </div>
+    <div class="gl-empty" id="glEmpty" hidden>No projects match that search. Try another word or category.</div>
+  </section>
+
+  <!-- AdSense 固定单元（2026-12-02）：列表逛完的天然歇脚点，不进首屏。
+       常规 336×280（slot 1525545988），≤380px 换 320×100 替身（slot 9301249177）——336 在 360 屏会横向溢出。
+       两枚 ins 同时 push，由 CSS 按断点只显示一枚；unfilled 时整块收起不留灰板 -->
+  <div class="gl-ad" id="glAdSquare">
+    <ins class="adsbygoogle gl-ad-336" style="width:336px;height:280px"
+         data-ad-client="ca-pub-5526491839331555" data-ad-slot="1525545988"></ins>
+    <ins class="adsbygoogle gl-ad-320" style="width:320px;height:100px"
+         data-ad-client="ca-pub-5526491839331555" data-ad-slot="9301249177"></ins>
+    <script>
+      (adsbygoogle = window.adsbygoogle || []).push({});
+      (adsbygoogle = window.adsbygoogle || []).push({});
+    </script>
+  </div>
+
+  <!--  why -->
+  <section class="gl-why">
+    <div class="gl-sec-head">
+      <div>
+        <span class="gl-kicker">WHY DREAMCASE</span>
+        <h2>A small window with a long memory</h2>
+        <p>Makers put their work here; visitors help it travel a little further.</p>
+      </div>
+    </div>
+    <div class="gl-why-grid">
+      <article class="gl-why-card"><span class="gl-why-ico">⌕</span><h3>Easy to discover</h3><p>Browse by platform, category and theme instead of scrolling an endless feed.</p></article>
+      <article class="gl-why-card"><span class="gl-why-ico">✦</span><h3>Weekly spotlights</h3><p>Good work gets a second look through community signals and curated highlights.</p></article>
+      <article class="gl-why-card"><span class="gl-why-ico">↗</span><h3>Direct to the maker</h3><p>Every project links back to its creator, so feedback goes to the right person.</p></article>
+      <article class="gl-why-card"><span class="gl-why-ico">◎</span><h3>Open to the world</h3><p>This English edition is the first step toward sharing these creations beyond China.</p></article>
+    </div>
+  </section>
+
+  <!-- CTA -->
+  <section class="gl-cta">
+    <div>
+      <span class="gl-kicker">YOUR TURN</span>
+      <h2>Made something worth sharing?</h2>
+      <p>Put it in the window. It only takes a name, a cover, a link and one honest sentence.</p>
+    </div>
+    <div class="gl-cta-actions">
+      <a class="gl-btn gl-btn-primary" href="/publish">Submit a project <span aria-hidden="true">→</span></a>
+      <a class="gl-btn gl-btn-ghost" href="/">Back to Chinese site</a>
+    </div>
+  </section>
+
+  <!-- AdSense 固定单元（2026-12-02）：页脚上方通栏，≥768px 出 728×90（slot 3262454437），
+       窄屏换 320×100 替身（slot 9301249177）。两处广告都不放详情弹窗内——AdSense 禁止弹窗里插单元 -->
+  <div class="gl-ad gl-ad-foot" id="glAdFooter">
+    <ins class="adsbygoogle gl-ad-728" style="width:728px;height:90px"
+         data-ad-client="ca-pub-5526491839331555" data-ad-slot="3262454437"></ins>
+    <ins class="adsbygoogle gl-ad-320" style="width:320px;height:100px"
+         data-ad-client="ca-pub-5526491839331555" data-ad-slot="9301249177"></ins>
+    <script>
+      (adsbygoogle = window.adsbygoogle || []).push({});
+      (adsbygoogle = window.adsbygoogle || []).push({});
+    </script>
+  </div>
+</main>
+
+<footer class="gl-foot">
+  <div class="gl-foot-inner">
+    <div class="gl-foot-brand"><span class="gl-foot-mark" aria-hidden="true"></span><b>DreamCase Global</b><span>An English preview of DreamCase.</span></div>
+    <nav class="gl-foot-links" aria-label="Footer links">
+      <a href="/">中文站</a>
+      <a href="/discover">Discover</a>
+      <a href="/rank">Ranking</a>
+      <a href="https://github.com/fxxqq/dream-case" target="_blank" rel="noopener noreferrer">Source</a>
+    </nav>
+  </div>
+</footer>
+
+<!-- 详情弹窗：全站统一用自定义弹窗，不用浏览器原生 alert/prompt -->
+<div class="gl-modal" id="glModal" hidden>
+  <div class="gl-modal-mask" data-gl-close></div>
+  <div class="gl-modal-box" role="dialog" aria-modal="true" aria-labelledby="glModalTitle">
+    <button class="gl-modal-x" type="button" data-gl-close aria-label="Close">×</button>
+    <div class="gl-modal-cover" id="glModalCover"></div>
+    <div class="gl-modal-body">
+      <div class="gl-modal-tags" id="glModalTags"></div>
+      <h2 id="glModalTitle"></h2>
+      <p class="gl-modal-author" id="glModalAuthor"></p>
+      <p class="gl-modal-desc" id="glModalDesc"></p>
+      <div class="gl-modal-stats" id="glModalStats"></div>
+      <p class="gl-modal-note">Original content is shown as submitted by the maker.</p>
+      <div class="gl-modal-actions">
+        <a class="gl-btn gl-btn-primary" id="glModalDetail" target="_blank" rel="noopener noreferrer">Full details <span aria-hidden="true">↗</span></a>
+        <a class="gl-btn gl-btn-ghost" id="glModalVisit" target="_blank" rel="noopener noreferrer" hidden>Visit project <span aria-hidden="true">↗</span></a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="/global.js"></script>
+</body>
+</html>
