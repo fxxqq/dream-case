@@ -4450,6 +4450,8 @@ function workActionStats(workId, days) {
 // 方案定稿：docs/discover-spec-v1.md。核心口径两条：
 //   n = 这件作品被多少个「不同的人」在模块里看到（累计只增不减，没有次数上限、不做窗口衰减）；
 //   推过 = 每个访客自己的已看名单（users[key].ids），阶段 2 取卡时用它做「推过不再推」硬去重。
+// 2026-12-06 口径修订：「真看到」从 500ms 收紧到视口中心带 + 滚动停下 1.5s；delivered 由永久
+//   名单改为 30 分钟短 TTL——没真看到的卡回池，不再白烧掉作品的一次机会。新老作品仍一视同仁。
 // 2026-11-15 口径修订（站长拍板）：取卡从「按 n 升序分桶、最小桶优先」改为**全池等概率纯随机**——
 //   既然新老作品一视同仁，单次抽样的概率就应该相等；长期公平交给「已看名单」保证：每个访客
 //   都会把没看过的作品刷到，曝光人数自然收敛，不需要再用分桶去加速（原方案见
@@ -4463,6 +4465,8 @@ const EXPO_S_CAP = 60;
 const EXPO_C_CAP = 60;
 const EXPO_USER_IDS_CAP = 200;         // 每个访客「真看过」名单的上限（LRU：超了丢最早的）
 const EXPO_DELIVERED_CAP = 500;        // 「发过」名单上限：覆盖整站，防刷新后 left 回弹（2026-11-17）
+const EXPO_DELIVERED_TTL_MS = 30 * 60e3; // 「发过」短 TTL（2026-12-06）：只挡同一次浏览的刷新回弹，
+                                       // 没等到有效曝光就回池；真看到后由 ids 接管硬去重。
 const EXPO_USER_TTL_DAYS = 180;        // 已看名单保留期：不活跃即清理
 const EXPO_IP_DEVICES_PER_WORK_DAY = 3;// 单 IP 单作品每天最多计 3 个设备人数：防一台机器伪造多个 vid
 const EXPO_REPORT_RPH = 240;           // 单 IP 每小时上报请求数（一屏合并一次，正常浏览用不到零头）
@@ -4489,6 +4493,16 @@ let expoData = (() => {
   const d = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
   if (!d.works || typeof d.works !== 'object') d.works = {};
   if (!d.users || typeof d.users !== 'object') d.users = {};
+  // 2026-12-06：delivered 由「永久发过」改为 30 分钟短 TTL。老数据没有时间戳一律按过期处理，
+  // 下次取卡就回池——作品的机会不该因为历史上一张没真看到的卡被永久烧掉。
+  for (const k in d.users) {
+    const u = d.users[k];
+    if (!u || typeof u !== 'object' || Array.isArray(u)) continue;
+    if (!u.deliveredAt || typeof u.deliveredAt !== 'object' || Array.isArray(u.deliveredAt)) u.deliveredAt = {};
+    if (Array.isArray(u.delivered)) {
+      for (const id of u.delivered) if (typeof id === 'string' && !u.deliveredAt[id]) u.deliveredAt[id] = 1;
+    }
+  }
   if (!d.ips || typeof d.ips !== 'object') d.ips = {};
   if (!d.manual || typeof d.manual !== 'object') d.manual = {};
   // 不推荐名单（2026-11-13）：推广/导流件从「随便逛逛」彻底移出，与手动加权分开存
@@ -4537,10 +4551,28 @@ function expoWorkRec(id) {
   return r;
 }
 function expoUserRec(key) {
-  const r = expoData.users[key] || (expoData.users[key] = { ids: [], delivered: [], at: 0 });
+  const r = expoData.users[key] || (expoData.users[key] = { ids: [], delivered: [], deliveredAt: {}, at: 0 });
   if (!Array.isArray(r.ids)) r.ids = [];
   if (!Array.isArray(r.delivered)) r.delivered = [];
+  if (!r.deliveredAt || typeof r.deliveredAt !== 'object' || Array.isArray(r.deliveredAt)) r.deliveredAt = {};
   return r;
+}
+// 「发过」短 TTL 清理：只留 30 分钟内发出的卡。有效曝光上报（recordExpo）会把 id 提前移走，
+// 所以这里清掉的都是「发了但没真看到」的——它们回池，继续等下一个偶遇机会。
+function pruneDelivered(key, now) {
+  const ur = expoData.users[key];
+  if (!ur || !Array.isArray(ur.delivered) || !ur.deliveredAt) return;
+  const kept = [];
+  let changed = false;
+  for (const id of ur.delivered) {
+    const at = Number(ur.deliveredAt[id]) || 0;
+    if (at && now - at <= EXPO_DELIVERED_TTL_MS) kept.push(id);
+    else { delete ur.deliveredAt[id]; changed = true; }
+  }
+  if (changed || kept.length !== ur.delivered.length) {
+    ur.delivered = kept;
+    scheduleExpoSave();
+  }
 }
 // 别处（发现/最新/最热/榜单/搜索/作者主页）点开详情也算「逛过」（2026-11-20 站长拍板）。
 // 只把作品塞进这个人的 ids（随便逛逛去重名单），不碰作品侧 s/c —— CTR 口径是「模块内曝光」，
@@ -4609,18 +4641,26 @@ function tasteClear(key) {
   delete ur.taste;
   scheduleExpoSave();
 }
-// 「发过」名单：发卡即记（不管用户有没有真看），只服务于左计数与去重。
-// 与 ids（曝光 ≥50% 500ms 才写）彻底分开——作品侧 s/c 曝光点击统计不碰，CTR 口径不变。
-// 起因（2026-11-17）：加载更多靠 exclude 消耗整池，卡片渲染了却没上报曝光，
-// left 一直不降；前端靠「屏上卡数」判翻完，一刷新 DOM 清空就冒出旧的 left。
+// 「发过」名单：发卡即记，但只保留 30 分钟（2026-12-06 改）。
+// 原来它永久烧掉作品的一次机会：首屏闸挡住了 ids 统计，delivered 却早把那批卡排除了；
+// 用户快速划过、切后台没真看到也是一样。现在只在这半小时里防刷新回弹（left 不回弹），
+// 真看到后由 recordExpo 把 id 移到这里、交给 ids 做 180 天硬去重；没看到就到期回池。
+// 与 ids 彻底分开——作品侧 s/c 曝光点击统计不碰，CTR 口径不变。
 function recordDelivered(key, ids) {
   if (!key || !Array.isArray(ids) || !ids.length) return;
   const ur = expoUserRec(key);
+  const now = Date.now();
   for (const id of ids) {
-    if (!ur.delivered.includes(id)) ur.delivered.push(id);
+    const ii = ur.delivered.indexOf(id);
+    if (ii >= 0) ur.delivered.splice(ii, 1);   // 又发到一次 → 重新计 TTL
+    ur.delivered.push(id);
+    ur.deliveredAt[id] = now;
   }
-  while (ur.delivered.length > EXPO_DELIVERED_CAP) ur.delivered.shift();
-  ur.at = Date.now();
+  while (ur.delivered.length > EXPO_DELIVERED_CAP) {
+    const old = ur.delivered.shift();
+    delete ur.deliveredAt[old];
+  }
+  ur.at = now;
   scheduleExpoSave();
 }
 // 单 IP 单作品每天的人数额度桶：数组里只存「真正计了数」的人，跨天自动重建
@@ -4673,6 +4713,8 @@ function pruneExpo() {
 }
 
 // 记一次曝光：前端把一屏卡片合并成一个批量请求。
+// 上报口径 2026-12-06 收紧：卡片要在视口中间 60% 带内、滚动停下后持续 1.5s 才算（原 500ms
+// 会把一屏 12 张同时烧掉）。到了这里就是「真看到了」——写 ids 做硬去重，并从 delivered 移除。
 // 幂等——同一个人对同一件作品无论上报多少次，n 都只加 1（所以阶段 2 的「继续随机」
 // 模式照常上报也不会把 n 刷高）。同一件作品的名单照常记，哪怕今天这个 IP 的设备
 // 额度用完 / s 已封顶：名单是阶段 2「推过不再推」的依据，少记会让用户重复看到同一张卡。
@@ -4714,6 +4756,9 @@ function recordExpo(req, body) {
     if (ii >= 0) ur.ids.splice(ii, 1);
     ur.ids.push(wid);
     while (ur.ids.length > EXPO_USER_IDS_CAP) ur.ids.shift();
+    // 真看到了：ids 已承担 180 天硬去重，delivered 这条短 TTL 记录就没用了
+    const di = ur.delivered.indexOf(wid);
+    if (di >= 0) { ur.delivered.splice(di, 1); delete ur.deliveredAt[wid]; }
     ur.at = now;
   }
   scheduleExpoSave();
@@ -4831,7 +4876,7 @@ function shuffleInPlace(arr) {
 // ② 同一到访内反复刷新、点进详情再回来，基准不动 → 「新」不会逛一圈就消失。
 function wanderFreshSince(key, now) {
   let ur = expoData.users[key];
-  if (!ur) ur = expoData.users[key] = { ids: [], delivered: [], at: 0 };   // at:0 → 走「第一次来」兜底
+  if (!ur) ur = expoData.users[key] = { ids: [], delivered: [], deliveredAt: {}, at: 0 };   // at:0 → 走「第一次来」兜底
   const lastSeen = Number(ur.at) || 0;
   const newVisit = !Number(ur.walkBase) || (now - lastSeen) > 30 * 60e3;
   if (newVisit) {
@@ -4849,14 +4894,15 @@ function wanderFreshSince(key, now) {
 // 传了 exclude 之后：每批都能拿到整屏真没屏过的卡；池子发完返回 state='drained'，前端收按钮。
 function discoverPick(req, key, size, exclude) {
   pruneExpo();
+  pruneDelivered(key, Date.now());   // 30 分钟没等到有效曝光的卡回池（2026-12-06）
   // 自己的作品不推荐给自己（2026-11-09 用户拍板）：作者天天看自己的东西，占推荐位纯浪费。
   // 只影响发卡顺序，不影响任何统计口径——曝光/点击上报、后台看板照常记录。
   const me = currentUser(req);
   const mine = me ? new Set(works.filter(w => w.userId === me.id).map(w => w.id)) : null;
   const seenRec = expoData.users[key];
   const seen = new Set(seenRec && Array.isArray(seenRec.ids) ? seenRec.ids : []);
-  // 「发过」也算已经逛过：exclude 把整池消耗完却没上报曝光的卡，刷新后不该再冒出来
-  // （2026-11-17）。仍与 ids 分开存，作品侧 s/c 曝光统计完全不受影响。
+  // 「发过」在 30 分钟内也算逛过：挡的是 exclude 消耗整池后刷新冒旧卡（2026-11-17）。
+  // 超过 30 分钟没上报有效曝光就回池（2026-12-06），仍与 ids 分开存，s/c 口径不受影响。
   const delivered = new Set(seenRec && Array.isArray(seenRec.delivered) ? seenRec.delivered : []);
   // 不推荐件（推广/导流）在源头剔掉：取卡池、重温混填、total 共用这一份，不搞三处过滤
   const all = publicWorks(req).filter(w => !expoNoRec(w.id));
@@ -8731,7 +8777,10 @@ function publishActionCount(user) {
 // 已经发过至少一次、账号还没核验：下一次发布要拦。
 // 站长/管理员豁免（后台运营不能被自己的闸门挡住）。
 function phoneGateNeeded(user) {
-  if (!user || user.phoneHash || isAdminName(user.username)) return false;
+  // 逐案豁免：站长给特定账号打 phoneGateExempt 后，这个账号跳过发布闸门。
+  // 与 phoneHash 的区别：不伪造实名核验、不进「已核验人数」统计、不发核验奖励。
+  // 只影响这一个账号，全站强制核验开关照旧；要收回删掉用户上的标记即可。
+  if (!user || user.phoneHash || user.phoneGateExempt || isAdminName(user.username)) return false;
   return smsRequired() && publishActionCount(user) >= 1;
 }
 
@@ -18553,7 +18602,7 @@ app.get('/api/discover', (req, res) => {
 });
 
 // 清空已看名单（用户主动要求「重新推荐一遍」）：清 users[key].ids（真看过）
-// + delivered（发过）——两者都是取卡去重的依据，少清一个刷新后又没得推。
+// + delivered / deliveredAt（发过及其时间戳）——都是取卡去重的依据，少清一个刷新后又没得推。
 // 不碰 works 侧的 s/c 曝光点击名单——那是作品 CTR 统计，跟「我看过谁」是两回事，
 // 清了会把作品的被看人数冲掉，榜单口径也不能动（/api/track 与本接口零交集）。
 app.post('/api/discover/reset', (req, res) => {
@@ -18563,7 +18612,7 @@ app.post('/api/discover/reset', (req, res) => {
   if (!key) return res.status(400).json({ ok: false, code: 'no-person' });
   const ur = expoData.users[key];
   const cleared = ur && Array.isArray(ur.ids) ? ur.ids.length : 0;
-  if (ur) { ur.ids = []; ur.delivered = []; ur.at = Date.now(); }
+  if (ur) { ur.ids = []; ur.delivered = []; ur.deliveredAt = {}; ur.at = Date.now(); }
   saveExpoNow();
   res.json({ ok: true, cleared });
 });

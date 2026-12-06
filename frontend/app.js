@@ -6829,6 +6829,9 @@ let wanderNonce = '';
 let wanderBusy = false;
 let wanderLastAt = 0;
 let wanderObserver = null;
+let wanderVisible = new Set();                 // 当前落在视口中间 60% 带的卡（2026-12-06）
+let wanderDwellTimer = null;                   // 滚动停下 200ms 后才开始累计 dwell
+let wanderScrollBound = false;
 let wanderFlushTimer = null;
 let wanderFoldGate = null;                     // Set<id>：本轮渲染首屏已可见的卡，滚动前不计数
 let wanderFoldY = 0;                           // 建闸时的滚动位置：位移超过阈值才算「人真的滚了」
@@ -6841,16 +6844,11 @@ let wanderTotal = 0;
 let wanderLeft = 0;
 const wanderRevisitIds = new Set();            // 服务端标过「重温」的 id：本就在已看名单，不该递减 left
 
-// 用户滚动了 → 放行首屏闸门：把首屏里 ≥50% 可见的卡按正常口径补记
+// 用户滚动了 → 放行首屏闸门。2026-12-06 改：不再在这里立刻按几何位置补记——
+// 滚一下就把首屏全烧掉和「500ms 全烧」是同一个毛病。解闸后交给统一的曝光观测：
+// 滚动停下 200ms + 中心带停留 1.5s 才写 ids，口径和后面的每一屏完全一致。
 function releaseWanderFold() {
-  const gate = wanderFoldGate;
   wanderFoldGate = null;
-  if (!gate || !gate.size) return;
-  document.querySelectorAll('#gallery ' + WANDER_CARD_SEL).forEach(el => {
-    const id = el.dataset.id;
-    if (!id || !gate.has(id)) return;
-    if (wanderCardShown(el) >= 0.5) wanderMarkSeen(id);
-  });
 }
 // 位移阈值 8px：手机上地址栏收起/回弹、惯性残余也会抛 scroll，别让这种抖动提前放闸
 window.addEventListener('scroll', () => {
@@ -7217,42 +7215,79 @@ async function loadWanderIntoGallery(reset = true, force = true) {
   }
 }
 
-// 卡片当前可见比例（0~1）。用几何量实测，不依赖 IntersectionObserver 的回调时机
+// 卡片在视口中间 60% 带内的可见比例（0~1）。上下各 20% 不算——边缘扫过不等于看过。
+// 用几何量实测，不依赖 IntersectionObserver 的回调时机。
 function wanderCardShown(el) {
   if (!el || !el.isConnected) return 0;
   const r = el.getBoundingClientRect();
   if (r.height <= 0) return 0;
   const vh = window.innerHeight || 1;
-  return (Math.min(r.bottom, vh) - Math.max(r.top, 0)) / r.height;
+  return (Math.min(r.bottom, vh * 0.8) - Math.max(r.top, vh * 0.2)) / r.height;
 }
 
-// 曝光观测：可视 ≥50% 持续 500ms 才算（挡预加载/快速滚过），离开视口就取消
-// 2026-11-10 修：手机上惯性快速滑动时，「离开视口」的回调可能比 500ms 定时器晚到，
-// 定时器先响就把划过去的卡记成「看过」——一屏七八张却显示看了十几个。
-// 所以定时器响的那一刻再用几何位置复核一次：卡已经滚出视口就作废，不记账。
+// 曝光观测（2026-12-06 收紧）：中心带 + 滚动停下后 1.5s 才算。
+// 原来「可视 50% 持续 500ms」会把一屏 12 张同时烧掉——500ms 只够页面稳下来，不够看一眼。
+// 三道闸：① rootMargin 只取中间 60%；② 滚动中清空所有计时、停下 200ms 才重新累计；
+// ③ 定时器响时再核一次几何位置，挡住惯性滑动时晚到的回调。
+// 走到 wanderMarkSeen 就是「真看到了」，服务端写 ids 并把这条卡从 delivered 里移除。
+function wanderClearDwell() {
+  for (const el of wanderVisible) {
+    if (el._wanderTimer) { clearTimeout(el._wanderTimer); el._wanderTimer = null; }
+  }
+}
+function wanderStartDwell() {
+  wanderDwellTimer = null;
+  for (const el of wanderVisible) {
+    if (el._wanderTimer) continue;
+    el._wanderTimer = setTimeout(() => {
+      el._wanderTimer = null;
+      if (!wanderVisible.has(el)) return;
+      if (wanderCardShown(el) < 0.5) return;   // 复核：慢了一拍的回调不算数
+      const id = el.dataset && el.dataset.id;
+      if (id) wanderMarkSeen(id);
+    }, 1500);
+  }
+}
+function wanderScheduleDwell() {
+  if (wanderDwellTimer) clearTimeout(wanderDwellTimer);
+  wanderDwellTimer = setTimeout(wanderStartDwell, 200);
+}
 function wanderObserve(grid) {
+  wanderClearDwell();
+  wanderVisible.clear();
   if (wanderObserver) wanderObserver.disconnect();
   if (!('IntersectionObserver' in window)) return;
   wanderObserver = new IntersectionObserver(entries => {
     for (const en of entries) {
-      const id = en.target && en.target.dataset && en.target.dataset.id;
-      if (!id) continue;
+      const el = en.target;
       if (en.isIntersecting && en.intersectionRatio >= 0.5) {
-        if (!en.target._wanderTimer) en.target._wanderTimer = setTimeout(() => {
-          en.target._wanderTimer = null;
-          if (wanderCardShown(en.target) < 0.5) return;   // 复核：慢了一拍的回调不算数
-          wanderMarkSeen(id);
-        }, 500);
-      } else if (en.target._wanderTimer) {
-        clearTimeout(en.target._wanderTimer);
-        en.target._wanderTimer = null;
+        wanderVisible.add(el);
+        wanderScheduleDwell();
+      } else {
+        wanderVisible.delete(el);
+        if (el._wanderTimer) { clearTimeout(el._wanderTimer); el._wanderTimer = null; }
       }
     }
-  }, { threshold: [0.5] });
+  }, { threshold: [0.5], rootMargin: '-20% 0px -20% 0px' });
   grid.querySelectorAll(WANDER_CARD_SEL).forEach(el => {
     if (el.classList.contains('promo-card') || el.classList.contains('promo-row')) return;   // 推荐卡不算随便逛逛有机曝光
     wanderObserver.observe(el);
   });
+  if (!wanderScrollBound) {
+    wanderScrollBound = true;
+    window.addEventListener('scroll', () => {
+      if (!wanderObserver) return;   // 已切回最新/最热：别在非逛逛页空转定时器
+      wanderClearDwell();      // 还在滑就不算停留
+      wanderScheduleDwell();
+    }, { passive: true });
+  }
+}
+function wanderStopObserve() {
+  if (wanderObserver) wanderObserver.disconnect();
+  wanderObserver = null;
+  wanderClearDwell();
+  wanderVisible.clear();
+  if (wanderDwellTimer) { clearTimeout(wanderDwellTimer); wanderDwellTimer = null; }
 }
 function wanderMarkSeen(id) {
   if (wanderFoldGate && wanderFoldGate.has(id)) return;   // 首屏闸：用户滚动前不记录
@@ -7445,7 +7480,7 @@ async function loadWorks(reset = true) {
   if (state.sort === 'wander' && isPlainListView() && !state.q) {
     return loadWanderIntoGallery(reset);
   }
-  if (wanderObserver) wanderObserver.disconnect();   // 切回最新/最热就别再观测曝光了
+  wanderStopObserve();   // 切回最新/最热就别再观测曝光了（连计时器一起清）
   wanderFoldGate = null;
   // 第 1 页要给推荐卡留格：广告数据必须先到手，pageSize 才能算准。
   // 之前 route() 比 loadAds() 先跑，listPromoAd() 读到的是空 ADS，

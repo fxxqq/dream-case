@@ -4079,13 +4079,15 @@ form input:focus, form select:focus, form textarea:focus { outline: 2px solid va
 }
 .rank-no-1 { color: #f5a524; } .rank-no-2 { color: #8a94a6; } .rank-no-3 { color: #c08a5a; }
 .rank-main { flex: 1; min-width: 0; }
-/* 排行榜每行的分享按钮：放在分数区右侧，点击不触发行内跳转 */
+/* 排行榜每行的分享按钮：放在分数区右侧，点击不触发行内跳转
+   2026-12-06 站长要求缩小：分享的人少，别让这个按钮比旁边的统计数字还显眼。
+   去掉边框/白底，做成安静的小图标按钮；字号与图标一起收一档，悬停仍给反馈。 */
 .rank-share {
-  display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
-  padding: 6px 10px; border-radius: 999px; cursor: pointer;
-  border: 1px solid var(--border); background: #fff; color: var(--muted); font-size: 12px;
+  display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0;
+  padding: 2px 5px; border-radius: 6px; cursor: pointer;
+  border: 1px solid transparent; background: transparent; color: var(--muted); font-size: 11px;
 }
-.rank-share svg { width: 14px; height: 14px; display: block; }
+.rank-share svg { width: 12px; height: 12px; display: block; }
 .rank-share:hover { border-color: var(--primary); background: var(--primary); color: #fff; }
 @media (max-width: 640px) {
   .rank-share span { display: none; }
