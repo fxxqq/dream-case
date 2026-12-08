@@ -245,9 +245,10 @@ function featAuthorHtml(w) {
   return `<span class="feat-author" title="作者 ${escapeHtml(name)}">${avaChip(w)}<span class="fa-name">${escapeHtml(name)}</span></span>`;
 }
 
-// 「本周精选」一行 = 分数前 N（默认 25）＋ 站长增补（占位、剔除末位） − 站长移出（后位递补），总数恒为 N；
-// 展示顺序每天洗一次牌、当天固定（2026-11-16 改口径，服务端 featuredDayList 出榜，
-// 前端按接口给的顺序原样画）；`.feat-no` 的序号 = 当天排位，不是分数名次。
+// 「本周精选」一行 = 分数前 N（后台配置 featuredCfg.top，默认 25；规则气泡的 N 也从服务端取值）＋ 站长增补（占位、剔除末位） − 站长移出（后位递补），总数恒为 N；
+// 展示位每天轮换一次、当天固定（2026-11-16 改口径，服务端 featuredDayList 出榜，
+// 前端按接口给的顺序原样画）；`.feat-no` 只是展示位序号，不是分数名次——
+// 固定名次由日榜 / 新作7日榜承担（2026-12-07 日榜上线后口径分开；2026-12-08 周榜回退）。
 // 不设互动门槛、不按作者去重；增补件同样参与洗牌、不排前面，
 // 角标按「独立标签 > 增补默认标签 > 自动角标」三级回落（见 featReasonHtml）。
 // 卡上的数据是累计口径（打开次数 / 看过人数都是全历史），近 14 天数据只用于选谁进来；
@@ -330,6 +331,10 @@ async function loadFeatured() {
   if (bootFeatSkipFetch) { bootFeatSkipFetch = false; return; }
   try {
     const data = await (await fetch('/api/featured', { cache: 'no-store' })).json();
+    // 规则气泡里的 N 跟后台配置走：SSR 已按 featuredCfg.top 直出，这里兜住「后台改了个数、
+    // 页面还开着」的情况；接口没带 top（老版本线上）就保留原值，别把文案改坏（2026-12-07）。
+    const topEl = $('featTopN');
+    if (topEl && Number(data.top) >= 4 && Number(data.top) <= 60) topEl.textContent = String(Math.round(data.top));
     // 英文模式：海外作品（有中英切换 / 纯英文站）提到精选前排，其余顺序不动（2026-12-03）
     const list = preferOverseas(Array.isArray(data.list) ? data.list : []);
     // 增补默认标签也进签名：后台换了默认标签文字/颜色时，就算榜单成员没变也要重画一次
@@ -412,6 +417,8 @@ function setupFeatInfo() {
   setupInfoPop('titleInfo', 'titleInfoBtn');    // 投稿表单「作品名字」旁的标题写法提示（触屏/键盘走点按，桌面 hover 即弹）
   const rl = $('resetSeenLink');
   if (rl) rl.onclick = wanderResetSeen;         // 气泡里给的「反悔」入口，跟池空状态共用一段逻辑
+  const rb = $('listResetSeen');
+  if (rb) rb.onclick = wanderResetSeen;         // 2026-12-07 计数行常驻入口：不用先点开气泡再找
 }
 
 // 精选轮播：左右箭头 + 拖拽滚动（一行 10 张，窄屏滑动看）
@@ -576,7 +583,8 @@ function setupFeatRail() {
    「猜你喜欢」+ 注册有佣金「企业认证」+ 高光榜前 15「优秀作品」，四类混在一起；未登录访客的
    「猜你喜欢」拿不到 SSR 的 vid，由 loadHeroRecs() 在登录态确认后按本机行为异步补进池子）。
    池子按「前 1 后 4」（11-27 站长定，原前 1 后 3）叠放：最前一张显示标题与人数（端正），其余按层级错位 / 缩放 / 微斜
-   （3°/-5°/5°）；换一张的间隔默认 20 秒（站长 2026-11-26 定，原来 4.2 秒太赶），11-27 起可在
+   （12-07 收小为 1.5°/-2°/2°/-1.5°、y 步进 22→14：下层卡底边不再把首屏撑高，右栏避让 margin 同步撤销）；
+   换一张的间隔默认 20 秒（站长 2026-11-26 定，原来 4.2 秒太赶），11-27 起可在
    后台「本周精选配置」里改（5~120 秒，随 #dm-boot 下发）；鼠标进卡 / 键盘聚焦 / 切走窗口 /
    整块滚出视口都只是暂停进度，回来接着走（不再从头 0 秒）。手工点指示段则从 0 重新走满。
    点指示段手动翻。付费自荐那几张轮到时走 adTrack 曝光埋点、点击也报一次。
@@ -637,8 +645,9 @@ function setupHeroShowcase() {
     const badge = label ? `<span class="hs-kind hs-kind-${escapeHtml(w.kind)}">${label}</span>` : '';
     // 2026-11-27：新画的卡先按最终层位落位（与服务端 ssrHeroCardHtml 同一套参数），
     // 这样去掉整叠淡出后，换批重铺 DOM 也不会从「无 transform」飞到目标位置。
-    const rot = i === 0 ? -2 : i === 1 ? 3 : i === 2 ? -5 : i === 3 ? 5 : -4;
-    const tf = `translate3d(${i * 14}px, ${i * 22}px, 0) scale(${1 - i * 0.055}) rotate(${rot}deg)`;
+    // 12-07 站长要收首屏高度：倾角减半、y 步进 22→14，整叠底边回到 .hero-showcase 内（与 paint() / SSR 首帧同参数）
+    const rot = i === 0 ? -1 : i === 1 ? 1.5 : i === 2 ? -2 : i === 3 ? 2 : -1.5;
+    const tf = `translate3d(${i * 12}px, ${i * 14}px, 0) scale(${1 - i * 0.055}) rotate(${rot}deg)`;
     const style = `transform:${tf};opacity:${i === 4 ? '.72' : '1'};z-index:${30 - i}`;
     return `<div class="hs-card" data-id="${escapeHtml(w.id)}" data-ad="${escapeHtml(w.adId || '')}" data-ext="${escapeHtml(w.url || '')}" role="button" tabindex="${i === 0 ? '0' : '-1'}" aria-label="打开作品：${escapeHtml(w.title)}${label ? ' · ' + label : ''}" style="${style}">`
       + '<div class="hs-inner">'
@@ -716,15 +725,15 @@ function setupHeroShowcase() {
       // 批内只有 5 张（个别收尾批可能更少），f>=5 是防御性兜底
       if (f >= 5) { el.hidden = true; el.classList.remove('is-front'); el.tabIndex = -1; return; }
       el.hidden = false;
-      // 2026-11-26 站长扒了首屏改造原型（meoo.pub）的作者实现思路，参数照抄：
-      // y 步进 22 > x 步进 14，露出的是下层卡底边（厚度感）；倾角正负交替、顶层最正；
-      // scale 收 5.5%/层让下层同时向中心收缩；中层全亮（白脚干净）。
-      // 11-27 一批 4→5：补第 5 层倾角 -4，最底层改 f===4，其余参数不变。
+      // 2026-11-26 原型作者思路：y 步进 > x 步进露下层底边（厚度感）、倾角正负交替、scale 每层收 5.5%。
+      // 12-07 站长截图反馈下层歪出去把首屏撑高：倾角收小、y 步进 22→14，底边回到 360px 容器内，
+      // 右栏那 40px 避让 margin 随之撤销（cardHtml / SSR 首帧必须同步这套参数）。
+      // 11-27 一批 4→5：第 5 层倾角 -1.5，最底层改 f===4。
       // 12-03 站长反馈最底那层太淡、看不出叠层：.4 提到 .72（CSS 同时给非顶层铺淡紫边），
       // 仍然是最后一层最弱，但配上更实的边框投影后边角看得清。
       // 换卡 = 五张卡各自 transition 到新层序，同一条 520ms cubic-bezier(.22,1,.36,1)，无 stagger。
-      const rot = f === 0 ? -2 : f === 1 ? 3 : f === 2 ? -5 : f === 3 ? 5 : -4;
-      const t = `translate3d(${f * 14}px, ${f * 22}px, 0) scale(${1 - f * 0.055}) rotate(${rot}deg)`;
+      const rot = f === 0 ? -1 : f === 1 ? 1.5 : f === 2 ? -2 : f === 3 ? 2 : -1.5;
+      const t = `translate3d(${f * 12}px, ${f * 14}px, 0) scale(${1 - f * 0.055}) rotate(${rot}deg)`;
       el.style.transform = reduce && f !== 0 ? 'none' : t;
       el.style.opacity = f === 4 ? '.72' : '1';
       el.style.zIndex = String(30 - f);
@@ -1161,7 +1170,7 @@ function wanderPromoReserve(reset) {
   return wanderPromoPool().length ? WANDER_PROMO_PER_BATCH : 0;
 }
 function wanderSize(reserve = 0) {
-  return Math.min(30, Math.max(4, pageSizeOf(2) - reserve));
+  return Math.min(72, Math.max(4, pageSizeOf(2) - reserve));   // 12-08：一批 10 行，上限跟着抬（6 列 60 张）
 }
 
 // 空状态出口：切回主列表的排序并滚过去。清掉翻翻状态，别下次进页还停在随机模式
@@ -1276,6 +1285,59 @@ function bindWanderClicks() {
     if (el && el.dataset.id && !el.dataset.nativePromo) trackExpoClick(el.dataset.id);
   }, true);
 }
+
+// ---------- 分批露出（2026-12-08 站长口径）----------
+// 一批 10 行，先只露 3 行；往下滚到接近底部就再放一行，10 行全露出来才亮「加载更多」。
+// 卡片照常一次性渲染/绑定（推广位、曝光观测、bindCards 都按整批挂好），第 4 行起先加
+// .dm-deferred 隐藏：藏起来的卡不进视口、不会记曝光，放开后自然被观测到。
+// startIndex = 本批插入前 gallery 已有的子节点数：加载更多时前几批已露的行不动，只藏新批。
+let stagedReveal = null;   // { g, cells, cols, shown, onDone }
+function stageReveal(g, startIndex, cols, onDone) {
+  const cells = Array.from(g.children).slice(startIndex).filter(el => el.nodeType === 1);
+  const first = Math.max(1, cols * ROWS_INITIAL);
+  const btn = $('loadMore');
+  if (cells.length <= first) {
+    stagedReveal = null;
+    onDone();
+    return;
+  }
+  cells.slice(first).forEach(el => el.classList.add('dm-deferred'));
+  stagedReveal = { g, cells, cols, shown: first, onDone, readyAt: Date.now() + 240 };
+  if (btn) btn.style.display = 'none';   // 露满 10 行前按钮一直收着
+  // 加载更多：新批接在列表尾巴，视口还停在旧批底部。浏览器的滚动锚定会把新卡
+  // 留在视口上方——点了按钮像什么都没发生。把视口带回新批第一行（留 90px 给吸顶导航）。
+  // head：插入后立即按新 DOM 量位置；240ms 的 readyAt 挡住插入/跳转自己触发的滚动，
+  // 免得用户还没滚，锚定回调就把 7 行一口气放完了。
+  if (startIndex > 0 && cells[0]) {
+    window.scrollTo(0, Math.max(0, cells[0].getBoundingClientRect().top + window.scrollY - 90));
+  }
+  // 默认就停在 3 行。只有「整页根本滚不动」（短列表 + 高屏）才补几行，
+  // 否则人看不到按钮也滚不动，等于卡死。
+  requestAnimationFrame(() => {
+    if (stagedReveal && document.documentElement.scrollHeight <= (window.innerHeight || 800) + 4) stagedRevealTick(true);
+  });
+}
+// fill：无视「快到底」的距离判断，只用于整页滚不动时把余下行补齐到能滚
+function stagedRevealTick(fill = false) {
+  const s = stagedReveal;
+  if (!s || !s.g.isConnected) return;
+  if (!fill && Date.now() < s.readyAt) return;   // 插卡/跳位的滚动不算「用户下拉」
+  const rect = s.g.getBoundingClientRect();
+  const vh = window.innerHeight || 800;
+  if (!fill && rect.bottom > vh + Math.min(420, vh * 0.5)) return;   // 还早，等用户往下滚
+  const next = s.cells.slice(s.shown, s.shown + s.cols);
+  if (!next.length) return;
+  next.forEach(el => el.classList.remove('dm-deferred'));
+  s.shown += next.length;
+  if (s.shown >= s.cells.length) {
+    stagedReveal = null;
+    s.onDone();
+  } else if (fill && document.documentElement.scrollHeight <= vh + 4) {
+    requestAnimationFrame(() => stagedRevealTick(true));   // 还是滚不动，继续补
+  }
+}
+window.addEventListener('scroll', () => { if (stagedReveal) stagedRevealTick(); }, { passive: true });
+window.addEventListener('resize', () => { if (stagedReveal) stagedRevealTick(); }, { passive: true });
 
 async function loadWanderIntoGallery(reset = true, force = true) {
   const g = $('gallery');
@@ -1407,6 +1469,8 @@ async function loadWanderIntoGallery(reset = true, force = true) {
       return;
     }
     syncViewClass(g);
+    if (reset) stagedReveal = null;   // 整屏重取：上一批的露出进度作废
+    const stageFrom = g.children.length;   // 本批插进来之前的格数（加载更多时前面的批不动）
     // 随便逛逛：首屏(reset)只放首图推广，其余批次随机插几张「推荐」卡（作者灯火自荐位，非后台广告）
     g.insertAdjacentHTML('beforeend', buildWanderBatchHtml(fresh, !reset));
     bindCards(g);
@@ -1421,7 +1485,6 @@ async function loadWanderIntoGallery(reset = true, force = true) {
     }
     if (reset) mountWanderPromo();   // 首屏最前面插首页第一格推荐卡（只插一张，其余全是正常作品）
     if (reset) mountToolCards();     // 企业合作工具卡：随便逛逛也插（2026-11-17），随机落在第 3 张以后；看完了不插
-    if (reset) easeGalleryShrink(ghBefore);   // 新一批比旧一批矮时把「缩上来」变成缓动，不抖
     $('listTitle').textContent = state.q ? `搜索「${state.q}」` : '全部作品';
     syncSearchClearBtn();   // 清空搜索按钮跟着标题走：只有搜索结果态才露出
     renderSearchDidYouMean(null);   // 随便逛逛不带关键词，别留着上一次搜索的「你是不是想搜」
@@ -1435,9 +1498,12 @@ async function loadWanderIntoGallery(reset = true, force = true) {
     } else {
       state.hasMore = true;   // 随机翻翻：服务端洗牌按页发牌，翻到头会回空批次给「从头再翻」出口
     }
-    $('loadMore').style.display = state.hasMore ? 'inline-block' : 'none';
-    // 池模式这一批是最后一批 → 挂「从头再翻」出口（随机翻翻有自己那套，别混）
-    if (wanderMode === 'pool' && !state.hasMore) mountWanderPoolFoot();
+    // 一批 10 行先露 3 行，滚到 10 行齐了才亮按钮 / 挂到底出口
+    stageReveal(g, stageFrom, galleryCols(), () => {
+      $('loadMore').style.display = state.hasMore ? 'inline-block' : 'none';
+      if (wanderMode === 'pool' && !state.hasMore) mountWanderPoolFoot();
+    });
+    if (reset) easeGalleryShrink(ghBefore);   // 只露 3 行后列表矮了一截：缩上来变成缓动，不抖
     // 计数文案跟着按钮一起收：翻完了就别再说「还有 80 件没逛过」——没看过的都在屏上，
     // 再配一条「已全部翻完」才不打架（滚下去曝光的递减也只在 hasMore 为真时才改写）
     $('workCount').textContent = wanderMode === 'pool'
@@ -1655,6 +1721,162 @@ async function loadHomeBarHot(force) {
   finally { homeBarHotLoading = false; }
 }
 
+// ---------- 首页右栏「昨日之星」（2026-12-07）----------
+// 昨天 0 点结算的全站每日冠军：/api/day-stars 倒序第一条就是。一天只评一位，
+// 卡片带封面和分数，整卡（冠军+亚季军行）都跳 /stars 档案页；「往期」在版块头同一个去处。
+// 2026-12-07 站长反馈：原来冠军开作品详情、亚季军各开各的，点着别扭，改成整卡一个链接。
+// 手机端保留（跟精选/酒馆最热 ≤640 隐藏不同口径）：一张小卡正好当每天回来看看的钩子。
+function homeStarCardHtml(s) {
+  // T12:00+08:00 是取「北京那天是周几」的稳招：锚在正午，getUTCDay 不会因为时区偏回前一天
+  const wd = '日一二三四五六'[new Date(s.day + 'T12:00:00+08:00').getUTCDay()];
+  const cover = s.thumb
+    ? `<img class="star-cover" src="${escapeHtml(imgUrl(s.thumb, 400))}" alt="" width="52" height="52" loading="lazy" decoding="async" />`
+    : `<span class="star-cover star-cover-blank">${ic('star')}</span>`;
+  // 同日亚季军跟冠军一起展示；整卡就是一枚 a，内部全用 span，避免按钮套链接
+  const runners = Array.isArray(s.runners) ? s.runners : [];
+  const runnersHtml = runners.length
+    ? `<span class="star-runners">${runners.map(r =>
+        `<span class="star-runner"><b>${r.rank === 2 ? '亚军' : '季军'}</b><span class="st-runner-t">${escapeHtml(r.title)}</span><i>${Number(r.score) || 0} 分</i></span>`
+      ).join('')}</span>`
+    : '';
+  return `<a class="star-card" href="/stars" title="查看每日之星档案">` +
+    `<span class="star-main">` +
+      cover +
+      `<span class="star-body">` +
+        `<span class="star-kicker">${escapeHtml(s.day.slice(5))} 周${wd} · ${Number(s.score) || 0} 分</span>` +
+        `<b class="star-title">${escapeHtml(s.title)}</b>` +
+        `<small class="star-meta">${escapeHtml(s.author || '')}${s.author ? ' · ' : ''}赞${s.likes || 0} 藏${s.favs || 0} 评${s.cmts || 0} 访${s.uv || 0}</small>` +
+      `</span>` +
+      `<span class="star-badge" title="每日之星">${ic('star')}</span>` +
+    `</span>` +
+    runnersHtml +
+  `</a>`;
+}
+async function loadHomeStar() {
+  const sec = $('homeStar'), list = $('homeStarList');
+  if (!sec || !list) return;   // 容器只在首页右栏，别的页面不白拉接口
+  // 整卡是原生 a[href=/stars]，点击走浏览器默认跳转；跟版块头「往期」同一去处，不用再绑委托
+  try {
+    const d = await (await fetch('/api/day-stars', { cache: 'no-store' })).json();
+    const s = (Array.isArray(d && d.days) && d.days[0]) || null;
+    // 没有归档冠军（开站头几天 / 全站当日 0 分）就整块收起，不留空框
+    if (!s || !s.id) { sec.hidden = true; list.innerHTML = ''; return; }
+    sec.hidden = false;
+    list.innerHTML = homeStarCardHtml(s);
+  } catch { sec.hidden = true; }   // 拉失败收起，宁可少一栏也别留空框
+}
+
+// ---------- 站点数据条 / 此刻站里 / 热门合集（2026-12-08）----------
+// 参考 AlternativeTo 的三个做法：用「站里有多少东西」建立信任、用「刚刚谁在动」制造活人感、
+// 用「别人整理的清单」带动发现。三块都只在首页有容器，别的页面不白拉接口。
+
+// 数字压缩：过万显示成 1.2 万，首屏别出现一长串数字
+function statNum(n) {
+  n = Number(n) || 0;
+  if (n >= 10000) return (n / 10000).toFixed(n >= 100000 ? 0 : 1).replace(/\.0$/, '') + ' 万';
+  return String(n);
+}
+
+async function loadSiteStats() {
+  const box = $('heroStats');
+  if (!box) return;
+  try {
+    const d = await (await fetch('/api/site-scale', { cache: 'no-store' })).json();
+    if (!d || !Number(d.works)) { box.hidden = true; return; }
+    const put = (id, v) => { const el = $(id); if (el) el.textContent = statNum(v); };
+    put('hsWorks', d.works);
+    put('hsCreators', d.creators);
+    put('hsLikes', d.likes);
+    put('hsFavs', d.favs);
+    // 2026-12-08：排队预告是「未来态」，跟前面四格累计数不是一个意思，单独收在行尾胶囊里。
+    // 0 件或老接口没下发这个字段时整条收起，别显示「0 件排队」这种反而在报空档的文案。
+    const queued = Number(d.queued7d) || 0;
+    const qBox = $('hsQueue');
+    if (qBox) qBox.hidden = queued <= 0;
+    if (queued > 0) put('hsQueued', queued);
+    box.hidden = false;
+  } catch { box.hidden = true; }
+}
+
+// 相对时间：活动流里「3 分钟前」比绝对时间戳更有「此刻」的感觉
+function liveAgo(at) {
+  const s = Math.max(0, Math.round((Date.now() - Number(at || 0)) / 1000));
+  if (s < 60) return '刚刚';
+  if (s < 3600) return Math.floor(s / 60) + ' 分钟前';
+  if (s < 86400) return Math.floor(s / 3600) + ' 小时前';
+  return Math.floor(s / 86400) + ' 天前';
+}
+
+const LIVE_ICON = { like: 'heart', new: 'sparkle', collection: 'shelf', post: 'wish' };
+
+// 一行放不下「谁做了什么 + 作品全名 + 时间」，所以拆两行：动作带时间在上，标题在下。
+// 标题按类型包书名号，超长交给 CSS 省略，不再让书名号被截掉半截。
+function homeLiveItemHtml(it) {
+  const act = escapeHtml(it.act || '');
+  const raw = String(it.title || '');
+  const title = it.kind === 'post' ? raw : '《' + raw + '》';
+  return `<a class="live-item" href="${escapeHtml(it.path || '/')}" data-nav title="${escapeHtml(act + (raw ? '：' + raw : ''))}">` +
+    `<i class="live-ico" data-ico="${LIVE_ICON[it.kind] || 'sparkle'}" data-ico-size="14"></i>` +
+    `<span class="live-body">` +
+      `<span class="live-meta"><span class="live-act">${act}</span><span class="live-time">${escapeHtml(liveAgo(it.at))}</span></span>` +
+      (title ? `<span class="live-title">${escapeHtml(title)}</span>` : '') +
+    `</span>` +
+  `</a>`;
+}
+
+let homeLiveTimer = 0;
+async function loadHomeLive(silent) {
+  const sec = $('homeLive'), list = $('homeLiveList');
+  if (!sec || !list) return;
+  // 手机端右栏整块被 CSS 隐藏（≤640），别白拉接口。
+  // 这里不能用 getComputedStyle 判断：桌面首屏 sec 带 hidden 属性，取到的也是 display:none，
+  // 那就永远不加载了（2026-12-08 记）。
+  if (window.matchMedia && window.matchMedia('(max-width: 640px)').matches) return;
+  try {
+    const d = await (await fetch('/api/activity', { cache: 'no-store' })).json();
+    const items = (Array.isArray(d && d.items) ? d.items : []).slice(0, 7);
+    if (!items.length) { sec.hidden = true; list.innerHTML = ''; return; }
+    sec.hidden = false;
+    list.innerHTML = items.map(homeLiveItemHtml).join('');
+    try { if (window.Icons && Icons.hydrate) Icons.hydrate(list); } catch { /* 图标没加载就裸文字 */ }
+  } catch { if (!silent) sec.hidden = true; }
+  // 只在首页停留时每 60 秒刷一次；切走 / 后台标签页不请求，定时器别的页面不空转
+  if (!silent && !homeLiveTimer) {
+    homeLiveTimer = setInterval(() => {
+      if (zmPath() !== '/' || document.hidden) return;
+      loadHomeLive(true);
+    }, 60000);
+  }
+}
+
+function homeCollCardHtml(c) {
+  // 档位只能取 400/800/1200/1600（server.js THUMB_SIZES）；这里只显示 30px 也走 400，
+  // 传 200 会让 /t/ 直接 404，图片被 onerror 摘掉、封面位就空了（2026-12-08 实测踩过）。
+  const covers = (Array.isArray(c.covers) ? c.covers : []).filter(Boolean).slice(0, 3);
+  const stack = covers.length
+    ? `<span class="coll-covers">${covers.map(u => `<img src="${escapeHtml(imgUrl(u, 400))}" alt="" loading="lazy" onerror="this.remove()" />`).join('')}</span>`
+    : '<span class="coll-covers"><i class="coll-blank"></i></span>';
+  return `<a class="coll-card" href="/list/${encodeURIComponent(c.id)}" data-nav title="打开合集《${escapeHtml(c.title || '')}》">` +
+    stack +
+    `<span class="coll-body">` +
+      `<b class="coll-title">${escapeHtml(c.title || '未命名合集')}</b>` +
+      `<small class="coll-meta">${escapeHtml(c.author || '')} · ${Number(c.count) || 0} 件</small>` +
+    `</span>` +
+  `</a>`;
+}
+
+async function loadHomeCollections() {
+  const sec = $('homeColl'), list = $('homeCollList');
+  if (!sec || !list) return;
+  try {
+    const d = await (await fetch('/api/collections/popular', { cache: 'no-store' })).json();
+    const items = Array.isArray(d && d.items) ? d.items.slice(0, 4) : [];
+    if (!items.length) { sec.hidden = true; list.innerHTML = ''; return; }
+    sec.hidden = false;
+    list.innerHTML = items.map(homeCollCardHtml).join('');
+  } catch { sec.hidden = true; }
+}
+
 // 后台改了精选/置顶/审核/删除 → 前台静默同步（不整页重载、不打断浏览）
 // 同浏览器多标签：BroadcastChannel + localStorage 双通道即时通知；其他设备：切回标签页/聚焦时拉一次
 (function setupSilentSync() {
@@ -1666,7 +1888,7 @@ async function loadHomeBarHot(force) {
     const needFeat = zmPath() === '/' || zmPath().startsWith('/w/');
     if (!needFeat) return;
     loadFeatured();
-    if (zmPath() === '/') loadHomeBarHot();   // 首页右栏「酒馆最热」跟着后台静默同步（详情页没有这个容器）
+    if (zmPath() === '/') { loadHomeBarHot(); loadHomeStar(); loadHomeLive(); loadHomeCollections(); }   // 首页右栏跟着后台静默同步（详情页没有这些容器）
     if (state.sort === 'wander') loadWanderIntoGallery(true, false);   // 节流版：聚焦时不会反复取卡推进队列
   };
   if ('BroadcastChannel' in window) {
@@ -1760,6 +1982,44 @@ function renderListLoader() {
   g.insertAdjacentHTML('beforeend', dmLoadHtml('正在点亮橱窗…'));
 }
 
+// 2026-12-08 搜「Snipaste」这类具体软件名时，列表头下方插一块社区自制工具对照。
+// 服务端只在命中映射表时下发 data.alt；普通搜索这块始终隐藏，不动原列表排序与分类/形态筛选。
+function renderAltCompare(alt) {
+  let box = $('altCompare');
+  if (!alt || !Array.isArray(alt.works) || !alt.works.length) {
+    if (box) box.hidden = true;
+    return;
+  }
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'altCompare';
+    box.className = 'alt-compare';
+    const gallery = $('gallery');
+    if (gallery && gallery.parentNode) gallery.parentNode.insertBefore(box, gallery);
+  }
+  const note = '这些是社区自制工具，不是官方替代品；产品名只用来说明用途，与商标方无关。';
+  box.innerHTML = `
+    <div class="alt-head">
+      <div>
+        <h2>搜「${escapeHtml(alt.name)}」：社区自制的同类工具</h2>
+        <p>${escapeHtml(alt.desc || '')} · ${escapeHtml(note)}</p>
+      </div>
+      ${alt.hasPage ? `<a class="btn-ghost" href="${escapeHtml(alt.url)}">查看完整对照 →</a>` : ''}
+    </div>
+    <div class="alt-list">${alt.works.map(w => `
+      <a class="alt-item" href="/w/${encodeURIComponent(w.id)}" data-id="${escapeHtml(w.id)}">
+        <img class="alt-thumb" src="${escapeHtml(w.thumb || '')}" alt="" loading="lazy" decoding="async" />
+        <span class="alt-body">
+          <b class="alt-title">${escapeHtml(w.title)}</b>
+          <span class="alt-why">${escapeHtml(w.why || w.positioning || w.titleTag)}</span>
+          <span class="alt-tags">${escapeHtml((w.types || []).join(' · '))}${w.openSource ? ' · 开源' : ''}${w.paid ? ' · 含付费' : ''}</span>
+        </span>
+      </a>`).join('')}</div>`;
+  box.hidden = false;
+  // 跟普通卡片同款：点开走详情弹窗，Ctrl/⌘ 点击仍由浏览器开完整页
+  box.querySelectorAll('.alt-item').forEach(el => { if (typeof bindCardNode === 'function') bindCardNode(el); });
+}
+
 async function loadWorks(reset = true) {
   applyGalleryCols();   // 先套上列数选择，下面量栅格列数才准（首屏在样式生效前也会走这里）
   // 随便逛逛：主列表直连取卡（筛选/搜索的入口都会先 wanderBreakoutLatest 切回最新，这里兜一层底）
@@ -1798,6 +2058,7 @@ async function loadWorks(reset = true) {
   try {
     // 收藏/点赞已收编成独立页面 /favs、/likes（2026-11-12），首页列表只管筛选与搜索
     const data = await (await fetch('/api/works?' + params)).json();
+    if (reset) renderAltCompare(state.q ? data.alt : null);
     // 英文模式海外优先（2026-12-03）：同一屏内把海外作品提到前面，其余相对顺序不动。
     // 用户明确搜了关键词时不动——那是「找某个具体东西」，不是「逛」，顶序会答非所问。
     // 最新/最热仍生效：那是屏内排序口径，海外优先只是同一口径下的二次分组。
@@ -1810,10 +2071,10 @@ async function loadWorks(reset = true) {
       : cardHtml(w, { eager: reset && i === 0 })).join('');
     syncViewClass(gallery);
     const ghBefore = Math.round(gallery.getBoundingClientRect().height);
-    if (reset) gallery.innerHTML = ''; // 数据到手再替换，旧内容保留期间页面高度稳定
+    if (reset) { gallery.innerHTML = ''; stagedReveal = null; } // 数据到手再替换，旧内容保留期间页面高度稳定
+    const stageFrom = gallery.children.length;   // 加载更多时前面几批不动，只藏这一批
     gallery.insertAdjacentHTML('beforeend', html);
     bindCards(gallery);
-    if (reset) easeGalleryShrink(ghBefore);   // 结果比原来矮时把「缩上来」变成缓动（与随便逛逛同一口径）
 
     const emptyBox = $('empty');
     emptyBox.classList.remove('wander-empty');
@@ -1839,17 +2100,22 @@ async function loadWorks(reset = true) {
     // 场景和分类会叠加（场景=过日子 + 分类=生活助手），标题把两层都说清楚，别让人以为筛选没生效
     const catLabel = state.category === '全部' ? '全部作品' : state.category;
     $('listTitle').textContent = state.q
-      ? `搜索「${state.q}」`
+      ? `搜索「${state.q}」${data.expanded ? ' · 按同类词为你找到' : ''}`
       : (state.scene === '全部' ? catLabel : `${sceneNameOf(state.scene)} · ${catLabel}`);
+    // expanded：原文零命中、是概念词近似找到的（2026-12-07 轻量语义搜索），标题直说，别让人以为搜错了。
     syncSearchClearBtn();   // 清空搜索按钮跟着标题走：只有搜索结果态才露出
     // 「你是不是想搜」的落点：搜 jz 也能出结果，但用户心里想的是「记账」；打错字（记帐）同理。
     // 服务端只在「全靠拼音/同音白字才命中」时给 suggest（搜 ai 命中 AI 写作助手不会提示），
     // 点一下就是换成那个词重搜 —— 比让人从一堆结果里猜哪个是想要的省事。
     renderSearchDidYouMean(data.suggest);
     state.hasMore = !!data.hasMore;
-    $('loadMore').style.display = state.hasMore ? 'inline-block' : 'none';
     if (reset) mountListPromo();   // 只在第一页插第一格宣传，加载更多不重复插
     if (reset) mountToolCards();   // 未认证的工具推广卡（认证产品已按普通作品入池）
+    // 一批 10 行先露 3 行，滚到 10 行齐了才亮「加载更多」
+    stageReveal(gallery, stageFrom, galleryCols(), () => {
+      $('loadMore').style.display = state.hasMore ? 'inline-block' : 'none';
+    });
+    if (reset) easeGalleryShrink(ghBefore);   // 只露 3 行后列表矮了一截：缩上来变成缓动（与随便逛逛同口径）
   } catch {
     // 只剩「点灯」动画说明是首次加载就失败：清掉占位、给出空态，别让灯一直亮着转
     if ([...gallery.children].every(el => el.classList.contains('dm-load'))) gallery.innerHTML = '';

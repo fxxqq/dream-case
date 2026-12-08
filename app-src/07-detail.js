@@ -1,3 +1,125 @@
+// ===== 作品详情数据预取（2026-12-07）=====
+// 为什么做：详情是 SPA 弹窗（openWork），点开要等一次 /api/works/:id 往返才渲染；空闲时提前把
+// 数据拉回来，点开就是本地命中，弹窗接近「秒开」。
+// 为什么安全：该接口只取数据、不计浏览（浏览走 POST /api/track），预取不会虚增作者的 PV；
+// 这与文章里「预渲染虚增 PV」的坑正好相反，所以这里只预取 JSON、不预渲染整页。
+// 三条硬约束：
+//  1. 一次性消费：命中即删。点赞/换号后再打开拿到的永远是实时数据，不会被旧缓存挡住。
+//  2. 按登录身份隔离：详情带 liked/owned/myVote 等用户态，匿名与各账号各用各的缓存，防串号。
+//  3. 首屏零抢占：load + requestIdleCallback 后才启动观察；进视口停留 150ms 才入队；
+//     每 300ms 只放 2 条；单页最多 16 条；省流量 / 2g 直接不预取。
+const WORK_CACHE_TTL = 60000;
+const WORK_CACHE_MAX = 24;
+const WORK_PREFETCH_PAGE_MAX = 16;
+const workCache = new Map();        // id -> { data, at, userKey }
+const pfInflight = new Set();
+const pfQueue = [];
+const pfSeen = new Set();
+let pfTimer = 0;
+let pfIO = null;
+let pfStarted = false;
+
+function workUserKey() {
+  return state.user ? ('u:' + (state.user.id || state.user.username || '')) : 'anon';
+}
+function invalidateWorkData(id) {
+  if (id) workCache.delete(String(id));
+  else workCache.clear();
+}
+function consumeWorkData(id) {
+  const key = String(id);
+  const hit = workCache.get(key);
+  if (!hit) return null;
+  workCache.delete(key);   // 一次性消费：先删再判过期，脏数据绝不留
+  if (hit.userKey !== workUserKey() || Date.now() - hit.at > WORK_CACHE_TTL) return null;
+  return hit.data;
+}
+async function prefetchWorkData(id) {
+  const key = String(id);
+  if (pfInflight.has(key) || workCache.has(key)) return;
+  pfInflight.add(key);
+  const who = workUserKey();
+  try {
+    const res = await fetch('/api/works/' + key);
+    if (!res.ok) return;
+    const data = await res.json();
+    if (!data || data.error) return;
+    if (who !== workUserKey()) return;   // 请求期间换号了：丢掉，防串号
+    workCache.set(key, { data, at: Date.now(), userKey: who });
+    while (workCache.size > WORK_CACHE_MAX) workCache.delete(workCache.keys().next().value);
+  } catch (_) { /* 预取失败静默，不影响正常打开 */ }
+  finally { pfInflight.delete(key); }
+}
+async function fetchWorkDetail(id) {
+  const hit = consumeWorkData(id);
+  if (hit) return hit;
+  const res = await fetch('/api/works/' + id);
+  return await res.json();
+}
+function enqueuePrefetch(id) {
+  if (!id) return;
+  const key = String(id);
+  if (pfSeen.has(key) || workCache.has(key) || pfInflight.has(key)) return;
+  if (pfSeen.size >= WORK_PREFETCH_PAGE_MAX) return;
+  pfSeen.add(key);
+  pfQueue.push(key);
+  if (pfTimer) return;
+  pfTimer = setInterval(() => {
+    if (document.hidden) return;   // 切后台暂停，别在后台偷跑流量
+    pfQueue.splice(0, 2).forEach(prefetchWorkData);
+    if (!pfQueue.length) { clearInterval(pfTimer); pfTimer = 0; }
+  }, 300);
+}
+function observeWorkCards(container) {
+  if (!pfIO || !container || !container.querySelectorAll) return;
+  container.querySelectorAll('.card[data-id], .work-row[data-id], .rk-row[data-id]').forEach(el => {
+    if (el.dataset.pfObs === '1') return;
+    el.dataset.pfObs = '1';
+    pfIO.observe(el);
+  });
+}
+function startWorkPrefetch() {
+  if (pfStarted) return;
+  pfStarted = true;
+  const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+  if (conn && (conn.saveData || (conn.effectiveType && conn.effectiveType.indexOf('2g') >= 0))) return;
+  if ('IntersectionObserver' in window) {
+    pfIO = new IntersectionObserver(entries => {
+      entries.forEach(en => {
+        if (!en.isIntersecting) return;
+        pfIO.unobserve(en.target);
+        const el = en.target;
+        setTimeout(() => {
+          const r = el.getBoundingClientRect();
+          if (r.bottom < 0 || r.top > (window.innerHeight || 800)) return;   // 快速划过就别拉了
+          enqueuePrefetch(el.dataset.id);
+        }, 150);
+      });
+    }, { rootMargin: '100px 0px', threshold: 0 });
+    observeWorkCards(document);
+  }
+  document.addEventListener('mouseover', e => {
+    if (!e.target.closest) return;
+    const el = e.target.closest('.card[data-id], .work-row[data-id], .rk-row[data-id], a[href^="/w/"]');
+    if (!el) return;
+    const raw = el.dataset.id || (el.getAttribute('href') || '').match(/^\/w\/([A-Za-z0-9_-]+)/);
+    enqueuePrefetch(Array.isArray(raw) ? raw[1] : raw);
+  }, { passive: true });
+  document.addEventListener('touchstart', e => {
+    if (!e.target.closest) return;
+    const el = e.target.closest('.card[data-id], .work-row[data-id], .rk-row[data-id]');
+    if (el && el.dataset.id) enqueuePrefetch(el.dataset.id);
+  }, { passive: true });
+}
+function setupWorkPrefetch() {
+  const kick = () => {
+    if (window.requestIdleCallback) window.requestIdleCallback(startWorkPrefetch, { timeout: 3000 });
+    else setTimeout(startWorkPrefetch, 500);
+  };
+  if (document.readyState === 'complete') kick();
+  else window.addEventListener('load', kick, { once: true });
+}
+
 async function unlockWorkByLamp(w) {
   if (!state.user) { openAuth('login'); return; }
   const price = Number(w.lampPrice) || 0;
@@ -396,6 +518,84 @@ let openWorkSeq = 0;
 let openWorkLastClick = { id: '', at: 0 };
 const OPEN_WORK_DBLCICK_MS = 800;   // 同卡双击判定的窗口：两次点击间隔小于它就只算一次
 
+// ---------- 定时发布提示（2026-12-08）----------
+// 未到点的定时作品只有作者本人能打开详情（服务端 /api/works/:id 放行 isOwner），提示条也只给作者本人。
+// 操作走编辑接口 PUT /api/works/:id 的 publishAt 字段：空串＝取消定时立即上线，非空＝改到新时刻；
+// 服务端与投稿表单共用 normalizePublishAt 校验、createdAt 同步对齐，这里不新开接口、不复制一套校验。
+// 改期弹窗直接复用 setupUploadForm 注入的 window.askPublishTiming（预选定时 + 回填原时刻）。
+function fmtSchedTipTime(iso) {
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return '指定时间';
+  const d = new Date(t);
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getMonth() + 1} 月 ${d.getDate()} 日 ${p(d.getHours())}:${p(d.getMinutes())}`;   // 与投稿弹窗 fmtSchedTime 同款文案
+}
+
+let schedTipBusy = false;
+async function setWorkPublishAt(w, iso) {
+  if (schedTipBusy || !w || !w.id) return;
+  schedTipBusy = true;
+  const changeBtn = $('schedChangeBtn');
+  const nowBtn = $('schedNowBtn');
+  if (changeBtn) changeBtn.disabled = true;
+  if (nowBtn) nowBtn.disabled = true;
+  try {
+    const fd = new FormData();
+    fd.set('publishAt', iso);   // 只带这一个字段，编辑接口对没传的内容字段一律保持原样
+    const res = await fetch('/api/works/' + encodeURIComponent(w.id), { method: 'PUT', body: fd });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { showToast(data.error || '操作失败，稍后再试', undefined, 'err'); return; }
+    invalidateWorkData(w.id);   // 预取缓存里还是旧状态，重开详情前先清掉
+    if (typeof patchWorkInList === 'function') patchWorkInList(data);   // 就地换掉背景列表那张卡；不在列表里时返回 0，无副作用
+    showToast(iso ? `已改到 ${fmtSchedTipTime(iso)} 自动上线` : '已立即发布，作品现在对所有人可见', 4000, 'ok');
+    await openWork(w.id, false, { noTrack: true });   // 不计 PV、不记最近查看，只把详情刷成最新状态
+  } catch (_) {
+    showToast('网络异常，稍后再试', undefined, 'err');
+  } finally {
+    schedTipBusy = false;
+    if (changeBtn) changeBtn.disabled = false;
+    if (nowBtn) nowBtn.disabled = false;
+  }
+}
+
+function openSchedNowConfirm(w) {
+  const m = $('schedNowModal');
+  if (!m) { showToast('弹窗没加载好，刷新页面再试', undefined, 'err'); return; }
+  const old = $('schedNowOldTime');
+  if (old) old.textContent = fmtSchedTipTime(w.publishAt);
+  $('schedNowCancel').onclick = () => hideModal(m);
+  $('schedNowClose').onclick = () => hideModal(m);
+  $('schedNowGo').onclick = () => { hideModal(m); setWorkPublishAt(w, ''); };
+  bindMaskClose(m, () => hideModal(m));   // 内部有 dataset 防重，重复打开不会叠事件
+  showModal(m);
+}
+
+function paintSchedTip(w) {
+  const tip = $('detailSchedTip');
+  if (!tip) return;
+  const pending = !!(w.owned && w.scheduledPending && w.publishAt);
+  tip.style.display = pending ? '' : 'none';
+  const changeBtn = $('schedChangeBtn');
+  const nowBtn = $('schedNowBtn');
+  if (!pending) {
+    if (changeBtn) changeBtn.onclick = null;
+    if (nowBtn) nowBtn.onclick = null;
+    return;
+  }
+  const when = $('detailSchedTime');
+  if (when) when.textContent = fmtSchedTipTime(w.publishAt);
+  if (changeBtn) changeBtn.onclick = async () => {
+    const ask = window.askPublishTiming;
+    if (typeof ask !== 'function') { showToast('发布时机弹窗没加载好，刷新页面再试', undefined, 'err'); return; }
+    const r = await ask(w.publishAt);   // 预选「定时发布」并回填原来的日子，可改期、也可在弹窗里改回立即
+    if (!r) return;                      // 取消＝什么都不做，保持原计划
+    if (r.mode === 'now') await setWorkPublishAt(w, '');
+    else if (r.iso && r.iso !== w.publishAt) await setWorkPublishAt(w, r.iso);
+    else showToast('时间没变，还是按原计划发布');
+  };
+  if (nowBtn) nowBtn.onclick = () => openSchedNowConfirm(w);
+}
+
 async function openWork(id, push = true, opts = {}) {
   if (!id) return;   // 没有 id（比如被误绑的工具卡）就别去请求 /api/works/undefined 报「作品不存在」
   ensureInteractiveSetups();
@@ -415,7 +615,8 @@ async function openWork(id, push = true, opts = {}) {
   const modalWasOpen = detailModal.style.display === 'flex';
   const cameFromDetailChain = modalWasOpen || !!(history.state && history.state.dm === 'work');
   try {
-    const w = await (await fetch('/api/works/' + id)).json();
+    // 预取命中直接用（取走即删），未命中才发请求；PV 由下面 trackWorkView 负责，与取数解耦
+    const w = await fetchWorkDetail(id);
     if (w.error) { showToast(w.error, undefined, 'err'); return; }
     // 期间用户又点了别的作品（或按了后退触发 route 重开）：这次结果作废，不渲染不压栈不计 PV
     if (seq !== openWorkSeq) return;
@@ -453,14 +654,20 @@ async function openWork(id, push = true, opts = {}) {
     const [dtName, dtTag] = detailTitleParts(w);
     $('detailTitle').innerHTML = escapeHtml(dtName) +
       (dtTag ? ` <span class="detail-intro">${escapeHtml(dtTag)}</span>` : '') +
-      (w.repo ? ` <a class="badge-repo badge-repo-inline" href="/out/${encodeURIComponent(w.id)}?k=repo" target="_blank" rel="nofollow noopener" title="打开源码仓库"><span class="ico">${ic('folder')}</span> 源码</a>` : '') +
+      (w.repo ? ` <a class="badge-repo badge-repo-inline" href="/out/${encodeURIComponent(w.id)}?k=repo" target="_blank" rel="ugc nofollow noopener" title="打开源码仓库"><span class="ico">${ic('folder')}</span> 源码</a>` : '') +
       (typeof w.stars === 'number' ? `<span class="badge-star" title="GitHub 仓库的 star 数（作者 ${w.starsAt ? String(w.starsAt).slice(0, 10) : '最近'} 同步时的数值，非实时；star 涨了由作者点「更新 star 奖励」领取）"><span class="ico">${ic('star')}</span> ${w.stars}</span>` : '');
+    // 有新更新（2026-12-08）：卡片同一口径的角标，放在标题下的徽章行；
+    // 数据行原有的「· 最近更新 日期」保留，两边一个说状态、一个给确切时间。
+    const detailUpdAt = recentUpdateAt(w);
     $('detailCategory').innerHTML =
       typesOf(w).map(t => `<span class="badge-type">${typeIcoHtml(t)} ${escapeHtml(t)}</span>`).join('') +
       `<span class="badge-cat">${escapeHtml(w.category)}</span>` +
       osBadgeHtml(w) +
       paidBadgeHtml(w) +
+      // 适用场景（2026-12-07）：结构化标签，跟分类/形态同一行；最多 3 枚，多了这行挤。
+      (Array.isArray(w.sceneNames) ? w.sceneNames.map(n => `<span class="badge-cat" title="适用场景">${escapeHtml(n)}</span>`).join('') : '') +
       (w.featured ? `<span class="badge-featured"><span class="ico">${ic('sparkle')}</span> 精选</span>` : '') +
+      (detailUpdAt ? `<span class="badge-updated" title="最近更新 ${escapeHtml(formatDate(detailUpdAt))}，非实时">有新更新</span>` : '') +
       // 限时任务直达口（2026-11-24）：卡片角标只写「体验送 N 盏」，详情里说全动作，
       // 点它去 /tasks?lt=<id> 自动开这件作品的注册截图弹窗，链路不用自己翻任务列表
       limitedRewardHtml(w, 'detail-lt', true);
@@ -513,6 +720,17 @@ async function openWork(id, push = true, opts = {}) {
         ? `<span class="ico">${ic('coin')}</span> <b>涉虚拟货币内容</b> · 仅供信息参考，不构成投资建议，也不代表本站推荐或背书。这类作品不进榜单和星梦期刊，也不能买推荐位；是否使用、是否合规请自行判断。`
         : '';
     }
+    // 安全提示（2026-12-07；同日站长改到右栏「打开网站」下方）：通用「第三方作品自行核实」+ 付费作品的额外风险说明。
+    // 贴在点外链的动作旁，不拦跳转、不多一次点击，也不再占标题卡一整行（与投稿规则页的声明一致）。
+    const safetyNote = $('detailSafety');
+    if (safetyNote) {
+      const hasOut = !!(w.link || w.site || w.repo || (w.links && Object.keys(w.links).length) || w.qrSrc);
+      const isPaid = !!(w.paid || w.paidModel === 'lamp');
+      safetyNote.style.display = (hasOut || isPaid) ? 'block' : 'none';
+      safetyNote.innerHTML = (hasOut || isPaid)
+        ? `<span class="ico">${ic('warn')}</span> ${isPaid ? '这件作品含付费 / 解锁内容，' : ''}访问与交易均在本站之外进行，造梦橱窗只做展示、不担保其安全或可用性；使用前请核对作者说明、权限与隐私要求。`
+        : '';
+    }
     // 数据行只留按钮里没有的数字：点赞 / 收藏 / 评论已经在按钮上，
     // 同一批数字在相邻两行各说一遍，是之前最显眼的一处「乱」（2026-11-13）
     // 2026-11-30：浏览拆成「多少人看过 · 打开多少次」。人数走详情接口 viewsUv（与榜单同源），
@@ -524,7 +742,12 @@ async function openWork(id, push = true, opts = {}) {
       : `<span title="累计详情页被打开 ${w.views} 次">${w.views} 浏览</span>`;
     // 2026-12-04 送灯火下线：「N 盏灯火」从统计行摘掉（历史数据保留在接口里，随时可回滚恢复）；
     // detailTipsNum 节点不再渲染，打赏面板里对它的更新都有判空，不会报错
-    $('detailStats').innerHTML = `<span class="ico s-ico">${ic('eye')}</span>${viewText} · ${formatDate(w.createdAt)}`;
+    // 活跃度（2026-12-07）：开源件有 pushed_at、或作者更新过，才显示「最近更新」，
+    // 且只在明显晚于发布日期时露（差 >1 天），免得新作品出现「发布于 X · 最近更新 X」的重复噪音。
+    const activity = w.lastActivity || '';
+    const activeLater = activity && Date.parse(activity) - Date.parse(w.createdAt || 0) > 86400000;
+    $('detailStats').innerHTML = `<span class="ico s-ico">${ic('eye')}</span>${viewText} · ${formatDate(w.createdAt)}`
+      + (activeLater ? ` <span class="detail-active" title="最近一次代码推送或作者更新，非实时">· 最近更新 ${formatDate(activity)}</span>` : '');
     // 简介支持 Markdown：接口已把源码渲染成白名单 HTML（introHtml）；
     // 老数据/缓存里没有 introHtml 时退回纯文本，按换行显示
     renderQuickLook(w);   // 「一眼看懂」在简介之前：短句速览比长介绍更适合先看
@@ -584,15 +807,31 @@ async function openWork(id, push = true, opts = {}) {
     // 每个按钮带动作标记：点了算「访问」还是「下载」，按形态自动判（iOS/Android/桌面端=下载，其余=访问）
     // 埋点后不影响跳转——target=_blank + keepalive，新标签打开时上报也能发出去
     // href 走 /out 出口网关：真实地址在服务端按作品数据现查，这里不暴露直链（nofollow/黑名单/点击留痕都在网关做）
+    // 外链卡片副标题（2026-12-08）：点开前先说清去哪儿，比光一颗按钮更有用。
+    // 按形态给一句，取不到回落通用文案；它只是提示，真实跳转仍走 /out 网关。
+    const OUT_SUB = {
+      'site': '打开官方网站 / 项目主页', 'Web': '在浏览器里打开',
+      'iOS': '前往 App Store 下载', 'Android': '下载 Android 版',
+      'macOS': '下载 Mac 版', 'Windows': '下载 Windows 版', 'Linux': '下载 Linux 版',
+      '小程序': '在手机上查看详情', '浏览器插件': '前往插件商店安装',
+      '机器人': '打开机器人页面', 'API': '查看接口文档'
+    };
+    // rel 统一 ugc nofollow noopener（2026-12-08 站长拍板的合规口径）：作品外链是用户投稿内容，
+    // 标 ugc = 明确告诉搜索引擎这是 UGC，不参与权重投票；nofollow 兜底老引擎；noopener 安全。
+    // href 仍是 /out 网关——真实地址、黑名单、点击留痕都在服务端，卡片只是展示层。
     let linksHtml = linkEntries.map(e => {
       const act = actionOfType(e.t, e.site);
       const atype = e.site ? '官网' : (e.t || '作品链接');
       // 官方下载标注：只认官方应用商店；官网按钮本身就是官方入口不用重复标；小程序「了解详情」兜底也不是下载地址
       const official = !e.site && !e.miniIntro && officialStoreOk(e.url);
-      const officialTag = official ? '<span class="official-flag" title="官方下载地址：来自官方应用商店">官方</span>' : '';
-      return `<a class="btn-link" target="_blank" rel="nofollow noopener" href="/out/${encodeURIComponent(w.id)}?k=${encodeURIComponent(e.k || '')}" data-act="${act}" data-atype="${escapeHtml(atype)}"><span class="ico b-ico">${ic(e.site ? 'globe' : (e.t && LINK_ICON[e.t]) || 'link')}</span> ${
-        e.site ? '官网' : e.miniIntro ? '了解详情' : e.t ? escapeHtml((LINK_LABEL[e.t] || '访问作品').replace(/^[^A-Za-z\u4e00-\u9fa5]+/, '')) : escapeHtml(linkLabelOf(tl))
-      }${officialTag}</a>`;
+      const officialTag = official ? '<span class="official-flag" title="来自官方应用商店">官方</span>' : '';
+      const name = e.site ? '官网' : e.miniIntro ? '了解详情' : e.t ? escapeHtml((LINK_LABEL[e.t] || '访问作品').replace(/^[^A-Za-z\u4e00-\u9fa5]+/, '')) : escapeHtml(linkLabelOf(tl));
+      const sub = e.site ? OUT_SUB.site : (e.t ? (OUT_SUB[e.t] || '访问作品链接') : (e.miniIntro ? OUT_SUB['小程序'] : '访问作品链接'));
+      return `<a class="btn-link out-link-card" target="_blank" rel="ugc nofollow noopener" href="/out/${encodeURIComponent(w.id)}?k=${encodeURIComponent(e.k || '')}" data-act="${act}" data-atype="${escapeHtml(atype)}" title="站外链接：${escapeHtml(atype)} · 在新窗口打开">
+        <span class="olc-ico" aria-hidden="true">${ic(e.site ? 'globe' : (e.t && LINK_ICON[e.t]) || 'link')}</span>
+        <span class="olc-main"><span class="olc-name">${name}${officialTag}</span><span class="olc-sub">${escapeHtml(sub)}</span></span>
+        <span class="olc-arrow" aria-hidden="true">↗</span>
+      </a>`;
     }).join('');
     // 纯小程序、既没码也没介绍页：说明现状，别让详情页空着让人不知道点哪
     if (miniOnly && !w.qrcode && !linkEntries.length && !w.lampLocked) {
@@ -946,6 +1185,7 @@ async function openWork(id, push = true, opts = {}) {
     $('editWork').style.display = '';
     const ownerSep = ownerBar.querySelector('.owner-bar-sep');
     if (ownerSep) ownerSep.style.display = siteEdit ? 'none' : '';
+    paintSchedTip(w);   // 定时发布提示：右栏顶部，仅作者本人 + 未到点的定时作品
     $('blockWork').style.display = (!canManage && !siteEdit && state.user) ? 'inline-block' : 'none';
     // 竖排胶囊列的「屏蔽」（2026-11-19）：亮出条件和底部那颗完全一致（别人的作品 + 已登录），
     // 旧缓存 HTML 里可能没有这颗按钮，缺失就跳过，别让 TypeError 把 openWork 后面的渲染带崩

@@ -26,9 +26,8 @@
     '榜单': 'Ranking',
     '精选': 'Picks',
     '编辑精选': 'Editor picks',
-    '看编辑挑的软件与工具': 'See tools picked by our editors',
-    '编辑实际用过的软件清单与评价，按类目更新': 'Software lists and reviews our editors actually use, by category',
-    '精选：编辑实际用过的软件清单与评价，按类目更新': 'Picks: software lists and reviews our editors actually use, by category',
+    // 2026-12-07 撤顶导「精选」：这三条只服务那个 tab 的 data-tip/aria-label，随 tab 一起删；
+    // 「精选」保留给作品卡角标，「编辑精选」保留给 SSR 索引行，都不是导航文案。
     '酒馆': 'Tavern',
     '创作者': 'Creators',
     '发现': 'Discover',
@@ -94,6 +93,8 @@
     '最新': 'Latest',
     '最热': 'Hottest',
     '记住': 'Remember',
+    // 2026-12-07 站长截图指出筛选条这枚下拉仍是中文；词典按整句精确匹配。
+    '更多筛选': 'More filters',
     '全部作品': 'All Works',
     '加载中…': 'Loading…',
     '清空搜索 ×': 'Clear search ×',
@@ -105,6 +106,9 @@
     '这样才算「看过」': 'What counts as "seen"',
     '看过的不再推给你': 'Seen works will not be suggested again',
     '看遍全站之后': 'After you have seen everything',
+    '先看没看过的': 'See unseen works first',
+    '看过的先让位': 'Seen works step aside',
+    '剩下的不够一屏': 'Fewer than a screen left',
     '想从头再看一遍': 'Start over',
     '清空已看': 'Clear history',
     '随便逛逛 · 排序规则': 'Just Browsing · How sorting works',

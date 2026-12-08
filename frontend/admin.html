@@ -102,6 +102,11 @@
     .tr-switch { display:inline-flex; align-items:center; margin-left:8px; border:1px solid var(--border); border-radius:99px; overflow:hidden; vertical-align:middle; }
     .tr-switch button { border:none; background:#fff; padding:2px 11px; font-size:11.5px; line-height:1.7; color:var(--muted); cursor:pointer; }
     .tr-switch button + button { border-left:1px solid var(--border); }
+    /* 页面浏览 / 落地页口径切换：嵌在第三列标题里，比全局切换小一号 */
+    .tr-page-switch { display:inline-flex; align-items:center; margin-right:4px; border:1px solid var(--border); border-radius:99px; overflow:hidden; vertical-align:middle; }
+    .tr-page-switch button { border:none; background:#fff; padding:1px 8px; font-size:11px; line-height:1.6; color:var(--muted); cursor:pointer; }
+    .tr-page-switch button + button { border-left:1px solid var(--border); }
+    .tr-page-switch button.on, .tr-mode.on { background:var(--primary, #5b5bd6); color:#fff; }
     .tr-switch button:hover { color:var(--primary); }
     .tr-switch button.on { background:var(--primary, #5b5bd6); color:#fff; cursor:default; }
     .tr-3 { flex:none; display:inline-flex; font-size:12px; font-variant-numeric:tabular-nums; }
@@ -241,6 +246,19 @@
 
     /* 行为流水：按人串起来的明细看板（谁·什么时候·做了什么），和上面几张聚合表分开看 */
     .bh-range { margin-left:auto; display:inline-flex; gap:6px; }
+    /* 转化漏斗（2026-12-07）：四段横条，宽度按人数相对第一段缩放 */
+    .fn-note { font-size:12.5px; color:var(--muted); line-height:1.7; background:#f7f8ff; border:1px solid var(--border); border-radius:10px; padding:10px 14px; margin-bottom:16px; }
+    .fn-wrap { display:flex; flex-direction:column; gap:12px; }
+    .fn-row { display:flex; align-items:center; gap:14px; }
+    .fn-label { flex:0 0 132px; display:flex; flex-direction:column; }
+    .fn-label b { font-size:14px; color:var(--text); }
+    .fn-label span { font-size:11px; color:var(--muted); }
+    .fn-track { flex:1; height:26px; background:#eef0f6; border-radius:7px; overflow:hidden; }
+    .fn-fill { height:100%; border-radius:7px; transition:width .35s ease; }
+    .fn-val { flex:0 0 210px; display:flex; flex-direction:column; align-items:flex-end; }
+    .fn-val b { font-size:16px; color:var(--text); font-variant-numeric:tabular-nums; }
+    .fn-val span { font-size:11px; color:var(--muted); text-align:right; }
+    @media(max-width:720px){ .fn-row{flex-wrap:wrap;gap:6px} .fn-label{flex-basis:100%} .fn-track{flex-basis:100%} .fn-val{flex-basis:100%;align-items:flex-start} }
     .bh-grid { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:14px; margin-bottom:14px; }
     .bh-card { background:#fafbff; border:1px solid var(--border); border-radius:12px; padding:12px 14px; min-width:0; }
     .bh-card h5 { display:flex; align-items:baseline; gap:6px; margin:0 0 4px; padding-bottom:9px; border-bottom:1px solid #eef0f7; font-size:12.5px; font-weight:600; color:#555; }
@@ -468,6 +486,10 @@
       max-height:calc(100vh - 24px); overflow-y:auto; }
     /* 空间不够时向上翻（fitMoreMenu 加 .up），不让菜单顶到屏幕外 */
     .more-menu.up { top:auto; bottom:100%; }
+    /* 2026-12-08：下方放不下时改成视口浮层，贴按钮左侧展开。
+       固定定位脱离 td 的横向滚动上下文，菜单能按视口剩余高度完整展开；
+       仍保留 absolute 兜底，fitMoreMenu 没跑到时行为跟以前一样。 */
+    .more-menu.floating { position:fixed; right:auto; bottom:auto; top:0; left:0; z-index:120; max-height:none; }
     .act-more:hover .more-menu, .act-more.open .more-menu { display:flex; }
     /* 面板靠 overflow:hidden 裁圆角，会把行内绝对定位的下拉菜单一起裁掉：
        列表只剩 1 条时面板很矮，「操作」菜单整个看不见（只露一条白边）。展开期间放开裁切。 */
@@ -1455,6 +1477,35 @@
       .wx-frame { height:620px; }
     }
 
+    /* 榜单 → 酒馆讨论帖草稿（2026-12-08）：生成/编辑/发布，官方署名由服务端定 */
+    .ra-gen { padding:18px; }
+    .ra-head { display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:10px; margin-bottom:14px; }
+    .ra-head h3 { margin:0 0 5px; font-size:16px; font-weight:700; color:#2f2b46; }
+    .ra-head p { margin:0; font-size:12.5px; line-height:1.7; color:var(--muted); max-width:720px; }
+    .ra-bar { display:flex; flex-wrap:wrap; align-items:center; gap:9px; padding:12px 14px; background:#fafaff; border:1px solid var(--border); border-radius:12px; }
+    .ra-bar label { font-size:12.5px; color:#5f6478; }
+    .ra-bar select, .ra-bar input { height:32px; padding:0 9px; border:1px solid var(--border); border-radius:8px; background:#fff; color:#333; font-size:12.5px; font-family:inherit; outline:none; }
+    .ra-bar select { min-width:150px; }
+    .ra-bar select:focus, .ra-bar input:focus { border-color:#b9aff4; }
+    .ra-status { min-height:18px; margin:9px 2px 0; font-size:12px; line-height:1.6; color:var(--muted); }
+    .ra-badge { display:inline-block; padding:2px 8px; border-radius:99px; font-size:11px; font-weight:600; }
+    .ra-badge.week { background:#eef3ff; color:#4763c7; }
+    .ra-badge.month { background:#fff1f5; color:#c1466c; }
+    .ra-badge.day { background:#fff6e8; color:#b4690e; }
+    .ra-badge.pub { background:#e8f7ee; color:#218a4e; }
+    .ra-badge.sched { background:#fff4e5; color:#a15c00; }
+    .ra-list { display:grid; gap:10px; margin-top:14px; }
+    .ra-card { border:1px solid var(--border); border-radius:12px; overflow:hidden; background:#fff; }
+    .ra-card-head { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:11px 14px; background:#f8f7ff; border-bottom:1px solid var(--border); }
+    .ra-card-head b { font-size:13px; color:#3b355c; }
+    .ra-card-head .spacer { flex:1; }
+    .ra-card-body { padding:12px 14px; }
+    .ra-card-body textarea { width:100%; min-height:150px; padding:11px 12px; border:1px solid var(--border); border-radius:9px; background:#fcfcff; color:#333; font:inherit; font-size:12.5px; line-height:1.75; resize:vertical; outline:none; }
+    .ra-card-body textarea:focus { border-color:#b9aff4; }
+    .ra-card-foot { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:0 14px 13px; }
+    .ra-card-foot .ra-who { font-size:11.5px; color:var(--muted); }
+    .ra-empty { padding:26px; text-align:center; color:var(--muted); font-size:13px; }
+
     /* 屏蔽记录（2026-11-30）：作品表「屏蔽 N」角标的展开版，表格只读 + 清除降权一个动作 */
     .blk-head { display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:10px; margin:0 0 10px; }
     .blk-head h3 { margin:0; font-size:16px; }
@@ -1572,6 +1623,7 @@
               <button class="tab" data-tab="feedback">意见反馈</button>
               <button class="tab" data-tab="wxkf">微信客服</button>
               <button class="tab" data-tab="broadcast">群发通知</button>
+              <button class="tab" data-tab="topbanner" title="独立于站头、置顶在最顶端的全站通栏横幅">置顶横幅</button>
               <button class="tab" data-tab="groupqr">进群二维码</button>
               <button class="tab" data-tab="scheduled">定时消息</button>
               <button class="tab" data-tab="replies">作者回复</button>
@@ -1586,6 +1638,7 @@
               <button class="tab" data-tab="discover">随便逛逛</button>
               <button class="tab" data-tab="traffic">流量构成</button>
               <button class="tab" data-tab="behavior">行为流水</button>
+              <button class="tab" data-tab="funnel">转化漏斗</button>
               <button class="tab" data-tab="outlinks">外链点击</button>
               <button class="tab" data-tab="linkhealth">外链巡检</button>
               <button class="tab" data-tab="friends">友情链接</button>
@@ -1628,6 +1681,7 @@
               <button class="tab" data-tab="invite">邀请链接产品</button>
               <button class="tab" data-tab="brands">品牌橱窗</button>
               <button class="tab" data-tab="wechat">公众号文章</button>
+              <button class="tab" data-tab="rankart" title="周榜/月榜/日榜自动配 AI 点评，生成草稿后确认发到酒馆">榜单文章</button>
             </div>
           </div>
           <div class="side-block" data-sgroup="系统">
@@ -1635,6 +1689,7 @@
             <div class="side-items">
               <button class="tab" data-tab="admins">管理员</button>
               <button class="tab" data-tab="deploy">部署实例</button>
+              <button class="tab" data-tab="storage">存储容量</button>
             </div>
           </div>
         </aside>
@@ -1780,7 +1835,7 @@
         <div class="field">
           <label>发布时间（选填，改排序用）</label>
           <input type="datetime-local" id="pubTimeInput" name="pubTime" step="60" />
-          <p class="cat-hint">留空 = 现在发布。填一个过去的时间，作品会排在那个时间的位置，不会顶到「最近的作品」最前面，「刚发布 12 小时内可买首页推荐位」的提醒也会失效。编辑时这里显示当前发布时间，清空则保持不变。</p>
+          <p class="cat-hint" id="pubTimeHint">留空 = 现在发布。填一个过去的时间，作品会排在那个时间的位置，不会顶到「最近的作品」最前面，「刚发布 12 小时内可买首页推荐位」的提醒也会失效。编辑时这里显示当前发布时间，清空则保持不变。</p>
         </div>
         <div class="field">
           <label>作品形态 *（可多选，比如既是网站又有小程序）</label>
@@ -2379,6 +2434,18 @@
     </div>
   </div>
 
+  <!-- 存储容量：清理孤儿图用自定义弹窗二次确认，删图不可恢复，不弹浏览器原生 confirm（2026-12-08） -->
+  <div class="modal-mask" id="storageCleanMask">
+    <div class="modal" style="max-width:520px">
+      <h2>清理孤儿图</h2>
+      <div id="storageCleanBody"></div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" id="storageCleanCancel">取消</button>
+        <button type="button" class="btn btn-primary" id="storageCleanOk">确认清理</button>
+      </div>
+    </div>
+  </div>
+
   <script src="/vendor/echarts.min.js"></script>
   <script src="/icons.js"></script>
   <script src="/md.js"></script>
@@ -2779,6 +2846,10 @@
     // 访问人数（UV，去重）/ 访问次数（PV，每次打开都算）二选一，默认人数；选择记在本地
     let trMode = 'uv';
     try { if (localStorage.getItem('dm_tr_mode') === 'pv') trMode = 'pv'; } catch {}
+    // 落地页那一列的口径：默认全量页面浏览（含站内跳转），可切回只看第一屏的落地页。
+    // 2026-12-07 起才有全量路径数据，之前没有历史；选择记在本地。
+    let trPageMode = 'pages';
+    try { if (localStorage.getItem('dm_tr_page_mode') === 'land') trPageMode = 'land'; } catch {}
     // 来源明细「展开全部」是本次查看的临时状态：切人数/次数口径重画时保持，刷新页面就收回去
     const expandedRefHosts = new Set();
     async function loadTraffic() {
@@ -2794,6 +2865,7 @@
       const t = (s && s.traffic) || {};
       const refs = Array.isArray(t.refs) ? t.refs : [];
       const land = Array.isArray(t.landings) ? t.landings : [];
+      const pages = Array.isArray(t.pages) ? t.pages : [];
       const W = t.windows || {};
       // 近24小时 = 滚动窗口（此刻往前 24 小时）；老服务端没有 h24 档时退回「昨天」
       const w1 = W.h24 || W.d1 || {}, w7 = W.d7 || {}, w30 = W.d30 || {}, wAll = W.all || {};
@@ -2801,18 +2873,19 @@
       const duv1 = w1.devsUv || {}, duv7 = w7.devsUv || {}, duv30 = w30.devsUv || {}, duvAll = wAll.devsUv || {};
       const keepDays = t.retentionDays || 90;
       const isUv = trMode === 'uv';
+      const pageList = trPageMode === 'pages' ? pages : land;
       // 人数档：老数据没有访客集合（次数 > 0 但人数 = 0）时显示「—」，别让人误读成 0
       const val = (u, p) => isUv ? ((u || 0) ? u : (p ? '—' : 0)) : (p || 0);
       const num = (a, b, c, d) => `<span class="tr-3"><b>${a}</b><i>${b}</i><i>${c}</i><i>${d}</i></span>`;
       const visits = w7.visits != null ? w7.visits : (t.visits || 0);
-      if (!refs.length && !land.length && !visits) {
-        panel.innerHTML = '<div class="empty">还没有流量数据。等有真人访问之后，这里会按来源、设备、落地页排出来。</div>';
+      if (!refs.length && !land.length && !pages.length && !visits) {
+        panel.innerHTML = '<div class="empty">还没有流量数据。等有真人访问之后，这里会按来源、设备、页面浏览排出来。</div>';
         return;
       }
       // 全局最大值：来源 / 落地页 / 设备 三列共用一把尺，条长短才有可比性（人数 / 次数各量各的）
       const gMax = Math.max(
         ...refs.map(x => isUv ? (x.uAll || 0) : (x.cAll || x.count || 0)),
-        ...land.map(x => isUv ? (x.uAll || 0) : (x.cAll || x.count || 0)),
+        ...pageList.map(x => isUv ? (x.uAll || 0) : (x.cAll || x.count || 0)),
         ...DEV_LABEL.map(([k]) => isUv ? (duvAll[k] || 0) : (devsAll[k] || 0)),
         1
       );
@@ -2860,9 +2933,11 @@
             x.friend ? '<span class="ps-tag" title="这个域名在后台友情链接列表里">友链</span>' : '', false, x.url) + subRows(x.name)).join('')
         : '<div class="sk-empty">还没有站外来路</div>';
       const refsHtml = refsBody + subRows('(其他链接)');   // 溢出桶没有归属域名，单独挂在来源列末尾
-      const landHtml = land.length
-        ? land.map(x => row(x.label ? '作品 · ' + x.label : x.path, val(x.u1, x.c1), val(x.u7, x.c7), val(x.u30, x.c30), val(x.uAll, x.cAll), '', false)).join('')
-        : '<div class="sk-empty">还没有落地页数据</div>';
+      const landHtml = pageList.length
+        ? pageList.map(x => row(x.label ? '作品 · ' + x.label : x.path, val(x.u1, x.c1), val(x.u7, x.c7), val(x.u30, x.c30), val(x.uAll, x.cAll), '', false)).join('')
+        : trPageMode === 'pages'
+          ? '<div class="sk-empty">还没有页面浏览数据（2026-12-07 起记录，站内跳转也算）</div>'
+          : '<div class="sk-empty">还没有落地页数据</div>';
       const devHtml = DEV_LABEL
         .filter(([k]) => (devsAll[k] || 0) > 0 || (devs7[k] || 0) > 0)
         .map(([k, label]) => row(label, val(duv1[k], devs1[k]), val(duv7[k], devs7[k]), val(duv30[k], devs30[k]), val(duvAll[k], devsAll[k]), '', (k === 'bot' || k === 'mini')))
@@ -2883,7 +2958,7 @@
               ${devHtml}
             </div>
             <div class="tr-col">
-              <h5 title="${isUv ? '窗口内第一屏落在这个页面的去重访客数' : '每次打开只记落地的那一屏，站内继续点的页面不算；同样是次数不是人数'}">落地页（${metric}，只记第一屏）${legend}</h5>
+              <h5 title="${trPageMode === 'pages' ? '窗口内这个页面被打开过的去重访客数（含站内跳转）' : '窗口内第一屏落在这个页面的去重访客数'}"><span class="tr-page-switch"><button type="button" class="tr-pmode${trPageMode === 'pages' ? ' on' : ''}" data-page-mode="pages" title="每个页面被打开多少次，含从别的页面点进来">全部页面</button><button type="button" class="tr-pmode${trPageMode === 'land' ? ' on' : ''}" data-page-mode="land" title="只记本次打开的第一屏">落地页</button></span>（${metric}）${legend}</h5>
               ${landHtml}
             </div>
           </div>
@@ -2906,6 +2981,15 @@
           if (btn.dataset.mode === trMode) return;
           trMode = btn.dataset.mode;
           try { localStorage.setItem('dm_tr_mode', trMode); } catch {}
+          renderTraffic(lastStats);
+        };
+      });
+      // 页面浏览 / 落地页口径切换：只重画这一块
+      panel.querySelectorAll('.tr-pmode').forEach(btn => {
+        btn.onclick = () => {
+          if (btn.dataset.pageMode === trPageMode) return;
+          trPageMode = btn.dataset.pageMode;
+          try { localStorage.setItem('dm_tr_page_mode', trPageMode); } catch {}
           renderTraffic(lastStats);
         };
       });
@@ -3242,6 +3326,7 @@
       if (tab === 'users') { applyUserHash(); return loadUsers(); }
       if (tab === 'points') { applyUserHash(); return loadUsers(); }   // 兼容旧入口
       if (tab === 'broadcast') return loadBroadcast();
+      if (tab === 'topbanner') return loadTopBanner();
       if (tab === 'groupqr') return loadGroupQr();
       if (tab === 'scheduled') return loadScheduledMessages();
       if (tab === 'replies') return loadReplies();
@@ -3250,6 +3335,7 @@
       if (tab === 'friends') return loadFriends();
       if (tab === 'searchkw') return loadSearchKw();
       if (tab === 'behavior') return loadBehavior();
+      if (tab === 'funnel') return loadFunnel();
       if (tab === 'regstats') return loadRegStats();
       if (tab === 'regcodestats') return loadRegCodeStats();
       if (tab === 'redeem') return loadRedeemEffects();
@@ -3261,9 +3347,11 @@
       if (tab === 'outlinks') return loadOutlinks();
       if (tab === 'linkhealth') return loadLinkHealth();
       if (tab === 'deploy') return loadDeploy();
+      if (tab === 'storage') return loadStorage();
       if (tab === 'smsauth') return loadSmsAuth();
       if (tab === 'admins') return loadAdminsTab();
       if (tab === 'wechat') return loadWechatArticles();
+      if (tab === 'rankart') return loadRankArticles();
     }
 
     // ---- 支付订单 tab（2026-11-23，站长专属） ----
@@ -3667,6 +3755,204 @@
       $('wxGenBtn').onclick = () => wxGenerate(false);
       $('wxBatchBtn').onclick = () => wxGenerate(true);
       wxLoadIssues('week');
+    }
+
+    // ---- 榜单 → 酒馆讨论帖（2026-12-08）----
+    // 到点服务端自动生成草稿（周榜取定稿前 5 / 月榜前 10 / 日榜四榜各前 3，每件一句 AI 点评），
+    // 这里只负责看、改、发布。发布用「造梦小助手」官方身份进酒馆；已发布不可改（改了口径就乱）。
+    let rankArtState = { drafts: [], keys: {}, assistant: '造梦小助手' };
+    const raKindLabel = { week: '周榜', month: '月榜', day: '日榜' };
+    function raOptionsFor(kind) {
+      const keys = rankArtState.keys || {};
+      if (kind === 'day') {
+        const now = new Date();
+        const ym = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+        const months = [];
+        let d = new Date(2026, 10, 1);
+        const end = new Date(now.getFullYear(), now.getMonth(), 1);
+        while (d <= end) { months.push(ym(d)); d = new Date(d.getFullYear(), d.getMonth() + 1, 1); }
+        return months.reverse().map(m => ({ v: m, t: m.replace('-', ' 年 ') + ' 月 · 登台榜' }));
+      }
+      return (keys[kind] || []).map(x => ({ v: x.no, t: '第 ' + x.no + ' 期 · ' + x.from + ' — ' + x.to + '（' + x.count + ' 件）' }));
+    }
+    function raFillPeriodSel() {
+      const kind = $('raType').value;
+      const sel = $('raPeriod');
+      const opts = raOptionsFor(kind);
+      sel.innerHTML = opts.length ? opts.map(o => '<option value="' + esc(String(o.v)) + '">' + esc(o.t) + '</option>').join('')
+        : '<option value="">这一类还没有可生成的期</option>';
+    }
+    // 定时发布（2026-12-08）：默认 10:30 = 11 点高峰前半小时，全部按北京时间。
+    // datetime-local 没有时区，显示和提交都用「北京墙上时间」，服务端再按 +08:00 解释。
+    const raBjWall = ms => Number.isFinite(ms) ? new Date(ms + 8 * 3600e3).toISOString().slice(0, 16) : ''; // YYYY-MM-DDTHH:mm
+    function raNextSchedInput() {
+      // 北京日界：epoch 落在 UTC+8 当天 00:00 对应的 UTC 毫秒
+      const bjMid = Math.floor((Date.now() + 8 * 3600e3) / 864e5) * 864e5;
+      let ms = bjMid + 10 * 3600e3 + 30 * 60e3;
+      if (ms <= Date.now() + 5 * 60e3) ms += 864e5;
+      return raBjWall(ms);
+    }
+    function raFmtSched(iso) {
+      const t = Date.parse(iso || '');
+      return Number.isFinite(t) ? raBjWall(t).replace('T', ' ') : '';
+    }
+    function raScheduleModal(id) {
+      const d = (rankArtState.drafts || []).find(x => x.id === id);
+      if (!d) return;
+      const mask = document.createElement('div');
+      mask.className = 'modal-mask';
+      mask.style.display = 'flex';
+      mask.innerHTML = '<div class="modal" style="max-width:480px;width:100%">'
+        + '<h2>' + (d.status === 'scheduled' ? '改定时' : '定时发布') + ' · ' + esc(d.title || '') + '</h2>'
+        + '<p class="hint" style="line-height:1.7;margin:0 0 14px">默认 <b>10:30</b>（11 点高峰前半小时，北京时间）。到点自动发到酒馆；到点前可改时间、取消，或点「立即发布」。</p>'
+        + '<div class="field"><label for="raSchedAt">发布时间（北京时间）</label>'
+        + '<input type="datetime-local" id="raSchedAt" value="' + esc(d.status === 'scheduled' && d.scheduledAt ? raBjWall(Date.parse(d.scheduledAt)) : raNextSchedInput()) + '"></div>'
+        + '<div class="modal-foot"><button type="button" class="btn btn-ghost" id="raSchedCancel">取消</button>'
+        + '<button type="button" class="btn btn-primary" id="raSchedOk">确定定时</button></div></div>';
+      document.body.appendChild(mask);
+      const close = () => mask.remove();
+      bindMaskClose(mask, close);
+      mask.querySelector('#raSchedCancel').onclick = close;
+      mask.querySelector('#raSchedOk').onclick = async () => {
+        const at = mask.querySelector('#raSchedAt').value;
+        const btn = mask.querySelector('#raSchedOk');
+        btn.disabled = true;
+        try {
+          await api('/api/admin/rank-articles/' + encodeURIComponent(id) + '/schedule', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ at })
+          });
+          close(); toast('已定时 ' + raFmtSched(at) + '（北京时间）'); await raLoad();
+        } catch (e) { toast(e.message); btn.disabled = false; }
+      };
+    }
+    async function raLoad() {
+      try {
+        const d = await api('/api/admin/rank-articles');
+        rankArtState = d;
+        raFillPeriodSel();   // 数据到手后再填期次下拉：初次渲染时 keys 还没到，会显示「还没有可生成的期」
+        raRender();
+      } catch (e) { $('raStatus').textContent = '读取失败：' + e.message; }
+    }
+    function raRender() {
+      const drafts = rankArtState.drafts || [];
+      const box = $('raList');
+      if (!box) return;
+      if (!drafts.length) {
+        box.innerHTML = '<div class="ra-empty">还没有草稿。点上面「生成一篇」或「补齐全部」，服务端会取定稿榜单 + AI 点评生成草稿。</div>';
+        return;
+      }
+      box.innerHTML = drafts.map(d => {
+        const pub = d.status === 'published';
+        const sched = d.status === 'scheduled' && d.scheduledAt;
+        const badge = (pub ? '<span class="ra-badge pub">已发布</span>'
+          : '<span class="ra-badge ' + (d.kind || '') + '">' + (raKindLabel[d.kind] || d.kind) + '</span>')
+          + (sched ? '<span class="ra-badge sched">定时 ' + esc(raFmtSched(d.scheduledAt)) + '</span>' : '');
+        return '<div class="ra-card" data-id="' + esc(d.id) + '">'
+          + '<div class="ra-card-head">' + badge + '<b>' + esc(d.title || '') + '</b>'
+          + '<span style="font-size:11.5px;color:var(--muted)">' + esc(d.period || '') + '</span>'
+          + (d.scheduleError ? '<span style="font-size:11px;color:#c0392b">定时失败：' + esc(d.scheduleError) + '</span>' : '')
+          + '<span class="spacer"></span>'
+          + '<span style="font-size:11px;color:var(--muted)">' + esc(d.createdAt ? d.createdAt.slice(0, 16).replace('T', ' ') : '') + '</span>'
+          + '</div>'
+          + '<div class="ra-card-body"><textarea ' + (pub ? 'disabled' : '') + ' data-ra-text="' + esc(d.id) + '">' + esc(d.text || '') + '</textarea></div>'
+          + '<div class="ra-card-foot">'
+          + '<span class="ra-who">署名 ' + esc(rankArtState.assistant || '造梦小助手') + ' · ' + (d.text || '').length + ' 字（上限 1000）</span>'
+          + '<span class="spacer"></span>'
+          + (pub
+            ? '<span class="ra-badge pub">已发到酒馆</span>'
+            : '<button type="button" class="btn btn-ghost" data-ra-act="save" data-id="' + esc(d.id) + '">保存修改</button>'
+              + '<button type="button" class="btn btn-ghost" data-ra-act="schedule" data-id="' + esc(d.id) + '">' + (sched ? '改时间' : '定时发布') + '</button>'
+              + (sched ? '<button type="button" class="btn btn-ghost" data-ra-act="unschedule" data-id="' + esc(d.id) + '">取消定时</button>' : '')
+              + '<button type="button" class="btn btn-primary" data-ra-act="publish" data-id="' + esc(d.id) + '">' + (sched ? '立即发布' : '发布到酒馆') + '</button>'
+              + '<button type="button" class="btn btn-ghost" data-ra-act="del" data-id="' + esc(d.id) + '">删除</button>')
+          + '</div></div>';
+      }).join('');
+      // 列表重绘后按钮要重新绑事件：事件委托挂在 raList 上，绑一次即可
+      box.onclick = async ev => {
+        const btn = ev.target.closest('[data-ra-act]');
+        if (!btn) return;
+        const id = btn.getAttribute('data-id');
+        const act = btn.getAttribute('data-ra-act');
+        if (act === 'del') {
+          if (!confirm('删除这篇草稿？')) return;
+          try { await api('/api/admin/rank-articles/' + encodeURIComponent(id), { method: 'DELETE' }); await raLoad(); }
+          catch (e) { toast(e.message); }
+        } else if (act === 'schedule') {
+          raScheduleModal(id);
+        } else if (act === 'unschedule') {
+          try {
+            await api('/api/admin/rank-articles/' + encodeURIComponent(id) + '/schedule', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ at: '' })
+            });
+            toast('已取消定时，回到草稿'); await raLoad();
+          } catch (e) { toast(e.message); }
+        } else if (act === 'publish') {
+          const d = (rankArtState.drafts || []).find(x => x.id === id);
+          const tip = d && d.status === 'scheduled' ? '这篇已定时，立即发布会取消原来的定时。确定发布到酒馆？发布后不能再改。' : '发布到酒馆？发布后这篇就不能再改了。';
+          if (!confirm(tip)) return;
+          $('raStatus').textContent = '正在发布…';
+          try {
+            const d = await api('/api/admin/rank-articles/' + encodeURIComponent(id) + '/publish', { method: 'POST' });
+            $('raStatus').textContent = d.postId ? '已发布到酒馆（帖子 ' + d.postId + '）。' : '已发布。';
+            await raLoad();
+          } catch (e) { $('raStatus').textContent = '发布失败：' + e.message; }
+        } else if (act === 'save') {
+          const ta = box.querySelector('[data-ra-text="' + id + '"]');
+          if (!ta) return;
+          try {
+            await api('/api/admin/rank-articles/' + encodeURIComponent(id), {
+              method: 'PUT', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ text: ta.value })
+            });
+            toast('已保存'); await raLoad();
+          } catch (e) { toast(e.message); }
+        }
+      };
+    }
+    async function raGenerateOne() {
+      const kind = $('raType').value;
+      const period = $('raPeriod').value;
+      if (!period) { toast('这一类还没有可生成的期'); return; }
+      $('raStatus').textContent = '正在取榜单 + 写 AI 点评（每件一句，可能要十几秒）…';
+      try {
+        const d = await api('/api/admin/rank-articles/generate', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ kind, no: period })
+        });
+        $('raStatus').textContent = d.draft ? '已生成草稿「' + d.draft.title + '」，在下面核对后点发布。' : '生成完成。';
+        await raLoad();
+      } catch (e) { $('raStatus').textContent = '生成失败：' + e.message; }
+    }
+    async function raTopUp() {
+      if (!confirm('补齐所有定稿周榜/月榜 + 11 月起的日榜草稿？已生成的不会重复，已发布的会跳过。')) return;
+      $('raStatus').textContent = '正在补齐（多期要点时间，别关页面）…';
+      try {
+        const d = await api('/api/admin/rank-articles/topup', { method: 'POST' });
+        $('raStatus').textContent = '补齐完成：新生成 ' + (d.made || []).length + ' 篇，跳过 ' + (d.skipped || []).length + ' 期。';
+        await raLoad();
+      } catch (e) { $('raStatus').textContent = '补齐失败：' + e.message; }
+    }
+    function loadRankArticles() {
+      panel.innerHTML = '<div class="ra-gen">'
+        + '<div class="ra-head"><div><h3>榜单 → 酒馆讨论帖</h3>'
+        + '<p>周榜取已定稿前 5 件、月榜前 10 件、日榜（冠军王/亚军王/季军王/总登台各前 3）四合一，每件配一句 AI 点评。'
+        + '到点自动生成草稿，<b>不会自动发</b>——在下面核对、必要时改字，点「发布到酒馆」立即发，或点「定时发布」按北京时间 10:30（11 点高峰前半小时）到点自动发，署名「造梦小助手」。</p></div></div>'
+        + '<div class="ra-bar">'
+        + '<label for="raType">榜单</label><select id="raType">'
+        + '<option value="week">星梦周榜 · 前 5</option>'
+        + '<option value="month">星梦月榜 · 前 10</option>'
+        + '<option value="day">每日之星 · 月登台榜</option></select>'
+        + '<label for="raPeriod">期次</label><select id="raPeriod"><option value="">读取中…</option></select>'
+        + '<button type="button" class="btn btn-primary" id="raGenBtn">生成一篇</button>'
+        + '<button type="button" class="btn btn-ghost" id="raTopBtn">补齐全部</button>'
+        + '</div>'
+        + '<div class="ra-status" id="raStatus"></div>'
+        + '<div class="ra-list" id="raList"><div class="ra-empty">读取草稿中…</div></div></div>';
+      $('raType').onchange = raFillPeriodSel;
+      $('raGenBtn').onclick = raGenerateOne;
+      $('raTopBtn').onclick = raTopUp;
+      raFillPeriodSel();
+      raLoad();
     }
 
     // ---- 外链巡检（2026-11-14）----
@@ -4109,6 +4395,81 @@
       }
     };
 
+    // ---------- 存储容量（2026-12-08）----------
+    // 上传目录是本地 uploads/，图片只增不减会撑爆磁盘。这里给一个容量条 + 孤儿图手动清理。
+    // 容量条按 10GB 参考线画（后端 capBytes），橙色=过半、红色=逼近；孤儿是「上传成功却没绑到任何
+    // 数据记录」的时间戳命名图，删前弹窗列清单确认，服务端删时还会重扫一遍引用防误删。
+    const fmtBytes = n => {
+      n = Number(n) || 0;
+      if (n < 1024) return n + ' B';
+      if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+      if (n < 1073741824) return (n / 1048576).toFixed(1) + ' MB';
+      return (n / 1073741824).toFixed(2) + ' GB';
+    };
+    let storageCleanCb = null;
+    async function loadStorage() {
+      try {
+        const d = await api('/api/admin/uploads/usage');
+        const cap = Number(d.capBytes) || 10 * 1024 * 1024 * 1024;
+        const used = Number(d.totalBytes) || 0;
+        const pct = Math.min(100, Math.round(used / cap * 100));
+        const barColor = pct >= 90 ? '#c0392b' : pct >= 50 ? '#e08a1e' : '#3f8f5f';
+        const orphanRows = (d.orphans || []).map(o => `
+          <div class="row" style="padding:8px 0">
+            <div class="row-main"><div class="row-title" style="font-size:12.5px">${esc(o.name)}</div>
+              <div class="row-meta">${fmtBytes(o.size)} · ${esc(new Date(o.mtime).toLocaleDateString('zh-CN'))}</div></div>
+          </div>`).join('');
+        panel.innerHTML = `
+          <div class="card" style="padding:18px 20px;margin-top:14px">
+            <h2 style="margin:0 0 4px;font-size:16px">存储容量</h2>
+            <div class="hint" style="margin-bottom:16px;line-height:1.7">作品 / 草稿 / 期刊 / 广告 / 帖子里的图片都存本地 uploads/，加上缩略图缓存会持续占磁盘。到参考上限就该考虑迁移对象存储（上限默认 10GB，可用环境变量 STORAGE_CAP_GB 调整）。<b>用量到 80% / 90% / 100% 会自动给管理员发站内信告警，每档每天最多一条</b>；清理不可逆，是否删图由你在这里决定。</div>
+            <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px">
+              <b style="font-size:22px">${fmtBytes(used)}</b>
+              <span class="row-meta">参考上限 ${fmtBytes(cap)} · ${pct}%</span>
+            </div>
+            <div style="height:12px;border-radius:8px;background:#eceae4;overflow:hidden">
+              <div style="height:100%;width:${pct}%;background:${barColor};border-radius:8px;transition:width .3s"></div>
+            </div>
+            <div class="row-meta" style="margin-top:12px;line-height:1.9">
+              原图 ${Number(d.fileCount) || 0} 张（${fmtBytes(used)}）· 缩略图缓存 ${Number(d.thumbCount) || 0} 张（${fmtBytes(d.thumbBytes)}）<br />
+              引用扫描覆盖 ${Number(d.jsonCount) || 0} 个数据文件 · 统计口径：只认时间戳命名的上传图，静态/头像图不算孤儿
+            </div>
+          </div>
+          <div class="card" style="padding:18px 20px;margin-top:14px">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+              <div>
+                <h2 style="margin:0 0 4px;font-size:16px">孤儿图</h2>
+                <div class="row-meta">上传成功但没绑到任何作品 / 用户 / 草稿 / 期刊 / 广告 / 帖子的图，删了不影响站内任何内容</div>
+              </div>
+              <div style="display:flex;align-items:center;gap:12px">
+                <b style="font-size:18px;color:${Number(d.orphanCount) ? '#c0392b' : '#3f8f5f'}">${Number(d.orphanCount) || 0} 张 · ${fmtBytes(d.orphanBytes)}</b>
+                <button type="button" class="btn btn-ghost btn-sm" id="storageCleanBtn" ${Number(d.orphanCount) ? '' : 'disabled'}>清理</button>
+              </div>
+            </div>
+            ${Number(d.orphanCount) ? `<div style="margin-top:14px;max-height:300px;overflow:auto;border-top:1px solid #eceae4;padding-top:8px">
+              ${orphanRows}${d.orphanTruncated ? '<div class="hint">仅列出前 500 张，清理会处理全部孤儿图</div>' : ''}
+            </div>` : '<div class="hint" style="margin-top:12px">没有孤儿图，干净。</div>'}
+          </div>`;
+        $('storageCleanBtn').onclick = () => {
+          const mask = $('storageCleanMask');
+          $('storageCleanBody').innerHTML = `<p style="line-height:1.8">将删除 <b style="color:#c0392b">${d.orphanCount} 张孤儿图</b>（约 ${fmtBytes(d.orphanBytes)}）及其缩略图缓存。</p>
+            <p class="hint" style="line-height:1.7">删除不可逆。服务端会重新核对引用，只删此刻仍无引用的图；正在使用的图片不会被误删。</p>`;
+          storageCleanCb = async () => {
+            const r = await api('/api/admin/uploads/clean', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: true })
+            });
+            toast(`已清理 ${r.deleted || 0} 张，释放 ${fmtBytes(r.freed)}`);
+            hideModal(mask);
+            loadStorage();
+          };
+          showModal(mask);
+        };
+      } catch (e) {
+        if (e.status === 401 || e.status === 403) return backToLogin('口令已失效，请重新输入');
+        panel.innerHTML = '<div class="empty">加载失败：' + esc(e.message) + '</div>';
+      }
+    }
+
     async function loadDeploy() {
       try {
         const list = await api('/api/admin/site-list');
@@ -4458,6 +4819,19 @@
     $('blkResetCancel').onclick = () => hideModal(blkResetMask);
     $('blkResetOk').onclick = blkDoReset;
     bindMaskClose(blkResetMask, () => hideModal(blkResetMask));
+
+    // 存储容量：清理孤儿图的二次确认弹窗（2026-12-08）
+    const storageCleanMask = $('storageCleanMask');
+    $('storageCleanCancel').onclick = () => hideModal(storageCleanMask);
+    $('storageCleanOk').onclick = async () => {
+      if (!storageCleanCb) return;
+      const btn = $('storageCleanOk');
+      btn.disabled = true;
+      try { await storageCleanCb(); }
+      catch (e) { toast(e.message || '清理失败'); hideModal(storageCleanMask); }
+      finally { btn.disabled = false; }
+    };
+    bindMaskClose(storageCleanMask, () => hideModal(storageCleanMask));
 
     // 搜索 / 筛选只重绘表格，不整页重建——不然输入一个字焦点就没了。
     panel.addEventListener('input', e => {
@@ -4826,7 +5200,13 @@
     async function loadRedeemEffects() {
       panel.innerHTML = '<div class="empty">统计中…</div>';
       try {
-        rdData = await api('/api/admin/redeem-overview?days=' + rdDays);
+        // 页脚固定徽章的曝光/点击并进这张看板（站长 12-08：只看效果，不看谁投的）
+        const [data, fb] = await Promise.all([
+          api('/api/admin/redeem-overview?days=' + rdDays),
+          api('/api/admin/footer-badge-stats')
+        ]);
+        rdData = data;
+        FB_STATS = fb || { badges: [], daily: [] };
         renderRedeemEffects();
       } catch (e) {
         if (e.status === 401 || e.status === 403) backToLogin('口令已失效，请重新输入');
@@ -4880,15 +5260,20 @@
       const slots = Array.isArray(d.slots) ? d.slots : [];
       const authors = Array.isArray(d.authors) ? d.authors : [];
       const allOrders = Array.isArray(d.orders) ? d.orders : [];
+      const fb = fbPromoSums();   // 页脚固定徽章：并进曝光/点击，不并进单数/消耗
       const nf = n => (Number(n) || 0).toLocaleString('zh-CN');
       const pct = n => (Number(n) || 0).toFixed(1) + '%';
       const lamp = n => nf(n) + ' 盏';
       const tile = (v, label) => `<div class="stat-tile"><b>${v}</b><span>${label}</span></div>`;
+      const allPv = (Number(t.pv) || 0) + fb.impPv;
+      const allUv = (Number(t.uv) || 0) + fb.impUv;
+      const allClicks = (Number(t.clicks) || 0) + fb.clkPv;
+      const allCtr = allPv ? (allClicks / allPv * 100).toFixed(1) + '%' : '0.0%';
 
       const range = '<span class="bh-range">' + [[7, '近 7 天'], [30, '近 30 天'], [90, '近 90 天'], [0, '全部']].map(([n, txt]) =>
         `<button class="btn ${n === (d.days == null ? rdDays : d.days) ? 'btn-primary' : 'btn-ghost'} btn-sm" data-rd-days="${n}">${txt}</button>`).join('') + '</span>';
 
-      if (!t.orders) {
+      if (!t.orders && !allPv && !allClicks) {
         panel.innerHTML = `<div class="stats">${tile(0, '投放单')}${tile(0, '展示 PV')}${tile(0, '计费曝光')}${tile(0, '点击')}${tile('0 盏', '实际消耗')}</div>
           <div class="promo-src"><h4>大家推荐自己作品的效果<span>${esc(d.from || '')} ~ ${esc(d.to || '')}</span>${range}</h4>
           <div class="sk-empty">这段时间还没有人买过推荐位。作者在网页 /promote 或小程序「我的」页用灯火下单，那里每投一单这里就会多一行。</div></div>`;
@@ -4909,6 +5294,7 @@
 
       const orderHtml = o => {
         const isClickPack = !o.viewsBought && !!o.clicksBought;
+        const comp = o.comp === true;
         const packTag = `<span class="tag${isClickPack ? ' warn' : ''}" title="${esc(
           isClickPack
             ? '点击包：按点击计费，被点一次扣一次灯火，曝光只计数不扣额度'
@@ -4935,17 +5321,19 @@
               <span title="作品半张卡滚进屏幕就算一次，同一个人反复看到也照记（含不扣钱的重复展示）">展示 <b>${nf(o.pv)}</b></span>
               <span title="时间窗内看到的独立访客：登录按账号、未登录按本机">UV <b>${nf(o.uv)}</b></span>
               ${isClickPack
-                ? `<span class="rd-strong" title="纯点击包没有曝光额度，这里看扣掉的点击次数 = 已消耗 ÷ 单价">计费点击 <b>${nf(o.clickUsed)}</b></span>`
-                : `<span class="rd-strong" title="这一单至今真正扣掉额度的次数（同一访客 24 小时只算 1 次）＝ 已消耗 ÷ 单价">计费曝光 <b>${nf(o.used)}</b></span>`}
+                ? `<span class="rd-strong" title="按访客去重（60 秒内只算一次）的有效点击次数；真实扣费单等于扣掉的点击额度，代投单只统计不扣灯火">计费点击 <b>${nf(o.clickUsed)}</b></span>`
+                : `<span class="rd-strong" title="按访客去重（同一人 24 小时只算一次）的有效曝光次数；真实扣费单等于扣掉的曝光额度，代投单只统计不扣灯火">计费曝光 <b>${nf(o.used)}</b></span>`}
               <span title="累计点击见括号内数字（含 2026-11-04 前没有明细的老点击）">点击 <b>${nf(o.clicks)}</b>${o.clicksAll > o.clicks ? `（累计 ${nf(o.clicksAll)}）` : ''}</span>
               <span title="窗口内点击 ÷ 窗口内展示人次（和前台「投放效果榜」同一分母）">点击率 <b>${pct(o.ctr)}</b></span>
               <span title="计费曝光 × 单价 + 计费点击 × 单价，只算已经用掉的部分。对账就看这一列">已消耗 <b>${lamp(o.spent)}</b></span>
               ${o.refunded ? `<span title="撤下 / 到期按原价退回的灯火">已退 <b>${lamp(o.refunded)}</b></span>` : ''}
             </div>
-            <div class="rd-progress">
+            ${comp
+              ? `<div class="rd-progress"><span>${nf(done)} 次有效${isClickPack ? '点击' : '曝光'}（代投单不扣灯火）</span></div>`
+              : `<div class="rd-progress">
               <span class="bar"><i style="width:${donePct}%"></i></span>
               <span>${nf(done)} / ${nf(total)} ${isClickPack ? '次点击额度' : '次曝光额度'}${o.status === 'queued' ? ' · 排队中' : ''}</span>
-            </div>
+            </div>`}
           </div>
           <div class="row-actions">
             <a class="btn btn-ghost btn-sm" href="/w/${encodeURIComponent(o.workId)}" target="_blank" rel="noopener noreferrer">看作品</a>
@@ -4964,7 +5352,15 @@
         <td>${lamp(s.spent)}</td>
         <td title="曝光包实付 ÷ 曝光包计费次数，只算买曝光包的订单；11-29 拆列，不再把点击包的钱摊进来"><b>${s.costPerViewPack ? s.costPerViewPack + ' 盏' : '—'}</b></td>
         <td title="点击包实付 ÷ 点击包计费次数，只算买点击包的订单"><b>${s.costPerClickPack ? s.costPerClickPack + ' 盏' : '—'}</b></td>
-      </tr>`).join('');
+      </tr>`).join('')
+        // 站长 12-08：三枚固定徽章也算推广曝光/点击，只是没有投放单和灯火消耗
+        + ((fb.impPv || fb.clkPv) ? `<tr>
+        <td><b>页脚固定徽章（合作方）</b><span class="tag" title="新趣集 / Product Hunt / CakeGrowth">合作徽章</span></td>
+        <td>—</td>
+        <td>${nf(fb.impPv)}</td><td>${nf(fb.impUv)}</td><td>—</td>
+        <td>${nf(fb.clkPv)}</td><td><b>${pct(fb.impPv ? fb.clkPv / fb.impPv * 100 : 0)}</b></td>
+        <td>—</td><td>—</td><td>—</td>
+      </tr>` : '');
 
       const maxSpent = Math.max(...authors.map(a => a.spent), 1);
       const authorRows = authors.slice(0, 8).map(a => `<div class="bh-row">
@@ -4982,11 +5378,11 @@
           ${tile(nf(t.orders), '投放单')}
           ${tile(nf(t.authors), '参与的作者')}
           ${tile(nf(t.works), '被推荐的作品')}
-          ${tile(nf(t.pv), '展示 PV')}
+          ${tile(nf(allPv), '展示 PV')}
           ${tile(nf(t.used), '计费曝光')}
-          ${tile(nf(t.uv), '曝光 UV')}
-          ${tile(nf(t.clicks), '点击')}
-          ${tile(pct(t.ctr), '点击率')}
+          ${tile(nf(allUv), '曝光 UV')}
+          ${tile(nf(allClicks), '点击')}
+          ${tile(allCtr, '点击率')}
           ${tile(lamp(t.spent), '实际消耗')}
           ${tile((t.costPerViewPack || 0) + ' 盏', '曝光包/计费曝光')}
           ${tile((t.costPerClickPack || 0) + ' 盏', '点击包/计费点击')}
@@ -5039,7 +5435,9 @@
           「已消耗」按下单时锁定的单价折算，和退款同一口径，中途调价不会把老单的账算歪 ·
           计费去重账存在服务器磁盘上（data/ad-bill.json），发版 / 重启不会把「今天已经扣过」忘掉，同一访客不会被重复扣 ·
           点击明细 2026-11-04 起才有，更早的点击只在「累计」里，窗口内会算成 0 ·
-          下单 / 暂停 / 撤下退款都在「产品推荐」页操作，这里只读。
+          <b>站长代投已算进曝光 / 点击 / 计费</b>（只统计不扣灯火，消耗仍为 0）·
+          <b>页脚三枚固定徽章</b>（新趣集 / Product Hunt / CakeGrowth）按累计曝光 / 点击并进上表与展示、点击合计，它们不是投放单、没有单数与消耗，UV 按徽章相加 ·
+          只看效果不区分投放人，下单 / 暂停 / 撤下退款都在「产品推荐」页操作，这里只读。
         </div>`;
 
       bindRdRange();
@@ -5169,6 +5567,66 @@
             loadBehavior();
           } catch (e) { toast(e.message || '清空失败'); }
         };
+      });
+    }
+
+    // ---- 转化漏斗 tab（2026-12-07）----
+    // 一条主链路的规模对照：站点浏览 → 作品浏览 → 动手去用 → 回头再来。
+    // 站里没有真正的会话 ID，各段按身份/IP 去重，段间不是同一批人的严格前后流转，
+    // 所以这是「规模对照」不是精确转化率——文案里明说，别当真漏斗。
+    let fnDays = 7;
+    async function loadFunnel() {
+      panel.innerHTML = '<div class="empty">统计中…</div>';
+      try {
+        renderFunnel(await api('/api/admin/funnel?days=' + fnDays));
+      } catch (e) {
+        if (e.status === 401 || e.status === 403) backToLogin('口令已失效，请重新输入');
+        else panel.innerHTML = '<div class="empty">加载失败：' + esc(e.message) + '</div>';
+      }
+    }
+    function renderFunnel(d) {
+      d = d || {};
+      const steps = Array.isArray(d.steps) ? d.steps : [];
+      const r = d.rates || {};
+      const days = d.days || fnDays;
+      const num = v => (v == null ? '—' : Number(v).toLocaleString('zh-CN'));
+      const pct = v => (v == null ? '—' : (v * 100).toFixed(1) + '%');
+      const range = '<span class="bh-range">' + [7, 30, 90].map(n =>
+        `<button class="btn ${n === days ? 'btn-primary' : 'btn-ghost'} btn-sm" data-fn-days="${n}">近 ${n} 天</button>`).join('') + '</span>';
+
+      // 四段漏斗条：宽度按「人数（UV）」相对第一段缩放，缺人数的段（动手去用）用次数占位说明。
+      const uvBase = (steps[0] && steps[0].uv) || 1;
+      const tone = ['#3b6ef5', '#6a5ae0', '#c2579c', '#e08a2e'];
+      const bars = steps.map((s, i) => {
+        const val = s.uv != null ? s.uv : s.pv;
+        const isUv = s.uv != null;
+        const w = val ? Math.max(4, Math.min(100, Math.round(val / uvBase * 100))) : 0;
+        let sub = '';
+        if (s.key === 'work' && s.extra) sub = `覆盖 ${num(s.extra.works)} 件作品`;
+        if (s.key === 'click' && s.extra) sub = `访问 ${num(s.extra.visit)} · 下载 ${num(s.extra.download)} · 扫码 ${num(s.extra.scan)} · 覆盖 ${num(s.extra.works)} 件`;
+        return `<div class="fn-row">
+          <div class="fn-label"><b>${i + 1}. ${esc(s.label)}</b><span>${isUv ? '人数' : '次数'}</span></div>
+          <div class="fn-track"><div class="fn-fill" style="width:${w}%;background:${tone[i]}"></div></div>
+          <div class="fn-val"><b>${num(val)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</div>
+        </div>`;
+      }).join('');
+
+      panel.innerHTML = `
+        <div class="panel-head"><h3>转化漏斗<span class="tr-desc">站点浏览 → 作品浏览 → 动手去用 → 回头再来</span></h3>${range}</div>
+        <div class="fn-note">口径说明：站里没有会话 ID，各段按身份 / IP 去重；「动手去用」记的是按钮点击次数（同一人多次会累计），没有可靠人数。段与段之间<b>不是同一批访客的严格前后流转</b>，下面是规模对照，不是精确转化率。数据从 2026-12-07 起逐日累积。</div>
+        <div class="fn-wrap">${bars}</div>
+        <div class="stats" style="margin-top:14px">
+          <div class="stat-tile"><b>${pct(r.browsePerSiteUv)}</b><span>人均看了作品（作品访客 ÷ 站点访客）</span></div>
+          <div class="stat-tile"><b>${pct(r.clickPerWorkPv)}</b><span>看了去用比（点击次数 ÷ 作品浏览）</span></div>
+          <div class="stat-tile"><b>${pct(r.returnRate)}</b><span>回头率（跨天再来的人 ÷ 站点访客）</span></div>
+        </div>
+        <div class="fn-note" style="margin-top:12px">三个比率分子分母来自不同去重口径，只作趋势对照；想看「谁在搜什么、搜完点没点」用左边「行为流水」，那边有近似的逐人归因。</div>`;
+
+      panel.querySelectorAll('[data-fn-days]').forEach(b => b.onclick = () => {
+        const n = Number(b.dataset.fnDays) || 7;
+        if (n === fnDays) return;
+        fnDays = n;
+        loadFunnel();
       });
     }
 
@@ -7043,13 +7501,14 @@
       // 与前台一致：只有选了「小程序」才显示二维码字段
       const needQr = allTypes.includes('小程序');
       $('adminQrField').style.display = needQr ? 'block' : 'none';
-      // Web 形态的「网站地址」就是作品入口，新建时官网字段纯属重复 → 默认藏起来。
-      // 但老作品 / 一键回填已经存了 site 的话必须露出来，否则站长也删不掉那条多出来的「官网」按钮。
+      // 2026-12-08 与前台同口径：只有「网站」一种形态时，网站地址就是官网，官网字段整块收起
+      // （含老作品那条提示）；多形态 / 非 Web 形态仍可能有独立主页，保留给站长填。
+      const webOnly = allTypes.length === 1 && allTypes[0] === 'Web';
       const hasSiteValue = !!String(workForm.site.value || '').trim();
       const siteField = $('adminSiteField');
-      if (siteField) siteField.style.display = allTypes.includes('Web') && !hasSiteValue ? 'none' : 'block';
+      if (siteField) siteField.style.display = webOnly ? 'none' : 'block';
       const siteNote = $('adminSiteNote');
-      if (siteNote) siteNote.style.display = allTypes.includes('Web') && hasSiteValue ? 'block' : 'none';
+      if (siteNote) siteNote.style.display = !webOnly && allTypes.includes('Web') && hasSiteValue ? 'block' : 'none';
       $('adminLinkLabel').style.display = types.length ? 'block' : 'none';
       const prev = adminPendingLinkValues || adminCollectLinks();
       adminPendingLinkValues = null;
@@ -8294,8 +8753,16 @@
       if (w) {
         adminFillTitle(w);
         workForm.author.value = w.author || '';
-        $('pubTimeInput').value = isoToLocalInput(w.createdAt);   // 编辑回填当前发布时间，清空则不变
-        // 官网先回填再设形态：adminRenderLinkInputs 靠 site 有没有值决定 Web 作品是否露出官网框
+        // 2026-12-07：定时作品的 createdAt 按统一口径写成「到点上架时刻」（未来时间），
+        // 不能回填进这个只允许过去时间的「自定义发布时间」框，否则一保存就被服务端打回
+        // 「发布时间不能晚于现在」。定时未上架时这里留空 = 不动上架时间，publishAt 闸门照旧。
+        const schedPendingEdit = !!(w && w.scheduledPending && w.publishAt);
+        $('pubTimeInput').value = schedPendingEdit ? '' : isoToLocalInput(w.createdAt);   // 编辑回填当前发布时间，清空则不变
+        const pubHintEdit = $('pubTimeHint');
+        if (pubHintEdit) pubHintEdit.innerHTML = schedPendingEdit
+          ? '这件作品是定时发布，将于 <b>' + esc(new Date(w.publishAt).toLocaleString('zh-CN')) + '</b> 自动上线；上架时间由定时决定，这里不用填，留空即可。'
+          : '留空 = 现在发布。填一个过去的时间，作品会排在那个时间的位置，不会顶到「最近的作品」最前面，「刚发布 12 小时内可买首页推荐位」的提醒也会失效。编辑时这里显示当前发布时间，清空则保持不变。';
+        // 官网值照旧回填（2026-12-08：显隐改按形态判定，老作品已存的官网不静默清掉）
         workForm.site.value = w.site || ''; // 官网回填
         adminSetTypes(w.types && w.types.length ? w.types : [w.type || '网站']);
         workForm.status.value = w.status || 'approved';
@@ -8666,10 +9133,15 @@
         // 站长手切的「日影 / mac活动追踪器-31天免试用」这类英文介绍再也不用猜。
         fd.set('title', adminWorkTitle());
         applyPaidToForm(fd);
-        // 自定义发布时间：留空就不传（新建=现在发布，编辑=保持不变）
+        // 自定义发布时间：留空就不传（新建=现在发布，编辑=保持不变）。
+        // 2026-12-07 双保险：定时作品的上架时刻是未来时间，绝不能从这里回传当 customCreatedAt
+        // （服务端只收过去时间）。即便缓存里还留着旧回填值，也在前端先拦掉，别再让用户撞报错。
         const pubTimeVal = String(fd.get('pubTime') || '').trim();
         fd.delete('pubTime');
-        if (pubTimeVal) fd.set('customCreatedAt', pubTimeVal);
+        const pubTimeW = editingId ? WORK_CACHE[editingId] : null;
+        if (pubTimeVal && !(pubTimeW && pubTimeW.scheduledPending && pubTimeW.publishAt)) {
+          fd.set('customCreatedAt', pubTimeVal);
+        }
         // 展示阶段：完成度 / 预计上线只在「还在做」时有意义，其余阶段一律不传
         // （否则改回「已上线」时会把上一次的 40% 之类留着，详情页会多出一行没用的进度）
         fd.set('stage', stageNow);
@@ -8861,23 +9333,57 @@
       });
     }
 
-    // 「操作」菜单默认向下展开。这行贴着屏幕底部时下面放不下，菜单会顶出视口 →
-    // 先试着翻到按钮上方，再按可用高度限高（超了菜单自己滚动），保证整条菜单看得见。
+    // 「操作」菜单：优先在按钮下方完整展开；下方放不下时改成视口浮层贴到按钮旁边，
+    // 跟表头（以及右上角的「展示列」）错开。2026-12-08：原来向上翻会被限高成两三项、
+    // 还盖住表头，站长截图里只能看到「指定账号 / 合并」，其余操作要滚半天。
+    // 菜单项一个不删，只有真超视口时才在菜单内部滚动。
     function fitMoreMenu(wrap) {
       const menu = wrap.querySelector('.more-menu');
       if (!menu) return;
-      const prev = menu.style.display;
+      const btnEl = wrap.querySelector('.btn');
+      const r = btnEl.getBoundingClientRect();
+      const vw = window.innerWidth, vh = window.innerHeight;
+      const pad = 12, belowGap = 6;
+      // 量自然高度：去掉上一次的限高，挪到视口角落量，避免读到上次滚动后的尺寸
+      menu.classList.add('floating');
       menu.classList.remove('up');
-      menu.style.maxHeight = '';
-      menu.style.display = 'flex';               // hover 展开前读不到高度，先量一次
-      const h = menu.offsetHeight;
-      menu.style.display = prev;
-      const btn = wrap.querySelector('.btn').getBoundingClientRect();
-      const below = window.innerHeight - btn.bottom - 12;   // 向下可用
-      const above = btn.top - 12;                            // 向上可用
-      if (h <= below) return;
-      if (above > below) menu.classList.add('up');
-      menu.style.maxHeight = Math.max(140, Math.min(h, above > below ? above : below)) + 'px';
+      menu.style.maxHeight = 'none';
+      menu.style.left = '0px';
+      menu.style.top = '0px';
+      menu.style.display = 'flex';
+      menu.style.visibility = 'hidden';
+      const h = menu.offsetHeight, w = menu.offsetWidth;
+      menu.style.visibility = '';
+      menu.style.display = '';
+      const thead = wrap.closest('table') && wrap.closest('table').querySelector('thead');
+      const headerBottom = thead ? thead.getBoundingClientRect().bottom : 0;
+      let left, top, maxH;
+      if (vh - r.bottom - belowGap - pad >= h) {
+        // 下方够：保持原来的「按钮下方、右边缘对齐」视觉
+        left = Math.max(pad, Math.min(r.right - w, vw - w - pad));
+        top = r.bottom + belowGap;
+        maxH = h;
+      } else {
+        // 下方不够：左右两侧哪边宽就贴哪边；菜单与表头错开，不盖「展示列」
+        const roomLeft = r.left - pad, roomRight = vw - r.right - pad;
+        const sideLeft = roomLeft >= roomRight;
+        const sideRoom = sideLeft ? roomLeft : roomRight;
+        if (sideRoom >= Math.min(w, 150)) {
+          left = sideLeft ? Math.max(pad, r.left - w) : Math.min(r.right, vw - w - pad);
+          const minTop = Math.max(pad, headerBottom + 6);
+          // 不硬撑 140px：视口真放不下时宁可菜单内部滚动，也不能顶出屏幕
+          maxH = Math.min(h, Math.max(80, vh - minTop - pad));
+          top = Math.max(minTop, Math.min(r.top + r.height / 2 - maxH / 2, vh - maxH - pad));
+        } else {
+          // 窄屏两侧都没位置：回退到按钮上方，按上方可用高度限高
+          left = Math.max(pad, Math.min(r.right - w, vw - w - pad));
+          maxH = Math.min(h, Math.max(80, r.top - pad));
+          top = Math.max(pad, r.top - maxH);
+        }
+      }
+      menu.style.left = left + 'px';
+      menu.style.top = top + 'px';
+      menu.style.maxHeight = maxH + 'px';
     }
     // hover 展开走 CSS，这里补定位（只在真正进入 .act-more 时算一次）
     panel.addEventListener('mouseover', e => {
@@ -8885,6 +9391,18 @@
       if (!wrap || wrap.contains(e.relatedTarget)) return;
       fitMoreMenu(wrap);
     });
+    // 浮层是 fixed，页面一滚按钮就跑了：滚动/改窗口大小时跟着重算（rAF 限频）
+    let moreFitRaf = 0;
+    const refitOpenMoreMenu = () => {
+      if (moreFitRaf) return;
+      moreFitRaf = requestAnimationFrame(() => {
+        moreFitRaf = 0;
+        const wrap = panel.querySelector('.act-more.open') || panel.querySelector('.act-more:hover');
+        if (wrap) fitMoreMenu(wrap);
+      });
+    };
+    window.addEventListener('scroll', refitOpenMoreMenu, true);
+    window.addEventListener('resize', refitOpenMoreMenu);
 
     panel.addEventListener('click', async e => {
       if (e.target.id === 'newWorkBtn') { openEditor(null); return; }
@@ -10646,7 +11164,22 @@
     // 同一位置挂多支时前台按这里的顺序轮流播放。
     let AD_SLOTS = [], AD_LIST = [], AD_EDIT = null, AD_IMG_REMOVED = false;
     let AD_GATE = {};   // 各广告位「每人每天最多展示几次」，后端可在 data/ad-gate.json 调（0 = 不限制）
-    let FB_STATS = { badges: [], daily: [] }; // 页脚两枚固定徽章（新趣集/CakeGrowth）的曝光点击统计
+    let FB_STATS = { badges: [], daily: [] }; // 页脚三枚固定徽章（新趣集/Product Hunt/CakeGrowth）的曝光点击统计
+
+    // 2026-12-08 站长：推广看板只看曝光/点击，不区分谁投的。
+    // 三枚固定徽章不是灯火投放单，原来只在「广告位」页单列一本账；这里把它们的曝光/点击并进
+    // 推广位统计表与合计。UV 按徽章相加（同一人点两枚会算两次），跟投放单逐单相加的口径一致。
+    function fbPromoSums() {
+      const badges = (FB_STATS && FB_STATS.badges) || [];
+      return badges.reduce((a, b) => {
+        const t = b.total || {};
+        a.impPv += Number(t.impPv) || 0;
+        a.impUv += Number(t.impUv) || 0;
+        a.clkPv += Number(t.clkPv) || 0;
+        a.clkUv += Number(t.clkUv) || 0;
+        return a;
+      }, { impPv: 0, impUv: 0, clkPv: 0, clkUv: 0 });
+    }
 
     const notifyAds = () => {
       try { if (notifyCh) notifyCh.postMessage('ads-changed'); } catch { /* ignore */ }
@@ -10768,8 +11301,8 @@
     // 作者用灯火买的曝光位（首页顶部、第一格、详情、榜单等）不受这里的限制。
     // 推荐位同屏条数：灯火兑换位各展示面一次最多同屏几条，后台可配（data/ad-display.json）
     // 2026-12-01 rank 拆分后键沿用旧名：rankTop=星梦榜页头通栏 / rankSide=星梦榜右栏 / barSide=酒馆右栏 /
-    // crSide=书架右栏 / detailSide=详情右栏 / barPostSide=酒馆帖子右栏（新）
-    let AD_DISPLAY = { rankTop: 4, rankSide: 3, barSide: 2, crSide: 3, detailSide: 3, barPostSide: 2 };
+    // crSide=书架右栏 / detailSide=详情右栏 / barPostSide=酒馆帖子右栏（新）/ starsSide=每日之星右栏（2026-12-07 新）
+    let AD_DISPLAY = { rankTop: 4, rankSide: 3, barSide: 2, crSide: 3, detailSide: 3, barPostSide: 2, starsSide: 3 };
 
     function adDisplayBoxHtml() {
       const row = (key, label, tip) => `<label style="display:inline-flex;align-items:center;gap:8px;font-size:13px">
@@ -10783,7 +11316,7 @@
           <div class="grow">
             <div class="ad-group-name">推荐位同屏条数<span class="tag">灯火兑换</span>
               <button class="btn btn-primary btn-sm" data-addispsave style="margin-left:12px">保存</button></div>
-            <div class="ad-group-where">作者用灯火投的「推荐」在榜单 / 酒馆 / 造梦者书架 / 作品详情页 / 酒馆帖子页一次最多同屏几条（同屏的每条都真实计费曝光）。改完保存即生效，不用重启。右栏窄，条数太大标题会被挤碎，建议 ≤4。</div>
+            <div class="ad-group-where">作者用灯火投的「推荐」在榜单 / 酒馆 / 造梦者书架 / 作品详情页 / 酒馆帖子页 / 每日之星档案页一次最多同屏几条（同屏的每条都真实计费曝光）。改完保存即生效，不用重启。右栏窄，条数太大标题会被挤碎，建议 ≤4。</div>
           </div>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:12px 26px;padding:2px 18px 16px">
@@ -10793,6 +11326,7 @@
           ${row('crSide', '造梦者书架右栏竖排', '造梦者书架页 PC 右栏的竖排卡列')}
           ${row('detailSide', '作品详情右栏竖排', '作品详情页右栏的自荐位，窄栏竖排；2026-11-29 起默认 3 条')}
           ${row('barPostSide', '酒馆帖子右栏竖排', '酒馆帖子详情页右栏（2026-12-01 新位），窄栏竖排')}
+          ${row('starsSide', '每日之星右栏竖排', '每日之星档案页 /stars 右栏自荐卡（2026-12-07 新位），窄栏竖排')}
         </div>
       </div>`;
     }
@@ -10840,7 +11374,7 @@
       </div>`;
     }
 
-    // 页脚两枚固定徽章单独统计：它们不进灯火投放单，也不在广告位里挂广告，
+    // 页脚三枚固定徽章单独统计（2026-12-08 补 Product Hunt）：不进灯火投放单，也不在广告位里挂广告，
     // 但站长要能看到各自带来的曝光/点击，所以在这里单列一张卡。
     function footerBadgeStatsHtml() {
       const badges = FB_STATS.badges || [];
@@ -10868,7 +11402,7 @@
       return `<div class="card" style="padding:14px 18px;margin:14px 0">
         <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:10px">
           <b style="font-size:14px">页脚固定徽章 · 曝光/点击</b>
-          <span style="font-size:11px;color:#9aa0b4">新趣集 / CakeGrowth · 与灯火投放单分开统计</span>
+          <span style="font-size:11px;color:#9aa0b4">新趣集 / Product Hunt / CakeGrowth · 这里看逐枚明细，曝光 / 点击已并进「推荐效果」「产品推荐」的推广统计</span>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:10px">${cards || '<div style="color:#9aa0b4;font-size:12px">还没有统计数据</div>'}</div>
         ${rows ? `<table style="width:100%;margin-top:10px;border-collapse:collapse;font-size:11px">
@@ -11147,7 +11681,7 @@
         }
         if (t.hasAttribute('data-addispsave')) {
           const next = {};
-          ['rankTop', 'rankSide', 'barSide', 'crSide', 'detailSide', 'barPostSide'].forEach(k => {
+          ['rankTop', 'rankSide', 'barSide', 'crSide', 'detailSide', 'barPostSide', 'starsSide'].forEach(k => {
             next[k] = Number(panel.querySelector(`[data-addisp="${k}"]`) && panel.querySelector(`[data-addisp="${k}"]`).value);
           });
           for (const k of Object.keys(next)) {
@@ -11161,7 +11695,7 @@
             });
             AD_DISPLAY = (data && data.display) || AD_DISPLAY;
             notifyAds();
-            toast('已保存：榜单通栏 ' + AD_DISPLAY.rankTop + ' 条 · 榜单右栏 ' + AD_DISPLAY.rankSide + ' 条 · 酒馆右栏 ' + AD_DISPLAY.barSide + ' 条 · 书架右栏 ' + AD_DISPLAY.crSide + ' 条 · 详情右栏 ' + AD_DISPLAY.detailSide + ' 条 · 帖子右栏 ' + AD_DISPLAY.barPostSide + ' 条');
+            toast('已保存：榜单通栏 ' + AD_DISPLAY.rankTop + ' 条 · 榜单右栏 ' + AD_DISPLAY.rankSide + ' 条 · 酒馆右栏 ' + AD_DISPLAY.barSide + ' 条 · 书架右栏 ' + AD_DISPLAY.crSide + ' 条 · 详情右栏 ' + AD_DISPLAY.detailSide + ' 条 · 帖子右栏 ' + AD_DISPLAY.barPostSide + ' 条 · 每日之星右栏 ' + AD_DISPLAY.starsSide + ' 条');
           } finally { t.disabled = false; }
         }
         if (t.dataset.adgatesave) {
@@ -11436,12 +11970,15 @@
       try {
         // 订单数据走 redeem-overview（买家 / 作品 / 进度 / 消耗都算好了），
         // 再拿一份 ads 判断每单「当前是否被暂停展示」——两边按 adId 对得上。
-        const [ov, adData, disp, price] = await Promise.all([
+        // 页脚固定徽章的曝光/点击也并进这一页的推广位统计（站长 12-08 口径）
+        const [ov, adData, disp, price, fb] = await Promise.all([
           api('/api/admin/redeem-overview?days=0'),
           api('/api/admin/ads'),
           api('/api/admin/ad-display'),
-          api('/api/admin/promo-price')
+          api('/api/admin/promo-price'),
+          api('/api/admin/footer-badge-stats')
         ]);
+        FB_STATS = fb || { badges: [], daily: [] };
         pmOrders = Array.isArray(ov.orders) ? ov.orders : [];
         pmTotals = ov.totals || {};
         pmSlots = Array.isArray(ov.slots) ? ov.slots : [];
@@ -11470,6 +12007,7 @@
       const lamp = n => nf(n) + ' 盏';
       const pct = n => (Number(n) || 0).toFixed(1) + '%';
       const sub = t => `<span class="pm-sk">${t}</span>`;
+      const fb = fbPromoSums();
       const rows = pmSlots.map(s => `<tr class="${s.offSale ? 'is-off' : ''}">
         <td><b>${esc(s.name)}</b>${sub(esc(s.key) + ' · ' + (s.platform === 'mini' ? '小程序' : '网页') + (s.offSale ? ' · 停售' : ''))}</td>
         <td>${nf(s.orders)}${sub(nf(s.active) + ' 在投 / ' + nf(s.queued) + ' 排队')}</td>
@@ -11488,20 +12026,31 @@
         <td>${nf(s.closePv)}${sub(nf(s.closeUv) + ' 人')}</td>
         <td>${nf(s.d7pv)}</td>
         <td>${nf(s.d7clk)}</td>
-      </tr>`).join('');
+      </tr>`).join('')
+        // 站长 12-08：固定徽章的曝光/点击也进这张表，没有投放单/消耗的列留「—」
+        + ((fb.impPv || fb.clkPv) ? `<tr>
+        <td><b>页脚固定徽章（合作方）</b>${sub('新趣集 / Product Hunt / CakeGrowth')}</td>
+        <td>—</td><td>—</td>
+        <td>${nf(fb.impPv)}</td><td><b>${nf(fb.impUv)}</b></td><td>—</td>
+        <td>${nf(fb.clkPv)}</td><td>${nf(fb.clkUv)}</td>
+        <td>${pct(fb.impPv ? fb.clkPv / fb.impPv * 100 : 0)}</td>
+        <td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td>
+      </tr>` : '');
       const t = k => pmSlots.reduce((n, s) => n + (Number(s[k]) || 0), 0);
+      const pvSum = t('pv') + fb.impPv, uvSum = t('uv') + fb.impUv;
+      const clkSum = t('clicks') + fb.clkPv, clkUvSum = t('clickUv') + fb.clkUv;
       const total = `<tr class="rd-total-row">
-        <td>合计<span class="rd-total-sub">${pmSlots.length} 个推广位 · UV 为逐位相加</span></td>
+        <td>合计<span class="rd-total-sub">${pmSlots.length} 个推广位 + 页脚固定徽章 · UV 为逐位相加</span></td>
         <td>${nf(t('orders'))}</td><td>—</td>
-        <td>${nf(t('pv'))}</td><td>${nf(t('uv'))}</td><td>${nf(t('todayPv'))}</td>
-        <td>${nf(t('clicks'))}</td><td>${nf(t('clickUv'))}</td>
-        <td>${pct(t('pv') ? t('clicks') / t('pv') * 100 : 0)}</td>
+        <td>${nf(pvSum)}</td><td>${nf(uvSum)}</td><td>${nf(t('todayPv'))}</td>
+        <td>${nf(clkSum)}</td><td>${nf(clkUvSum)}</td>
+        <td>${pct(pvSum ? clkSum / pvSum * 100 : 0)}</td>
         <td>${nf(t('used'))}</td><td>${nf(t('clickUsed'))}</td>
         <td>${lamp(t('spent'))}</td><td>${lamp(t('refunded'))}</td><td>${lamp(t('pending'))}</td>
         <td>${nf(t('closePv'))}</td><td>${nf(t('d7pv'))}</td><td>${nf(t('d7clk'))}</td>
       </tr>`;
       return `<div class="promo-src pm-slot-stats">
-        <div class="pm-bar"><h4 style="margin:0">各推广位数据<span>每个位一行 · 累计口径，今日 / 近 7 天为快照 · 看的人＝按访客去重的 UV</span></h4></div>
+        <div class="pm-bar"><h4 style="margin:0">各推广位数据<span>每个位一行 · 含站长代投与新趣集 / Product Hunt / CakeGrowth 固定徽章的曝光点击 · 累计口径，今日 / 近 7 天为快照 · 看的人＝按访客去重的 UV</span></h4></div>
         <div class="rd-scroll"><table class="rd-table pm-slot-table">
           <thead><tr>
             <th>推广位</th><th>投放单</th><th>投放人</th>
@@ -11521,6 +12070,9 @@
       const lamp = n => nf(n) + ' 盏';
       const pct = n => (Number(n) || 0).toFixed(1) + '%';
       const tile = (v, label) => `<div class="stat-tile"><b>${v}</b><span>${label}</span></div>`;
+      const fb = fbPromoSums();
+      const pmPvAll = (Number(pmTotals.pv) || 0) + fb.impPv;
+      const pmClicksAll = (Number(pmTotals.clicks) || 0) + fb.clkPv;
 
       const pausedN = pmOrders.filter(pmPausedOf).length;
       const activeN = pmOrders.filter(o => o.status === 'active' && !pmPausedOf(o)).length;
@@ -11569,6 +12121,7 @@
           <b>平级</b>＝不分买家 / 代投，全池随机；<b>优先站长</b>＝代投先占位，买家单等代投撤下 / 到期。
           单条代投在「＋ 站长代投」弹窗里各自选（让位买家单 / 齐平随机 / 优先这条，默认让位买家单），单条设过就按单条的来；投出去以后在列表里那枚标签上直接点也能改（只在投 / 排队中的单，改完立即生效，不用撤了重挂）。
           只决定「挑哪条」，不动扣费和期限：没被挑中的单不扣额度、投放天数照走。<br />
+          <b>统计口径（12-08 站长）</b>：上面数字与「各推广位数据」已把站长代投单、页脚三枚固定徽章的曝光 / 点击一并算进来，只看效果不区分投放人；徽章没有投放单和灯火消耗，所以不进单数 / 消耗列。<br />
           想看走势和点击率排行去「推荐效果」页。
         </div>
         ${adDisplayBoxHtml()}
@@ -11581,10 +12134,10 @@
           ${tile(nf(doneN), '已结束')}
           ${tile(lamp(pmTotals.spent), '实际消耗')}
           ${tile(lamp(pmTotals.refunded), '已退回')}
-          ${tile(nf(pmTotals.pv), '展示 PV')}
+          ${tile(nf(pmPvAll), '展示 PV')}
           ${tile(nf(pmTotals.used), '计费曝光')}
-          ${tile(nf(pmTotals.clicks), '点击')}
-          ${tile(pct(pmTotals.ctr), '点击率')}
+          ${tile(nf(pmClicksAll), '点击')}
+          ${tile(pct(pmPvAll ? pmClicksAll / pmPvAll * 100 : 0), '点击率')}
         </div>
         ${pmSlotStatsHtml()}
         <div class="promo-src" style="padding:0;overflow:hidden">
@@ -11707,13 +12260,13 @@
             <span title="作品半张卡滚进屏幕就算一次，同一个人反复看到也照记（含不扣钱的重复展示）">展示 <b>${nf(o.pv)}</b></span>
             <span title="独立访客：登录按账号、未登录按本机">UV <b>${nf(o.uv)}</b></span>
             ${isClickPack
-                ? `<span class="rd-strong" title="纯点击包没有曝光额度，这里看扣掉的点击次数 = 已消耗 ÷ 单价">计费点击 <b data-pmv="clickUsed">${nf(o.clickUsed)}</b></span>`
-                : `<span class="rd-strong" title="这一单至今真正扣掉额度的次数（同一访客 24 小时只算 1 次）＝ 已消耗 ÷ 单价">计费曝光 <b data-pmv="used">${nf(o.used)}</b></span>`}
+                ? `<span class="rd-strong" title="按访客去重（60 秒内只算一次）的有效点击次数；真实扣费单等于扣掉的点击额度，代投单只统计不扣灯火">计费点击 <b data-pmv="clickUsed">${nf(o.clickUsed)}</b></span>`
+                : `<span class="rd-strong" title="按访客去重（同一人 24 小时只算一次）的有效曝光次数；真实扣费单等于扣掉的曝光额度，代投单只统计不扣灯火">计费曝光 <b data-pmv="used">${nf(o.used)}</b></span>`}
             <span>点击 <b>${nf(o.clicks)}</b></span>
             <span title="点击 ÷ 展示人次，和前台「投放效果榜」同分母">点击率 <b>${pct(o.ctr)}</b></span>
             <span title="点 × 主动关掉这条广告的人数 / 次数，2026-11-04 起记录（更早的关闭只存在访客浏览器里，无从补记）；关掉后 90 天内不再给这个人看">关闭 <b>${nf(o.closeUv)}</b> 人 / ${nf(o.closePv)} 次</span>
             ${comp
-              ? '<span title="代投单没有灯火往来">不计费</span>'
+              ? '<span title="曝光/点击按同一去重口径计入报表，只是没有灯火往来">不计费</span>'
               : `<span title="计费曝光 × 锁价 + 计费点击 × 锁价，只算已经用掉的部分">已消耗 <b data-pmv="spent">${lamp(o.spent)}</b></span>
             ${o.refunded ? `<span title="撤下 / 到期按原价退回的灯火">已退 <b>${lamp(o.refunded)}</b></span>` : ''}
             <span>还剩 <b data-pmv="left">${nf(leftN)}</b> ${isClickPack ? '次点击' : '次曝光'}</span>`}
@@ -13597,6 +14150,115 @@
       }
     }
 
+    // ---- 全站置顶横幅（2026-12-07）----
+    // 独立于站头、置顶在最顶端的全站通栏：登录/游客都可见，关过的按 key 记在本机。
+    // 和「游客公告条」是两套：那个在内容区只给游客，这条在最顶端所有人都看。
+    async function loadTopBanner() {
+      panel.innerHTML = `
+        <div class="panel">
+          <div class="panel-hd"><h2>置顶横幅 · 全站通栏</h2></div>
+          <div class="panel-bd">
+            <div class="hint" style="margin-bottom:14px">
+              独立于导航、置顶在页面最顶端的通栏横幅，<b>登录用户和游客都能看到</b>，出现在本站所有页面（含勋章/公众号等独立页）。
+              访客点右侧 ✕ 会先弹确认，点「确认关闭」后这条按 key 记在他本机 30 天，30 天内不再展示、到期自动恢复；改了 key 就是一条新横幅，会重新出现。
+              曝光/点击自动记录：曝光按「访客出口 IP + 当天」去重（人数，刷新不重复计），点击按次记（次数）。2026-12-08 起补点击 UV：曝光本来就是人数，点击这栏同时显示「多少人 / 多少次」，人数按「出口 IP + 当天」去重（跨天再来算新的人）。历史没留点击人明细，老横幅只显示次数不回补；点击率仍是点击次数 ÷ 曝光人数，口径不变。
+              勾上「点过按钮就不再展示」后，访客点一下右侧按钮就在他本机按 key 记成已看过，之后全站都不再挂这条（默认不勾，行为和以前一样：只有点 ✕ 确认关闭才 30 天不显示）。
+              页面上是<b>排在最前面的那条</b>（下架它才会露出下一条），多条请按上架顺序摆放。
+            </div>
+            <div class="row" style="flex-wrap:wrap;gap:10px;align-items:flex-end">
+              <label style="display:flex;flex-direction:column;gap:4px;width:120px"><span>徽章（左标签）</span><input id="tbBadge" maxlength="12" placeholder="如：新功能" /></label>
+              <label style="display:flex;flex-direction:column;gap:4px;flex:1;min-width:200px"><span>标题（加粗）</span><input id="tbTitle" maxlength="80" placeholder="如：「昨日之星」上线了" /></label>
+              <label style="display:flex;flex-direction:column;gap:4px;width:140px"><span>按钮文案</span><input id="tbCta" maxlength="12" placeholder="去看看" /></label>
+            </div>
+            <div class="row" style="flex-wrap:wrap;gap:10px;align-items:flex-end;margin-top:10px">
+              <label style="display:flex;flex-direction:column;gap:4px;flex:1;min-width:220px"><span>描述（手机上隐藏）</span><input id="tbText" maxlength="200" placeholder="一句话说清楚" /></label>
+              <label style="display:flex;flex-direction:column;gap:4px;flex:1;min-width:200px"><span>跳转链接</span><input id="tbLink" maxlength="200" placeholder="/stars 或 https://…" /></label>
+              <label style="display:flex;flex-direction:column;gap:4px;width:150px"><span>key（换条用）</span><input id="tbKey" maxlength="60" placeholder="留空自动生成" /></label>
+            </div>
+            <div style="margin-top:14px;display:flex;gap:14px;align-items:center;flex-wrap:wrap">
+              <!-- 2026-12-08：点过即隐藏（默认关）。开启后访客点了按钮就当他「看过了」，这条 key 以后不再挂给他。 -->
+              <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer">
+                <input type="checkbox" id="tbHideAfterClick" style="width:auto;margin:0" />
+                点过按钮就不再展示（换 key 才恢复）
+              </label>
+            </div>
+            <div style="margin-top:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+              <button class="btn btn-primary" id="tbSave">挂上 / 更新</button>
+              <span class="hint" style="margin:0">同 key 再发 = 更新文案并重新置顶；要让刚关掉的人马上再看到，换个 key（30 天后原 key 也会自动恢复）。</span>
+            </div>
+            <div id="tbList" style="margin-top:18px"></div>
+          </div>
+        </div>`;
+      const listBox = $('tbList');
+      async function renderList() {
+        try {
+          const r = await api('/api/admin/top-banner');
+          const items = r.items || [];
+          if (!items.length) { listBox.innerHTML = '<div class="hint">当前没有置顶横幅。</div>'; return; }
+          listBox.innerHTML = '<div class="hint" style="margin:0 0 8px">已挂 ' + items.length + ' 条（排在前面的先显示）：</div>' +
+            items.map((n, i) => {
+              const st = n.stats || {}, vw = st.views || 0, ck = st.clicks || 0;
+              // 点击 UV/PV（2026-12-08）：人数按 IP+当天去重，次数按打点记。老记录没有新字段就只显示次数。
+              const hasClickUv = st.clickUv != null;
+              const expo = vw.toLocaleString() + ' 人';
+              const click = (hasClickUv ? Number(st.clickUv).toLocaleString() + ' 人 / ' : '') + ck.toLocaleString() + ' 次';
+              const rate = vw > 0 ? (ck / vw * 100).toFixed(1) + '%' : '—';
+              return `
+              <div class="row" style="align-items:center;${n.active === false ? 'opacity:.55' : ''}">
+                <div class="row-main">
+                  <div class="row-title">${i + 1}. ${esc(n.badge || '')} ${esc(n.title || '(无标题)')}${n.active === false ? ' <span class="tag bad">未启用</span>' : ''}</div>
+                  <div class="row-meta">${esc(n.text || '')}</div>
+                  <div class="row-meta">${n.cta ? '按钮「' + esc(n.cta) + '」· ' : ''}${n.link ? '链接 ' + esc(n.link) + ' · ' : ''}key: ${esc(n.key || '')}${n.hideAfterClick ? ' · <span class="tag">点过即隐藏</span>' : ''}</div>
+                  <div class="row-meta"><b>曝光 ${expo} · 点击 ${click} · 点击率 ${rate}</b>${st.updatedAt ? '（最近一次 ' + esc(st.updatedAt.slice(0, 16).replace('T', ' ')) + '）' : ''}</div>
+                </div>
+                <div class="row-actions">
+                  <button class="btn btn-ghost btn-sm" data-tb-edit="${esc(n.key || '')}">填回表单</button>
+                  <button class="btn btn-ghost btn-sm" data-tb-del="${esc(n.key || '')}">下架</button>
+                </div>
+              </div>`;
+            }).join('');
+          listBox.querySelectorAll('[data-tb-edit]').forEach(btn => {
+            btn.onclick = () => {
+              const n = items.find(x => x.key === btn.dataset.tbEdit);
+              if (!n) return;
+              $('tbBadge').value = n.badge || ''; $('tbTitle').value = n.title || '';
+              $('tbText').value = n.text || ''; $('tbCta').value = n.cta || '';
+              $('tbLink').value = n.link || ''; $('tbKey').value = n.key || '';
+              $('tbHideAfterClick').checked = !!n.hideAfterClick;
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+              toast('已填回表单，改完点「挂上 / 更新」');
+            };
+          });
+          listBox.querySelectorAll('[data-tb-del]').forEach(btn => {
+            btn.onclick = async () => {
+              if (!confirm('下架这条置顶横幅？全站页面立刻不再展示。')) return;
+              try {
+                await api('/api/admin/top-banner/' + encodeURIComponent(btn.dataset.tbDel), { method: 'DELETE' });
+                toast('已下架'); renderList();
+              } catch (err) { toast(err.message); }
+            };
+          });
+        } catch { listBox.innerHTML = '<div class="hint">横幅列表加载失败。</div>'; }
+      }
+      $('tbSave').onclick = async () => {
+        const body = {
+          key: $('tbKey').value.trim(), badge: $('tbBadge').value.trim(),
+          title: $('tbTitle').value.trim(), text: $('tbText').value.trim(),
+          cta: $('tbCta').value.trim() || '去看看', link: $('tbLink').value.trim(), active: true,
+          hideAfterClick: !!$('tbHideAfterClick').checked
+        };
+        try {
+          const r = await api('/api/admin/top-banner', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+          });
+          toast('已挂上：' + (r.item && r.item.title || '新横幅'));
+          $('tbKey').value = r.item && r.item.key || body.key;
+          renderList();
+        } catch (err) { toast(err.message); }
+      };
+      renderList();
+    }
+
     // ---- 定时消息：排一条站内消息，到点自动发（一次 / 每天 / 每周 / 每月，五个栏目全开）----
     const SM_CATS = [
       ['system', '系统公告'], ['points', '灯火'], ['promo', '营销'], ['ad', '投放'], ['msg', '消息']
@@ -14282,7 +14944,7 @@
 
     // ---- 本周精选（2026-11-17）----
     // 出榜口径：分数前 N（N 站长可调 4~60）＋ 站长增补（不占分数名额）－ 站长移出（由分数顺位递补）；
-    // 展示顺序每天随机洗牌、当天固定，站长增补的同样参与洗牌、不排前面。
+    // 展示位每天随机轮换、当天固定（精选是曝光位不是成绩单，名次看日榜 / 新作7日榜），站长增补的同样参与、不排前面。
     // 写操作仅站长：服务端 adminIsOwner 拦，名单管理员这里只读。
     let __feat = null;
     let __featLastQ = '';   // 增补框的搜索词：增补/撤销成功后面板整体重画，记住它重画完自动补一次搜索
@@ -14376,7 +15038,7 @@
           首页「本周精选」的出榜配置。<strong>个数 N</strong> 默认 25：按分数取前 N 件；<strong>增补</strong>会把作品塞进榜单、并顶掉当前分数最低的一件（从靠后顺位剔除），<strong>移出</strong>的作品由分数榜后一位自动递补（进位）——所以榜单总数始终锁定在 N 件。<br />
           <strong>标签</strong>是「每件作品一个」：在下面「当前榜单」里点某件右边的「打标签」，就能单独给它写文字 + 选颜色，算法件打了标签也会盖掉自动角标。<strong>没单独打标签的</strong>，增补件用上面的「默认标签」，算法件照旧按数据自动变（人气最高 / 收藏飙升…）；原「最近新上」那格已改成 AI 按作品详情打的四字标签。<br />
           <strong>入选身份</strong>看标题后面的两颗标：「算法入选」= 按分数进来的；「站长增补」= 被增补进来的。增补件如果同时带「<strong>分数也够入选</strong>」，说明它的近 14 天综合分本来就排在算法位以内——不增补它大概也能进榜，增补只是提前给它占了位（这种要撤销增补也照样在榜）。没有任何分数标记的增补件，才是纯靠站长塞进来的。<br />
-          顺序照旧每天随机重排一次、当天固定——增补的不会排前面。增补 / 移出 / 标签都长期生效（按作品 ID 记着），作品下架后记录保留但自动失效。
+          精选是曝光位、不是成绩单：展示位每天随机轮换一次、当天固定，序号不代表名次（固定名次请看榜单页的日榜 / 新作7日榜）——增补的不会排前面。增补 / 移出 / 标签都长期生效（按作品 ID 记着），作品下架后记录保留但自动失效。
         </div>
         ${ro ? '<div class="hint" style="padding:0 18px 12px">名单管理员只读：配置只有站长能改。</div>' : ''}
         <div class="form-inline" style="border-bottom:1px solid var(--border)">
@@ -14414,7 +15076,7 @@
         <div id="featRmList" style="border-bottom:1px solid var(--border)"></div>
         <div class="form-inline">
           <b style="font-size:14px">当前榜单（${(__feat.list || []).length} 件）</b>
-          <span style="color:var(--muted);font-size:12px">与前台一致；序号每天洗牌，这里的顺序不代表前台展示顺序</span>
+          <span style="color:var(--muted);font-size:12px">与前台一致；展示位每天轮换，序号不代表名次，也不是前台展示顺序</span>
         </div>
         <div id="featList"></div>`;
 

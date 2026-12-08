@@ -8,6 +8,8 @@
 // 站内图标库（与前端同一份：SSR 出来的图标和客户端水合后完全一致）
 const Icons = require('./frontend/icons.js');
 const md = require('./frontend/md.js');   // 简介是 Markdown：展示用 render，摘要/meta/RSS 用 plain
+const fs = require('fs');
+const path = require('path');
 const svgIco = key => `<span class="ico${key === 'megaphone' || key === 'chart' || key === 'palette' ? '' : ' tico'}">${Icons.ICONS[key] || ''}</span>`;
 
 const SITE_NAME = '造梦橱窗';
@@ -371,6 +373,44 @@ function quickLookHtml(w) {
   </section>`;
 }
 
+// 详情页图片的 width/height 只用来给浏览器预留宽高比（CSS 仍是 width:auto + max-*）。
+// 原先用写死的 800×600，手机长截图加载前后从 4:3 变成细长条，首屏会横向跳一下（CLS）。
+// 这里同步读本地文件头拿真实尺寸；只读 uploads/ 下的本地图，外链/坏图回退 800×600。
+const _imgDimCache = new Map();
+function imgDimOf(src) {
+  const key = String(src || '');
+  const fallback = { w: 800, h: 600 };
+  if (!key.startsWith('/uploads/')) return fallback;
+  if (_imgDimCache.has(key)) return _imgDimCache.get(key);
+  let dim = fallback;
+  try {
+    const file = path.join(__dirname, 'uploads', key.slice('/uploads/'.length));
+    const fd = fs.openSync(file, 'r');
+    const buf = Buffer.alloc(131072);
+    let n = 0;
+    try { n = fs.readSync(fd, buf, 0, buf.length, 0); } finally { fs.closeSync(fd); }
+    const b = buf.subarray(0, n);
+    if (b.length > 24 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) {
+      dim = { w: b.readUInt32BE(16), h: b.readUInt32BE(20) };
+    } else if (b.length > 4 && b[0] === 0xff && b[1] === 0xd8) {
+      const sof = [0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf];
+      let i = 2;
+      while (i + 9 < b.length) {
+        if (b[i] !== 0xff) { i++; continue; }
+        const marker = b[i + 1];
+        if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) { i += 2; continue; }
+        const len = b.readUInt16BE(i + 2);
+        if (len < 2) break;
+        if (sof.includes(marker)) { dim = { w: b.readUInt16BE(i + 7), h: b.readUInt16BE(i + 5) }; break; }
+        i += 2 + len;
+      }
+    }
+  } catch (e) { /* 文件不在本机 / 格式不认识：用兜底比例，不影响渲染 */ }
+  if (!dim.w || !dim.h || dim.w > 20000 || dim.h > 20000) dim = fallback;
+  _imgDimCache.set(key, dim);
+  return dim;
+}
+
 function workArticle(base, w, trail, related = [], opts = {}) {
   const miniOnly = isMiniOnly(w);
   // 小程序没有可点的外链，按钮不能写成「打开小程序」—— 那是网页，会骗人
@@ -408,17 +448,19 @@ function workArticle(base, w, trail, related = [], opts = {}) {
     .filter((src, i, arr) => !!String(src || '').trim() && arr.indexOf(src) === i);
   const useCarousel = full && shots.length > 1;
   // 2026-12-02：SSR 主图补 width/height 预留宽高比，减少布局偏移（CLS 审计 P1）。
+  // 2026-12-08：原来写死 800×600，长截图加载后从 4:3 变细长条会横向跳；改读真实尺寸。
   // CSS 里 .seo-cover / .seo-gallery img 用 width:auto + max-width/max-height 控制真实显示，
   // 这两个属性只参与加载前的 aspect-ratio 计算，不改视觉。
-  const coverHtml = useCarousel ? '' : `<img class="seo-cover" src="${esc(w.image)}" alt="${esc(w.title)} 作品截图" width="800" height="600" />`;
+  const coverDim = imgDimOf(w.image);
+  const coverHtml = useCarousel ? '' : `<img class="seo-cover" src="${esc(w.image)}" alt="${esc(w.title)} 作品截图" width="${coverDim.w}" height="${coverDim.h}" />`;
   const gallery = useCarousel ? `<div class="seo-gallery" data-seo-carousel>
-      ${shots.map((src, i) => `<figure class="sg-slide${i === 0 ? ' show' : ''}"><img src="${esc(src)}" alt="${esc(w.title)} 作品截图 ${i + 1}" width="800" height="600" loading="${i === 0 ? 'eager' : 'lazy'}" /></figure>`).join('\n      ')}
+      ${shots.map((src, i) => { const d = imgDimOf(src); return `<figure class="sg-slide${i === 0 ? ' show' : ''}"><img src="${esc(src)}" alt="${esc(w.title)} 作品截图 ${i + 1}" width="${d.w}" height="${d.h}" loading="${i === 0 ? 'eager' : 'lazy'}" /></figure>`; }).join('\n      ')}
       <button type="button" class="sg-nav sg-prev" data-sg-prev aria-label="上一张">‹</button>
       <button type="button" class="sg-nav sg-next" data-sg-next aria-label="下一张">›</button>
       <div class="sg-dots">${shots.map((_, i) => `<button type="button" class="sg-dot${i === 0 ? ' on' : ''}" data-sg-dot="${i}" aria-label="第 ${i + 1} 张"></button>`).join('')}</div>
       <span class="sg-count">1 / ${shots.length}</span>
     </div>` : ((w.images || []).length ? `<div class="seo-gallery">
-      ${w.images.map((src, i) => `<img src="${esc(src)}" alt="${esc(w.title)} 宣传图 ${i + 1}" width="800" height="600" loading="lazy" />`).join('')}
+      ${w.images.map((src, i) => { const d = imgDimOf(src); return `<img src="${esc(src)}" alt="${esc(w.title)} 宣传图 ${i + 1}" width="${d.w}" height="${d.h}" loading="lazy" />`; }).join('')}
     </div>` : '');
 
   // 小程序码：纯小程序作品唯一的真实入口，服务端页也要给出来（点链接是进不了小程序的）
@@ -496,8 +538,8 @@ function workArticle(base, w, trail, related = [], opts = {}) {
     <!-- 2026-12-03 B 方案：作品页不再供搜索收录，但保留 follow；这里给真人/爬虫一条明确去原创内容的路。 -->
     <p class="seo-more">想看编辑实际用过的软件清单？<a class="btn-ghost" href="/column">去精选专栏 →</a>&nbsp;&nbsp;<a class="btn-ghost" href="/open">开源好物 →</a></p>
     <div class="seo-actions">
-      ${w.link ? `<a class="${miniOnly ? 'btn-ghost' : 'btn-primary'}" href="/out/${esc(w.id)}?k=link" target="_blank" rel="nofollow noopener" ${actAttr}>${svgIco(linkIco)} ${linkLabel}</a>` : ''}
-      ${w.repo ? `<a class="btn-ghost" href="/out/${esc(w.id)}?k=repo" target="_blank" rel="nofollow noopener">${svgIco('folder')} 源码仓库</a>` : ''}
+      ${w.link ? `<a class="${miniOnly ? 'btn-ghost' : 'btn-primary'}" href="/out/${esc(w.id)}?k=link" target="_blank" rel="ugc nofollow noopener" ${actAttr}>${svgIco(linkIco)} ${linkLabel}</a>` : ''}
+      ${w.repo ? `<a class="btn-ghost" href="/out/${esc(w.id)}?k=repo" target="_blank" rel="ugc nofollow noopener">${svgIco('folder')} 源码仓库</a>` : ''}
       ${w.category ? `<a class="btn-ghost" href="/c/${encodeURIComponent(w.category)}">更多${esc(w.category)}作品</a>` : ''}
       <a class="btn-ghost" href="/">返回首页</a>
     </div>`;
@@ -980,13 +1022,70 @@ function websiteLd(base) {
   ];
 }
 
+/** 「某软件的替代品」对照页（/alt/:slug），独立可索引，不跟 /?q= 的 noindex 口径走。 */
+function altPage(base, { name, desc, items, notes, canonical, trail, lastmod = '' }) {
+  const title = `${name} 的社区自制替代品有哪些 - ${SITE_NAME}`;
+  const description = truncate(
+    `${name} 的 ${items.length} 件社区自制同类工具：${items.slice(0, 3).map(w => w.title).join('、')}。` +
+    '逐件说明相似点与差异，点开可看作者原文与体验入口。', 150);
+  const trailHtml = breadcrumbHtml(base, trail);
+  const headHtml = head({
+    title,
+    description,
+    keywords: [`${name}替代品`, `${name} 平替`, '社区自制工具', '独立开发作品'].join(','),
+    canonical,
+    modifiedTime: lastmod,
+    image: items[0] ? items[0].image : '',
+    imageAlt: `${name} 的社区自制替代品`,
+    jsonLd: [
+      breadcrumbLd(base, trail),
+      {
+        '@context': 'https://schema.org',
+        '@type': 'CollectionPage',
+        name: title,
+        description,
+        url: canonical,
+        isPartOf: { '@type': 'WebSite', name: SITE_NAME, url: base + '/' },
+        mainEntity: {
+          '@type': 'ItemList',
+          numberOfItems: items.length,
+          itemListElement: items.map((w, i) => ({
+            '@type': 'ListItem', position: i + 1, url: absolute(base, '/w/' + w.id), name: w.title
+          }))
+        }
+      }
+    ]
+  });
+  const body = `<div id="seoContent" class="seo-wrap">
+  ${trailHtml}
+  <div class="page-head">
+    <h1>${svgIco('sparkles')} ${esc(name)} 的社区自制替代品</h1>
+    <p>${esc(desc || `在造梦橱窗里找和 ${name} 同类、由社区成员自己做出来的工具。`)}</p>
+    <p class="page-intro">下面 ${items.length} 件都是站内真实收录的自制作品，逐件写明和 ${esc(name)} 的相似点与差异；它们不是官方产品，也不代表与商标方有任何关联。</p>
+  </div>
+  <div class="gallery">${items.map(w => cardHtml(w)).join('')}</div>
+  <div class="rules-doc">
+    <section class="rules-sec">
+      <h2>逐件对照</h2>
+      <ul class="rules-list">${notes.map(n => `<li><a href="/w/${esc(n.id)}"><b>${esc(n.title)}</b></a>：${esc(n.why)}</li>`).join('')}</ul>
+    </section>
+    <section class="rules-sec">
+      <h2>这份清单怎么来的</h2>
+      <p>只收作者在作品介绍里明确写到、或有清晰功能对应关系的条目；功能覆盖程度各有不同，是否算「替代」请以作者说明和自己的使用习惯为准。收费、开源与可用性也都以各作品详情页为准。</p>
+      <p class="seo-more"><a class="btn-ghost" href="/?q=${encodeURIComponent(name)}">在站内搜「${esc(name)}」</a>&nbsp;&nbsp;<a class="btn-ghost" href="/">回首页逛逛</a>&nbsp;&nbsp;<a class="btn-ghost" href="/howto">提交我的作品</a></p>
+    </section>
+  </div>
+</div>`;
+  return { head: headHtml, body };
+}
+
 module.exports = {
-  SITE_NAME, SITE_TAGLINE, SITE_SLOGAN, TYPE_ICONS, TYPE_SVG, APP_CATEGORY, OS_BY_TYPE, setTypeIcons,
+  SITE_NAME, SITE_TAGLINE, SITE_SLOGAN, SITE_DESC, TYPE_ICONS, TYPE_SVG, APP_CATEGORY, OS_BY_TYPE, setTypeIcons,
   SITE_NAME_EN, SITE_TAGLINE_EN, SITE_DESC_EN,
   svgIco, esc, truncate, baseUrl, absolute, head,
   describeWork, isThinWork, nameOf, domainOf,
   breadcrumbHtml, breadcrumbLd, cardHtml,
-  workArticle, workLd, homeBlock, listPage,
+  workArticle, workLd, homeBlock, listPage, altPage,
   langAlternates, enTitleOf, enTopicTitle, enHomeBody, enColumnBody,
   sitemapXml, robotsTxt, rssXml, websiteLd
 };

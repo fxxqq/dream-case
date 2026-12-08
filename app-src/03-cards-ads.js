@@ -220,6 +220,23 @@ try {
   const initialCmp = new URLSearchParams(location.search).get('compare');
   if (initialCmp) initialCmp.split(',').slice(0, 3).forEach(id => { if (id) compareIds.add(id); });
 } catch { /* 老浏览器 / 隐私模式忽略 */ }
+// 2026-12-07：对比改「按需模式」——默认卡片不画勾选框，一屏能多看几件；
+// 点工具栏「对比」才亮出勾选态。?compare= 深链直接开：不等首次交互才跑的 setupCompare，
+// 否则一进来勾选框是藏着的、像是没生效。注意这里要用 let，退出模式时要置回 false。
+let compareMode = !!compareIds.size;
+if (compareMode) {
+  document.body.classList.add('cmp-mode-on');
+  // setupCompare 要等首次交互才跑，这里先把深链的按钮态补上，别让用户看到「对比 0」的假象
+  document.querySelectorAll('.cat-compare-exit').forEach(x => { x.style.display = ''; });
+  const na = document.getElementById('discCompareNum'), nb = document.getElementById('discMCompareNum');
+  if (na) na.textContent = compareIds.size;
+  if (nb) nb.textContent = compareIds.size;
+  [document.getElementById('discCompareBtn'), document.getElementById('discMCompareBtn')].filter(Boolean).forEach(x => {
+    const t = Array.from(x.childNodes).find(n => n.nodeType === 3);
+    if (t) t.nodeValue = '开始对比 ';
+    x.classList.add('is-comparing', 'has-pick');
+  });
+}
 
 function cardActionsHtml(w) {
   const coming = isComing(w);
@@ -279,6 +296,7 @@ function cardHtml(w, opts = {}) {
   const cc = w.commentCount || 0;
   const [ctName, ctIntro] = cardTitleLines(w);
   const ownTools = !!opts.ownerTools && !!w.owned;
+  const updAt = recentUpdateAt(w);   // 真有新版本才挂角标（口径见 01-core.js）；发现页复用同一张卡
   // 封面角标配额（2026-11-18 视觉降噪）：一张卡最多两枚——「是什么」（形态或名次）+「一个状态」。
   // 以前置顶/众判中/开发中/付费四枚可以同时叠在封面上，四个人同时喊，谁也不突出。
   // 优先级按「会不会影响你点进去」排：阶段（开发中/等审核，点进去可能没内容）> 灯火解锁价 > 众判中 > 置顶。
@@ -303,6 +321,7 @@ function cardHtml(w, opts = {}) {
              alt="${escapeHtml(w.title)}" width="800" height="600"${opts.eager ? ' fetchpriority="high"' : ' loading="lazy"'} onload="this.closest('.card-img-wrap').classList.add('img-ld')" />
         <span class="type-badge" title="${escapeHtml(types.join(' / '))}">${typeTextHtml(w)}</span>
         ${statusBadge}
+        ${updAt && !opts.preview ? `<span class="card-updated" title="最近更新 ${escapeHtml(formatDate(updAt))}，非实时">有新更新</span>` : ''}
         ${limitedRewardHtml(w, 'card-lt')}
         ${opts.preview ? '' : cardActionsHtml(w)}
       </div>
@@ -545,6 +564,8 @@ function bindCardNode(el) {
           else localStorage.removeItem('liked:' + id);
         } catch { /* 隐私模式写不进就算了 */ }
         showToast(now ? '已点赞' : '已取消点赞', undefined, 'ok');
+        // 赞态变了：清掉这件作品的预取缓存，否则接下来打开详情会显示旧的 liked
+        if (typeof invalidateWorkData === 'function') invalidateWorkData(id);
         // 作者主页「喜欢」tab：取消点赞后就地移出列表（喜欢 tab 里的心形按钮是唯一的赞入口）
         if (!now && authorTabState.tab === 'likes') {
           const gallery = $('authorGallery');
@@ -735,6 +756,8 @@ function bindCards(container) {
   container.querySelectorAll('.card, .work-row, .rk-row').forEach(bindCardNode);
   // 卡片渲染完再挂渐显：新插进来的卡在视口下方才会被标记，首屏卡直接显示
   revealCards(container);
+  // 新渲染的卡片纳入详情预取观察（预取模块未启动/不支持时内部直接 return）
+  if (typeof observeWorkCards === 'function') observeWorkCards(container);
 }
 
 // ---------- 不再看这个作品（永久屏蔽，只影响我自己的列表） ----------
@@ -947,7 +970,8 @@ const LEGACY_RANK_SURFACES = ['rank-top', 'rank-side', 'bar-side', 'cr-side'];
 // 随机位（2026-12-02）覆盖的五个网页端面，与 server.js 的 RANDOM_WEB_SURFACES 同口径。
 // 站长同日二次收紧：一次展示只落五个面中的一个，不是五面同时铺。落点由服务端每次下发抽好，
 // 随广告带 randomLanding 字段过来；前端只认它，同一份数据里这张卡只进一个槽位池子。
-const RANDOM_WEB_SURFACES = ['detail', 'rank-side', 'bar-side', 'cr-side', 'bar-post'];
+// 2026-12-07 随机面从五个扩到六个：并入每日之星右栏自荐位（stars-promo，SSR 页自己消费落点）
+const RANDOM_WEB_SURFACES = ['detail', 'rank-side', 'bar-side', 'cr-side', 'bar-post', 'stars-promo'];
 // 一条广告是否属于某个展示面：精确 key 命中，或老 rank 命中通配面，或随机位命中本次落点。
 function adMatchesSlot(a, slot) {
   if (!a) return false;
@@ -1437,8 +1461,37 @@ function myAdPreview(slot, list) {
 // 投放单升降权（2026-11-18，后台「用户推广」逐单调）：升权 ≈ 3 倍概率被挑中，降权 ≈ 1/3。
 // 列表顺序服务端已按权重排好（升权在前，页脚/轮播/首页横幅这些顺序位直接受益）；
 // 随机挑的位（首页第一格 / 详情位 / 榜单位）走下面的加权概率。
+// 2026-12-07 站长口径：Windows / macOS 访客优先看到同形态作品，但「优先 ≠ 独占」——
+// Web / 小程序 / App 等其它形态仍在池子里照常参与，命中候选不够时自然由其它单补位。
+// 只在网页端加权：小程序 / App 读同一份 /api/ads 但各自用自己的挑法，这里不碰它们。
+const AD_OS_MATCH_BOOST = 3;
+const AD_OS_MATCH_WEIGHT_CAP = 6;   // 避免「升权 × 命中」叠成 9 倍，把其它形态挤到几乎没机会
+const VISITOR_DESKTOP_OS = (() => {
+  try {
+    const hint = String((navigator.userAgentData && navigator.userAgentData.platform) || navigator.userAgent || '');
+    if (/windows|win32/i.test(hint)) return 'Windows';
+    const ua = String(navigator.userAgent || '');
+    if (/\bmacos\b|macintosh|mac\s+os\s+x/i.test(hint) && !/(iphone|ipad|ipod)/i.test(ua)) return 'macOS';
+  } catch (_) { /* 拿不到 UA 就当普通访客，概率口径不变 */ }
+  return '';
+})();
+function adOsNames(a) {
+  const list = (a && Array.isArray(a.types) && a.types)
+    || (a && a.work && Array.isArray(a.work.types) && a.work.types)
+    || [];
+  return list.map(x => String(x || '').trim().toLowerCase().replace(/\s+/g, ' '));
+}
+function adMatchesVisitorOs(a) {
+  if (!VISITOR_DESKTOP_OS || !a) return false;
+  return adOsNames(a).some(t => VISITOR_DESKTOP_OS === 'Windows'
+    ? (t === 'windows' || t === 'win')
+    : (t === 'macos' || t === 'mac os' || t === 'mac'));
+}
 function adBoostWeight(a) {
-  return a && a.boost === 'up' ? 3 : a && a.boost === 'down' ? 1 / 3 : 1;
+  const base = a && a.boost === 'up' ? 3 : a && a.boost === 'down' ? 1 / 3 : 1;
+  if (!adMatchesVisitorOs(a)) return base;
+  // 命中设备形态只升权、不剔除其它单；与后台升权叠加时封顶，保证非 Win/Mac 作品仍有曝光。
+  return Math.min(base * AD_OS_MATCH_BOOST, AD_OS_MATCH_WEIGHT_CAP);
 }
 function weightedPick(list) {
   if (!list || !list.length) return null;
@@ -1455,7 +1508,6 @@ function weightedSplice(rest) {
   rest.splice(rest.indexOf(a), 1);
   return a;
 }
-
 // 发现页顶部一行文字（discover-line，2026-12-01）：与小程序 ad-card 的 line 形态同口径——
 // 角标 + 一行标题 + 去向箭头，不占高度、不插图片。站内单点开作品详情，外链单新标签打开。
 function adLineHtml(a) {
@@ -2080,6 +2132,10 @@ function mountToolCards() {
 function mountListPromo() {
   if (!gallery) return;
   if (state.sort === 'wander') return;   // 随便逛逛自己插首屏推荐卡（mountWanderPromo），别走这里重复插
+  // 2026-12-08 修：首屏广告是随 #dm-boot 直出的，loadAds() 可能早于 /api/works 回来；
+  // 这时 gallery 里只有「正在点亮橱窗」占位，插卡就会出现「点灯动画 + 一张自荐卡」的
+  // 半加载画面（站长截图）。数据到齐后 loadWorks() 会再调一次这里统一补挂，位置不变。
+  if (gallery.querySelector('.dm-load')) return;
   const old = gallery.querySelector('.promo-slot');
   if (old) old.remove();
   const ad = listPromoAd();

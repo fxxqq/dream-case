@@ -1,18 +1,396 @@
 {
-  "at": "2026-11-20T10:03:51Z",
-  "note": "造梦者书架「GitHub Star」榜的人工快照：只收录投稿到本站、标记开源、且 GitHub star > 100 的作品。star 由人工调用 GitHub API 核对后填写（见 tools/star-pick-check.js），不随部署自动刷新。清单自带展示字段，本地旧作品库缺件时照常显示；服务端会按 id 过滤掉真正下架的作品。",
+  "at": "2026-12-08T14:42:10.428Z",
+  "note": "造梦者书架「GitHub Star」榜：收录投稿到本站的开源作品里 GitHub star 达到 50 及以上的（2026-12-07 起从 100 下调并补全清单）。名单由人工维护，star 由服务端每天调用 GitHub API 自动核对一次，at 为最近一次核对时间（个别仓库 404 时保留旧值）；清单自带展示字段，本地旧作品库缺件时照常显示，服务端会按 id 过滤掉真正下架的作品。",
   "items": [
-    { "id": "mw90fdlnaz83", "title": "ChineseBQB 自己生成表情包，斗图神器", "author": "匿名", "thumb": "/uploads/1794213394249-zi2sqz.jpg", "image": "/uploads/1794213394245-sofi9x.jpg", "link": "https://zhaoolee.com/ChineseBQB/", "repo": "https://github.com/zhaoolee/ChineseBQB", "star": 16613 },
-    { "id": "mvyocs92eare", "title": "水杉输入法", "author": "houko", "thumb": "/uploads/1793588619769-q3eikc.jpg", "image": "/uploads/1793588619763-oxuh12.jpg", "link": "", "repo": "https://github.com/metasequoiaime/msime-windows", "star": 3373 },
-    { "id": "mvw1cpkj63ud", "title": "FreeControl", "author": "pdone", "thumb": "/uploads/1793429052781-j0yob8.jpg", "image": "/uploads/1793429052779-oncx09.jpg", "link": "https://fc.awaw.cc/#download", "repo": "https://github.com/pdone/FreeControl", "star": 2481 },
-    { "id": "8zrytfg3dfrq", "title": "远程控制软件 Airhand 开源免费的低延迟、高性能的远程桌面应用", "author": "sql", "thumb": "/uploads/1794728933181-zc9mkf.jpg", "image": "/uploads/1794728933180-ek8kwf.jpg", "link": "https://github.com/sqlpxc/airhand", "repo": "https://github.com/sqlpxc/airhand", "star": 1918 },
-    { "id": "mvykjd2mg85f", "title": "vibeoffice 浏览器运行doc/ppt/md文件", "author": "匿名", "thumb": "/uploads/1793582208228-a5p92w.jpg", "image": "/uploads/1793582208224-j7at6y.jpg", "link": "https://vibeoffice.work", "repo": "https://github.com/tcchen2026/VibeOffice", "star": 1419 },
-    { "id": "mwbtzcjm5uuq", "title": "Pi-Harness 开源 AI 编程智能体工作台", "author": "wangmiaozero", "thumb": "/uploads/1794384130870-0q6ld5.jpg", "image": "/uploads/1794384130866-ha5jza.jpg", "link": "https://github.com/wangmiaozero/pi-harness/releases", "repo": "https://github.com/wangmiaozero/pi-harness", "star": 398 },
-    { "id": "qu3dxyvzez3j", "title": "py-mt4 用 Python 编写 MT4 自动化交易脚本", "author": "ns2250225", "thumb": "/uploads/1794837641875-0h7pur.png", "image": "/uploads/1794837641875-0h7pur.png", "link": "https://github.com/ns2250225/py-mt4", "repo": "https://github.com/ns2250225/py-mt4", "star": 237 },
-    { "id": "ucqqgzrtm8dk", "title": "构图AI 用AI一句话生成架构图、时序图、思维导图", "author": "wxbT2A2B7L4g", "thumb": "/uploads/1795097071782-qg46ir.jpg", "image": "/uploads/1795097071778-hxq70e.jpg", "link": "https://draw.lzkz.top/draw", "repo": "https://github.com/co-pine/ai-excalidraw", "star": 225 },
-    { "id": "sjmgfrbyrcqa", "title": "vue-webssh 在浏览器里连接远程服务器的终端", "author": "ns2250225", "thumb": "/uploads/1794837658341-el76aw.png", "image": "/uploads/1794837658341-el76aw.png", "link": "https://github.com/ns2250225/vue-webssh", "repo": "https://github.com/ns2250225/vue-webssh", "star": 167 },
-    { "id": "upsw7arh8nez", "title": "Mine StableDiffusion 最通用最快的本地离线生图App", "author": "Onion99", "thumb": "/uploads/1794816901305-f1zrkp.jpg", "image": "/uploads/1794816901301-xx12lk.jpg", "link": "https://github.com/Onion99/KMP-MineStableDiffusion", "repo": "https://github.com/Onion99/KMP-MineStableDiffusion", "star": 131 },
-    { "id": "8nhqgeaqduhy", "title": "方块羊城 广州城市观光模拟器 无需出门", "author": "ns2250225", "thumb": "/uploads/1794826200090-gx95av.jpg", "image": "/uploads/1794826200087-w384w1.jpg", "link": "https://522e7c37.pinme.dev/", "repo": "https://github.com/ns2250225/guangzhou", "star": 124 },
-    { "id": "rpa38kntpmxz", "title": "Sniffy 开源抓包工具 帮开发者抓包调试，排查接口问题", "author": "mintfog", "thumb": "/uploads/1794817956287-c71twz.jpg", "image": "/uploads/1794817956284-em8u2n.jpg", "link": "https://gosniffy.com/download/", "repo": "https://github.com/mintfog/sniffy", "star": 119 }
+    {
+      "id": "433wdseq3fcn",
+      "title": "n8n 开源工作流自动化，自托管，连接各种应用做自动流程",
+      "author": "匿名",
+      "thumb": "/uploads/1795659581354-6k3l01.png",
+      "image": "/uploads/1795659581354-6k3l01.png",
+      "link": "https://n8n.io",
+      "repo": "https://github.com/n8n-io/n8n",
+      "star": 213480
+    },
+    {
+      "id": "rdaxeng4gdjt",
+      "title": "MoneyPrinterTurbo 输入主题或关键词，AI 工作流一键生成高清短视频",
+      "author": "匿名",
+      "thumb": "/uploads/1795658745450-ids2ie.png",
+      "image": "/uploads/1795658745450-ids2ie.png",
+      "link": "https://github.com/harry0703/MoneyPrinterTurbo",
+      "repo": "https://github.com/harry0703/MoneyPrinterTurbo",
+      "star": 148367
+    },
+    {
+      "id": "hzfbaqxgpgvn",
+      "title": "Excalidraw 手绘风在线白板，随手画流程图、架构图、草图，免注册",
+      "author": "匿名",
+      "thumb": "/uploads/1795659578671-hfx7f7.png",
+      "image": "/uploads/1795659578671-hfx7f7.png",
+      "link": "https://excalidraw.com",
+      "repo": "https://github.com/excalidraw/excalidraw",
+      "star": 137109
+    },
+    {
+      "id": "4rrycym7kgt7",
+      "title": "Immich 高性能自托管照片 / 视频管理，替代手机相册云端",
+      "author": "匿名",
+      "thumb": "/uploads/1795659581065-c856gq.png",
+      "image": "/uploads/1795659581065-c856gq.png",
+      "link": "https://immich.app",
+      "repo": "https://github.com/immich-app/immich",
+      "star": 121100
+    },
+    {
+      "id": "ewqh38caaujc",
+      "title": "VoiceStudio 全本地开源语音克隆、配音、视频翻译、转写、有声书，支持多语言",
+      "author": "匿名",
+      "thumb": "/uploads/1795659580645-iq48lq.png",
+      "image": "/uploads/1795659580645-iq48lq.png",
+      "link": "https://voicestudio.sh",
+      "repo": "https://github.com/debpalash/VoiceStudio",
+      "star": 124513
+    },
+    {
+      "id": "jqb3fgdh3vhr",
+      "title": "Supabase 开源 Postgres 开发平台，给网页 / 移动 / AI 应用配数据库和后端",
+      "author": "匿名",
+      "thumb": "/uploads/1795659581209-5qnvet.png",
+      "image": "/uploads/1795659581209-5qnvet.png",
+      "link": "https://supabase.com",
+      "repo": "https://github.com/supabase/supabase",
+      "star": 116003
+    },
+    {
+      "id": "3rgq3eukenm8",
+      "title": "Whisper OpenAI 开源语音识别转文字，可接各种转写场景",
+      "author": "匿名",
+      "thumb": "/uploads/1795658745906-vu2mk6.png",
+      "image": "/uploads/1795658745906-vu2mk6.png",
+      "link": "https://github.com/openai/whisper",
+      "repo": "https://github.com/openai/whisper",
+      "star": 114424
+    },
+    {
+      "id": "dqs4rfbu7ffn",
+      "title": "open-design 本地优先的开源协作 AI 设计工作台，可做原型、网页、仪表盘、演示",
+      "author": "匿名",
+      "thumb": "/uploads/1795659579577-3xx9w0.png",
+      "image": "/uploads/1795659579577-3xx9w0.png",
+      "link": "https://open-design.ai",
+      "repo": "https://github.com/nexu-io/open-design",
+      "star": 111524
+    },
+    {
+      "id": "sttjkjgb7qtp",
+      "title": "Archify 把想法、方案或代码库一键生成漂亮的交互架构图 / 流程图",
+      "author": "匿名",
+      "thumb": "/uploads/1795659580254-ipyrb7.png",
+      "image": "/uploads/1795659580254-ipyrb7.png",
+      "link": "https://archify.si",
+      "repo": "https://github.com/tt-a1i/archify",
+      "star": 106170
+    },
+    {
+      "id": "mwdgch3o3cpn",
+      "title": "Mole 清理 Mac 垃圾旧数据，卸载管理软件",
+      "author": "mole",
+      "thumb": "/uploads/1794482161030-v91f71.jpg",
+      "image": "/uploads/1794482161030-cxic8e.jpg",
+      "link": "https://mole.fit/?atp=Z8rgAb",
+      "repo": "https://github.com/tw93/Mole",
+      "star": 77574
+    },
+    {
+      "id": "ymkr87jqedkk",
+      "title": "力扣加加",
+      "author": "lucifer",
+      "thumb": "/uploads/1795280043908-d85f8c.png",
+      "image": "/uploads/1795280043908-d85f8c.png",
+      "link": "https://leetcode-solution.cn",
+      "repo": "https://github.com/azl397985856/leetcode",
+      "star": 55695
+    },
+    {
+      "id": "xgc78qyr7nse",
+      "title": "Univer 开源在线表格与办公 SDK，可自建 AI 办公、协作编辑",
+      "author": "匿名",
+      "thumb": "/uploads/1795659578893-0hblv3.png",
+      "image": "/uploads/1795659578893-0hblv3.png",
+      "link": "https://univer.ai",
+      "repo": "https://github.com/dream-num/univer",
+      "star": 32583
+    },
+    {
+      "id": "wzbkwu7nqdem",
+      "title": "onlook 面向设计师的开源 AI 前端工具，可视化直接改真实代码、调样式",
+      "author": "匿名",
+      "thumb": "/uploads/1795659579945-ivno37.png",
+      "image": "/uploads/1795659579945-ivno37.png",
+      "link": "https://onlook.com",
+      "repo": "https://github.com/onlook-dev/onlook",
+      "star": 28225
+    },
+    {
+      "id": "8j3eexvzmuh4",
+      "title": "AutoClip 长视频（播客、访谈、课程）自动切成短视频，配字幕、封面、发布文案",
+      "author": "匿名",
+      "thumb": "/uploads/1795659580424-pe90hd.jpg",
+      "image": "/uploads/1795659580424-pe90hd.jpg",
+      "link": "https://zhouxiaoka.github.io/autoclip_intro/",
+      "repo": "https://github.com/zhouxiaoka/autoclip",
+      "star": 23257
+    },
+    {
+      "id": "mw90fdlnaz83",
+      "title": "ChineseBQB 自己生成表情包，斗图神器",
+      "author": "匿名",
+      "thumb": "/uploads/1794213394249-zi2sqz.jpg",
+      "image": "/uploads/1794213394245-sofi9x.jpg",
+      "link": "https://zhaoolee.com/ChineseBQB/",
+      "repo": "https://github.com/zhaoolee/ChineseBQB",
+      "star": 16670
+    },
+    {
+      "id": "mvyocs92eare",
+      "title": "水杉输入法",
+      "author": "houko",
+      "thumb": "/uploads/1793588619769-q3eikc.jpg",
+      "image": "/uploads/1793588619763-oxuh12.jpg",
+      "link": "",
+      "repo": "https://github.com/metasequoiaime/msime-windows",
+      "star": 3727
+    },
+    {
+      "id": "djjuuc4ezmze",
+      "title": "中国亲戚计算器",
+      "author": "路人甲",
+      "thumb": "/uploads/1795752844805-7xagp8.png",
+      "image": "/uploads/1795752844805-7xagp8.png",
+      "link": "https://passer-by.com/relationship/",
+      "repo": "https://github.com/mumuy/relationship",
+      "star": 3743
+    },
+    {
+      "id": "mvw1cpkj63ud",
+      "title": "FreeControl",
+      "author": "pdone",
+      "thumb": "/uploads/1793429052781-j0yob8.jpg",
+      "image": "/uploads/1793429052779-oncx09.jpg",
+      "link": "https://fc.awaw.cc/#download",
+      "repo": "https://github.com/pdone/FreeControl",
+      "star": 2641
+    },
+    {
+      "id": "8zrytfg3dfrq",
+      "title": "远程控制软件 Airhand 开源免费的低延迟、高性能的远程桌面应用",
+      "author": "sql",
+      "thumb": "/uploads/1794728933181-zc9mkf.jpg",
+      "image": "/uploads/1794728933180-ek8kwf.jpg",
+      "link": "https://github.com/sqlpxc/airhand",
+      "repo": "https://github.com/sqlpxc/airhand",
+      "star": 2422
+    },
+    {
+      "id": "mvykjd2mg85f",
+      "title": "vibeoffice 浏览器运行doc/ppt/md文件",
+      "author": "匿名",
+      "thumb": "/uploads/1793582208228-a5p92w.jpg",
+      "image": "/uploads/1793582208224-j7at6y.jpg",
+      "link": "https://vibeoffice.work",
+      "repo": "https://github.com/tcchen2026/VibeOffice",
+      "star": 1476
+    },
+    {
+      "id": "hgrmb47heham",
+      "title": "VoxtMini 默认用本地模型的语音输入，云端随你选",
+      "author": "actionnow",
+      "thumb": "/uploads/1795348463999-nf61gy.jpg",
+      "image": "/uploads/1795348463995-bs3v2m.jpg",
+      "link": "",
+      "repo": "https://github.com/hehehai/VoxtMini",
+      "star": 932
+    },
+    {
+      "id": "mwbtzcjm5uuq",
+      "title": "Pi-Harness 开源 AI 编程智能体工作台",
+      "author": "wangmiaozero",
+      "thumb": "/uploads/1794384130870-0q6ld5.jpg",
+      "image": "/uploads/1794384130866-ha5jza.jpg",
+      "link": "https://github.com/wangmiaozero/pi-harness/releases",
+      "repo": "https://github.com/wangmiaozero/pi-harness",
+      "star": 378
+    },
+    {
+      "id": "4uzet4aqrpft",
+      "title": "AudioSmith 装在 Mac 里的语音工作室",
+      "author": "actionnow",
+      "thumb": "/uploads/1795348520405-b2jkaw.jpg",
+      "image": "/uploads/1795348520402-nuxfh8.jpg",
+      "link": "",
+      "repo": "https://github.com/hehehai/AudioSmith",
+      "star": 269
+    },
+    {
+      "id": "qu3dxyvzez3j",
+      "title": "py-mt4 用 Python 编写 MT4 自动化交易脚本",
+      "author": "ns2250225",
+      "thumb": "/uploads/1794837641875-0h7pur.png",
+      "image": "/uploads/1794837641875-0h7pur.png",
+      "link": "https://github.com/ns2250225/py-mt4",
+      "repo": "https://github.com/ns2250225/py-mt4",
+      "star": 238
+    },
+    {
+      "id": "ucqqgzrtm8dk",
+      "title": "构图AI 用AI一句话生成架构图、时序图、思维导图",
+      "author": "wxbT2A2B7L4g",
+      "thumb": "/uploads/1795097071782-qg46ir.jpg",
+      "image": "/uploads/1795097071778-hxq70e.jpg",
+      "link": "https://draw.lzkz.top/draw",
+      "repo": "https://github.com/co-pine/ai-excalidraw",
+      "star": 229
+    },
+    {
+      "id": "rpa38kntpmxz",
+      "title": "Sniffy 开源抓包工具 帮开发者抓包调试，排查接口问题",
+      "author": "mintfog",
+      "thumb": "/uploads/1794817956287-c71twz.jpg",
+      "image": "/uploads/1794817956284-em8u2n.jpg",
+      "link": "https://gosniffy.com/download/",
+      "repo": "https://github.com/mintfog/sniffy",
+      "star": 184
+    },
+    {
+      "id": "sjmgfrbyrcqa",
+      "title": "vue-webssh 在浏览器里连接远程服务器的终端",
+      "author": "ns2250225",
+      "thumb": "/uploads/1794837658341-el76aw.png",
+      "image": "/uploads/1794837658341-el76aw.png",
+      "link": "https://github.com/ns2250225/vue-webssh",
+      "repo": "https://github.com/ns2250225/vue-webssh",
+      "star": 167
+    },
+    {
+      "id": "wbzzs3fvghtb",
+      "title": "Zpad 原生跨平台文本编辑器，Golang 手搓，无 WebView 更轻快",
+      "author": "xiaoz",
+      "thumb": "/uploads/1795438999129-6ofcex.jpg",
+      "image": "/uploads/1795438999128-e5u4j7.jpg",
+      "link": "",
+      "repo": "https://github.com/helloxz/zpad",
+      "star": 154
+    },
+    {
+      "id": "mw667qr9e87d",
+      "title": "knovum 本地优先的 AI",
+      "author": "madebyzan",
+      "thumb": "/uploads/1794631413970-8u50dj.jpg",
+      "image": "/uploads/1794631413969-zlej9y.jpg",
+      "link": "https://github.com/madebyzan/knovum/releases/tag/v0.3.6",
+      "repo": "https://github.com/madebyzan/knovum",
+      "star": 171
+    },
+    {
+      "id": "upsw7arh8nez",
+      "title": "Mine StableDiffusion 最通用最快的本地离线生图App",
+      "author": "Onion99",
+      "thumb": "/uploads/1794816901305-f1zrkp.jpg",
+      "image": "/uploads/1794816901301-xx12lk.jpg",
+      "link": "https://github.com/Onion99/KMP-MineStableDiffusion",
+      "repo": "https://github.com/Onion99/KMP-MineStableDiffusion",
+      "star": 133
+    },
+    {
+      "id": "8nhqgeaqduhy",
+      "title": "方块羊城 广州城市观光模拟器 无需出门",
+      "author": "ns2250225",
+      "thumb": "/uploads/1794826200090-gx95av.jpg",
+      "image": "/uploads/1794826200087-w384w1.jpg",
+      "link": "https://522e7c37.pinme.dev/",
+      "repo": "https://github.com/ns2250225/guangzhou",
+      "star": 123
+    },
+    {
+      "id": "mw8v4o7k9649",
+      "title": "摄影学英语 开源网页版英语学习工具",
+      "author": "匿名",
+      "thumb": "/uploads/1794204660360-el246z.jpg",
+      "image": "/uploads/1794204660355-szhpu7.jpg",
+      "link": "https://piclex.v2fy.com/piclex-web/#/deck/b33417a7-0f7e-4081-be35-2fe44d9d30c4?module=spelling&photo=2&word=9c936733-aaf4-4e93-a58b-8f968797b77b%3A0",
+      "repo": "https://github.com/zhaoolee/piclex-web/",
+      "star": 95
+    },
+    {
+      "id": "kpfwscnkeuum",
+      "title": "朵拉音乐 你的专属音乐空间",
+      "author": "dora",
+      "thumb": "/uploads/1795602352713-3fcc72.webp",
+      "image": "/uploads/1795602352713-3fcc72.webp",
+      "link": "https://pgyer.com/doramusic",
+      "repo": "https://github.com/dora4/DoraMusic",
+      "star": 89
+    },
+    {
+      "id": "bu7qsnwsmg8c",
+      "title": "实时同声传译应用 实时同声传译，含桌面界面与安卓 App",
+      "author": "ns2250225",
+      "thumb": "/uploads/1794837659481-t35t74.png",
+      "image": "/uploads/1794837659481-t35t74.png",
+      "link": "https://github.com/ns2250225/Simultaneous-Interpretation",
+      "repo": "https://github.com/ns2250225/Simultaneous-Interpretation",
+      "star": 75
+    },
+    {
+      "id": "4pjgb8dn7qca",
+      "title": "GGEMU 在线玩经典复古游戏，无需下载，无需注册",
+      "author": "ezshine",
+      "thumb": "/uploads/1794513012062-f58nik.jpg",
+      "image": "/uploads/1794513012061-cje8d3.jpg",
+      "link": "https://ggemu.com",
+      "repo": "https://github.com/GGEMU-FAMILY/ggemu-shipfast",
+      "star": 73
+    },
+    {
+      "id": "undhhpvjxygj",
+      "title": "FolderLock windodws系统的文件夹加锁工具",
+      "author": "ns2250225",
+      "thumb": "/uploads/1794834802874-ofjdxz.jpg",
+      "image": "/uploads/1794834802873-3enof4.jpg",
+      "link": "",
+      "repo": "https://github.com/ns2250225/FolderLock",
+      "star": 70
+    },
+    {
+      "id": "nyveqwy4mr3v",
+      "title": "TodoList 让待办回归纯粹。",
+      "author": "TangIsLearning",
+      "thumb": "/uploads/1794488844418-fhkujm.jpg",
+      "image": "/uploads/1794488844417-td39mv.jpg",
+      "link": "",
+      "repo": "https://github.com/TangIsLearning/TodoList",
+      "star": 62
+    },
+    {
+      "id": "jacgrbb7argb",
+      "title": "TF-Slim 图像分类 用 TF-Slim 训练图像分类模型",
+      "author": "ns2250225",
+      "thumb": "/uploads/1794837660488-9wou28.png",
+      "image": "/uploads/1794837660488-9wou28.png",
+      "link": "https://github.com/ns2250225/python3_tf_slim_image_classify",
+      "repo": "https://github.com/ns2250225/python3_tf_slim_image_classify",
+      "star": 51
+    },
+    {
+      "id": "77z3rg87vequ",
+      "title": "无限空间画布 把所有灵感文件放进一张画布",
+      "author": "ns2250225",
+      "thumb": "/uploads/1794834668376-ri5xej.png",
+      "image": "/uploads/1794834668376-ri5xej.png",
+      "link": "https://91b136f4.pinme.dev/",
+      "repo": "https://github.com/ns2250225/xspace",
+      "star": 51
+    }
   ]
 }

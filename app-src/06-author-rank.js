@@ -206,9 +206,59 @@ async function setHideWorks(on, btn) {
 // 收藏、点赞、灯火、推荐记录仍是私事，访客不露入口也不露内容。
 // 2026-12-02：收藏 tab 拆成「作品网格 + 帖子行卡」两块，帖子单独缓存一份，切走再回来不重拉
 const authorTabState = { tab: 'works', works: [], favs: null, favPosts: null, likes: null, req: 0, loading: false, owner: false, visitorWorksHtml: null, visitorBlockedAll: false, visitorName: '' };
-const AU_TAB_LOAD = { favs: '正在点亮收藏…', likes: '正在点亮喜欢…' };
+// 「点亮」是灯火时代的词（12-04 灯火退出计分），点赞就说点赞，别再混一个第三种说法
+const AU_TAB_LOAD = { favs: '正在加载收藏…', likes: '正在加载点赞…' };
 
-// 功能入口（编辑主页 / 四个图标）只有本人有；tab 两方都显示，只是私人的那两个对访客隐藏。
+// 功能入口（编辑主页 / 四个图标）只有本人有；tab 两方都显示，只是私人的那几个对访客隐藏。
+// ---------- 嵌入我的网站（2026-12-08，仅本人，「我的名片」tab 里）----------
+// 把作者名片贴到自己官网 / GitHub README：SVG 由服务端 /card/:name.svg 直出，
+// 外面套一层 <a href="主页?ref=uid">，别人点了走 captureRef → /api/ref/visit → +1 灯火；
+// 他注册 +100、累计满 5 人再 +2000、此后每满 5 人 +3000（不封顶）、上架首件作品再 +1000（server.js 原口径）。
+// 三种格式同源同图，切格式只换外壳，预览始终指向那张 SVG（所见即所得）。
+// 12-08 站长拍板：名片卡不再常驻标签下方，收进末尾「我的名片」tab，显隐统一由 renderAuthorTab 管。
+function embedCardUrls(data) {
+  const u = data || {};
+  const key = u.slug || u.uid || u.name || '';
+  const img = location.origin + '/card/' + encodeURIComponent(key) + '.svg';
+  const ref = u.uid || '';
+  const home = location.origin + '/u/' + encodeURIComponent(key) + (ref ? '?ref=' + encodeURIComponent(ref) : '');
+  return { img, home, name: u.displayName || u.name || '' };
+}
+function embedCodeOf(fmt, u) {
+  const alt = u.name ? '@' + u.name + ' · 造梦橱窗' : '造梦橱窗创作者';
+  if (fmt === 'md') return '[![' + alt + '](' + u.img + ')](' + u.home + ')';
+  if (fmt === 'svg') return u.img;
+  return '<a href="' + u.home + '" target="_blank" rel="noopener noreferrer">' +
+    '<img src="' + u.img + '" alt="' + escapeHtml(alt) + '" width="460" style="max-width:100%;height:auto"></a>';
+}
+function paintAuthorEmbed(data, isMe) {
+  const box = $('authorEmbedCard');
+  if (!box) return;
+  if (!isMe) { box.style.display = 'none'; return; }
+  const u = embedCardUrls(data);
+  const prev = $('authorEmbedPreview'), code = $('authorEmbedCode');
+  prev.innerHTML = '<img src="' + u.img + '" alt="名片预览" loading="lazy">';
+  let fmt = 'html';
+  const draw = () => {
+    code.value = embedCodeOf(fmt, u);
+    box.querySelectorAll('.ec-tab').forEach(b => b.classList.toggle('is-on', b.dataset.efmt === fmt));
+  };
+  box.querySelectorAll('.ec-tab').forEach(b => {
+    b.onclick = () => { fmt = b.dataset.efmt; draw(); };
+  });
+  const cp = $('authorEmbedCopy');
+  if (cp) cp.onclick = () => {
+    const done = () => { cp.textContent = '已复制'; setTimeout(() => { cp.textContent = '复制代码'; }, 1600); };
+    code.value = embedCodeOf(fmt, u);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(code.value).then(done, () => { code.select(); document.execCommand('copy'); done(); });
+    } else { code.select(); document.execCommand('copy'); done(); }
+  };
+  draw();
+  // 12-08：名片收进「我的名片」tab，填好内容但不在这里放出来，显隐只认当前 tab
+  box.style.display = authorTabState.tab === 'embed' ? '' : 'none';
+}
+
 function bindAuthorOwnerTools(isMe) {
   const editBtn = $('authorEditBtn'), acts = $('authorActs'), tabs = $('authorTabs');
   if (!editBtn || !acts || !tabs) return;
@@ -237,6 +287,7 @@ function bindAuthorOwnerTools(isMe) {
 function setAuthorTab(tab) {
   // 骨架期锁住：作品流还没回来，切到收藏/喜欢只会看到空列表，等数据到位再放行
   if (authorTabState.loading) return;
+  if (tab === 'embed' && !authorTabState.owner) return;  // 名片是本人私事，访客从脚本调也不放行
   authorTabState.tab = tab;
   const bar = $('authorTabs');
   if (bar) bar.querySelectorAll('[data-autab]').forEach(b => b.classList.toggle('is-on', b.dataset.autab === tab));
@@ -303,23 +354,28 @@ function paintAuthorFindStrip() {
   });
 }
 
-// 作品 / 收藏 / 喜欢共用 #authorGallery；日志单独用 #authorLogsView（含上下两个广告位）。
+// 作品 / 收藏 / 喜欢共用 #authorGallery；日志单独用 #authorLogsView（含上下两个广告位）；
+// 名片单独用 #authorEmbedCard（12-08 收进「我的名片」tab，不抢作品流）。
 // 切 tab 只换内容，不换页面、不改地址（分享链接永远指向作品 tab）。
 async function renderAuthorTab(tab) {
   const box = $('authorGallery');
   if (!box) return;
   const token = ++authorTabState.req;   // 连点：只认最后一次的结果
   const isLogs = tab === 'logs';
+  const isEmbed = tab === 'embed';
   const logView = $('authorLogsView');
   if (logView) logView.style.display = isLogs ? '' : 'none';
-  box.style.display = isLogs ? 'none' : '';
-  paintAuthorFindStrip();   // 补全条只在作品 tab 出现，切到收藏 / 喜欢 / 日志自动收起
+  const embedBox = $('authorEmbedCard');
+  if (embedBox) embedBox.style.display = isEmbed ? '' : 'none';
+  box.style.display = (isLogs || isEmbed) ? 'none' : '';
+  paintAuthorFindStrip();   // 补全条只在作品 tab 出现，切到收藏 / 喜欢 / 日志 / 名片自动收起
   paintAuthorHideStrip();   // 「作品已隐藏」条同理：只在作品 tab 挂着
-  if (isLogs) { paintAuthorLogs(); return; }   // 日志随 /api/authors 一起拉好了，不用再发请求
-  box.classList.remove('list-mode', 'noimg-mode');   // 作者页永远是卡片网格，行式/无图类不跟过来
   // 帖子区块只在本人主页的「收藏」tab 露出，切到作品 / 喜欢立刻收起（2026-12-02）
   const favPostsWrap = $('authorFavPostsWrap');
   if (favPostsWrap) favPostsWrap.style.display = tab === 'favs' ? '' : 'none';
+  if (isEmbed) return;   // 名片内容 paintAuthorEmbed 已经填好，切 tab 只管显隐，不重拉数据
+  if (isLogs) { paintAuthorLogs(); return; }   // 日志随 /api/authors 一起拉好了，不用再发请求
+  box.classList.remove('list-mode', 'noimg-mode');   // 作者页永远是卡片网格，行式/无图类不跟过来
   if (tab === 'favs') loadAuthorFavPosts(token);
   if (tab === 'works') {
     // 访客主页的作品格子里可能挂着「只公开档案 / 把你拉黑了」的说明和「解除屏蔽」按钮，
@@ -342,7 +398,7 @@ async function renderAuthorTab(tab) {
   }
   const key = tab === 'favs' ? 'favs' : 'likes';
   if (authorTabState[key]) { paintAuthorList(authorTabState[key], tab); return; }
-  box.innerHTML = dmLoadHtml(AU_TAB_LOAD[tab] || '正在点亮…');
+  box.innerHTML = dmLoadHtml(AU_TAB_LOAD[tab] || '正在加载…');
   try {
     const items = await fetchAuthorList(tab);
     if (token !== authorTabState.req) return;
@@ -1226,12 +1282,15 @@ let clearPaintWpFn = null;      // setupInstall 里注册，供整站壁纸互�
 let siteWallModalEl = null;
 
 // 换皮肤只动一个类名：.band-skin 提供定位/裁切，.hs-* 提供背景和动效（见 style.css）
+// 2026-12-08 站长要求「主页背景图可以清空」：空串是合法值 —— 不挂 hs-*，只留 .author-hero-band
+// 自己的紫渐变底（文字仍是 --hero-ink 白字，和流星版一样看得清）。没传值 / 脏值才退回默认流星。
 function paintBandSkin(key) {
-  const k = HERO_SKINS.some(s => s.key === key) ? key : HERO_SKIN_DEFAULT;
+  const want = key == null ? HERO_SKIN_DEFAULT : String(key);
+  const k = want === '' || HERO_SKINS.some(s => s.key === want) ? want : HERO_SKIN_DEFAULT;
   authorSkin = k;
   const band = $('authorBand');
   if (!band) return;
-  band.className = 'author-hero-band band-skin hs-' + k;
+  band.className = 'author-hero-band band-skin' + (k ? ' hs-' + k : '');
   // 新皮肤淡入一下，别在眼前硬切；同一张皮肤重设时也只播这一次
   if (!motionOff()) {
     band.classList.remove('is-swapping');
@@ -1346,6 +1405,7 @@ async function saveSiteWallpaper(key) {
 
 let skinModalEl = null;
 function skinNameOf(key) {
+  if (key === '') return '无背景';   // 2026-12-08：清空这一项也是候选，名字给弹层勾选态用
   const s = HERO_SKINS.find(x => x.key === key);
   return s ? s.name : HERO_SKIN_DEFAULT;
 }
@@ -1372,7 +1432,13 @@ function openSkinModal() {
     <div class="modal skin-modal">
       <button type="button" class="close-btn" aria-label="关闭">×</button>
       <h3 class="links-title">换背景</h3>
-      <p class="skin-modal-hint">你挑的这一条会跟着主页走——访客看到的也是它。随时能换回来。</p>
+      <p class="skin-modal-hint">你挑的这一条会跟着主页走——访客看到的也是它。随时能换回来；不想要背景就选「无背景」，只留站点的紫渐变。</p>
+      <div class="skin-group">
+        <div class="skin-group-t">不铺背景</div>
+        <div class="skin-grid">
+          <button type="button" class="skin-item" data-skin=""><span class="skin-thumb sk-none">无</span><span class="skin-name">无背景</span></button>
+        </div>
+      </div>
       ${[...new Set(HERO_SKINS.map(s => s.group))].map(g => `
         <div class="skin-group">
           <div class="skin-group-t">${g}</div>
@@ -1403,7 +1469,7 @@ async function saveBandSkin(key) {
     });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.error || '保存失败');
-    showToast('换好了，访客现在看到的就是这一条', 1800, 'ok');
+    showToast(key ? '换好了，访客现在看到的就是这一条' : '背景清空了，只留站点的紫渐变', 1800, 'ok');
   } catch (e) {
     paintBandSkin(prev);   // 没存上就退回去，别让眼前的和账号里的对不上
     syncSkinPick();
@@ -1417,8 +1483,8 @@ async function saveBandSkin(key) {
 const SITE_THEMES = [
   { key: '', name: '星梦紫', note: '默认', sw: ['#5b5bd6', '#eeeefc'] },
   { key: 'ink', name: '墨蓝', note: '沉静一些', sw: ['#5b8ad6', '#eaf1fc'] },
-  { key: 'amber', name: '暖橙', note: '暖一些', sw: ['#d68a5b', '#fcf1e8'] },
-  { key: 'jade', name: '青绿', note: '清爽一些', sw: ['#5bd6a0', '#e8f8f0'] }
+  { key: 'amber', name: '暖橙', note: '温暖一些', sw: ['#9f654b', '#faf3ee'] },
+  { key: 'jade', name: '青绿', note: '清爽一些', sw: ['#3f7a6d', '#eef5f2'] }
 ];
 const SITE_THEME_KEY = 'dm_theme';
 function currentSiteTheme() {
@@ -1568,6 +1634,7 @@ async function loadAuthor(name) {
   $('authorBadges').innerHTML = '';
   $('authorStats').hidden = true;
   $('authorJoin').style.display = 'none';
+  if ($('authorEmbedCard')) $('authorEmbedCard').style.display = 'none';  // 换人先收起名片，别闪上一位的
   $('authorTools').style.display = 'none';
   $('authorTools').innerHTML = '';
   $('authorNickBtn').style.display = 'none';
@@ -1692,6 +1759,8 @@ async function loadAuthor(name) {
       $('authorStats').innerHTML = `作品 ${data.total} · 累计获赞 ${data.totalLikes} · 被收藏 ${data.totalFavs || 0}`;
     }
     $('authorMeta').innerHTML = authorMetaHtml(data);
+    // 嵌入我的网站：仅本人可见。每张作者页数据不同（slug/nick），换人必须重算链接
+    paintAuthorEmbed(data, isMe);
     // 个人介绍：作者自己填的纯文本，填了才显示（textContent 天然不解析 HTML）
     if (bioEl) {
       bioEl.textContent = data.bio || '';
@@ -1829,12 +1898,17 @@ async function loadAuthor(name) {
 const rankH5 = { type: '全部', period: 'peak', by: 'hot' };
 let rankPage = 1;
 let rankHasMore = false;
-// 周期：7日榜=近 7 天上架 / 30日榜=近 30 天 / 总榜=全部作品 / 高光=历史最佳 7 天
+// 周期：日榜=全站作品当日新增数据 / 7日榜=近 7 天上架 / 30日榜=近 30 天 / 总榜=全部 / 高光=历史最佳 7 天
 // 这里说「日」不说「周/月」：滚动窗口按天数算，星梦期刊才按自然周 / 自然月归档，两个概念别混。
-// （weekhot 不再提供选项，但保留在 URL 白名单里，老分享链接 /rank?period=weekhot 仍能打开）
+// 2026-12-07 补日榜（Product of the Day：每天 0 点结算、次日归档出「昨日之星」）。
+// 2026-12-08 站长拍板回退：period=week 恢复「新作7日榜」原口径，撤掉「本周日冠军周榜」入口，日榜保留。
+// 2026-12-08 再加「7日飙升榜」（weekhot）：全站作品按近 7 天新增数据排名（不限上架日），
+// 复用后端现成的 weekhot 口径（赞×5+藏×8+评×3+访客×2+回访加分），11-08 曾下线，这次作为独立榜位恢复入口。
 const RANK_PERIODS = [
+  { value: 'day', label: '日榜' },
   { value: 'peak', label: '高光' },
   { value: 'week', label: '7日榜' },
+  { value: 'weekhot', label: '飙升' },
   { value: 'month', label: '30日榜' },
   { value: 'all', label: '总榜' }
 ];
@@ -1855,44 +1929,13 @@ function rankMetricText(by, w) {
   if (by === 'favs') return (w.favs || 0) + ' 人收藏';
   if (by === 'uv') return (w.uv || 0) + ' 人访问';
   if (rankH5.period === 'peak') return '高光 ' + (w.hotScore || 0);
+  if (rankH5.period === 'day') return '今日 ' + (w.hotScore || 0);
+  if (rankH5.period === 'weekhot') return '飙升 ' + (w.hotScore || 0);
   return '热度 ' + (w.hotScore || 0);
 }
 
-// ---------- 榜单页动态条 ----------
-// 榜单页顶部的一行动态数字。口径＝近 7 天（今天 + 前 6 天，自然日），和 7日榜 对齐，
-// 也避免「今天 0 件新作品」把整行显示得冷冷清清；文案直接写「近 7 天」，
-// 别写「本周」——那是自然周（周一起算）的读法，会和实际数字对不上。
-// 老接口没有 week 字段时退回今日口径。
-let rankTodayData = null;
-let rankTodayFetchedAt = 0;
-function renderRankToday() {
-  const box = $('rankToday');
-  if (!box) return;
-  const d = rankTodayData;
-  if (!d) { box.innerHTML = ''; return; } // 接口没回来/失败时整条不显示，容器靠 :empty 自动收起
-  const w = d.week || null;
-  const wk = w || d;
-  const bits = [];
-  if (wk.works) bits.push(`<b>${Number(wk.works) || 0}</b> 件新作品上架`);
-  // 「N 盏灯火被点亮」2026-12-04 撤（送灯火下线后不再新增，留着只会一直显示旧数）
-  if (wk.comments) bits.push(`<b>${Number(wk.comments) || 0}</b> 条新评论`);
-  if (wk.visitors) bits.push(`<b>${Number(wk.visitors) || 0}</b> 位朋友来逛过`);
-  // 小程序同款：素净的一行灰字（计分口径说明在维度胶囊下方的 rk-hint，不挤这里）。
-  // 右侧缀一句态度文案：榜单不是编辑挑的，是访客用访问和灯火投出来的（手机端换行铺满一行）
-  const motto = `<span class="rank-today-motto">✦ 谁的作品最闪，由大家的每一次到访和每一份喜欢说了算</span>`;
-  box.innerHTML = bits.length ? `${w ? '近 7 天' : '今日'} ${bits.join(' · ')}${motto}` : motto;
-}
-
-async function loadRankToday() {
-  // 切换周期/排序会反复调 loadRank，今日数字 1 分钟取一次就够
-  if (Date.now() - rankTodayFetchedAt < 60000) return;
-  rankTodayFetchedAt = Date.now();
-  try {
-    const d = await (await fetch('/api/today')).json();
-    rankTodayData = d;
-    renderRankToday();
-  } catch { /* 点缀信息，拉不到就不显示，不影响榜单 */ }
-}
+// 2026-12-07 榜单页顶部动态条整条撤掉：昨日之星/今日领先/近 7 天数字首页已有，
+// 榜单页再铺一遍既重复又把筛选栏上方挤成一坨；/api/today 仍留给首页和其他端用。
 
 // 榜单筛选栏（参考小程序榜单页）：周期分段器 + 维度胶囊行 + 计分说明。
 // 形态筛选不再放到 H5 榜单页（小程序同款没有；/api/rank 的 type 参数仍支持，URL 带参可分享）
@@ -1908,7 +1951,6 @@ function renderRankFilterBarH5() {
       if (!b || rankH5.period === b.dataset.period) return;
       rankH5.period = b.dataset.period;
       renderRankFilterBarH5();
-      renderRankToday();
       loadRankListH5(true);
     };
   }
@@ -1933,15 +1975,15 @@ function renderRankFilterBarH5() {
   const hintLine = $('rankHintLine');
   if (hintLine) {
     // 计分说明跟着「排序 + 周期」走（与 PC 图例同文案）
-    hintLine.textContent = byLegend(rankH5.by, rankH5.period);
+    // 2026-12-07 末尾追加徽章引导：上榜的人从这里知道可以去领专属徽章（固定文案，无注入面）
+    hintLine.innerHTML = byLegend(rankH5.by, rankH5.period)
+      + '　<a href="/medals#embedBand" style="color:var(--primary,#5b5bd6);white-space:nowrap">领专属徽章 →</a>';
   }
 }
 
 // 进入榜单/切换筛选：回到第 1 页重新拉
 async function loadRankH5() {
   renderRankFilterBarH5();
-  renderRankToday();   // 口径提示跟着筛选栏即时变
-  loadRankToday();     // 今日数字内部有 1 分钟缓存，不会重复请求
   await loadRankListH5(true);
 }
 
@@ -1972,6 +2014,8 @@ function rankRowHtml(w, i) {
   const live = w.peakLive && rankH5.period === 'peak' && !w.isNewEntry ? '<span class="rk-new rk-live" title="高光窗口最近还在刷新，分数持续更新中">冲榜中</span>' : '';
   // 总榜新作加成：服务端只给系数 >1 的作品带 newBoost，前端挂角标提醒「排序占了便宜，分数没涨」
   const boost = w.newBoost ? '<span class="rk-new" title="上架 14 天内的新作加成：首 7 天 ×1.3、8–14 天 ×1.15，只影响总榜排序，不改变分数">新作加成</span>' : '';
+  // 日榜实时第一名 = 今日领先
+  const star = w.isStar && rankH5.period === 'day' ? '<span class="rk-star-tag">今日领先</span>' : '';
   const feat = w.featured ? '<span class="rk-tag">精选</span>' : '';
   // 高光榜副行：区间 + 天数分两行（窄屏 10px 下「高光 2026-10-28~11-03 · 7 天」会把标题挤没）
   const sub = rankH5.period === 'peak' && w.peakFrom
@@ -1982,7 +2026,7 @@ function rankRowHtml(w, i) {
       <span class="rk-num${top}">${i + 1}</span>
       ${cover}
       <div class="rk-main">
-        <div class="rk-title-line">${entry}${live}<span class="rk-title">${escapeHtml(rkName)}</span>${age}${isNew}${boost}</div>
+        <div class="rk-title-line">${entry}${live}${star}<span class="rk-title">${escapeHtml(rkName)}</span>${age}${isNew}${boost}</div>
         ${rkIntro ? `<div class="rk-intro">${escapeHtml(rkIntro)}</div>` : ''}
         <div class="rk-meta-line"><span class="rk-sub">${escapeHtml(w.authorName || '匿名')} · ${escapeHtml(w.type || '')}</span><span class="rk-tags"><span class="rk-tag">${escapeHtml(w.category)}</span>${feat}</span></div>
       </div>
@@ -2007,7 +2051,11 @@ async function loadRankListH5(reset) {
       box.innerHTML = '<div class="empty" style="grid-column:1/-1"><p>'
         + (rankH5.period === 'peak'
           ? '高光榜还在攒数据：作品最亮的 7 天里访客满 10 人、有真实互动（赞/藏/评/灯火）才会留档，先看看别的榜？'
-          : '这个榜单还没有作品，换个周期或筛选试试？')
+          : rankH5.period === 'day'
+            ? '今天还没有作品有当日新增数据，明天的日榜见；可以先看新作7日榜或高光榜'
+            : rankH5.period === 'weekhot'
+              ? '近 7 天还没有作品有新增数据，过两天再来看看飙升榜；也可以先看高光榜或新作7日榜'
+              : '这个榜单还没有作品，换个周期或筛选试试？')
         + '</p></div>';
     } else {
       box.innerHTML = list.map((w, i) => rankRowHtml(w, i)).join('');
@@ -2038,11 +2086,12 @@ const BY_LEGEND = {
   pv: '按访问次数排序：所选周期内详情页被打开的次数，同一个人反复打开也会累加；访问次数只做展示，计分用的是访客人数',
   uv: '按访客人数排序：所选周期内有多少人打开过详情页，一个人只算 1 个；综合分里的访客分就是它 ×2，反复回来看还会攒一点回访加分（打开次数×0.1＋回访天数×0.1，同一人各最多 10，最多再 +2 分）（网页 / 小程序 / App 同一套认人规则）'
 };
-// weekhot 已下线不再出现在选项里，但 SHORT/HINT/byLegend 三处保留映射：
-// 老分享链接 /rank?period=weekhot 打开时，标签和图例仍能正常显示而不是显示 undefined
-const PERIOD_SHORT = { weekhot: '本周热榜', week: '新作7日榜', month: '新作30日榜', all: '总榜', peak: '高光榜' };
+// weekhot 2026-12-08 恢复为正式入口「7日飙升榜」（全站按近 7 天新增排名），
+// SHORT/HINT/byLegend 三处口径跟着一起改，别再留「本周热榜」的旧叫法。
+const PERIOD_SHORT = { day: '日榜', weekhot: '7日飙升榜', week: '新作7日榜', month: '新作30日榜', all: '总榜', peak: '高光榜' };
 const PERIOD_HINT = {
-  weekhot: '本周热榜 · 近 7 天有互动的作品，老作品也能上榜',
+  day: '日榜 · 全站作品按当日新增数据排名，不限上架日，次日 0 点结算出「昨日之星」',
+  weekhot: '7日飙升榜 · 全站作品按近 7 天新增数据排名，不限上架日，老作品也能上榜',
   week: '新作7日榜 · 近 7 天上架',
   month: '新作30日榜 · 近 30 天上架',
   all: '总榜 · 全部作品（上架 14 天内的新作有排序加成）',
@@ -2050,10 +2099,17 @@ const PERIOD_HINT = {
 };
 // 图例一句话说明跟着「排序 + 周期」走（weekhot 分支仅剩旧链接会用到）
 function byLegend(by, period) {
+  if (period === 'day') {
+    if (by === 'hot') return '每日之星分 = 当天获赞×5 + 收藏×8 + 评论×3 + 当天访客×2 + 回访加分；全站公开作品按当日新增分排名（不限上架日），次日 0 点结算出「昨日之星」';
+    if (by === 'likes') return '日榜按当天新增获赞排序（点赞时间戳自 2026-11-07 起记录，之前的赞不计）';
+    if (by === 'favs') return '日榜按当天新增收藏排序';
+    if (by === 'pv' || by === 'uv') return '日榜按当天的访问次数 / 访客人数排序，访客按人去重';
+  }
   if (period === 'weekhot') {
-    if (by === 'hot') return '本周热度 = 本周获赞×5 + 本周收藏×8 + 本周评论×3 + 本周访客×2 + 回访加分（同一人最多再 +2）';
-    if (by === 'likes') return '按本周新增获赞排序（点赞时间戳自 2026-11-07 起记录，之前的赞不参与）';
-    if (by === 'favs') return '按本周新增被收藏数排序';
+    if (by === 'hot') return '飙升分 = 近 7 天获赞×5 + 收藏×8 + 评论×3 + 访客×2 + 回访加分（同一人最多再 +2）；全站作品按近 7 天新增数据排名，不限上架日';
+    if (by === 'likes') return '按近 7 天新增获赞排序（点赞时间戳自 2026-11-07 起记录，之前的赞不参与）';
+    if (by === 'favs') return '按近 7 天新增被收藏数排序';
+    if (by === 'pv' || by === 'uv') return '按近 7 天的访问次数 / 访客人数排序，访客按人去重';
   }
   if (period === 'peak') {
     if (by === 'hot') return '高光分 = 窗口获赞×5 + 收藏×8 + 评论×3 + 窗口访客×2 + 回访加分（同一人最多再 +2），取上架以来最亮的连续 7 天';
@@ -2194,8 +2250,6 @@ async function loadRank(period, by, limit, type, cat) {
   renderRankTypePanel();   // 形态下拉的勾选态与按钮当前值跟着变
   renderRankCatPanel();    // 分类下拉同理
   loadRankTypeCounts();    // 条数按当前周期修正（有缓存，切回来不用再请求）
-  renderRankToday();   // 周期口径提示跟着下拉即时变
-  loadRankToday();     // 今日数字内部有 1 分钟缓存，不会重复请求
   try {
     const tParam = rankState.type !== '全部' ? `&type=${encodeURIComponent(rankState.type)}` : '';
     const cParam = rankState.cat !== '全部' ? `&category=${encodeURIComponent(rankState.cat)}` : '';
@@ -2206,7 +2260,8 @@ async function loadRank(period, by, limit, type, cat) {
       : cur === 'likes' ? (w.likes || 0)
       : cur === 'favs' ? (w.favs || 0)
       : cur === 'pv' ? (w.pv || 0) : (w.uv || 0);
-    const scoreLabel = cur === 'hot' && rankState.period === 'peak' ? '高光' : (BY_SCORE_LABEL[cur] || '热度');
+    const scoreLabel = cur === 'hot' ? ({ peak: '高光', day: '今日', weekhot: '飙升' }[rankState.period] || '热度')
+      : (BY_SCORE_LABEL[cur] || '热度');
     $('rankList').innerHTML = list.length ? list.map(w => {
       // 与 H5 榜单行同口径：第一行名字（后缀上架天数，小字浅色），第二行一句话简介（小一号浅灰），第三行 meta 不动
       const [rkName, rkIntro] = cardTitleLines(w);
@@ -2216,7 +2271,7 @@ async function loadRank(period, by, limit, type, cat) {
         <div class="rank-no rank-no-${w.rank <= 3 ? w.rank : 'n'}">${w.rank}</div>
         <img src="${imgUrl(w.thumb, 400)}" alt="" loading="lazy" />
         <div class="rank-main">
-          <div class="rank-title">${w.isNewEntry && rankState.period === 'peak' ? '<span class="rank-fresh" title="首次进入高光榜前 20，7 天内显示">新上榜</span>' : ''}${w.peakLive && rankState.period === 'peak' && !w.isNewEntry ? '<span class="rank-live" title="高光窗口最近还在刷新，分数持续更新中">冲榜中</span>' : ''}${escapeHtml(rkName)}${ageTxt ? `<span class="rank-age">${ageTxt}</span>` : ''}${w.isNew ? '<span class="rank-fresh is-tail" title="今天刚上架的作品">今日上新</span>' : ''}${w.newBoost ? '<span class="rank-fresh is-tail" title="上架 14 天内的新作加成：首 7 天 ×1.3、8–14 天 ×1.15，只影响总榜排序，不改变这里显示的分数">新作加成中</span>' : ''}${w.recentUpdate ? '<span class="rank-fresh is-tail recent-update" title="作者最近 7 天更新过：总榜综合排序有轻微加权，这里显示的仍是真实分数">刚更新</span>' : ''}</div>
+          <div class="rank-title">${w.isNewEntry && rankState.period === 'peak' ? '<span class="rank-fresh" title="首次进入高光榜前 20，7 天内显示">新上榜</span>' : ''}${w.peakLive && rankState.period === 'peak' && !w.isNewEntry ? '<span class="rank-live" title="高光窗口最近还在刷新，分数持续更新中">冲榜中</span>' : ''}${w.isStar && rankState.period === 'day' ? '<span class="rank-fresh">今日领先</span>' : ''}${escapeHtml(rkName)}${ageTxt ? `<span class="rank-age">${ageTxt}</span>` : ''}${w.isNew ? '<span class="rank-fresh is-tail" title="今天刚上架的作品">今日上新</span>' : ''}${w.newBoost ? '<span class="rank-fresh is-tail" title="上架 14 天内的新作加成：首 7 天 ×1.3、8–14 天 ×1.15，只影响总榜排序，不改变这里显示的分数">新作加成中</span>' : ''}${w.recentUpdate ? '<span class="rank-fresh is-tail recent-update" title="作者最近 7 天更新过：总榜综合排序有轻微加权，这里显示的仍是真实分数">刚更新</span>' : ''}</div>
           ${rkIntro ? `<div class="rank-intro">${escapeHtml(rkIntro)}</div>` : ''}
           <div class="rank-meta">${rankTypeMeta(w)} · ${escapeHtml(aname(w))} · ${escapeHtml(rankCatsText(w))}${rankState.period === 'peak' && w.peakFrom ? ` · <span title="这件作品最亮的 7 天">高光 ${peakRangeTxt(w.peakFrom, w.peakTo)} · ${w.peakDays} 天</span>` : ''}</div>
         </div>
@@ -2235,7 +2290,11 @@ async function loadRank(period, by, limit, type, cat) {
         ? `「${escapeHtml(rankState.cat)}」这个周期内还没有作品上榜，换个分类、周期或形态看看`
         : rankState.period === 'peak'
           ? '高光榜还在攒数据：作品最亮的 7 天里访客满 10 人、有真实互动才会留档'
-          : '暂无上榜作品'}</p></div>`;
+          : rankState.period === 'day'
+            ? '今天还没有作品有当日新增数据，明天的日榜见'
+            : rankState.period === 'weekhot'
+              ? '近 7 天还没有作品有新增数据，过两天再来看看飙升榜'
+              : '暂无上榜作品'}</p></div>`;
     // PC 榜单不是走 bindCards 的（每行自己接点击），渐显要在这里单独挂一次
     revealCards($('rankList'));
     $('rankList').querySelectorAll('.rank-item').forEach(el =>

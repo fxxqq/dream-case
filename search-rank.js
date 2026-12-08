@@ -42,6 +42,8 @@ const LOOSE_MAX_PARTS = 6;  // 片段数封顶，防止超长查询把索引跑�
 const LOOSE_POS_DECAY = 0.5; // 片段位置衰减：越靠前越贴近用户原意
 const LOOSE_MAX_ROWS = 3;   // 严格结果少于这么多才补充：多于 3 条说明用户意图已被满足
 const LOOSE_BOOST = 0.6;    // 补充项统一打折，整词命中的永远排在前面
+// 第 6 层概念扩展：比滑窗更「近似」，折扣压得更低，绝不能盖过任何原文命中。
+const EXPAND_BOOST = 0.45;
 
 // ---------- 1. 规范化 ----------
 // 全角！～ → 半角、顿号逗号分号当空格、连续空白合并。
@@ -494,9 +496,44 @@ function createSearcher({ fields }) {
         }
       }
     }
+    // 第 6 层：概念扩展（2026-12-07「轻量语义搜索」）。
+    // 前面严格/容错/滑窗全军覆没时，用调用方传进来的同义词表（expand）把查询词换成概念词再找。
+    // 例：「自动排版公众号」→ expand 里有「排版→公众号 排版 编辑器」，于是能捞到相关作品。
+    // 为什么不早用：概念词是「近似相关」，绝不能挤掉原文命中的结果 —— 只在 rows 为空时启用，
+    // 守住「搜得到的东西排序一个字节不变」这条不变量。命中项统一打折，并标记 expanded 给前端提示。
+    let expanded = false;
+    if (!rows.length && !(opts && opts.strict) && opts && opts.expand) {
+      const map = opts.expand;
+      const expandedTokens = [];
+      for (const t of tokens) {
+        // 中文长句一般不空格（「自动排版公众号」是一个 token），所以按「包含」查概念键：
+        // 查询 token 含某个概念键、或概念键含 token，都算这个概念，展开它的同义词。
+        const more = new Set();
+        for (const key of Object.keys(map)) {
+          if (t === key || t.indexOf(key) >= 0 || key.indexOf(t) >= 0) {
+            for (const x of map[key]) if (x && x !== t) more.add(x);
+          }
+        }
+        expandedTokens.push(t, ...more);
+      }
+      // 概念词用 OR 语义：任一概念命中即入结果（AND 会让长句几乎不可能全中）。
+      // 逐词打分取该词所有同义词里的最高分，再跨词求和，命中词越多分越高。
+      const seen = new Set();
+      for (const t of expandedTokens) {
+        for (const w of list) {
+          if (seen.has(w)) continue;
+          const r = scoreWork(w, [t], null);
+          if (r.s <= 0) continue;
+          seen.add(w);
+          rows.push({ w, s: r.s * EXPAND_BOOST, raw: r.raw, py: false, expanded: true });
+        }
+      }
+      if (rows.length) expanded = true;
+    }
+
     // 全靠片段补充才命中 ≠ 打错字，别弹同音纠错提示
-    if (!suggestRows.length) return { rows, suggest: null };
-    return { rows, suggest: suggestOf(suggestRows, kw, { pureLetter, tokens, miss }) };
+    if (!suggestRows.length) return { rows, suggest: null, expanded };
+    return { rows, suggest: suggestOf(suggestRows, kw, { pureLetter, tokens, miss }), expanded };
   }
 
   // 「你是不是想搜」：只在「用户明显打错/打偏」时给，别变成噪音。

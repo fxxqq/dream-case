@@ -15,6 +15,13 @@ const IDEA_DISCUSS_PLACEHOLDER = {
 // 看全文走 /bar/:id 独立页，那里是全文，不截断。
 const BAR_CHAT_TEXT_MAX = 1000;
 const BAR_FEED_TEXT_LIMIT = 240;
+const BAR_FEED_LEGACY_TITLE_LIMIT = 40;   // 2026-12-08：老帖没有标题，列表用正文前 40 字代替
+function barPostTitle(p) {
+  const title = String(p && p.title || '').trim();
+  if (title) return title;
+  const text = String(p && p.text || '').trim();
+  return text.length > BAR_FEED_LEGACY_TITLE_LIMIT ? text.slice(0, BAR_FEED_LEGACY_TITLE_LIMIT) + '…' : text;
+}
 
 // 相对时间：列表卡片和抽屉时间线共用，不引入第三方库
 function wishWhen(iso) {
@@ -265,7 +272,7 @@ function barKindOf(p, topicStart) {
 }
 // 正文 → 带话题标签的 HTML：标签是可点的胶囊，点了看这个话题下的所有闲聊。
 // 第 4 个起不再解析，原样当文字，免得有人拿标签刷屏。
-function barTextHtml(text, limit = 0) {
+function barTextHtml(text, limit = 0, workLinks = null) {
   const raw = String(text || '');
   // 2026-12-02：只给信息流传 limit；帖子独立页不传，保持全文。
   // 先截再解析话题，避免截到半个 #xxx 还生成一个点不动的胶囊。
@@ -285,12 +292,26 @@ function barTextHtml(text, limit = 0) {
   }
   html += escapeHtml(s.slice(last));
   if (cut) html += '…';
+  // 榜单播报帖（2026-12-08）：正文里的《作品名》换成可点链接，映射由服务端随帖子下发。
+  // 标题按长度降序替换，短标题是长标题前缀时不会替出残串；只在转义后的文本上做，别碰标签属性。
+  // 点击口径跟已有的作品卡一致：新开全图页，不在帖子里原地跳。
+  if (Array.isArray(workLinks) && workLinks.length) {
+    for (const it of workLinks.slice().sort((a, b) => b.title.length - a.title.length)) {
+      const title = String(it.title || '');
+      const id = String(it.id || '');
+      if (!title || !id) continue;
+      const key = '《' + escapeHtml(title) + '》';
+      const link = `<a class="br-work-link" href="/w/${encodeURIComponent(id)}?full=1" target="_blank" rel="noopener" title="新开全图页看《${escapeHtml(title)}》">《${escapeHtml(title)}》</a>`;
+      html = html.split(key).join(link);
+    }
+  }
   return html;
 }
 
 // 行渲染统一收 /api/bar/feed 给的 { kind, at, id, idea|post } 包装对象
 // 2026-11-17「大气版」：一行一条的论坛行改成宽松的内容卡片——头像 / 昵称 / 时间在顶上，
-// 正文独占中段（想法标题 17px、闲聊正文 15px 三行），计数与分享退到底部一条细线下面。
+// 正文独占中段（想法标题 17px、闲聊正文 15px 三行），计数与分享退到底部一条细线下面；
+// 12-08 起闲聊卡的碰杯换成访问次数，想法卡的想要/讨论口径不动。
 // 数据仍分表、排序与翻页口径都没动，只是 DOM 换皮；事件全走 #wishList 上的委托。
 // 追更按钮（2026-11-17）：站长点名撤掉酒馆卡片上的「关注作者」，换成「追更这一帖」。
 // 追更 = 这条有回应就站内提醒，跟作者页那颗「关注」（他发新作品提醒你）是两码事，别混用接口。
@@ -328,6 +349,13 @@ function paintBarFavBtn(btn, faved, count) {
   btn.title = faved ? '已收藏，再点一次取消' : '收藏后可在「我的收藏」里找到';
   btn.innerHTML = barFavLabel(faved, count);
 }
+// 访问次数（2026-12-08）：站长把列表卡的碰杯换成「打开过几次」。只读统计，不做成按钮，
+// 免得用户以为能点；数字带「次访问」语境，别只丢一个光秃秃的 0。
+function barPostViewsOf(item) { return Number(item && item.views) || 0; }
+function barViewsHtml(item) {
+  const n = barPostViewsOf(item);
+  return `<span class="br-stat br-stat-views" role="img" aria-label="已访问 ${n} 次" title="这条帖子被打开过 ${n} 次">${ic('eye', 12)} <b>${n}</b> 次访问</span>`;
+}
 // 11-17 酒馆 @作者可点：跳作者主页 /u/<id|账号名>（authorRef 由服务端下发，查无此人/匿名就还是纯文字，不给 404 链接）
 // 11-30 作品评论/回复的昵称也复用这一枚：同一套「站内有人才能点」口径，别做一个两个样。
 function brAuthorHtml(ref, name) {
@@ -338,25 +366,22 @@ function brAuthorHtml(ref, name) {
 }
 // 2026-12-02 三栏版式：卡片顶部是「头像 @昵称 · 主题 · 时间」，正文独占中段，
 // 作品卡与互动退到底部。数据口径一个没变，只是把 11-17 塞在底行的三样搬到顶上。
-function brHeadHtml(author, avatar, ref, kind, when, avaCls) {
+// 官方身份帖（榜单播报「造梦小助手」）：作者名后挂一枚「官方」角标，跟普通闲聊区分（2026-12-08）
+function brOfficialBadge(official) {
+  return official ? ' <span class="cmt-badge author" title="站点官方发布">官方</span>' : '';
+}
+function brHeadHtml(author, avatar, ref, kind, when, avaCls, official) {
   return `<div class="br-head">
     ${avaHtml(author, avatar, avaCls || 'br-ava', false, ref || author)}
     <span class="br-head-id">
-      ${brAuthorHtml(ref, author)}
+      ${brAuthorHtml(ref, author)}${brOfficialBadge(official)}
       <span class="br-kind ${kind.cls}" title="${escapeHtml(kind.title)}">${escapeHtml(kind.label)}</span>
       <span class="br-when">· ${escapeHtml(wishWhen(when))}</span>
     </span>
   </div>`;
 }
-// 关联作品从原来的小胶囊改成整行预览卡（截图里那种：图标 + 标题 + 一行说明 + 外链角）。
-function brWorkHtml(work) {
-  if (!work) return '';
-  const href = '/w/' + encodeURIComponent(work.id);
-  return `<a class="br-work" href="${href}" title="打开这件作品">` +
-    `<span class="bw-ico">${ic('palette', 20)}</span>` +
-    `<span class="bw-body"><b>${escapeHtml(work.title || '')}</b><small>点开看看这件作品</small></span>` +
-    `${ic('arrowout', 14)}</a>`;
-}
+// 2026-12-08 站长口径：随帖图片和关联作品只在详情页看，时间线列表保持「标题 + 互动」一行式，
+// 别让缩略图/作品卡把卡片撑高。详情弹窗与独立页的 barImagesHtml、cp-work-card 都照旧。
 function feedRowHtml(w) {
   if (w.kind === 'idea') {
     const i = w.idea;
@@ -370,8 +395,6 @@ function feedRowHtml(w) {
           <div class="br-line">
             <button type="button" class="br-title" data-open="${id}">${escapeHtml(i.title)}</button>
           </div>
-          ${barImagesHtml(i.images, 'bar-imgs')}
-          ${brWorkHtml(i.work)}
           <div class="br-meta">
             ${wishStatusHtml(i)}
             ${i.bounty ? `<span class="br-bounty${i.bounty.paid ? ' is-paid' : ''}" title="${i.bounty.paid ? '悬赏已经发给认领人' : '做出来并验收后，认领人拿这笔灯火'}">${ic('lamp', 12)} ${i.bounty.paid ? '悬赏已发' : `悬赏 ${i.bounty.amount} 盏`}</span>` : ''}
@@ -394,17 +417,13 @@ function feedRowHtml(w) {
   return `<div class="bar-row is-chat${topicStart ? ' is-topic' : ''}" data-type="chat" data-id="${id}" data-at="${escapeHtml(w.at || p.createdAt || '')}">
       <div class="br-card">
         <div class="br-content">
-          ${brHeadHtml(p.author, p.authorAvatar, p.authorRef, kind, p.createdAt)}
+          ${brHeadHtml(p.author, p.authorAvatar, p.authorRef, kind, p.createdAt, '', p.official)}
           <div class="br-line">
-            <span class="br-title">${barTextHtml(p.text, BAR_FEED_TEXT_LIMIT)}${String(p.text || '').length > BAR_FEED_TEXT_LIMIT
-              ? `<button type="button" class="br-full" data-open-chat="${id}">看全文 ›</button>` : ''}</span>
+            <button type="button" class="br-title" data-open-chat="${id}" title="打开帖子看正文">${escapeHtml(barPostTitle(p))}</button>
           </div>
-          ${barImagesHtml(p.images, 'bar-imgs')}
-          ${brWorkHtml(p.work)}
           <div class="br-meta">
             <span class="br-acts">
-              <button type="button" class="br-stat br-stat-btn br-stat-like${p.liked ? ' is-on' : ''}" data-like="${id}"
-                title="碰个杯，表示你有同感">${ic('heart', 12)} <b>${p.likes || 0}</b></button>
+              ${barViewsHtml(p)}
               <button type="button" class="br-stat br-stat-btn" data-focus-reply="${id}"
                 title="看回应，点这儿打开这条帖子">${ic('chat', 12)} <b>${p.replyCount || 0}</b></button>
               ${barWatchBtn('post', id, p.watching, p.watchCount)}
@@ -503,6 +522,10 @@ const TOPIC_SEARCH_LIMIT = 40;  // 搜索展开时最多列几个，再多的靠
 function renderTopicBar() {
   const box = $('barTopics');
   if (!box) return;
+  // 2026-12-07 站长要求「话题前面加个全部」：跟主题栏的「全部」对齐，给话题筛选一个常驻的回全量入口。
+  // 用 data-tag="" 直接走已有的 setBarTag 清筛选；bt-all 单独打标，别被「搜话题」的输入过滤/回车选中。
+  const allChip = '<button type="button" class="bt-chip bt-all' + (feedState.tag ? '' : ' is-on') +
+    '" data-tag="" title="看全部闲聊">全部</button>';
   if (feedState.tag) {
     topicSearchOpen = false;
     // 选中话题只做高亮（is-on），其他话题照常摆着、点了直接切换；
@@ -518,7 +541,7 @@ function renderTopicBar() {
       return `<button type="button" class="bt-chip${on ? ' is-on' : ''}" data-tag="${escapeHtml(t.tag)}"
         title="${on ? '再点一下回到全部闲聊' : '看这个话题下的闲聊'}">#${escapeHtml(t.tag)} <i>${cnt}</i></button>`;
     }).join('');
-    box.innerHTML = '<span class="bt-label">话题</span>' + chips +
+    box.innerHTML = '<span class="bt-label">话题</span>' + allChip + chips +
       `<button type="button" class="bt-clear" data-tag="">× 看全部闲聊</button>`;
     return;
   }
@@ -541,7 +564,7 @@ function renderTopicBar() {
   } else if (searching && q) {
     note = '<span class="bt-search-none" data-none hidden></span>';
   }
-  box.innerHTML = '<span class="bt-label">话题</span>' +
+  box.innerHTML = '<span class="bt-label">话题</span>' + allChip +
     (searching ? `<input type="text" class="bt-search" autocomplete="off" placeholder="搜已有话题，回车进第一个" value="${escapeHtml(topicSearchQ)}">` : '') +
     chips + searchBtn + note +
     '<span class="bt-hint">写 #话题 加空格收尾，就能归到一起</span>';
@@ -557,7 +580,7 @@ function wireTopicSearch(box) {
   const sync = () => {
     const q = input.value.trim().toLowerCase();
     let shown = 0;
-    box.querySelectorAll('.bt-chip').forEach(c => {
+    box.querySelectorAll('.bt-chip:not(.bt-all)').forEach(c => {
       const on = !q || c.dataset.tag.toLowerCase().includes(q);
       c.classList.toggle('is-hidden', !on);
       if (on) shown++;
@@ -571,7 +594,7 @@ function wireTopicSearch(box) {
   input.addEventListener('input', () => { topicSearchQ = input.value; sync(); });
   input.addEventListener('keydown', e => {
     if (e.key === 'Enter') {
-      const first = box.querySelector('.bt-chip:not(.is-hidden)');
+      const first = box.querySelector('.bt-chip:not(.bt-all):not(.is-hidden)');
       if (first) { topicSearchOpen = false; topicSearchQ = ''; setBarTag(first.dataset.tag); }
     } else if (e.key === 'Escape') {
       topicSearchOpen = false; topicSearchQ = '';
@@ -591,6 +614,52 @@ async function loadBarTags() {
   } catch { /* 拉不到就沿用上次的，别把话题栏整块撤掉 */ }
   renderTopicBar();
   updateChatTagHint();
+}
+
+// 本月主题征集（2026-12-07，12-08 完善）：运营配置，过期/空配置后端返回 null，这里整块收起。
+// 12-08 站长反馈「不知道是干嘛的、也不知道怎么用」：补一句人话讲清这是个每月小活动、
+// 分享作品/想法就能被归到一起；标签从「筛选列表」升级成「一键带 #话题 打开发布器」——
+// 点一下把话题预填进输入框，接着写就行；想先看别人怎么发，底下留「看看大家怎么发」次要入口。
+async function loadMonthlyTheme() {
+  const box = $('barMonthlyTheme');
+  if (!box) return;
+  try {
+    const r = await fetch('/api/monthly-theme', { cache: 'no-store' });
+    const d = await r.json();
+    const t = d && d.theme;
+    if (!t || !t.title) { box.hidden = true; return; }
+    box.hidden = false;
+    const tags = (Array.isArray(t.tags) && t.tags.length) ? t.tags : [];
+    box.innerHTML = '<span class="bm-kicker">本月征集 · ' + escapeHtml(t.month) + '</span>'
+      + '<b>' + escapeHtml(t.title) + '</b>'
+      + (t.subtitle ? '<span class="bm-sub">' + escapeHtml(t.subtitle) + '</span>' : '')
+      + '<span class="bm-desc">每个月一个小话题。有相关的作品或想法？点话题直接发一条，就会被归到一起，让更多人看见。</span>'
+      + (tags.length
+        ? '<span class="bm-tags">' + tags.map(tag => '<button type="button" class="bm-tag" data-theme-compose="' + escapeHtml(tag) + '" title="点一下带着 #' + escapeHtml(tag) + ' 去发一条">#' + escapeHtml(tag) + '<i>去发 →</i></button>').join('') + '</span>'
+        : '')
+      + (tags.length ? '<button type="button" class="bm-browse" data-theme-browse="' + escapeHtml(tags[0]) + '">看看大家怎么发 →</button>' : '');
+    box.querySelectorAll('[data-theme-compose]').forEach(b => b.onclick = () => composeWithThemeTag(b.dataset.themeCompose));
+    const browse = box.querySelector('[data-theme-browse]');
+    if (browse) browse.onclick = () => setBarTag(browse.dataset.themeBrowse);
+  } catch { box.hidden = true; }
+}
+
+// 一键参与本月话题（2026-12-08）：把 #话题 预填进发布器并聚焦展开，省得用户记 # 语法。
+// 已有正文就往后追加、不覆盖；已经带过这个话题就不重复塞。固定在「闲聊」模式——
+// 话题是正文里的 #，跟左栏「找工具」那种发帖主题分档是两码事，别切错输入框。
+function composeWithThemeTag(tag) {
+  const t = String(tag || '').trim().replace(/[#\s]/g, '').slice(0, 20);
+  if (!t) return;
+  setBarCompose('chat');
+  const ta = $('chatInput');
+  if (!ta) return;
+  const cur = ta.value || '';
+  if (!barTagsOf(cur).some(x => x.toLowerCase() === t.toLowerCase())) {
+    ta.value = (cur.trim() ? cur.replace(/\s+$/, '') + ' ' : '') + '#' + t + ' ';
+  }
+  updateChatCount();
+  updateChatTagHint();
+  focusBarComposer();
 }
 
 // 进/出话题：点标签进、再点同一个（或点「看全部」）回全部。
@@ -812,8 +881,11 @@ function barImagesHtml(images, cls) {
 async function submitChat() {
   const ta = $('chatInput');
   if (!ta) return;
+  const titleEl = $('chatTitle');
+  const title = titleEl ? titleEl.value.replace(/\s+/g, ' ').trim() : '';
   const text = ta.value.trim();
-  if (text.length < 2) return showToast('至少写两个字', undefined, 'err');
+  if (!title) return showToast('先给这条闲聊起个标题', undefined, 'err');
+  if (text.length < 2) return showToast('正文至少写两个字', undefined, 'err');
   if (barAttachments.some(x => x.loading)) return showToast('图片还在传，等一下再发', undefined, 'err');
   if (!state.user) { openAuth('login'); return; }
   // 实名核验：第二次发布起发帖前要完成一次。绑定成功后重入 submitChat()，正文和话题都还在输入框里
@@ -828,7 +900,7 @@ async function submitChat() {
     const workRef = workRefEl ? workRefEl.value.trim() : '';
     const r = await fetch('/api/bar/posts', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, workRef, topic: barTopic, images: barAttachments.filter(x => x.url).map(x => x.url) })
+      body: JSON.stringify({ title, text, workRef, topic: barTopic, images: barAttachments.filter(x => x.url).map(x => x.url) })
     });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || '没发出去，再试一次');
@@ -836,6 +908,7 @@ async function submitChat() {
     // 别让 toast 念「发好了」再让人满页找不到自己的帖子
     if (d.pendingReview) {
       ta.value = '';
+      if (titleEl) titleEl.value = '';
       barMediaClear();
       chatRefReset(true);
       updateChatCount();
@@ -860,7 +933,12 @@ async function submitChat() {
         : (posted.length
           ? `发好了，主题「${d.topic || barTopic}」，归到话题 ${posted.map(t => '#' + t).join(' ')}`
           : `发好了，主题「${d.topic || barTopic}」`)) + bonusTip, undefined, 'ok');
+    ta.value = '';
+    if (titleEl) titleEl.value = '';
+    updateChatCount();
+    updateChatTagHint();
     barMediaClear();
+    if (cmpSyncOpenFn) cmpSyncOpenFn();
     loadFeed(true);
     loadBarTags();   // 话题栏的句数跟着改，新话题也立刻出现在上面
     // 2026-12-02：独立写作页发完自动回酒馆，跟 V2EX 发完回列表一样，别停在一张空表单上
@@ -1051,8 +1129,11 @@ function cancelChatEdit() {
 async function saveChatEdit(id) {
   const ta = $('cpEditInput');
   if (!ta) return;
+  const titleEl = $('cpEditTitle');
+  const title = titleEl ? titleEl.value.replace(/\s+/g, ' ').trim() : '';
   const text = ta.value.replace(/\s+/g, ' ').trim();
-  if (text.length < 2) return showToast('至少写两个字', undefined, 'err');
+  if (!title) return showToast('标题不能为空', undefined, 'err');
+  if (text.length < 2) return showToast('正文至少写两个字', undefined, 'err');
   const editBox = chatActiveBox();
   const btn = editBox && editBox.querySelector('[data-edit-save]');
   try {
@@ -1060,7 +1141,7 @@ async function saveChatEdit(id) {
     const r = await fetch(`/api/bar/posts/${encodeURIComponent(id)}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text })
+      body: JSON.stringify({ title, text })
     });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || '保存失败');
@@ -1345,11 +1426,11 @@ function setupBarComposer() {
   const cmpWrap = $('chatInput').closest('.cmp-wrap');
   function cmpSyncOpen() {
     if (!cmpWrap) return;
-    const chat = $('chatInput'), ref = $('chatWorkRef'), chip = $('chatRefChip');
+    const chat = $('chatInput'), title = $('chatTitle'), ref = $('chatWorkRef'), chip = $('chatRefChip');
     const wish = $('wishInput'), detail = $('wishDetail');
     const hasMedia = barAttachments.length > 0;
     // 「找工具」时闲聊表单是隐藏的，但想法输入 / 附件仍要把发布器撑开
-    const chatActive = !!chat.offsetParent && (document.activeElement === chat
+    const chatActive = !!chat.offsetParent && (document.activeElement === chat || document.activeElement === title
       || (ref && (document.activeElement === ref || (!ref.hidden && ref.value)))
       || !!chat.value.trim()
       || !!(chip && !chip.hidden));
@@ -1363,6 +1444,12 @@ function setupBarComposer() {
   $('chatInput').addEventListener('focus', cmpSyncOpen);
   $('chatInput').addEventListener('blur', () => setTimeout(cmpSyncOpen, 200));
   $('chatInput').addEventListener('input', cmpSyncOpen);
+  const titleInput = $('chatTitle');
+  if (titleInput) {
+    titleInput.addEventListener('focus', cmpSyncOpen);
+    titleInput.addEventListener('blur', () => setTimeout(cmpSyncOpen, 200));
+    titleInput.addEventListener('input', cmpSyncOpen);
+  }
   const cmpRef = $('chatWorkRef');
   if (cmpRef) {
     cmpRef.addEventListener('focus', cmpSyncOpen);
@@ -1534,7 +1621,7 @@ function barPostActive() { return document.body.classList.contains('on-bar-post'
 function chatActiveBox() { return barPostActive() ? $('bpBody') : $('chatModalBody'); }
 
 function bpTitle(kind, item) {
-  const s = kind === 'idea' ? (item.title || '一条想法') : String(item.text || '').replace(/\s+/g, ' ');
+  const s = kind === 'idea' ? (item.title || '一条想法') : barPostTitle(item);
   return s.length > 28 ? s.slice(0, 28) + '…' : (s || '一条闲聊');
 }
 
@@ -1552,6 +1639,25 @@ async function fetchBarPostItem(id) {
     if (Array.isArray(d.items) && d.items.length) return { kind: 'chat', item: d.items[0] };
   }
   throw new Error('帖子不存在或已下架');
+}
+
+// 只有真正点开详情才计一次访问（2026-12-08）；列表/收藏/后台读取都不调这里。
+// 服务端 3s 合并落盘，这里失败就安静跳过，不让一个统计请求挡住帖子正文。
+async function bumpBarPostViews(id, item) {
+  try {
+    const r = await fetch('/api/bar/posts/' + encodeURIComponent(id) + '/view', {
+      method: 'POST', credentials: 'same-origin'
+    });
+    if (!r.ok) return;
+    const d = await r.json();
+    const n = Number(d.views);
+    if (!Number.isFinite(n)) return;
+    item.views = n;
+    const row = feedState.rows.find(x => x.kind === 'chat' && x.id === id);
+    if (row && row.post) row.post.views = n;
+    const stat = document.querySelector(`.bar-row[data-type="chat"][data-id="${CSS.escape(String(id))}"] .br-stat-views`);
+    if (stat) stat.outerHTML = barViewsHtml({ views: n });
+  } catch { /* 统计失败不影响阅读 */ }
 }
 
 async function openBarPostRoute(id, push = false) {
@@ -1574,6 +1680,8 @@ async function openBarPostRoute(id, push = false) {
   if ($('bpAside')) $('bpAside').innerHTML = '';
   try {
     const d = await fetchBarPostItem(id);
+    // 12-08：详情先记一次访问再画左栏，用户当场就能看到新的次数；失败也不影响正文
+    if (d.kind === 'chat') await bumpBarPostViews(id, d.item);
     barPostRouteId = id;
     barPostRouteKind = d.kind;
     barPostRouteData = d.item;
@@ -1606,17 +1714,22 @@ function paintBarPostRail(item, kind) {
   const id = escapeHtml(item.id);
   const isIdea = kind === 'idea';
   const liked = isIdea ? item.wanted : item.liked;
-  const count = isIdea ? (item.wants || 0) : (item.likes || 0);
+  const count = isIdea ? (item.wants || 0) : barPostViewsOf(item);
+  // 2026-12-08：闲聊左栏的碰杯换成访问次数（只读）；想法仍是「想要」按钮，两套口径别混。
   // 2026-12-01 站长截图「回应按钮只剩文字」：ic('comment') 在 icons.js 里没有这个 key，
   // icon() 未命中返回空串，图标位就瘪了；改用散座评论同款的 chat（19251 行同款）。
   // 同日站长给了 lucide message-square，点名把「回应」这一格换成这支方形气泡；
   // 只换左栏这一颗，列表「看回应」和站内评论计数仍用 chat，避免顺手改了口径外的图标。
   box.innerHTML = `
-    <button type="button" class="bp-rail-btn${liked ? ' is-on' : ''}" ${isIdea ? 'data-bp-want="' + id + '"' : 'data-like="' + id + '"'}
-      title="${isIdea ? '想要的人越多，越容易被做出来' : '碰个杯，表示你有同感'}">
-      <span class="bp-rail-ico">${ic(isIdea ? 'thumb' : 'heart', 18)}</span>
-      <span class="bp-rail-n">${count}</span><span class="bp-rail-t">${isIdea ? '想要' : '碰杯'}</span>
-    </button>
+    ${isIdea
+      ? `<button type="button" class="bp-rail-btn${liked ? ' is-on' : ''}" data-bp-want="${id}" title="想要的人越多，越容易被做出来">
+      <span class="bp-rail-ico">${ic('thumb', 18)}</span>
+      <span class="bp-rail-n">${count}</span><span class="bp-rail-t">想要</span>
+    </button>`
+      : `<div class="bp-rail-btn bp-rail-static" role="img" aria-label="已访问 ${count} 次" title="这条帖子被打开过 ${count} 次">
+      <span class="bp-rail-ico">${ic('eye', 18)}</span>
+      <span class="bp-rail-n">${count}</span><span class="bp-rail-t">访问</span>
+    </div>`}
     <button type="button" class="bp-rail-btn" data-bp-focus title="跳到回应区">
       <span class="bp-rail-ico">${ic('reply', 18)}</span><span class="bp-rail-t">回应</span>
     </button>
@@ -1733,17 +1846,18 @@ function renderChatPost() {
   const headHtml = `
         <div class="cp-head">
           ${avaHtml(p.author, p.authorAvatar, 'br-ava cp-ava', false, p.authorRef || p.author)}
-          <span class="cp-byline"><b>${brAuthorHtml(p.authorRef, p.author)}</b><span class="br-when">${escapeHtml(wishWhen(p.createdAt))}${p.editedAt ? ' · 已编辑' : ''}</span></span>
+          <span class="cp-byline"><b>${brAuthorHtml(p.authorRef, p.author)}</b>${brOfficialBadge(p.official)}<span class="br-when">${escapeHtml(wishWhen(p.createdAt))}${p.editedAt ? ' · 已编辑' : ''}</span></span>
           <span class="br-kind ${kind.cls}" title="${escapeHtml(kind.title)}">${escapeHtml(kind.label)}</span>
         </div>`;
   const editTextHtml = chatEditing ? `
         <div class="cp-edit">
-          <textarea id="cpEditInput" maxlength="200" rows="3">${escapeHtml(p.text)}</textarea>
+          <input id="cpEditTitle" class="cp-edit-title" type="text" maxlength="60" value="${escapeHtml(barPostTitle(p))}" placeholder="标题" aria-label="帖子标题" />
+          <textarea id="cpEditInput" maxlength="1000" rows="5">${escapeHtml(p.text)}</textarea>
           <div class="cp-edit-acts">
             <button type="button" class="cc-send" data-edit-save="${id}">保存</button>
             <button type="button" class="cc-act" data-edit-cancel="${id}">取消</button>
           </div>
-        </div>` : `<p class="cp-text">${barTextHtml(p.text)}</p>`;
+        </div>` : `${p.title ? `<h1 class="cp-post-title">${escapeHtml(p.title)}</h1>` : ''}<p class="cp-text">${barTextHtml(p.text, 0, p.workLinks)}</p>`;
   let workHtml = '';
   if (p.work) {
     // 2026-12-01 站长要求闲聊详情里的作品入口「带上图片、更直观」：
@@ -1763,8 +1877,7 @@ function renderChatPost() {
   }
   const actsHtml = `
         <div class="cp-acts">
-          <button type="button" class="cc-act${p.liked ? ' is-on' : ''}" data-like="${id}"
-            title="碰个杯，表示你有同感">${ic('heart', 14)} 碰杯 <b>${p.likes || 0}</b></button>
+          <span class="cc-act cc-act-static" role="img" aria-label="已访问 ${barPostViewsOf(p)} 次" title="这条帖子被打开过 ${barPostViewsOf(p)} 次">${ic('eye', 14)} 访问 <b>${barPostViewsOf(p)}</b></span>
           ${barWatchBtn('post', id, p.watching, p.watchCount, true)}
           <button type="button" class="cc-act" data-share="${id}"
             title="复制这条帖子的链接，发出去直接打开这条帖子">${ic('link', 14)} 分享</button>
@@ -2151,6 +2264,7 @@ function setupWish() {
   }
   // 话题栏：点标签原地过滤散座；「× 看全部闲聊」回全量
   loadBarTags();
+  loadMonthlyTheme();   // 本月主题征集（2026-12-07），空配置自动收起
   if ($('barTopics')) {
     $('barTopics').addEventListener('click', e => {
       const t = e.target.closest('.bt-search-toggle');

@@ -337,9 +337,7 @@ function setupUploadForm() {
       $('aiFillPaneUrl').hidden = aiMode !== 'url';
       $('aiFillPaneGh').hidden = aiMode !== 'gh';
       $('aiFillPaneAs').hidden = aiMode !== 'as';
-      aiFillGo.textContent = aiMode === 'url'
-        ? (parseGithubRepo(aiFillUrl.value.trim()) ? '读取仓库并填表'
-          : parseAppStore(aiFillUrl.value.trim()) ? '读取 App Store 并填表' : '读取网站并填表')
+      aiFillGo.textContent = aiMode === 'url' ? urlActionLabel(aiFillUrl.value.trim())
         : (aiMode === 'gh' ? '读取仓库并填表' : (aiMode === 'as' ? '读取 App Store 并填表' : '识别并回填'));
       aiStatus('');
       aiFillCover.hidden = true;
@@ -356,12 +354,10 @@ function setupUploadForm() {
     document.querySelectorAll('.ai-fill-tab').forEach(btn => btn.addEventListener('click', () => {
       setMode(btn.dataset.aimode, true);
     }));
-    // 网址框里贴的是 GitHub 仓库 / App Store 应用 → 按钮文案跟着变，别让人点了才发现走的是哪条通道
+    // 网址框里贴的是 GitHub 仓库 / App Store 应用 / TapTap 游戏 → 按钮文案跟着变
     aiFillUrl.addEventListener('input', () => {
       if (aiMode !== 'url') return;
-      const v = aiFillUrl.value.trim();
-      aiFillGo.textContent = parseGithubRepo(v) ? '读取仓库并填表'
-        : parseAppStore(v) ? '读取 App Store 并填表' : '读取网站并填表';
+      aiFillGo.textContent = urlActionLabel(aiFillUrl.value.trim());
     });
     // 把服务端的候选值写进表单；网址模式额外填网站地址，并把 og:image 留给用户自己决定要不要当封面
     const applyFill = d => {
@@ -470,6 +466,14 @@ function setupUploadForm() {
     // 只做识别改按钮文案，实际读取全在服务端 /api/work/parse-url 里分流。
     const parseAppStore = raw =>
       !!String(raw || '').trim().match(/^https?:\/\/apps\.apple\.com\/[a-z]{2}\/app\/(?:[^/]+\/)?id\d{6,12}(?:[/?#].*)?$/i);
+    // TapTap 游戏详情页（2026-12-07）：www.taptap.cn / taptap.com 的 /app/纯数字。
+    // 同样只识别改按钮文案，读取走服务端 parse-url 的 TapTap 分支（JSON-LD）。
+    const parseTapTap = raw =>
+      !!String(raw || '').trim().match(/^https?:\/\/(?:www\.)?taptap\.(?:cn|com)\/app\/\d{3,12}(?:[/?#].*)?$/i);
+    // 网址框按贴进来的链接决定按钮说什么，别让人点了才发现走的是哪条通道
+    const urlActionLabel = v => parseGithubRepo(v) ? '读取仓库并填表'
+      : parseAppStore(v) ? '读取 App Store 并填表'
+      : parseTapTap(v) ? '读取 TapTap 游戏并填表' : '读取网站并填表';
     // 后台那套「定位句 / 一眼看懂」不在这里自动跑：前台本来就有单独的 AI 帮写按钮，
     // 一次点击连发三个模型请求既慢又费额度，作者想补自己点更清楚。
     function applyGithub(g) {
@@ -535,10 +539,13 @@ function setupUploadForm() {
     const startProgress = (mode, url) => {
       if (!aiProgress || !aiProgressSteps) return;
       const isGh = mode === 'gh';
+      const isTap = mode === 'url' && !!parseTapTap(url);
       const steps = isGh
         ? ['读取仓库信息与 README', 'AI 提取名字、介绍与分类', '整理关键词与源码地址']
         : (mode === 'url'
-          ? ['抓取网页，读标题与描述', 'AI 提取名字、介绍与分类', '整理关键词与封面候选']
+          ? (isTap
+            ? ['读取 TapTap 游戏页面', 'AI 提取名字、介绍与分类', '整理关键词与图标候选']
+            : ['抓取网页，读标题与描述', 'AI 提取名字、介绍与分类', '整理关键词与封面候选'])
           : (mode === 'as'
             ? ['读取 App Store 应用信息', 'AI 提取名字、介绍与分类', '整理关键词与图标候选']
             : ['AI 识别介绍文字', '提取名字、简介与分类']));
@@ -598,7 +605,8 @@ function setupUploadForm() {
         return;
       }
       aiFillGo.disabled = true;
-      aiStatus(isGh ? '正在读取 GitHub 仓库…' : ((aiMode === 'url' || isAs) ? (isAs ? '正在读取 App Store 应用…' : '正在读取网站…') : '正在识别…'));
+      const isTapUrl = aiMode === 'url' && !!parseTapTap(url);
+      aiStatus(isGh ? '正在读取 GitHub 仓库…' : ((aiMode === 'url' || isAs) ? (isAs ? '正在读取 App Store 应用…' : (isTapUrl ? '正在读取 TapTap 游戏…' : '正在读取网站…')) : '正在识别…'));
       startProgress(isGh ? 'gh' : aiMode, payloadUrl);
       aiFillCover.hidden = true;
       pendingCover = null;
@@ -732,6 +740,7 @@ function setupUploadForm() {
   let galleryItems = [];
   let originalImages = []; // 编辑模式：服务器上原有的宣传图（用于计算删除项）
   let qrCleared = false;   // 编辑模式：二维码被删除
+  let editScheduledIso = '';  // 编辑模式：当前未到点的定时作品上架时刻；空＝不是定时作品（不弹发布时机窗）
   let pasteTarget = 'images'; // 当前粘贴目标：images / qrcode（封面不再单独传，跟随第一张作品图）
 
   // ---- 「第一张图当首图」----
@@ -842,13 +851,17 @@ function setupUploadForm() {
     const nonMini = types.filter(t => t !== '小程序');
     $('linkField').style.display = nonMini.length ? 'block' : 'none';
     $('qrField').style.display = rule.qr ? 'block' : 'none';
-    // Web 形态的「网站地址」就是作品入口，新投稿勾了 Web 时官网字段纯属重复 → 默认藏起来。
-    // 但老作品 / 一键回填可能已经存了 site：藏起来就等于永远看不到、也清不掉，详情页却照样
-    // 拿它多画一颗「官网」按钮。所以有值时也露出来，让作者自己决定留着还是清空。
+    // 小程序直达链接：只勾了小程序形态才露出来（和普通链接框分开，#小程序:// 不能走 http 补全）
+    const miniLinkField = $('miniLinkField');
+    if (miniLinkField) miniLinkField.style.display = types.includes('小程序') ? 'block' : 'none';
+    // 2026-12-08 站长口径：形态只有「网站」一种时，下面的「网站地址」就是作品主页，官网字段
+    // 纯属重复，不用填也不该露出来（老作品存过 site 也一样，那条「之前存过官网」提示不再需要）。
+    // 多形态（网站＋小程序 / iOS…）或非 Web 形态仍可能有独立主页，官网字段照常显示。
+    const webOnly = types.length === 1 && types[0] === 'Web';
     const hasSiteValue = !!String(form.site.value || '').trim();
-    $('siteField').style.display = types.includes('Web') && !hasSiteValue ? 'none' : 'block';
+    $('siteField').style.display = webOnly ? 'none' : 'block';
     const siteNote = $('siteNote');
-    if (siteNote) siteNote.style.display = types.includes('Web') && hasSiteValue ? 'block' : 'none';
+    if (siteNote) siteNote.style.display = !webOnly && types.includes('Web') && hasSiteValue ? 'block' : 'none';
     renderLinkInputs(types);
     // 移动端形态：宣传图缩略图按手机竖屏比例
     const mobile = isMobileTypes(types);
@@ -863,10 +876,61 @@ function setupUploadForm() {
     const el = form.querySelector('input[name="stage"]:checked');
     return el ? el.value : 'live';
   }
+  // 定时发布（2026-12-07）：只有「已经上线」才允许定时。切到预告 / 等审核时隐藏并强制回到立即发布，
+  // 免得带着一个定时时间提交却被服务端拒（那两态本来就不进主列表，定时没有意义）。
+  function currentPublishMode() {
+    const el = form.querySelector('input[name="publishMode"]:checked');
+    return el ? el.value : 'now';
+  }
+  function refreshScheduledBox() {
+    const box = $('scheduledAtBox');
+    if (!box) return;
+    const on = currentPublishMode() === 'scheduled';
+    box.style.display = on ? 'block' : 'none';
+    const input = $('scheduledAtInput');
+    if (input && on && !input.value) {
+      // 默认给一个 2 小时后的整点，省得作者手填；min 卡到 5 分钟后
+      const d = new Date(Date.now() + 2 * 3600e3);
+      d.setMinutes(0, 0, 0);
+      input.min = toLocalInput(new Date(Date.now() + 5 * 60e3));
+      input.value = toLocalInput(d);
+    }
+  }
+  // Date → datetime-local 需要的「年-月-日T时:分」本地时间串
+  function toLocalInput(d) {
+    const p = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+  }
+  function setPublishMode(mode, isoOrLocal) {
+    const v = mode === 'scheduled' ? 'scheduled' : 'now';
+    const radio = form.querySelector(`input[name="publishMode"][value="${v}"]`);
+    if (radio) radio.checked = true;
+    const input = $('scheduledAtInput');
+    if (input) {
+      input.min = toLocalInput(new Date(Date.now() + 5 * 60e3));
+      if (isoOrLocal) input.value = isoToLocalInput(isoOrLocal) || String(isoOrLocal).slice(0, 16);
+    }
+    refreshScheduledBox();
+  }
+  // ISO → datetime-local 本地串（编辑回填用）；无效返回 ''
+  function isoToLocalInput(iso) {
+    const t = Date.parse(iso);
+    return Number.isFinite(t) ? toLocalInput(new Date(t)) : '';
+  }
+  function fmtSchedTime(iso) {
+    const t = Date.parse(iso);
+    if (!Number.isFinite(t)) return '指定时间';
+    const d = new Date(t);
+    const p = n => String(n).padStart(2, '0');
+    return `${d.getMonth() + 1} 月 ${d.getDate()} 日 ${p(d.getHours())}:${p(d.getMinutes())}`;
+  }
   function applyStageFields() {
     const stage = currentStage();
     const wip = stage === 'wip';
     $('wipFields').style.display = wip ? 'block' : 'none';
+    // 2026-12-07：发布时机改由提交后的弹窗统一选，表单这组 radio 只留作隐藏状态存储。
+    // 这里不能再按 stage 把它切回 block——默认「已经上线」时就会露出旧版「发布时间」区块。
+    if (stage !== 'live') setPublishMode('now');   // 预告 / 等审核不带定时
     // 状态说明统一显示在胶囊下面一行（选项里不再放两行文案，收成一行）
     const hint = $('stageHint');
     if (hint) {
@@ -879,6 +943,11 @@ function setupUploadForm() {
     }
   }
   $('stagePicker').addEventListener('change', applyStageFields);
+  {
+    const pt = $('publishTimePicker');
+    if (pt) pt.addEventListener('change', refreshScheduledBox);
+  }
+  refreshScheduledBox();
   $('progressRange').addEventListener('input', e => {
     $('progressVal').textContent = e.target.value + '%';
   });
@@ -1229,6 +1298,8 @@ function setupUploadForm() {
     $('progressRange').value = 40;
     $('progressVal').textContent = '40%';
     $('etaInput').value = '';
+    editScheduledIso = '';        // 新建态：不是定时作品
+    setPublishMode('now');   // 定时发布回到默认「立即」
     applyStageFields();
     // 2026-11-18 起新表单不预选任何形态（原来是 ['Web']）：作者自己勾，极速填写再按识别结果回填
     setSelectedTypes([]);
@@ -1311,7 +1382,7 @@ function setupUploadForm() {
   }
   let localDraftTimer = null;
   function uploadDirty() {
-    if (['wname', 'wtag', 'link', 'prompt', 'positioning', 'problem', 'audience', 'steps', 'diff']
+    if (['wname', 'wtag', 'link', 'miniLink', 'prompt', 'positioning', 'problem', 'audience', 'steps', 'diff']
       .some(k => form[k] && form[k].value.trim())) return true;
     if (form.image.files.length || (form.qrcode && form.qrcode.files.length)) return true;
     if (coverUrl || qrUrl) return true;
@@ -1335,7 +1406,8 @@ function setupUploadForm() {
         paid: (form.querySelector('input[name="paid"]:checked') || {}).value || '',
         paidModel: paidChoice().paidModel,
         lampPrice: form.lampPrice ? form.lampPrice.value : '',
-        prompt: form.prompt.value, site: form.site.value, links: collectLinkValues(form), t: Date.now(),
+        prompt: form.prompt.value, site: form.site.value, links: collectLinkValues(form),
+        miniLink: form.miniLink ? form.miniLink.value.trim() : '', t: Date.now(),
         // 「一眼看懂」五件套：匿名草稿存本地，续填时不能白填一遍
         quick: quickLookValues()
       }));
@@ -1364,6 +1436,7 @@ function setupUploadForm() {
       form.prompt.value = d.prompt || '';
       fillEnFields(d);   // 草稿里的英文版内容一并恢复（老草稿没有这些字段，全空保持收起）
       form.site.value = d.site || '';
+      if (form.miniLink) form.miniLink.value = d.miniLink || '';
       setQuickLookValues(d.quick);   // 老草稿没有 quick 字段，传 undefined 就是全部清零
       // 兼容旧草稿的单 link 字段：填进当前主形态的输入框
       if (d.links && Object.keys(d.links).length) pendingLinkValues = d.links;
@@ -1416,6 +1489,8 @@ function setupUploadForm() {
         if (form.introEn) fd.set('introEn', form.introEn.value);
       }
       fd.set('site', form.site.value);
+      // 小程序直达链接：#小程序:// 原样存，草稿续填不丢
+      if (form.miniLink) fd.set('miniLink', form.miniLink.value.trim());
       // 「一眼看懂」五件套：steps 按原样传（一行一步），服务端统一拆成数组存
       const ql = quickLookValues();
       fd.set('positioning', ql.positioning);
@@ -1555,6 +1630,7 @@ function setupUploadForm() {
     $('etaInput').value = d.eta || '';
     applyStageFields();
     applyTypeFields();
+    if (form.miniLink) form.miniLink.value = d.miniLink || '';
 
     coverUrl = d.image || '';
     qrUrl = d.qrcode || '';
@@ -1693,8 +1769,8 @@ function setupUploadForm() {
         }
       }
     }
-    // 官网要先回填再 setSelectedTypes：applyTypeFields 靠 site 有没有值决定 Web 作品是否露出官网框，
-    // 顺序反了老作品那份看不见的 site 就永远藏在表单里，详情页却一直显示「官网」按钮。
+    // 官网值照旧回填（2026-12-08：显隐改按形态判定，不再看 site 有没有值；老作品已存的官网
+    // 不静默清掉，单 Web 作品只是不露框，作者切成多形态时这个值还能带出来）。
     form.site.value = w.site || ''; // 官网回填
     setSelectedTypes(typesOf(w));
     fillWorkTitle(w);
@@ -1742,6 +1818,11 @@ function setupUploadForm() {
     // 当前状态回填：预告作品打开编辑页时能直接改完成度 / 预计上线 / 一键转正
     const stRadio = form.querySelector(`input[name="stage"][value="${stageOf(w)}"]`);
     if (stRadio) stRadio.checked = true;
+    // 定时发布回填：只有「还没到点」的定时作品才显示定时态并可改期；已上线的作品不给倒退回定时
+    editScheduledIso = (w.publishAt && w.scheduledPending) ? w.publishAt : '';
+    if (editScheduledIso) setPublishMode('scheduled', w.publishAt);
+    else setPublishMode('now');
+    applyStageFields();   // 同步定时区块显隐（wip / 等审核作品会强制回到「立即」）
     if (typeof w.progress === 'number') {
       $('progressRange').value = w.progress;
       $('progressVal').textContent = w.progress + '%';
@@ -1752,6 +1833,7 @@ function setupUploadForm() {
     $('etaInput').value = w.eta || '';
     applyStageFields();
     applyTypeFields();
+    if (form.miniLink) form.miniLink.value = w.miniLink || '';
     if (w.qrcode) {
       $('qrPreviewImg').src = w.qrcode;
       $('qrPreviewBox').style.display = 'block';
@@ -2353,16 +2435,30 @@ function setupUploadForm() {
   if (pubStepNav) {
     const stepBtns = Array.from(pubStepNav.querySelectorAll('[data-pub-step]'));
     const markStep = btn => stepBtns.forEach(b => b.classList.toggle('active', b === btn));
+    // 12-07：点步骤时的平滑滚动期间先别让 scroll 监听抢高亮，否则「点第 3 步」会先亮第 1 步、
+    // 滚完再跳回第 3 步，看着就是 tab 在抖。滚动结束（或兜底 1.2s）后恢复跟随用户滚动。
+    let navScrolling = false;
+    let navScrollTimer = 0;
+    const endNavScroll = () => {
+      if (!navScrolling) return;
+      navScrolling = false;
+      clearTimeout(navScrollTimer);
+      window.removeEventListener('scrollend', endNavScroll);
+    };
     stepBtns.forEach(btn => {
       btn.onclick = () => {
         const anchor = $(btn.dataset.pubStep);
         if (!anchor) return;
-        anchor.scrollIntoView({ behavior: 'smooth', block: 'start' });
         markStep(btn);
+        endNavScroll();
+        navScrolling = true;
+        window.addEventListener('scrollend', endNavScroll, { once: true });
+        navScrollTimer = setTimeout(endNavScroll, 1200);
+        anchor.scrollIntoView({ behavior: 'smooth', block: 'start' });
       };
     });
     const syncPubStep = () => {
-      if (!document.body.classList.contains('publish-page-mode')) return;
+      if (!document.body.classList.contains('publish-page-mode') || navScrolling) return;
       let current = stepBtns[0];
       stepBtns.forEach(btn => {
         const el = $(btn.dataset.pubStep);
@@ -2433,10 +2529,10 @@ function setupUploadForm() {
     const pubProgressFill = $('pubProgressFill');
     const pubBarStatus = $('pubBarStatus');
     // 左栏清单的步骤打勾（12-01 站长要求）：没填完显示编号，这张卡必填项都齐了就换 ✓。
-    // 口径按卡片归属：①封面图+形态 ②名字+一句话+分类 ③网站地址（live 态才必填） ④承诺勾选
+    // 12-07 换序：①形态+名字+一句话+分类 ②封面图 ③网站地址（live 态才必填） ④承诺勾选
     const pubStepKeys = {
-      pubStepCover: ['cover', 'types'],
-      pubStepName: ['name', 'tag', 'cats'],
+      pubStepName: ['types', 'name', 'tag', 'cats'],
+      pubStepCover: ['cover'],
       pubStepIntro: ['link'],
       pubStepMore: ['agree'],
     };
@@ -2572,6 +2668,167 @@ function setupUploadForm() {
     e.preventDefault();
     applyPastedImage(pasteTarget, file);
   });
+
+  // ---- 发布时机弹窗（2026-12-07，Product Hunt 式）----
+  // 内容填完点提交后才弹：选「立即」或挑个日期定时（最多 14 天内，显示每天几件待发）。
+  // 表单里的 publishTimeFields 保留作状态存储（不显示），提交决策改由这个弹窗统一给。
+  let timingResolve = null;
+  let timingSelectedDay = '';      // 选中的日期 key（本地 YYYY-MM-DD）
+  let timingCounts = {};           // /api/scheduled-counts 的日期→数量
+  let timingBound = false;
+  let timingBusy = false;
+  // 时段胶囊（2026-12-07）：按线上近 7 个完整自然日的分时 PV 列常用点，峰值档标「高峰」。
+  // 11 点 834 次（10.2%）最高，20 点只有 342 次（4.2%），所以默认不再是晚上 8 点。
+  const TIMING_DEFAULT_TIME = '11:00';
+  const TIMING_TIME_OPTIONS = [
+    { t: '00:00', peak: false }, { t: '08:00', peak: false }, { t: '10:00', peak: false },
+    { t: '11:00', peak: true }, { t: '14:00', peak: true }, { t: '15:00', peak: true },
+    { t: '16:00', peak: true }, { t: '17:00', peak: true },
+    { t: '20:00', peak: false }, { t: '22:00', peak: false }
+  ];
+
+  function localDayKey(d) {
+    const p = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  }
+  // 生成从今天起 14 天的日期盘。今天若已过所选时间会由确认时的 5 分钟校验挡住。
+  function renderTimingDays() {
+    const box = $('timingDays');
+    if (!box) return;
+    const wk = ['日', '一', '二', '三', '四', '五', '六'];
+    let html = '';
+    for (let i = 0; i < 14; i++) {
+      const d = new Date();
+      d.setHours(0, 0, 0, 0);
+      d.setDate(d.getDate() + i);
+      const key = localDayKey(d);
+      const n = Number(timingCounts[key] || 0);
+      const label = i === 0 ? '今天' : i === 1 ? '明天' : (`${d.getMonth() + 1}/${d.getDate()} 周${wk[d.getDay()]}`);
+      html += `<button type="button" class="timing-day${timingSelectedDay === key ? ' on' : ''}" data-day="${key}" aria-pressed="${timingSelectedDay === key ? 'true' : 'false'}">`
+        + `<span class="td-w">${label}</span>`
+        + `<span class="td-d">${d.getMonth() + 1}/${d.getDate()}</span>`
+        + `<span class="td-n${n ? ' busy' : ''}">${n ? n + ' 件待发' : '暂无'}</span>`
+        + `</button>`;
+    }
+    box.innerHTML = html;
+  }
+  // 时段胶囊：点一下写进时间框；手框输入也会反过来同步胶囊的选中态
+  function renderTimingTimeChips() {
+    const box = $('timingTimeChips');
+    if (!box) return;
+    const cur = (($('timingTime') || {}).value || '').slice(0, 5);
+    box.innerHTML = TIMING_TIME_OPTIONS.map(o =>
+      `<button type="button" class="timing-time-chip${cur === o.t ? ' on' : ''}" data-time="${o.t}" aria-pressed="${cur === o.t ? 'true' : 'false'}">${o.t}${o.peak ? '<span class="tt-peak">高峰</span>' : ''}</button>`
+    ).join('');
+  }
+  function setTimingMode(mode) {
+    const m = $('publishTimingModal');
+    if (!m) return;
+    const r = m.querySelector(`input[name="timingMode"][value="${mode}"]`);
+    if (r) r.checked = true;
+    const box = $('timingSchedBox');
+    if (box) box.style.display = mode === 'scheduled' ? 'block' : 'none';
+  }
+  function closeTiming(result) {
+    const m = $('publishTimingModal');
+    if (m) hideModal(m);
+    const r = timingResolve;
+    timingResolve = null;
+    if (r) r(result);
+  }
+  function bindTiming() {
+    if (timingBound) return;
+    const m = $('publishTimingModal');
+    if (!m) return;
+    timingBound = true;
+    m.querySelectorAll('input[name="timingMode"]').forEach(r => {
+      r.addEventListener('change', () => setTimingMode(r.value));
+    });
+    const box = $('timingDays');
+    if (box) box.addEventListener('click', e => {
+      const b = e.target.closest('.timing-day');
+      if (!b) return;
+      timingSelectedDay = b.dataset.day;
+      box.querySelectorAll('.timing-day').forEach(x => {
+        const on = x === b;
+        x.classList.toggle('on', on);
+        x.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    });
+    const chipBox = $('timingTimeChips');
+    if (chipBox) chipBox.addEventListener('click', e => {
+      const b = e.target.closest('.timing-time-chip');
+      if (!b) return;
+      const ti = $('timingTime');
+      if (ti) ti.value = b.dataset.time;
+      chipBox.querySelectorAll('.timing-time-chip').forEach(x => {
+        const on = x === b;
+        x.classList.toggle('on', on);
+        x.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    });
+    const timeInput = $('timingTime');
+    if (timeInput) timeInput.addEventListener('input', renderTimingTimeChips);
+    $('timingCancel').onclick = () => closeTiming(null);
+    $('timingClose').onclick = () => closeTiming(null);
+    $('timingConfirm').onclick = () => {
+      if (timingBusy) return;
+      const picked = m.querySelector('input[name="timingMode"]:checked');
+      const mode = picked ? picked.value : 'now';
+      if (mode === 'now') { closeTiming({ mode: 'now', iso: '' }); return; }
+      if (!timingSelectedDay) { showToast('先挑一天上架时间', undefined, 'err'); return; }
+      const tv = ($('timingTime') || {}).value || TIMING_DEFAULT_TIME;
+      const t = Date.parse(`${timingSelectedDay}T${tv}`);
+      if (!Number.isFinite(t)) { showToast('上架时间格式不对', undefined, 'err'); return; }
+      if (t < Date.now() + 5 * 60e3) { showToast('上架时间至少要晚于现在 5 分钟', undefined, 'err'); return; }
+      if (t > Date.now() + 14 * 86400e3) { showToast('最多只能定时到 14 天后发布', undefined, 'err'); return; }
+      closeTiming({ mode: 'scheduled', iso: new Date(t).toISOString() });
+    };
+    bindMaskClose(m, () => closeTiming(null));
+  }
+  // 返回 Promise：{mode:'now'|'scheduled', iso} 或 null（用户取消）
+  // editScheduledIso：编辑未到点的定时作品时传入，预选定时并回填那天
+  function askPublishTiming(editScheduledIso) {
+    return new Promise(resolve => {
+      const m = $('publishTimingModal');
+      if (!m) { resolve({ mode: 'now', iso: '' }); return; }  // 弹窗缺失兜底：立即发布
+      timingResolve = resolve;
+      timingSelectedDay = '';
+      timingCounts = {};
+      timingBusy = false;
+      bindTiming();
+      const state = $('timingLoadState');
+      if (state) state.textContent = '正在看哪天较空…';
+      setTimingMode(editScheduledIso ? 'scheduled' : 'now');
+      if (editScheduledIso) {
+        const d = new Date(Date.parse(editScheduledIso));
+        if (Number.isFinite(d.getTime())) {
+          timingSelectedDay = localDayKey(d);
+          const p = n => String(n).padStart(2, '0');
+          const ti = $('timingTime');
+          if (ti) ti.value = `${p(d.getHours())}:${p(d.getMinutes())}`;
+        }
+      } else {
+        const ti = $('timingTime');
+        if (ti) ti.value = TIMING_DEFAULT_TIME;
+      }
+      renderTimingTimeChips();
+      renderTimingDays();
+      showModal(m);
+      // 拉当天待发数：失败也不挡发布，只是没有「几件待发」提示
+      fetch('/api/scheduled-counts').then(r => r.ok ? r.json() : {}).then(d => {
+        if (!timingResolve) return;   // 弹窗已关，别再动
+        timingCounts = (d && d.counts) || {};
+        renderTimingDays();
+        if (state) state.textContent = '数字是那天已排队的作品数';
+      }).catch(() => {
+        if (state) state.textContent = '暂时看不到排期，不影响发布';
+      });
+    });
+  }
+  // 2026-12-08：详情页「改时间」复用这一份弹窗（传入当前 publishAt 预选定时并回填），
+  // 把句柄挂到 window，避免详情页再复制一套日期盘 / 5 分钟与 14 天校验逻辑。
+  window.askPublishTiming = askPublishTiming;
 
   // 防重入：核验成功后的 requestSubmit、用户连点，都可能在上一次 submit 还没跑完时再进一次。
   // 尤其这段里有多个 await（草稿、分类、核验、压缩），只靠 btn.disabled 拦不住。
@@ -2717,6 +2974,16 @@ function setupUploadForm() {
       if (!ok) return;
     }
 
+    // 发布时机弹窗（2026-12-07，Product Hunt 式）：内容全校验通过后才问「现在发还是约个时间」。
+    // 只有「已上线」的作品才谈定时；编辑已上线的普通作品不弹（服务端不允许回退成定时），
+    // 编辑未到点的定时作品弹窗会回填原来的日期，可改期或改回立即。
+    // 取消（null）＝留在表单继续改，不提交。
+    let timingResult = null;
+    if (submitStage === 'live' && (!editId || editScheduledIso)) {
+      timingResult = await askPublishTiming(editScheduledIso);
+      if (!timingResult) return;
+    }
+
     const btn = $('submitBtn');
     btn.disabled = true;
     btn.textContent = '提交中...';
@@ -2773,6 +3040,10 @@ function setupUploadForm() {
       if (editId || kwList.length) fd.set('keywords', JSON.stringify(kwList));
       else fd.delete('keywords');
       fd.set('stage', submitStage);               // 已上线 / 等平台审核 / 还在做
+      // 定时发布：时刻由发布时机弹窗统一给出（已是带时区 ISO，弹窗里校验过 5 分钟 / 14 天）。
+      // 弹窗没开（预告 / 审核态、编辑已上线作品）时 timingResult 为空 → 传空串＝立即发布。
+      const publishIso = (timingResult && timingResult.mode === 'scheduled') ? timingResult.iso : '';
+      fd.set('publishAt', publishIso);
       if (submitStage === 'wip') {
         fd.set('progress', $('progressRange').value);
         fd.set('eta', $('etaInput').value || '');
@@ -2864,14 +3135,25 @@ function setupUploadForm() {
         rewardHint = ` 上传奖励 +${upReward} 盏灯火将在 ${upHours || 48} 小时无投诉后到账。`;
       }
       const instantLive = !wasEdit && !data.anonymous && !data.needReview;
+      // 定时发布：回包带 scheduledPending 时用专门的提示，别混用「已上线」那套文案
+      const schedHint = data.scheduledPending && data.publishAt
+        ? `定时发布成功，将于 ${fmtSchedTime(data.publishAt)} 自动上线；到点前不公开、不进日榜，仅你可预览。`
+        : '';
+      // 2026-12-07：定时作品到点前别人拿到链接也是 404，但服务端已放行作者本人。
+      // 以前提示只说「还没公开」，作者以为没发成功、也不知道去哪看，直接给一个预览按钮。
+      // 匿名投稿没有归属账号，预览照样 404，只有登录作者才给这个入口。
+      const schedAction = (schedHint && data.id && state.user && !data.anonymous)
+        ? { label: '预览作品页', onClick: () => window.open('/w/' + encodeURIComponent(data.id) + '?full=1', '_blank', 'noopener') }
+        : null;
       showToast(
-        wasEdit
+        schedHint ? schedHint
+        : wasEdit
           ? (bonus > 0 ? '修改已保存，开源奖励 +50 盏灯火已到账' : '修改已保存')
         : data.anonymous ? (data.status === 'approved' ? '提交成功，已通过 AI 初审直接上线' : '已提交，审核通过后上线（注册可免审直发）')
         : data.needReview ? '提交成功，AI 初审未通过，等待人工审核后展示'
         : bonus > 0 ? `提交成功，开源奖励 +50 盏灯火已到账 ·${rewardHint}作品页可点「外宣包」做宣传`
         : `提交成功 ·${rewardHint}作品页可点「外宣包」做宣传`,
-        instantLive ? 4200 : undefined, 'ok');
+        schedHint ? 8000 : (instantLive ? 4200 : undefined), 'ok', schedAction);
       if (bonus > 0 || Number(data.uploadRewardInstant) > 0) loadMe();   // 开源 / 首件即时到账后立刻刷新头部灯火数
       // 匿名投稿没有账号可查：直接打开「投稿进度」页，链接可收藏，之后随时回来看
       if (!wasEdit && data.statusUrl) {

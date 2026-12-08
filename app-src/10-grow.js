@@ -487,7 +487,9 @@ const REDEEM_STATUS = {
 //   view  = 曝光包（按被看到扣，点击不计费、去向固定站内详情页）
 //   click = 点击包（按被点开扣，去向可在第 4 步选站内 / 外链）
 // 后面所有互斥都由「步骤顺序 + normalizeRedeemSel() 单点归一化」保证，事件处理只改自己那一个字段。
-let redeemSel = { workId: '', mode: 'view', views: 0, clicks: 0, slot: 'detail', ext: false, link: '', days: 0 };
+// 2026-12-07 站长：投放位置不默认选中——初始空着，必须手动点一张位置卡才定位置；
+// 归一化不再自动替用户挑第一个在售位，未选时界面给「先选位置」提示、下单按钮置灰。
+let redeemSel = { workId: '', mode: 'view', views: 0, clicks: 0, slot: '', ext: false, link: '', days: 0 };
 let redeemData = null;
 // 现金直购：/api/xpay/goods 的结果，放开范围内账号拿到 enabled:true
 let xpayData = null;
@@ -662,9 +664,10 @@ function promoMerchantsHtml() {
 function normalizeRedeemSel() {
   const slots = (redeemData && Array.isArray(redeemData.slots)) ? redeemData.slots : [];
   const works = (redeemData && Array.isArray(redeemData.works)) ? redeemData.works : [];
-  // 内测位（onSale:false）只展示不开放选择：历史选中值落在它上面时，回到第一个在售位
+  // 内测位（onSale:false）只展示不开放选择。2026-12-07 站长：位置不默认选中——
+  // 空着就保持空着（界面提示手动选）；历史选中值落在买不了的位上时清空让人重选，不再自动挑第一个。
   const buyable = slots.filter(s => !slotIsPending(s));
-  if (!buyable.some(s => s.key === redeemSel.slot)) redeemSel.slot = buyable[0] ? buyable[0].key : 'detail';
+  if (redeemSel.slot && !buyable.some(s => s.key === redeemSel.slot)) redeemSel.slot = '';
   if (!works.some(w => w.id === redeemSel.workId)) redeemSel.workId = works.length ? works[0].id : '';
   const cfg = curSlotCfg();
   const showPacks = cfg.showPacks || [];
@@ -738,37 +741,43 @@ function redeemFootHtml() {
   const cfg = curSlotCfg();
   const works = (d && Array.isArray(d.works)) ? d.works : [];
   const mine = (d && Array.isArray(d.mine)) ? d.mine : [];
-  const { price, views, clicks } = redeemTotal();
+  // 2026-12-07 站长：位置不默认选中——未选时合计按 0 算、按钮置灰，别拿第一个位的价格冒充当前选择。
+  const noSlot = !redeemSel.slot;
+  const { price, views, clicks } = noSlot ? { price: 0, views: 0, clicks: 0 } : redeemTotal();
   const bal = (d && d.points) || 0;
   const enough = bal >= price;
   const noWork = !works.length;
   const myQueuedHere = mine.some(r => r.slot === cfg.key && r.status === 'queued');
   const myActiveHere = mine.some(r => r.slot === cfg.key && r.status === 'active');
-  const blocked = cfg.exclusive && (myQueuedHere || myActiveHere);
-  const occupied = !!cfg.exclusive && !!cfg.occupied && !cfg.occupiedMine;
+  const blocked = !noSlot && cfg.exclusive && (myQueuedHere || myActiveHere);
+  const occupied = !noSlot && !!cfg.exclusive && !!cfg.occupied && !cfg.occupiedMine;
   // 审核期的位置：按钮照常可点（点了给一句人话），但不置灰、不下单
-  const soon = slotIsPending(cfg);
+  const soon = !noSlot && slotIsPending(cfg);
   const left = Math.max(0, bal - price);
   // 计费说明跟着模式走：参考图那句「每 100 次有效曝光 6 灯火」用当前位的锁价现算，别写死数字
   const footDisc = packDiscountOf(cfg);
-  const feeNote = cfg.fixedPack
+  const feeNote = noSlot
+    ? '还没选投放位置：在上面「投放位置」里点一张卡，这里才会显示这一位的计费口径和花费明细。'
+    : (cfg.fixedPack
     ? `${footDisc ? `${footDisc.label}优惠：原价 ${footDisc.orig} 盏，现在 ${cfg.showPacks[0]} 盏 / ${cfg.defaultDays || 30} 天；` : ''}一档一价：${cfg.defaultDays || 30} 天内最多 ${cfg.showPacks[0]} 次有效曝光，按次扣费；同一访客 24 小时内不重复计算，到期没投完按原价退回。`
     : (redeemMode() === 'view'
       ? `按曝光计费：每 ${cfg.showViews || 1} 次有效曝光 ${cfg.showPoints || 1} 灯火，同一访客 24 小时内不重复计算。`
-      : `按点击计费：${redeemSel.ext && !cfg.internalOnly ? '外链' : '站内'} ${effClickUnit()} 盏/次，只有真被点开才扣。`);
+      : `按点击计费：${redeemSel.ext && !cfg.internalOnly ? '外链' : '站内'} ${effClickUnit()} 盏/次，只有真被点开才扣。`));
   return `
       <div class="calc-est">预计花费</div>
       <div class="calc-price"><b>${price}</b><span>灯火</span></div>
       <div class="calc-balance${enough ? '' : ' is-low'}">投放后余额 <b>${left}</b> 灯火${enough ? '' : ` · 还差 ${price - bal} 盏`}</div>
       <p class="calc-fee">${feeNote}</p>
-      <button type="button" class="btn-primary calc-go${soon ? ' is-soon' : ''}" id="redeemGo"${noWork || (!soon && (!enough || blocked)) ? ' disabled' : ''}>
-        ${soon ? `${cfg.pendingLabel || '内测中'} · 暂未开放`
+      <button type="button" class="btn-primary calc-go${soon ? ' is-soon' : ''}" id="redeemGo"${noSlot || noWork || (!soon && (!enough || blocked)) ? ' disabled' : ''}>
+        ${noSlot ? '先选投放位置'
+          : soon ? `${cfg.pendingLabel || '内测中'} · 暂未开放`
           : noWork ? '先提交作品'
           : blocked ? '该位置你已在投 / 排队'
           : !enough ? `还差 ${price - bal} 灯火`
           : occupied ? `排队预约 · 花 ${price} 灯火` : '开始投放'}
       </button>
-      <div class="calc-go-sub">${clicks > 0 ? `${clicks} 次点击 · ${redeemSel.ext ? '外链' : '站内'}` : `${views} 次曝光`} · 投 ${redeemSel.days} 天</div>`;
+      <div class="calc-go-sub">${noSlot ? '选好位置后这里显示次数与天数'
+        : `${clicks > 0 ? `${clicks} 次点击 · ${redeemSel.ext ? '外链' : '站内'}` : `${views} 次曝光`} · 投 ${redeemSel.days} 天`}</div>`;
 }
 
 // 现金直购：微信虚拟支付只能在小程序内拉起，网页这端只展示同一批套餐与价格，
@@ -968,8 +977,9 @@ function redeemFaqHtml(guest = false) {
   const faqPriceNote = redeemPriceNote(redeemData && redeemData.slots);
   return `
     <div class="redeem-faq">
-      <!-- 2026-11-16 站长定调：讲「为什么有推荐位」立意（鼓励还在往前推的作者）放第一问，规则类问题排后面 -->
-      <details class="rfq-item">
+      <!-- 2026-11-16 站长定调：讲「为什么有推荐位」立意（鼓励还在往前推的作者）放第一问，规则类问题排后面。
+           2026-12-07 站长：弹窗打开时第一问默认展开（details open），省一次点击，其余仍收起。 -->
+      <details class="rfq-item" open>
         <summary>为什么开发这个推荐功能？</summary>
         <div class="rfq-a">
           <p>为了让还在认真往前走的产品被看见。投放的位置<b>最长挂 14 天就会自动下架</b>，谁也不能买断一个坑——榜上永远是最近还在往前推的作品，新东西永远有位置。</p>
@@ -1094,7 +1104,10 @@ const ADSPOT_WEB_SLOTS = [
   { key: 'discover-first', name: '发现页 · 第一格', path: '/discover' },
   { key: 'discover-lamp', name: '一盏 · 发现第二排', path: '/discover' },
   { key: 'detail', name: '作品详情页 · 右栏', path: '' },       // 具体作品，点开时挑一件
-  { key: 'random-web', name: '随机落点 · 五个网页端面', path: '/rank' },
+  { key: 'random-web', name: '随机落点 · 六个网页端面', path: '/rank' },
+  // 2026-12-07 每日之星右栏自荐位（当晚由三固定位合成一位、并加入随机位轮换面）：
+  // SSR 页自己按 ?adspot= 圈卡，不走 app.js 那套
+  { key: 'stars-promo', name: '每日之星 · 右栏自荐', path: '/stars' },
   // 2026-12-03 页脚徽章位开放投放后补进预览表：全站每页都有这个槽位，随便开一页就能圈
   { key: 'footer-badge', name: '页脚 · 徽章位', path: '/' }
 ];
@@ -1425,6 +1438,9 @@ function renderRedeem() {
   // 一次归一化：作品 → 位置 → 套餐模式 → 去向。所有互斥关系都在这里收口
   const cfg = normalizeRedeemSel();
   const mode = redeemMode();
+  // 2026-12-07 站长：位置不默认选中。未选时（slot 为空）第 3/4 步与右栏合计都换成「先选位置」提示，
+  // 下单按钮置灰——避免拿第一个位的价格冒充当前选择，误导用户。
+  const noSlot = !redeemSel.slot;
   const selWork = works.find(w => w.id === redeemSel.workId) || null;
   const selLinks = curRedeemLinks();
   const noWork = !works.length;
@@ -1569,18 +1585,24 @@ function renderRedeem() {
   const ctrRatio = realOk && equivCtr > 0 ? realCtr / equivCtr : 0;
   const viewWin = ctrRatio >= 1.2;   // 实测已超过打平点：同样的钱买曝光更省
   const clickWin = realOk && ctrRatio <= 0.8;
-  const modePickHtml = `<div class="redeem-modepick">${viewWin
+  // 2026-12-07 站长：位置不默认选中——没选位置时「怎么选更划算」不给具体位的实测数据（那是第一个位的数），
+  // 给一句通用提示；选好位置后整版重绘换回真实口径。
+  const modePickHtml = noSlot
+    ? '<div class="redeem-modepick"><b>怎么选：</b>先在上面选好投放位置，这里会按这一位近 90 天的实测数据，告诉你曝光包 / 点击包哪个更划算。</div>'
+    : `<div class="redeem-modepick">${viewWin
     ? `<b>怎么选：</b>这个位近 90 天<b>实测点击率约 ${realCtr}%</b>，已经高过打平点 <b>${equivCtr}%</b>（每 100 次曝光被点开约 ${equivCtrHits} 次就打平）——同样的钱在这里选<b>曝光包</b>更省；只有你的封面明显比这个位的平均水平更不吸引人，才换成<b>点击包</b>。`
     : clickWin
     ? `<b>怎么选：</b>这个位两种包「花同样的钱」对应的点击率约 <b>${equivCtr}%</b>（每 100 次曝光被点开约 ${equivCtrHits} 次就打平），而这个位近 90 天<b>实测点击率约 ${realCtr}%</b>，比打平点低——多数作品在这里选<b>点击包</b>更稳，只为真点开的人付费；<b>曝光包</b>只适合封面特别炸、预估能明显超过 ${equivCtr}% 的作品。`
     : realOk
     ? `<b>怎么选：</b>这个位两种包「花同样的钱」对应的点击率约 <b>${equivCtr}%</b>（每 100 次曝光被点开约 ${equivCtrHits} 次就打平），这个位近 90 天<b>实测点击率约 ${realCtr}%</b>——两个数咬得很紧，选哪边成本都差不多：想攒曝光选<b>曝光包</b>，只想为真点开的人付费就选<b>点击包</b>。`
     : `<b>怎么选：</b>封面标题够亮眼、看一眼就想点的作品，选<b>曝光包</b>更划算——点得多，按曝光算反而便宜；要访客多看几次才会点的作品（工具、需要琢磨的东西），选<b>点击包</b>更稳——只为真点开的人付费。这个位两种包「花同样的钱」对应的点击率约是 <b>${equivCtr}%</b>（每 100 次曝光被点开约 ${equivCtrHits} 次就打平）：预估你的作品能明显超过它就选曝光包，够不着或拿不准就选点击包。`}</div>`;
-  const modeNote = cfg.fixedPack
+  const modeNote = noSlot
+    ? '先在上面选好投放位置，这里再讲这一单的计费口径。'
+    : (cfg.fixedPack
     ? `包段位：一档 <b>${(cfg.showPacks || [])[0] || 0} 盏 / ${cfg.defaultDays || 30} 天</b>${unitDisc ? `（<b>${unitDisc.label}</b>，原价 ${unitDisc.orig} 盏）` : ''}，被看到一次扣一次；点开的人只计数、<b>不另收费</b>，去向固定为作品详情页。`
     : (mode === 'view'
     ? '曝光包：被看到一次扣一次，点开的人只计数、<b>不另收费</b>；去向固定为作品详情页。'
-    : `点击包：只有被点开才扣。去向在下一步选${cfg.internalOnly ? '，这个位置只跳站内详情页' : `：站内 ${cp} 盏/次，跳官网 / 下载 ${extCp} 盏/次`}。`);
+    : `点击包：只有被点开才扣。去向在下一步选${cfg.internalOnly ? '，这个位置只跳站内详情页' : `：站内 ${cp} 盏/次，跳官网 / 下载 ${extCp} 盏/次`}。`));
 
   // ---------- 2026-12-01 投放页收紧：作品下拉 + 位置胶囊 + 数量 + 计费 pill ----------
   // 站长拿别站一张「算一算要花多少灯火」的卡来对照，要求把原来纵向 4 步收进一张卡：
@@ -1607,7 +1629,8 @@ function renderRedeem() {
     const busy = !!s.exclusive && !!s.occupied && !s.occupiedMine;
     const soon = slotIsPending(s);
     const actors = Number.isFinite(s.activeUsers) ? s.activeUsers : (s.activeCount || 0);
-    // 2026-12-02 随机位：这五个面上还跑着别人的「随机单」，标出来免得买家以为只有定点投的人。
+    // 2026-12-02 随机位：这些面上还跑着别人的「随机单」，标出来免得买家以为只有定点投的人。
+    // 2026-12-07 起随机面从五个扩到六个（并入每日之星右栏自荐位）。
     const randomUsers = Number.isFinite(s.randomUsers) ? s.randomUsers : 0;
     const disc = packDiscountOf(s);
     // 单价跟着计费方式走：切到点击包就报点击价，别让人以为还是 3 盏/次曝光
@@ -1628,7 +1651,7 @@ function renderRedeem() {
         </span>
         <small class="cp-price">${soon ? (s.pendingLabel || '内测中') : priceText}</small>
         <small class="calc-pill-actors${actors ? ' is-live' : ''}">${actors ? `${actors} 人在投` : '虚位以待'}${randomUsers ? ` · ${randomUsers} 人随机中` : ''}</small>
-        ${s.key === 'random-web' ? '<small class="calc-pill-random">五个 2 盏位随机落一个</small>' : ''}
+        ${s.key === 'random-web' ? '<small class="calc-pill-random">六个 2 盏位随机落一个</small>' : ''}
       </button>`;
   };
   const pillsHtml = groupOrder.map(k => {
@@ -1677,16 +1700,20 @@ function renderRedeem() {
         <button type="button" class="calc-mode-pill${mode === 'view' ? ' is-on' : ''}" data-rmode="view">按曝光</button>
         <button type="button" class="calc-mode-pill${mode === 'click' ? ' is-on' : ''}${redeemModeGuide && mode === 'view' ? ' is-guide' : ''}" data-rmode="click">按点击</button>
       </div>`;
-  const calcModeHtml = `<div class="calc-field" id="calcModeField"><label>计费方式与档位 <small>先选方式，再点档位；花费实时算</small></label><div class="calc-mode-row">
+  // 2026-12-07 站长：位置不默认选中——没选位置时计费档位不出真实价格（每个位单价不同），
+  // 换成一句提示，点选位置后整版重绘才出现这一位的档位。
+  const calcModeHtml = noSlot
+    ? '<div class="calc-field"><label>计费方式与档位 <small>先选位置，再选方式和档位</small></label><div class="redeem-empty">先在上面「投放位置」里点一张卡，这里才会出现这一位的计费方式与档位。</div></div>'
+    : `<div class="calc-field" id="calcModeField"><label>计费方式与档位 <small>先选方式，再点档位；花费实时算</small></label><div class="calc-mode-row">
       ${modePillsHtml}
       ${packsHtml}
       ${redeemModeGuide && mode === 'view' ? '<span class="calc-mode-guide">↑ 要跳官网 / 下载页，请自己点「按点击」；切换后合计会变，看清花费再确认</span>' : ''}
     </div></div>`;
-  const calcWarnHtml = (occupied ? `<div class="redeem-warn">
+  const calcWarnHtml = noSlot ? '' : ((occupied ? `<div class="redeem-warn">
         ${escapeHtml(cfg.occupiedBy || '别人的作品')} 正占着这个位置${cfg.freeAt ? `，最迟 ${redeemDate(cfg.freeAt)} 空出` : ''}${cfg.queueLen ? `，队里已有 ${cfg.queueLen} 位` : ''}。
         现在下单就是<b>排队预约</b>：灯火先扣但不消耗，轮到你才自动开始；等待期随时可取消，<b>全额退回</b>。
       </div>` : '')
-    + (blocked ? '<div class="redeem-warn">你这个位置已经有「在投」或「排队中」的单子了，等这一单结束再来。</div>' : '');
+    + (blocked ? '<div class="redeem-warn">你这个位置已经有「在投」或「排队中」的单子了，等这一单结束再来。</div>' : ''));
   // 投放期限：2026-12-02 起所有位都能选 1..maxDays 天，默认 14 天。
   // 天数不改价格——仍按次买，天数只决定这单最多挂多久；到期没投完的照样按原价退余额，
   // 所以选短了不亏灯火，只是把位置更早让给后面的人。
@@ -1697,7 +1724,10 @@ function renderRedeem() {
   // 两行同名标题；本行只留口径说明，预设按钮和自定义输入都不动。
   const maxPickDays = cfg.maxDays || 14;
   // 固定期限位（页脚徽章位 30 天）：不给选择器，只把锁定档摆出来；服务端也只认这个天数。
-  const daysHtml = cfg.fixedDays
+  // 2026-12-07 站长：位置不默认选中——没选位置时期限区先给提示，不摆第一个位的天数档。
+  const daysHtml = noSlot
+    ? '<div class="redeem-days"><p class="rd-tip">先在上面选好投放位置，再选这单最多挂几天。</p></div>'
+    : (cfg.fixedDays
     ? `<div class="redeem-days">
       <div class="rd-head"><small>这单最多挂几天 · 从开始投放那天算起${occupied ? '，排队等待不算' : ''}</small></div>
       <div class="rd-picks"><span class="redeem-day is-on"><b>${redeemSel.days || maxPickDays} 天</b></span></div>
@@ -1723,7 +1753,7 @@ function renderRedeem() {
         ? `你选的是<b>${redeemSel.days} 天</b>：现在先排队，<b>从轮到你那天</b>才开始算天数，等待期不占。`
         : `按次算钱不变，随时可以撤下，没用完的按原价退回；<b>${redeemSel.days} 天</b>后自动下线，剩下的灯火一起退回。`}</p>
     </div>`;
-    })();
+    })());
 
   // ---------- 第 4 步：能选什么去向，由第 3 步的模式决定 ----------
   // 曝光包下不报任何点击价，外链项直接锁死并给「回第 3 步」的入口；
@@ -1739,7 +1769,10 @@ function renderRedeem() {
         <small>${escapeHtml(linkHostOf(e.url))}</small>
       </button>`).join('')}</div>` : '';
   const linkRowHtml = selLinks.length ? `<p class="rt-link">点击广告将打开：<a href="${escapeHtml(redeemSel.link || selLinks[0].url)}" target="_blank" rel="noopener nofollow sponsored">${escapeHtml(redeemSel.link || selLinks[0].url)}</a>（投稿时登记的地址${selLinks.length > 1 ? '，点上面可换' : ''}）</p>` : '';
-  const targetHtml = mode === 'view'
+  // 2026-12-07 站长：位置不默认选中——没选位置时去向区先给提示（曝光/点击的按钮都依赖具体位）。
+  const targetHtml = noSlot
+    ? '<p class="rt-hint">先在上面选好投放位置，再选广告去向。</p>'
+    : (mode === 'view'
     ? `<div class="redeem-targets">
         <button type="button" class="redeem-target is-on" data-rtarget="in">
           <b>作品详情页</b><small>站内跳转 · 点击不另收费</small>
@@ -1758,7 +1791,7 @@ function renderRedeem() {
           <b>官网 / 下载链接 ↗</b><small>${escapeHtml(extSmall)}</small>
         </button>
       </div>
-      ${redeemSel.ext ? linkPillsHtml + linkRowHtml : ''}`;
+      ${redeemSel.ext ? linkPillsHtml + linkRowHtml : ''}`);
 
   mineItemRenderer = r => {
     const st = REDEEM_STATUS[r.status] || { text: r.status, cls: 'done' };
@@ -1953,13 +1986,15 @@ function renderRedeem() {
         </div>
       </div>`;
     }
-    // 随机位（2026-12-02，同日二次收紧）：每次展示五个面里随机落一个，画一张五宫格总览——
+    // 随机位（2026-12-02，同日二次收紧）：每次展示若干面里随机落一个，画一张宫格总览——
     // 每格是小页面骨架 + 一张自荐卡，表示「可能落在这些面之一」，不冒充某个确定页面。
     // 文案（PREVIEW_NOTE）点明同一时刻只出现一个面、刷新可能换。
+    // 2026-12-07 面从五个扩到六个（新增每日之星右栏自荐）。
     if (cfg.key === 'random-web') {
       const faces = [
         { n: '榜单', kind: 'rail' }, { n: '酒馆', kind: 'rail' },
-        { n: '创作者', kind: 'rail' }, { n: '作品详情', kind: 'detail' }, { n: '酒馆帖子', kind: 'rail' }
+        { n: '创作者', kind: 'rail' }, { n: '作品详情', kind: 'detail' }, { n: '酒馆帖子', kind: 'rail' },
+        { n: '每日之星', kind: 'rail' }
       ];
       const faceCard = f => `<div class="rp-rnd-face">
           <div class="rp-rnd-head">${f.n}</div>
@@ -1968,7 +2003,7 @@ function renderRedeem() {
             <span class="rp-rnd-ad">${selWork && selWork.thumb ? `<img src="${escapeHtml(selWork.thumb)}" alt="" />` : ''}${rpWorkTitle || '你的作品'}</span>
           </div>
         </div>`;
-      return `<div class="rp-random"><div class="rp-random-title">一次投放 · 五个位置随机落一个</div><div class="rp-random-grid">${faces.map(faceCard).join('')}</div></div>`;
+      return `<div class="rp-random"><div class="rp-random-title">一次投放 · 六个位置随机落一个</div><div class="rp-random-grid">${faces.map(faceCard).join('')}</div></div>`;
     }
     // 发现页·顶部一行（网页端）：筛选条下方一整行可点的文字推荐
     if (cfg.key === 'discover-line') {
@@ -2025,6 +2060,35 @@ function renderRedeem() {
           </div>
           <div class="rp-rail-side">
             ${railCards}
+            <i class="rp-rail-fill"></i>
+          </div>
+        </div>
+      </div>`;
+    }
+    // 每日之星右栏自荐位（2026-12-07，当晚由三固定位合成一位）：右栏上面两张是商业广告、
+    // 下面竖排自荐卡（跟榜单右栏同款，在投的一起摆出、同屏条数后台 starsSide 可配），
+    // 示意图画两张广告 + 配置条数张自荐、第一张自荐是买家的并高亮；卡片形态沿用 .rp-rail-ad。
+    if (cfg.key === 'stars-promo') {
+      const starsN = Math.max(1, Math.round(Number(rpDisp.starsSide)) || 3);
+      const sideCard = (mine, hit) => `<div class="rp-rail-ad${hit ? ' is-hit' : ''}">
+          <span class="rp-rail-ad-row">
+            <span class="rp-rail-ad-badge">${mine ? '自荐' : '广告'}</span>
+            <b class="rp-rail-ad-title${mine ? (selWork ? '' : ' rp-ph') : ' rp-ph'}">${mine ? (selWork ? rpWorkTitle : '你的作品标题') : '合作方推广'}</b>
+            <span class="rp-rail-ad-cta">↗</span>
+          </span>
+          <span class="rp-rail-ad-desc">${mine && selWork ? escapeHtml(String(selWork.desc || '').slice(0, 18)) || '一句话说清你的作品' : (mine ? '一句话说清你的作品' : '合作方广告位')}</span>
+        </div>`;
+      return `<div class="rp-rail">
+        <div class="rp-rail-page">
+          <div class="rp-rail-main">
+            <div class="rp-head"><i></i></div>
+            <div class="rp-rankrow"><b>★</b><i></i><span></span></div>
+            <div class="rp-rankrow"><b>冠</b><i></i><span></span></div>
+            <div class="rp-rankrow"><b>亚</b><i></i><span></span></div>
+          </div>
+          <div class="rp-rail-side">
+            ${sideCard(false)}${sideCard(false)}
+            ${Array.from({ length: starsN }, (_, i) => sideCard(true, i === 0)).join('')}
             <i class="rp-rail-fill"></i>
           </div>
         </div>
@@ -2128,7 +2192,7 @@ function renderRedeem() {
   // 示意图下方的说明文案：key → 文案（<br /> 手动断行是锦上添花，自然换行也读得通）。
   // 右栏位的「最多 N 条」按后台实时配置写，别让买家看到的数字和前台对不上。
   const PREVIEW_NOTE = {
-    'random-web': '↑ 你的作品卡每次展示时，在<b>榜单右栏 / 酒馆右栏 / 创作者右栏 / 作品详情页 / 酒馆帖子右栏</b>这五个位置里随机落一个，<br />同一时刻只在一个面出现、刷新后可能换位置；只扣一份灯火，机会均等',
+    'random-web': '↑ 你的作品卡每次展示时，在<b>榜单右栏 / 酒馆右栏 / 创作者右栏 / 作品详情页 / 酒馆帖子右栏 / 每日之星右栏</b>这六个位置里随机落一个，<br />同一时刻只在一个面出现、刷新后可能换位置；只扣一份灯火，机会均等',
     'detail': `↑ 作品卡出现在<b>详情弹窗右栏</b>，和作者名片同列，<br />PC 宽屏最多 ${rpDisp.detailSide || 3} 条竖排轮展；它只出现在<b>别人的</b>作品详情页，<br />投出去后用「我的投放 → 看效果」亲眼确认`,
     'list-first': '↑ 你的作品会以一张原生卡片出现在<br />首页作品列表的第一个位置',
     'discover-first': '↑ 你的作品会以一张原生卡片出现在<br />发现页作品网格的第一个位置',
@@ -2145,6 +2209,8 @@ function renderRedeem() {
     'bar-side': `↑ 竖排卡在酒馆页右栏、近7日热门上方，<br />PC 宽屏最多 ${rpDisp.barSide || 2} 条同屏`,
     'cr-side': `↑ 竖排卡在创作者页右栏，<br />PC 宽屏最多 ${rpDisp.crSide || 3} 条同屏`,
     'bar-post': `↑ 竖排卡在酒馆帖子详情页右栏，<br />读帖子的人兴趣最集中；PC 宽屏最多 ${rpDisp.barPostSide || 2} 条同屏`,
+    // 2026-12-07 由三固定位合成一位、并加入随机位轮换面：展示规则跟榜单右栏同款（在投的一起竖排，同屏条数后台可配）
+    'stars-promo': `↑ 你的作品卡出现在<b>每日之星档案页 /stars 右栏</b>，紧挨运营广告下方竖排展示，<br />在投的卡一起摆出，PC 宽屏最多 ${rpDisp.starsSide || 3} 条同屏；<br />它也是「随机位」的落点面之一，看每日冠军日历的人会顺手看到`,
     'hero': '↑ 作品卡出现在<b>首页首屏右列</b>那叠轮播里，<br />和高光榜优秀作品、企业认证作品一起等概率轮展，<br />20 秒换一张，手机上这一块不显示',
     'footer-badge': '↑ 你的作品卡出现在<b>页脚友链区</b>，带「作者自荐」眉标，和新趣集 / CakeGrowth 徽章并排，<br />全站每个页面拉到底都能看到；多位投放每次随机展示一条'
   };
@@ -2152,16 +2218,16 @@ function renderRedeem() {
     || '↑ 广告展示在这里：上面这张图高亮的位置就是它的落点，<br />投出去后用「我的投放 → 看效果」亲眼确认';
 
   // 侧栏合计卡：跟着选中位置/模式/档位实时变，买之前最后一眼对账
-  const curTotal = mode === 'view'
+  const curTotal = noSlot ? 0 : (mode === 'view'
     ? Math.round((redeemSel.views || 0) / (cfg.showViews || 1) * (cfg.showPoints || 1))
-    : (redeemSel.clicks || 0) * effClickUnit();
+    : (redeemSel.clicks || 0) * effClickUnit());
   const balNow = Number(d.points || 0);
   const summaryHtml = `<div class="redeem-sum">
       <div class="rsum-head"><span class="ico">${ic('promo')}</span>本次投放</div>
       <div class="rsum-row"><span>作品</span><b>${selWork ? escapeHtml(selWork.title) : '<i>先去第 1 步选作品</i>'}</b></div>
-      <div class="rsum-row"><span>位置</span><b>${escapeHtml(cfg.name || '')}</b></div>
-      <div class="rsum-row"><span>计费</span><b>${mode === 'view' ? `曝光包 · ${showUnit}` : `点击包 · 站内 ${cp} 盏/次${redeemSel.ext && !cfg.internalOnly ? `（外链 ${extCp} 盏/次）` : ''}`}</b></div>
-      <div class="rsum-row"><span>套餐</span><b>${mode === 'view' ? `${redeemSel.views || 0} 次曝光` : `${redeemSel.clicks || 0} 次点击`} · 投 ${redeemSel.days || 14} 天</b></div>
+      <div class="rsum-row"><span>位置</span><b>${noSlot ? '<i>还没选 · 点上面的位置卡</i>' : escapeHtml(cfg.name || '')}</b></div>
+      <div class="rsum-row"><span>计费</span><b>${noSlot ? '<i>先选位置</i>' : (mode === 'view' ? `曝光包 · ${showUnit}` : `点击包 · 站内 ${cp} 盏/次${redeemSel.ext && !cfg.internalOnly ? `（外链 ${extCp} 盏/次）` : ''}`)}</b></div>
+      <div class="rsum-row"><span>套餐</span><b>${noSlot ? '<i>—</i>' : (mode === 'view' ? `${redeemSel.views || 0} 次曝光` : `${redeemSel.clicks || 0} 次点击`) + ` · 投 ${redeemSel.days || 14} 天`}</b></div>
       <div class="rsum-row rsum-total"><span>合计</span><b>${curTotal} 盏灯火</b></div>
       <div class="rsum-bal${curTotal > balNow ? ' is-low' : ''}">可用灯火 ${balNow} 盏${curTotal > balNow ? ` · 还差 ${curTotal - balNow} 盏（第 3 步下面能补灯火）` : ' · 够用'}</div>
     </div>`;
@@ -2191,7 +2257,7 @@ function renderRedeem() {
         </div>
         ${calcModeHtml}
         <div class="calc-field">
-          <label>投放位置 <small>当前：${escapeHtml(cfg.name || '')}</small></label>
+          <label>投放位置 <small>${noSlot ? '还没选 · 在下面点一张卡（不默认选中）' : `当前：${escapeHtml(cfg.name || '')}`}</small></label>
           ${pillsHtml}
           ${adviceHtml}
         </div>
@@ -2525,10 +2591,10 @@ async function peekRedeem(slot, workId) {
     return;
   }
   if (slot === 'random-web') {
-    // 随机位每次展示只落一个面：带去榜单页（五面之一），说清「多刷几次、五个面都可能碰到」。
-    // 别像定点位那样假装"就在这儿"，也别让用户在五个页面间来回找。
+    // 随机位每次展示只落一个面：带去榜单页（六面之一），说清「多刷几次、六个面都可能碰到」。
+    // 别像定点位那样假装"就在这儿"，也别让用户在几个页面间来回找。
     navigate('/rank');
-    showToast('你投的是随机位：每次展示在榜单右栏 / 酒馆右栏 / 创作者右栏 / 作品详情页 / 酒馆帖子右栏里随机落一个，多刷新几次就可能碰到（PC 宽屏才分栏）');
+    showToast('你投的是随机位：每次展示在榜单右栏 / 酒馆右栏 / 创作者右栏 / 作品详情页 / 酒馆帖子右栏 / 每日之星右栏里随机落一个，多刷新几次就可能碰到（PC 宽屏才分栏）');
     return;
   }
   if (slot === 'bar-side' || slot === 'cr-side' || slot === 'bar-post') {
@@ -3055,6 +3121,8 @@ function openFreshWarn(info, btn) {
 }
 
 async function submitRedeem(btn, opts) {
+  // 2026-12-07 站长：位置不默认选中——没选位置时先拦下（按钮已置灰，这里兜住绕过界面的调用）
+  if (!redeemSel.slot) { showToast('先在上面点一张位置卡，选好投放位置再投', undefined, 'err'); return; }
   // 小程序位还在审核：位置能看、能预览，但点了只提示，绝不扣灯火、不生成订单
   const curCfg = curSlotCfg();
   if (slotIsPending(curCfg)) {
@@ -4020,6 +4088,35 @@ async function openStats(mode) {
     </div>`;
   }
 
+  // 近 7 天浏览来源 + 点开/跳出转化：数据由 /api/me/stats 同一趟带下来，不新增请求。
+  // 来源只按作者自己的作品算，桶名和后台一致；固定近 7 天，不跟趋势图的窗口切换，
+  // 免得作者切到「近半年」时把这块也当成半年的数看。2026-12-07
+  const sourceBlock = (() => {
+    const src = Array.isArray(data.sources) ? data.sources : [];
+    const views = Number(data.sourceViews) || 0;
+    const uv7 = Number(totals.uv7) || 0;
+    const act7 = Number(totals.actVisit7) || 0;
+    const out7 = Number(totals.out7) || 0;
+    if (!views && !uv7) return '';   // 近 7 天没有任何可统计的浏览就整块不画
+    const bars = src.slice(0, 8).map(s => `
+      <div class="src-row">
+        <span class="src-label">${escapeHtml(s.label)}</span>
+        <span class="src-bar"><i style="width:${Math.max(2, Math.min(100, Number(s.pct) || 0))}%"></i></span>
+        <span class="src-num">${Number(s.n) || 0} · ${Number(s.pct) || 0}%</span>
+      </div>`).join('');
+    const pct = n => uv7 ? (n / uv7 * 100).toFixed(1) : '0.0';
+    return `
+    <div class="stats-sources">
+      <div class="ss-head"><span>近 7 天 · 访客从哪来</span><span class="ss-hint">只算你自己的作品 · 按点开详情时所在页面归类</span></div>
+      ${bars || '<div class="ss-empty">近 7 天还没有可归类的浏览记录</div>'}
+      ${uv7 ? `<div class="ss-conv">
+        近 7 天 <b>${uv7}</b> 位访客，点「打开网站 / 下载」<b>${act7}</b> 次（<b>${pct(act7)}%</b>）；
+        其中经服务端确认真的跳出 <b>${out7}</b> 次（<b>${pct(out7)}%</b>）。
+      </div>` : ''}
+      <p class="ss-note">「点开」是按钮点击次数（含点了没跳出去的），「跳出」是服务端跳转网关亲眼记到的次数，两本账分开看；外链推广带来的来访另见「分享 / 外宣」那一栏。</p>
+    </div>`;
+  })();
+
   body.innerHTML = `
     <div class="stats-summary is-line">${summaryLine}</div>
     ${weekBill}
@@ -4038,6 +4135,7 @@ async function openStats(mode) {
       </div>
       ${statsLineHtml(days, trend)}
     </div>
+    ${sourceBlock}
     <div class="stats-works-head">作品明细</div>
     <div class="stats-works">${rows}</div>
     <p class="stats-tip">

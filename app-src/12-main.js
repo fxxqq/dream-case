@@ -39,7 +39,8 @@ async function init() {
     zmPath() === '/open' ||
     zmPath() === '/column' || zmPath().startsWith('/column/') ||
     zmPath() === '/en' || zmPath() === '/en/column' ||   // 英文面整页 SSR（2026-12-03），漏了会被当垃圾删掉
-    zmPath() === '/alipay/pay' || zmPath() === '/alipay/return';   // 支付宝付款页 / 回跳页：整页 SSR，漏了会被当垃圾删掉
+    zmPath() === '/alipay/pay' || zmPath() === '/alipay/return' ||   // 支付宝付款页 / 回跳页：整页 SSR，漏了会被当垃圾删掉
+    zmPath() === '/stars';   // 每日之星档案页：整页 SSR，漏了会被当垃圾删掉只剩首页
   if (!keepSeo) removeSeoBlock();
   // 先按上次的登录态快照把右上角画出来（此刻首绘还没发生，视觉上零跳变），
   // 再等 /api/me 校准；顺手把「登录 / 注册」按钮的点击绑成事件委托（预置按钮也要能点）
@@ -64,7 +65,7 @@ async function init() {
   captureClaimToken();   // 匿名投稿进度页带来的 ?claimToken=：投稿人本人才能认领那个作品
   captureCodeClaim();    // 链接带来的 ?c=<暗号>（主链或详情页都行，兼容 ?claim=）：打开→确认→登录/注册后当场认领
   loadFooterFriends();  // 页脚友情链接（后台可配，空则不展示）
-  setupFooterBadgeTracking(); // 两枚固定徽章的曝光/点击上报
+  setupFooterBadgeTracking(); // 三枚固定徽章（含 12-08 补的 Product Hunt）的曝光/点击上报
   loadLd246Ai();        // 站外灵感：链滴 AI 精选（未配 Token 时接口返回 enabled:false，函数直接退出）
   loadFooterStats();    // 页脚站点 PV/UV + 提交作品引导
   loadPlatforms();      // 外宣指南平台清单：顺手预取，详情页点「外宣包」时不用等
@@ -87,7 +88,7 @@ async function init() {
   // 4G 节流下实测白等 2.6 秒，期间屏幕上还是首页——「换页总先加载首页」就是这么来的。
   route();
   // 2026-12-04 首页右栏「酒馆最热」：容器是静态 HTML，画好就拉（pageshow 首次触发会再调一次，有并发标志合并）
-  if (zmPath() === '/') loadHomeBarHot();
+  if (zmPath() === '/') { loadHomeBarHot(); loadHomeStar(); loadSiteStats(); loadHomeLive(); loadHomeCollections(); }   // 首页右栏与数据条：容器是静态 HTML，画好就拉（并发标志合并）
   // 登录态回来了，补画依赖用户的部分；直进详情页且身份跟快照不一致时按真实登录态刷新一次按钮
   await meReady;
   // 2026-12-02：直接打开 /promote 时 route() 可能跑在 /api/me 之前（没有本机快照），
@@ -123,6 +124,7 @@ async function init() {
   setupEmojiFloatDismiss(); // 闲聊回应框的表情浮层：点外面/滚动时收起（全局只绑一次）
   fbRefreshDot();  // 反馈悬浮球：有站长回复没看就亮个小红点（异步，不挡首屏）
   setupInstall();
+  setupWorkPrefetch();  // 作品详情 JSON 预取：load + 空闲后启动，首屏零抢占
   afterLoadAuth();  // GitHub 授权回来的提示 + 补上登录前点的「投稿」
   if (new URLSearchParams(location.search).get('feedback') === '1') ensureInteractiveSetups();
   openAuthFromQuery();  // /?login=1 从独立页（勋章页等）跳回来：直接弹登录框
@@ -165,8 +167,9 @@ function friendUtmUrl(url) {
     return u.toString();
   } catch { return raw; }
 }
-// 页脚两枚固定徽章（新趣集 / CakeGrowth）的曝光与点击：
+// 页脚三枚固定徽章（新趣集 / Product Hunt / CakeGrowth）的曝光与点击：
 // 它们不是灯火投放单，单独打到 /api/footer-badge/track，后台「广告位」页能看数。
+// Product Hunt 的徽章 12-07 上线时漏了 data-badge-track，12-08 补齐；埋点从补齐后才开始有数。
 function trackFooterBadge(badge, type) {
   if (!badge) return;
   try {
@@ -479,22 +482,24 @@ async function loadFooterStats() {
     // 读者看到数字只会想问「次和人有啥区别」，其余都是细则。压成 4 组 8 行：
     //   「怎么认人」并进「怎么算的」（同一件事的两面）；防刷里的排除名单提上来跟爬虫并一句；
     //   原始数那两行由「网页：今日…」改成「网页 今天…·累计…」省掉重复的顿号与括号。
-    // 事实一条没删：认人三条口径、50 次上限、分渠道不合并、双端去重、换 IP/设备算新人、原始数四对数字都还在。
+    // 事实一条没删：认人三条口径、50 次上限、分渠道不合并、双端去重、换浏览器/设备算新人、原始数四对数字都还在。
     const fsPopHtml =
       `<span class="fs-pop" role="note">` +
         `<b>怎么算的</b>` +
         `<span>「次」= 访问次数，反复打开累加；「人」= 访客数，同一个人一天只算 1 个。</span>` +
         // 认人规则：说清「人」怎么去重，读者才知道数字为什么比想象的低/高。
-        // 与后端一致：登录按账号 u:<id>；网页未登录按 IP；小程序按本机 deviceId（手机多在运营商 NAT 后面）
-        `<span>认人：登录按账号；没登录按 IP（同一网络多人共用一个，换网络就是新访客）；小程序按本机设备。</span>` +
+        // 与后端一致：登录按账号 u:<id>；网页未登录按 dm_vid（localStorage，12-01 起不再按 IP）；小程序按本机 deviceId。
+        // 2026-12-08 修正旧文案：换网络不算新访客，清掉站点数据或换浏览器才算；原文会让读者以为切 4G 就换人。
+        `<span>认人：登录按账号；网页未登录按浏览器标识（换网络不变，清缓存或换浏览器算新访客）；小程序按本机设备。</span>` +
         // 「回头率」不公开晒（2026-11-19 站长拍板撤掉）：口径是「活跃用户里注册早于当天的占比」，
         // 新注册少时天然偏高，读者会误读成「N% 的人回头又来看站」，解释成本大于展示价值
         `<b>防刷</b>` +
         `<span>爬虫、脚本、站长排除名单都不算；同一访客一天最多计 50 次访问。</span>` +
         `<span>网页与小程序分渠道统计，互不合并。</span>` +
         // 双端累计的过滤规则：用大白话讲，别再堆 u:/d:/ip: 这种内部字段
+        // 2026-12-08 同上：「换 IP 算新访客」也是 12-01 前的口径，网页换 IP 不再换人。
         `<b>双端累计</b>` +
-        `<span>网页 + 小程序合并去重，一个人只算 1 个，从开站算到今天；换 IP 或换设备算新访客。</span>` +
+        `<span>网页 + 小程序合并去重，一个人只算 1 个，从开站算到今天；未登录时网页换浏览器/清缓存、小程序换设备才算新访客。</span>` +
         // 不去重的原始数（2026-11-18 用户要求补上）：上面主行的「次」做过单日上限 + 排除名单扣减，
         // 这里给出没扣过的原始计数，网页/小程序都带上，读者能对出「扣掉了多少」。
         (s.pvRaw != null
@@ -1433,12 +1438,39 @@ async function loadCollectionPage(id) {
 }
 
 // ---------- 发现页作品对比 ----------
+// 2026-12-07：对比改「按需模式」。默认卡片不画勾选框（一屏多看几件），点工具栏
+// 「对比」才切到勾选态；这样常用浏览不被低频的对比功能占地方。
 function paintCompareCount() {
   const a = $('discCompareNum'), b = $('discMCompareNum');
   if (a) a.textContent = compareIds.size;
   if (b) b.textContent = compareIds.size;
   const btns = [$('discCompareBtn'), $('discMCompareBtn')].filter(Boolean);
-  btns.forEach(x => x.classList.toggle('has-pick', compareIds.size > 0));
+  btns.forEach(x => {
+    x.classList.toggle('has-pick', compareIds.size > 0);
+    x.classList.toggle('is-comparing', compareMode);
+    // 按钮里第一个文本节点：模式外「对比」，模式内「开始对比」（数字由 span 单独刷）
+    const t = Array.from(x.childNodes).find(n => n.nodeType === 3);
+    if (t) t.nodeValue = compareMode ? '开始对比 ' : '对比 ';
+    x.title = compareMode
+      ? (compareIds.size >= 2 ? `开始对比选中的 ${compareIds.size} 件` : '再勾一件即可开始对比（至少 2 件）')
+      : '进入对比模式：最多勾选 3 件作品并排看';
+  });
+  document.querySelectorAll('.cat-compare-exit').forEach(x => {
+    x.style.display = compareMode ? '' : 'none';
+  });
+}
+function setCompareMode(on) {
+  compareMode = !!on;
+  document.body.classList.toggle('cmp-mode-on', compareMode);
+  if (!compareMode) {
+    // 退出即清空：下次进来是干净的勾选态，不带着上一次的遗留选择
+    compareIds.clear();
+    document.querySelectorAll('[data-cmp-pick]').forEach(x => { x.checked = false; });
+    syncCompareUrl();
+    const cmpMask = $('compareModal');
+    if (cmpMask && cmpMask.style.display !== 'none') hideModal(cmpMask);
+  }
+  paintCompareCount();
 }
 function syncCompareUrl() {
   try {
@@ -1491,8 +1523,15 @@ async function openCompare() {
   } catch (e) { body.innerHTML = `<p class="cm-empty">${escapeHtml(e.message || '读取失败')}</p>`; }
 }
 function setupCompare() {
+  // 对比按钮：模式外点击进入模式，模式内打开对比弹窗
+  [$('discCompareBtn'), $('discMCompareBtn')].filter(Boolean).forEach(b => {
+    b.onclick = () => { if (!compareMode) setCompareMode(true); else openCompare(); };
+  });
+  // 退出按钮、弹窗里的「清空选择」都回到浏览态
+  document.querySelectorAll('.cat-compare-exit').forEach(b => { b.onclick = () => setCompareMode(false); });
   paintCompareCount();
-  [$('discCompareBtn'), $('discMCompareBtn')].filter(Boolean).forEach(b => { b.onclick = openCompare; });
+  // 带 ?compare= 进来的（收藏的对比链接）直接落到对比模式，勾选框才看得见
+  if (compareIds.size) setCompareMode(true);
   const close = $('closeCompare');
   if (close) close.onclick = () => hideModal($('compareModal'));
   if (typeof bindMaskClose === 'function') bindMaskClose($('compareModal'), () => hideModal($('compareModal')));

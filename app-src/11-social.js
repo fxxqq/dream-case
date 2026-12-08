@@ -468,6 +468,10 @@ function applySearch(word) {
 function syncSearchClearBtn() {
   const btn = $('listClearSearch');
   if (btn) btn.hidden = !state.q;
+  // 2026-12-07：计数行的「清空已看」只在随便逛逛下露出——最新/最热点了不会重取，
+  // 露出来反而像坏按钮；跟气泡里、池空状态共用 wanderResetSeen，这里只管显隐。
+  const reset = $('listResetSeen');
+  if (reset) reset.hidden = state.sort !== 'wander';
 }
 
 // 2026-11-30 站长反馈：搜索结果页没法清空；下拉里「最近搜索·清空」又只清历史词条，
@@ -557,7 +561,18 @@ function setupSearchSuggest() {
   const viewAllBlock = $('sgViewAllBlock');
   const histBlock = $('sgHistBlock');
   const hotBlock = $('sgHotBlock');
+  // 下拉里的「找找」分区（2026-12-08）：独立 DOM、独立请求、独立计数。
+  const findBlock = $('sgFindBlock');
+  const findList = $('sgFindList');
+  const findNote = $('sgFindNote');
+  const findCount = $('sgFindCount');
+  const findActs = $('sgFindActs');
+  const findWishBtn = $('sgFindWish');
+  const askBlock = document.querySelector('.sg-ask');   // AI 块露出时把「说一句话」那行让出来，别重复引导
   let sugTimer = null, sugSeq = 0;
+  // 找找这套自己一套序列：字面结果翻页/切词不影响它，补拉也不算新一轮。
+  let findSeq = 0, findAbort = null, findDebounce = null, findPollTimer = null;
+  let findKey = '', findVisible = false, findLast = null;
   // 2026-11-27：下拉里先给 8 条，滚到底再翻下一页（同一个 /api/works，排序口径不变）。
   // 切词 / 清空 / 关面板都让旧请求作废，避免慢响应把上一批结果塞回来。
   const SG_PAGE_SIZE = 8;
@@ -591,6 +606,7 @@ function setupSearchSuggest() {
   // 空框默认态：最近搜索 + 在搜这些，不占位置给结果
   const render = () => {
     sugSeq++; resetSg('');   // 清空后，还没回来的旧搜索结果不能再冒出来
+    cancelFind(); hideFind(); // 空框回到「最近搜索 / 在搜这些」，找找区也一并收干净
     const hist = readSearchHistory();
     if (histBlock) histBlock.hidden = !hist.length;
     if (hotBlock) hotBlock.hidden = false;
@@ -625,6 +641,155 @@ function setupSearchSuggest() {
     return a;
   };
 
+  // ---------- 下拉里的「找找」（2026-12-08） ----------
+  // 独立一块、独立请求、独立计数：字面走 /api/works?q=（AND + total/hasMore 分页），
+  // 这块走 /api/find/suggest（整句翻成检索条件，OR 覆盖度，最多 5 件）。
+  // 不并进「共 N 件」、不进「查看全部结果」——那按钮切到的是 /api/works 的完整列表，
+  // 混进去点开就会凭空少几件。
+  const FIND_SG_SHOW = 3;                 // 下拉里最多摆 3 件，剩下的留给「继续问找找」
+  const FIND_SG_DEBOUNCE = 620;          // 比字面搜索的 240ms 长一截：等用户把话说完再翻
+  const FIND_SG_POLL = [1500, 2600];     // 模型在后台暖缓存，隔一会儿自己补拉，不干等
+  // 「意图句」判定：中文整句一般 6 字起步；带空格/标点多半是短语；口水词开头是典型问法。
+  // 短关键词（「记账」）不自动发，等字面结果弱了再补，避免每敲一个字打一次接口。
+  const isIntentLike = q => q.length >= 6 || /\s|[,，。？?！!、]/.test(q)
+    || /(我想|想要|帮我|帮忙|能不能|可以|有没有|怎么|如何|做个|做一个|找一个|找一|用来|适合|推荐|制作|生成|转成|整理|需要|求个)/.test(q);
+
+  const setFindNote = (text, cls) => {
+    if (!findNote) return;
+    findNote.className = 'sg-find-note' + (cls ? ' ' + cls : '');
+    findNote.textContent = text || '';
+  };
+  // 骨架三行跟真实结果同高，加载时面板不忽高忽低（内容全是静态标签，不拼用户输入）
+  const findSkeleton = () => Array.from({ length: FIND_SG_SHOW }, () =>
+    '<div class="sg-find-sk"><span class="sg-find-sk-thumb"></span>'
+    + '<span class="sg-find-sk-lines"><i></i><i></i></span></div>').join('');
+
+  const cancelFind = () => {
+    findSeq++;                                   // 作废旧请求：慢响应不许把上一句的结果塞回来
+    if (findAbort) { try { findAbort.abort(); } catch (e) {} findAbort = null; }
+    clearTimeout(findDebounce); clearTimeout(findPollTimer);
+    findDebounce = findPollTimer = null;
+  };
+  const hideFind = () => {
+    findVisible = false; findLast = null; findKey = '';
+    if (findBlock) findBlock.hidden = true;
+    if (findList) findList.textContent = '';
+    if (findCount) findCount.textContent = '';
+    setFindNote('');
+    if (findActs) findActs.hidden = true;
+    if (askBlock) askBlock.hidden = false;       // 这块收起时把原来的「说一句话」入口还回去
+  };
+
+  // 找找结果行：跟字面的 .sg-result 同款，多一枚来源角标。
+  // 类名仍带 sg-result —— 面板的点击委托按 a.sg-result 统一处理跳转/记历史，别再写第二套。
+  const findRow = w => {
+    const a = document.createElement('a');
+    a.className = 'sg-result sg-find-item';
+    a.href = '/w/' + encodeURIComponent(w.id);
+    const name = w.titleName || w.title || '';
+    const sub = [w.authorName || '', (w.categories && w.categories[0]) || ''].filter(Boolean).join(' · ');
+    const thumb = w.thumb
+      ? `<img class="sg-r-thumb" src="${escapeHtml(imgUrl(w.thumb, 400))}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()" />`
+      : `<span class="sg-r-thumb sg-r-thumb-empty">${escapeHtml((name || '·').slice(0, 1))}</span>`;
+    a.innerHTML = `${thumb}<span class="sg-r-body"><span class="sg-r-title">${escapeHtml(name)}</span>${sub ? `<span class="sg-r-sub">${escapeHtml(sub)}</span>` : ''}</span><span class="sg-find-badge">找找</span><span class="sg-r-arrow" aria-hidden="true">›</span>`;
+    return a;
+  };
+
+  // 用 findLast 按当前 sgSeen 重画一遍。字面结果续页回来 sgSeen 会变，
+  // 所以找找请求成功和字面首页回来都会调它，去重口径永远跟眼前这张列表一致。
+  const paintFind = () => {
+    if (!findBlock || !findLast || !findVisible) return;
+    const d = findLast;
+    const all = (d && d.items) || [];
+    const fresh = all.filter(w => w && w.id && !sgSeen.has(w.id)).slice(0, FIND_SG_SHOW);
+    if (findList) {
+      findList.textContent = '';
+      fresh.forEach(w => findList.appendChild(findRow(w)));
+    }
+    if (findCount) findCount.textContent = fresh.length ? `${fresh.length} 件` : '';
+    if (findActs) findActs.hidden = false;
+    if (!fresh.length) {
+      // 已经在上面了 → 别再给「去许愿」这种空手出口；真一件没有才给。
+      if (findWishBtn) findWishBtn.hidden = !!all.length;
+      setFindNote(all.length ? '找找翻到的都已经在上面了' : '这句也没翻到正面对得上的', all.length ? '' : 'is-blunt');
+      return;
+    }
+    if (findWishBtn) findWishBtn.hidden = false;
+    // 数字用眼前真正摆出来的件数，不用服务端那句 reply 里的总数（那边最多 5 件，下拉只摆 3 件）
+    const n = fresh.length;
+    const note = d.solid
+      ? (d.kwLabel ? `找找按「${d.kwLabel}」翻到 ${n} 件` : `找找翻到 ${n} 件`)
+      : `只有沾边的 ${n} 件`;
+    setFindNote(note, d.solid ? '' : 'is-blunt');
+  };
+
+  const findError = (q, seq) => {
+    if (seq !== findSeq) return;
+    findLast = null;
+    if (findList) findList.textContent = '';
+    if (findCount) findCount.textContent = '';
+    setFindNote('');
+    if (findActs) findActs.hidden = false;
+    if (findWishBtn) findWishBtn.hidden = false;
+    if (findNote) {
+      findNote.classList.add('is-error');
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'sg-find-retry';
+      b.dataset.sgFindRetry = '1';
+      b.textContent = '没翻出来，点这里重试';
+      findNote.appendChild(b);
+    }
+  };
+
+  const fetchFind = async (q, seq, attempt) => {
+    if (!findBlock || !q || seq !== findSeq) return;
+    if (findAbort) { try { findAbort.abort(); } catch (e) {} }
+    const ctrl = new AbortController();
+    findAbort = ctrl;
+    try {
+      const r = await fetch('/api/find/suggest', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ q }), signal: ctrl.signal, cache: 'no-store'
+      });
+      if (seq !== findSeq) return;
+      const d = await r.json();
+      if (seq !== findSeq) return;
+      if (!r.ok) { findError(q, seq); return; }
+      if (d.pending && attempt < FIND_SG_POLL.length) {
+        // 服务端在后台问模型、暖条件缓存：不干等 3.5s，隔一会儿自己补拉一次。
+        setFindNote('找找还在翻这句话…', 'is-loading');
+        if (findList) findList.innerHTML = findSkeleton();
+        findPollTimer = setTimeout(() => fetchFind(q, seq, attempt + 1), FIND_SG_POLL[attempt]);
+        return;
+      }
+      findLast = d;
+      paintFind();
+    } catch (e) {
+      if (seq !== findSeq || (e && e.name === 'AbortError')) return;
+      findError(q, seq);
+    } finally {
+      if (findAbort === ctrl) findAbort = null;
+    }
+  };
+
+  const startFind = q => {
+    if (!findBlock || !q || q.length < 2) return;
+    cancelFind();
+    const seq = ++findSeq;
+    findKey = q;
+    findVisible = true;
+    findLast = null;
+    findBlock.hidden = false;
+    if (askBlock) askBlock.hidden = true;   // 结果已经带出来了，别再重复引导「说一句话」
+    setFindNote('找找在翻这句话…', 'is-loading');
+    if (findList) findList.innerHTML = findSkeleton();
+    if (findCount) findCount.textContent = '';
+    if (findActs) findActs.hidden = true;
+    if (findWishBtn) findWishBtn.hidden = false;
+    fetchFind(q, seq, 0);
+  };
+
   // 拉一页：append=false 是新词（清空旧结果重画），append=true 是触底续页。
   // 与首页列表同一个接口、同一套搜索排序，别在这里另写一套打分。
   const requestPage = async (q, page, append, seq) => {
@@ -647,6 +812,10 @@ function setupSearchSuggest() {
       sgPage = page;
       sgMore = !!(d && d.hasMore) && items.length > 0;
       if (resultCount) resultCount.textContent = sgTotal ? `共 ${sgTotal} 件` : '';
+      // 短关键词本来不发找找；字面结果弱（0 件 / 概念词近似 / 只有一两件）时补一次。
+      // 截图里「我想制作ppt」正是「共 2 件但都不对」这一档 —— 原有兜底全挂在零命中上，
+      // 这种「假命中」反而最该让找找接手。findKey 防同一句重复发。
+      if (!append && (sgTotal <= 2 || d.expanded) && findKey !== q) startFind(q);
       clearSgFoot();
       if (!append) {
         resultsBox.textContent = '';
@@ -654,8 +823,10 @@ function setupSearchSuggest() {
         if (!items.length) {
           const em = document.createElement('div');
           em.className = 'sg-r-empty';
-          em.textContent = '没找到，换个词试试，或让「找找」帮你翻';
+          em.textContent = findVisible ? '字面没对上，看看下面找找翻到的'
+            : '没找到，换个词试试，或让「找找」帮你翻';
           resultsBox.appendChild(em);
+          paintFind();   // sgSeen 刚清空，按新集合重画，别沿用上一批的去重结果
           return;
         }
       }
@@ -666,6 +837,7 @@ function setupSearchSuggest() {
         resultsBox.appendChild(resultRow(w));
         added++;
       });
+      if (!append) paintFind();   // 字面首页定了，按最新 sgSeen 重画找找区（去重）
       if (!sgMore) {
         foot = sgFoot();
         if (foot) foot.textContent = sgTotal ? `已经到底了 · 共 ${sgTotal} 件` : '已经到底了';
@@ -721,6 +893,22 @@ function setupSearchSuggest() {
     if (hotBlock) hotBlock.hidden = true;
     if (immediate) fetchResults(q);
     else sugTimer = setTimeout(() => fetchResults(q), 240);
+    // 找找：只有整句/意图句才自动翻。短关键词字面本来就准，OR 覆盖度反而给一堆泛结果，
+    // 真需要时由 requestPage 在「字面结果弱（0 件 / expanded / ≤2 件）」时补一次。
+    // 回车/点搜索/聚焦这些明确动作立刻翻，打字等 620ms 把话说完。
+    if (q && q.length >= 2 && isIntentLike(q)) {
+      if (immediate) startFind(q);
+      else {
+        // 防抖那 620ms 里先把上一句的结果收起来，别让旧结果挂在新词下面
+        cancelFind();
+        findLast = null; findVisible = false;
+        if (findBlock) findBlock.hidden = true;
+        findDebounce = setTimeout(() => startFind(q), FIND_SG_DEBOUNCE);
+      }
+    } else {
+      cancelFind();
+      hideFind();
+    }
   };
 
   // immediate：聚焦时立刻出结果；打字时走 240ms 防抖，别一个字母一趟请求
@@ -733,6 +921,7 @@ function setupSearchSuggest() {
   const close = () => {
     panel.hidden = true;
     clearTimeout(sugTimer);
+    cancelFind();   // 面板收了就把在途请求和补拉定时器停掉，别在后台偷偷打接口
     sgMore = false;   // 关掉后旧列表的 scroll 事件不再触发续页
   };
 
@@ -806,6 +995,28 @@ function setupSearchSuggest() {
       e.preventDefault();
       const page = Math.max(1, parseInt(retry.dataset.sgRetry, 10) || 1);
       if (!sgLoading) requestPage(sgQuery, page, page > 1, sugSeq);
+      return;
+    }
+    // 找找区底部两颗出口（2026-12-08）：继续追问走完整弹窗，没翻到就带原话去酒馆许愿。
+    // 都先收下拉再跳，别让面板挂在下一个视图上面。
+    if (e.target.closest('#sgFindMore')) {
+      e.preventDefault();
+      const q = input.value.trim();
+      close(); collapseMobile(true);
+      openFindBot(q);
+      if (q.length >= 2) fbAsk(q);
+      return;
+    }
+    if (e.target.closest('#sgFindWish')) {
+      e.preventDefault();
+      const q = input.value.trim();
+      close(); collapseMobile(true);
+      navigate('/bar?want=' + encodeURIComponent(q));
+      return;
+    }
+    if (e.target.closest('button[data-sg-find-retry]')) {
+      e.preventDefault();
+      startFind(input.value.trim());
       return;
     }
     const result = e.target.closest('a.sg-result');
@@ -1283,6 +1494,9 @@ function setupHeader() {
   // 榜单规则弹窗：图例行里的按钮进出
   const rankRulesModal = $('rankRulesModal');
   $('rankRulesBtn').onclick = () => openRankRules();
+  // 领徽章入口（2026-12-07）：榜单页图例行直达勋章页可外挂徽章区（带锚点），
+  // 上榜的人最容易在这里看到——原来只能从「我的勋章」进，入口太深没人知道
+  $('rankBadgeBtn').onclick = () => { location.href = '/medals#embedBand'; };
   $('closeRankRules').onclick = () => hideModal(rankRulesModal);
   bindMaskClose(rankRulesModal, () => hideModal(rankRulesModal));
 

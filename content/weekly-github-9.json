@@ -1,0 +1,321 @@
+[
+  {
+    "key": "douyin-downloader",
+    "name": "Douzy 抖音下载器",
+    "titleName": "Douzy",
+    "titleTag": "免费开源的抖音批量下载工具",
+    "author": "jiji262",
+    "repo": "https://github.com/jiji262/douyin-downloader",
+    "link": "https://github.com/jiji262/douyin-downloader",
+    "site": "https://godouzy.com",
+    "download": "https://github.com/0X-42/douzy/releases/latest",
+    "docZh": "https://github.com/jiji262/douyin-downloader/blob/main/README.zh-CN.md",
+    "docEn": "https://github.com/jiji262/douyin-downloader/blob/main/README.md",
+    "license": "MIT",
+    "star": 12774,
+    "lang": "Python",
+    "cat": [
+      "效率工具",
+      "视频创作"
+    ],
+    "types": [
+      "Windows",
+      "macOS",
+      "cli 命令行工具"
+    ],
+    "prompt": "免费开源、无水印的抖音音视频下载与数据提取工具，同时提供 CLI 命令行版与 AI Agent Skill 版。支持博主主页批量下载、单个/合集/喜欢/音乐下载，内置增量下载、发布时间筛选、失败重试、Whisper 本地字幕转写与直播录制。AI Agent 版可在 Claude Code、Cursor 等对话中查热搜、搜作品、录制直播。",
+    "introEn": "Free and open-source Douyin media downloader with both a CLI and an AI Agent Skill. Batch-download watermark-free videos, albums, collections and music, with incremental downloads, date filters, retries, Whisper subtitles and live recording. The Agent Skill works inside Claude Code and Cursor for trending search and live capture.",
+    "titleEn": "Douzy — Douyin Downloader",
+    "summaryEn": "Free open-source Douyin batch downloader (CLI + AI Agent Skill).",
+    "keywords": [
+      "抖音下载",
+      "无水印",
+      "批量下载",
+      "CLI",
+      "AI Agent"
+    ]
+  },
+  {
+    "key": "dbx",
+    "name": "DBX 数据库管理工具",
+    "titleName": "DBX",
+    "titleTag": "支持 100+ 数据库的轻量跨平台客户端",
+    "author": "t8y2",
+    "repo": "https://github.com/t8y2/dbx",
+    "link": "https://dbxio.com",
+    "site": "https://dbxio.com",
+    "download": "https://github.com/t8y2/dbx/releases/latest",
+    "docZh": "https://github.com/t8y2/dbx/blob/main/README.zh-CN.md",
+    "docEn": "https://github.com/t8y2/dbx/blob/main/README.md",
+    "license": "Apache-2.0",
+    "star": 32545,
+    "lang": "Rust",
+    "cat": [
+      "开发工具",
+      "效率工具"
+    ],
+    "types": [
+      "Windows",
+      "macOS",
+      "Linux",
+      "Docker"
+    ],
+    "prompt": "轻量级跨平台数据库管理工具，支持 MySQL、PostgreSQL、SQLite、Redis、MongoDB、达梦等 100+ 数据库，提供桌面端、Docker、CLI、内置 AI 助手和 MCP Server。用 Rust 编写，界面清爽、启动快。",
+    "introEn": "A lightweight cross-platform database client for 100+ databases including MySQL, PostgreSQL, SQLite, Redis, MongoDB and Dameng. Ships with desktop, Docker and CLI builds, a built-in AI assistant and an MCP server, written in Rust.",
+    "titleEn": "DBX — Database Client",
+    "summaryEn": "Lightweight cross-platform client for 100+ databases.",
+    "keywords": [
+      "数据库管理",
+      "SQL",
+      "Redis",
+      "AI",
+      "MCP"
+    ]
+  },
+  {
+    "key": "pdfcraft",
+    "name": "PDFCraft",
+    "titleName": "PDFCraft",
+    "titleTag": "纯浏览器运行的 PDF 工具箱，90+ 工具",
+    "author": "PDFCraftTool",
+    "repo": "https://github.com/PDFCraftTool/pdfcraft",
+    "link": "https://pdfcraft.devtoolcafe.com",
+    "site": "https://pdfcraft.devtoolcafe.com",
+    "download": "https://github.com/PDFCraftTool/pdfcraft/releases",
+    "docZh": "https://github.com/PDFCraftTool/pdfcraft/blob/main/README.md",
+    "docEn": "https://github.com/PDFCraftTool/pdfcraft/blob/main/README.md",
+    "license": "AGPL-3.0",
+    "star": 9942,
+    "lang": "TypeScript",
+    "cat": [
+      "效率工具",
+      "开发工具"
+    ],
+    "types": [
+      "Web"
+    ],
+    "prompt": "完全在浏览器本地运行的免费 PDF 工具箱，90 多个专业工具，涵盖合并、拆分、压缩、格式转换、编辑与加密。文件不上传服务器，隐私安全。",
+    "introEn": "A free, privacy-focused PDF toolkit that runs entirely in your browser. With 90+ tools you can merge, split, compress, convert, edit and secure PDF files without uploading anything to a server.",
+    "titleEn": "PDFCraft — Browser PDF Toolkit",
+    "summaryEn": "Free browser-based PDF toolkit with 90+ tools, no uploads.",
+    "keywords": [
+      "PDF",
+      "合并拆分",
+      "压缩",
+      "格式转换",
+      "隐私"
+    ]
+  },
+  {
+    "key": "zedis",
+    "name": "Zedis",
+    "titleName": "Zedis",
+    "titleTag": "Rust + GPUI 打造的原生 Redis 图形客户端",
+    "author": "vicanso",
+    "repo": "https://github.com/vicanso/zedis",
+    "link": "https://zedis.net/",
+    "site": "https://zedis.net/",
+    "download": "https://github.com/vicanso/zedis/releases/latest",
+    "docZh": "https://github.com/vicanso/zedis/blob/main/README_zh.md",
+    "docEn": "https://github.com/vicanso/zedis/blob/main/README.md",
+    "license": "Apache-2.0",
+    "star": 2248,
+    "lang": "Rust",
+    "cat": [
+      "开发工具",
+      "效率工具"
+    ],
+    "types": [
+      "Windows",
+      "macOS",
+      "Linux"
+    ],
+    "prompt": "原生 Redis / Valkey 图形客户端，用 Zed 编辑器的渲染引擎 GPUI 在 GPU 上绘制，SCAN 结果虚拟滚动，百万 key 仍保持 60+ FPS。内置内存分析、热点 key、慢日志、实时监控，自动解码 JSON/Protobuf/MessagePack 等，无遥测。",
+    "introEn": "A native Redis / Valkey GUI built with Rust and GPUI (the Zed editor's renderer). Virtualized SCAN keeps 60+ FPS on millions of keys. Includes RDB memory analysis, hot keys, slow logs, live metrics and decoding for JSON, Protobuf and MessagePack, with no telemetry.",
+    "titleEn": "Zedis — Native Redis GUI",
+    "summaryEn": "Blazing-fast native Redis GUI built with Rust and GPUI.",
+    "keywords": [
+      "Redis",
+      "Valkey",
+      "图形客户端",
+      "数据库",
+      "Rust"
+    ]
+  },
+  {
+    "key": "zenops",
+    "name": "ZenOps",
+    "titleName": "ZenOps",
+    "titleTag": "用自然语言查询运维资源的工具",
+    "author": "eryajf",
+    "repo": "https://github.com/opsre/ZenOps",
+    "link": "https://wiki.eryajf.net/pages/a908c5/",
+    "site": "https://wiki.eryajf.net/pages/a908c5/",
+    "download": "https://github.com/opsre/ZenOps/releases",
+    "docZh": "https://github.com/opsre/ZenOps/blob/main/README.md",
+    "docEn": "https://github.com/opsre/ZenOps/blob/main/README.md",
+    "license": "Apache-2.0",
+    "star": 165,
+    "lang": "Go",
+    "cat": [
+      "开发工具",
+      "效率工具"
+    ],
+    "types": [
+      "cli 命令行工具",
+      "Web"
+    ],
+    "prompt": "面向运维领域的数据智能化查询工具，统一接口查询阿里云、腾讯云等多云资源与 Jenkins 等 CI/CD 工具，通过 CLI、HTTP API 和 MCP 协议访问，并集成钉钉、飞书、企微智能机器人实现对话式查询。",
+    "introEn": "An intelligent ops data query tool with a unified interface for cloud resources (Alibaba Cloud, Tencent Cloud) and CI/CD tools like Jenkins. Accessible via CLI, HTTP API and MCP, with DingTalk, Feishu and WeCom bot integration for conversational queries.",
+    "titleEn": "ZenOps — Ops Query Tool",
+    "summaryEn": "Query cloud and CI/CD resources in natural language via chatbots.",
+    "keywords": [
+      "运维",
+      "多云",
+      "MCP",
+      "钉钉",
+      "飞书"
+    ]
+  },
+  {
+    "key": "feedcraft",
+    "name": "FeedCraft",
+    "titleName": "FeedCraft",
+    "titleTag": "一站式 RSS 源处理中间件",
+    "author": "Colin-XKL",
+    "repo": "https://github.com/Colin-XKL/FeedCraft",
+    "link": "https://github.com/Colin-XKL/FeedCraft",
+    "site": "https://feed-craft-doc.vercel.app/",
+    "download": "https://github.com/Colin-XKL/FeedCraft/releases",
+    "docZh": "https://github.com/Colin-XKL/FeedCraft/blob/main/README.md",
+    "docEn": "https://github.com/Colin-XKL/FeedCraft/blob/main/README.md",
+    "license": "GPL-3.0",
+    "star": 316,
+    "lang": "Go",
+    "cat": [
+      "效率工具",
+      "内容创作"
+    ],
+    "types": [
+      "Web",
+      "Docker"
+    ],
+    "prompt": "简单强大的 RSS 源处理工具，可作为 RSS 中间件：全文提取、智能翻译、AI 摘要、自然语言过滤，内置可视化 RSS 生成器，能把网页、JSON API 或搜索结果转成 RSS。文档提供中英繁三语。",
+    "introEn": "A simple yet powerful RSS feed processing tool. Use it as middleware to extract full text, translate, generate AI summaries and filter articles in natural language. A built-in visual generator turns web pages, JSON APIs and search results into RSS.",
+    "titleEn": "FeedCraft — RSS Middleware",
+    "summaryEn": "RSS middleware: full-text, translation, AI summaries and filtering.",
+    "keywords": [
+      "RSS",
+      "全文提取",
+      "翻译",
+      "AI摘要",
+      "阅读"
+    ]
+  },
+  {
+    "key": "overlay-translator",
+    "name": "屏译 Screen Translator",
+    "titleName": "屏译",
+    "titleTag": "无需 root 的安卓实时屏幕翻译",
+    "author": "ciddwd",
+    "repo": "https://github.com/ciddwd/overlay-translator",
+    "link": "https://github.com/ciddwd/overlay-translator/releases",
+    "site": "",
+    "download": "https://github.com/ciddwd/overlay-translator/releases",
+    "docZh": "https://github.com/ciddwd/overlay-translator/blob/main/README.md",
+    "docEn": "https://github.com/ciddwd/overlay-translator/blob/main/README.en.md",
+    "license": "Apache-2.0",
+    "star": 1508,
+    "lang": "Kotlin",
+    "cat": [
+      "效率工具",
+      "学习教育"
+    ],
+    "types": [
+      "Android"
+    ],
+    "prompt": "无需 ROOT、最低支持 Android 8.0 的开源屏幕实时翻译工具。通过截屏/Shizuku/无障碍获取画面，端侧或云端 OCR 识别，机器翻译或离线 LLM 翻译，译文悬浮叠加显示在画面上；还支持视频双语字幕与译文朗读，适合游戏、漫画、视觉小说。",
+    "introEn": "An open-source, no-root Android real-time screen translator (Android 8.0+). Captures the screen via screenshot/Shizuku/accessibility, runs on-device or cloud OCR, then overlays translations in place. Supports bilingual video subtitles and TTS for games, manga and visual novels.",
+    "titleEn": "Screen Translator — Android",
+    "summaryEn": "No-root real-time screen translator for Android.",
+    "keywords": [
+      "屏幕翻译",
+      "OCR",
+      "安卓",
+      "漫画",
+      "游戏"
+    ]
+  },
+  {
+    "key": "colortxt",
+    "name": "彩读 ColorTxt",
+    "titleName": "彩读",
+    "titleTag": "会给内容上色的本地 TXT 小说阅读器",
+    "author": "ssnangua",
+    "repo": "https://github.com/ssnangua/ColorTxt",
+    "link": "https://github.com/ssnangua/ColorTxt/releases",
+    "site": "",
+    "download": "https://github.com/ssnangua/ColorTxt/releases",
+    "docZh": "https://github.com/ssnangua/ColorTxt/blob/main/README.md",
+    "docEn": "https://github.com/ssnangua/ColorTxt/blob/main/README.md",
+    "license": "MPL-2.0",
+    "star": 2060,
+    "lang": "TypeScript",
+    "cat": [
+      "效率工具",
+      "内容创作"
+    ],
+    "types": [
+      "Windows",
+      "macOS",
+      "Linux"
+    ],
+    "prompt": "会给内容上色的本地 TXT 小说阅读器，支持章节识别、简繁互转、划线标注、记笔记、词典、翻译、多角色语音朗读、AI 阅读助手与书源找书，也能打开 epub/mobi 等常见电子书格式。支持 macOS、Windows、Linux。",
+    "introEn": "A local TXT novel reader that colors your text. Offers chapter detection, simplified/traditional conversion, highlighting, notes, dictionary, translation, multi-voice TTS, an AI reading assistant and book sources; also opens epub/mobi and other e-book formats on macOS, Windows and Linux.",
+    "titleEn": "ColorTxt — TXT Reader",
+    "summaryEn": "Local novel reader that colors your text, with AI reading assistant.",
+    "keywords": [
+      "小说阅读器",
+      "TXT",
+      "AI阅读",
+      "语音朗读",
+      "简繁转换"
+    ]
+  },
+  {
+    "key": "nyaterm",
+    "name": "NyaTerm",
+    "titleName": "NyaTerm",
+    "titleTag": "一体化远程终端工作区",
+    "author": "nyakang",
+    "repo": "https://github.com/nyakang/nyaterm",
+    "link": "https://nyaterm.app",
+    "site": "https://nyaterm.app",
+    "download": "https://github.com/nyakang/nyaterm/releases",
+    "docZh": "https://nyakang.github.io/nyaterm/",
+    "docEn": "https://nyakang.github.io/nyaterm/",
+    "license": "Apache-2.0",
+    "star": 2812,
+    "lang": "Rust",
+    "cat": [
+      "开发工具",
+      "效率工具"
+    ],
+    "types": [
+      "Windows",
+      "macOS",
+      "Linux"
+    ],
+    "prompt": "现代远程终端工作区，把 SSH、本地 Shell、Telnet、串口、RDP、VNC、SFTP、端口转发、OTP、AI 助手与加密同步集中在同一个桌面客户端。AI 助手可生成命令、解释输出、分析报错。",
+    "introEn": "A modern remote-terminal workspace that brings SSH, local shells, Telnet, serial, RDP, VNC, SFTP, tunnels, OTP, AI assistance and encrypted sync into one desktop client. The AI panel generates commands, explains output and analyzes errors.",
+    "titleEn": "NyaTerm — Remote Terminal Workspace",
+    "summaryEn": "All-in-one remote terminal workspace with AI assistance.",
+    "keywords": [
+      "SSH",
+      "终端",
+      "远程桌面",
+      "Rust",
+      "AI助手"
+    ]
+  }
+]

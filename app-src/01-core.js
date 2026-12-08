@@ -63,6 +63,13 @@ let splashDone = false;
 (function startAppSplash() {
   if (splashDone) return;
   const boot = document.getElementById('boot-splash');
+  // 2026-12-08：直达 /w/:id 时服务端正文已经画好，再盖一层 1.5s 闪屏，撤场时主图宽高比一变就抖。
+  // index.html 的内联脚本已把 data-page=work 标成 splash-seen，这里同步跳过动态闪屏。
+  if (document.documentElement.getAttribute('data-page') === 'work') {
+    splashDone = true;
+    if (boot) boot.remove();
+    return;
+  }
   const seen = (() => { try { return sessionStorage.getItem('dm_splash_done') === '1'; } catch { return false; } })();
   if (seen) {
     splashDone = true;
@@ -438,11 +445,13 @@ function syncColsToggle() {
     b.classList.toggle('active', n === eff);
   });
 }
-// 一页加载「5 行」（2026-12-04 站长：原来 4 行太少、一会就到底）：每行几列取当前真实栅格
-// （桌面按用户选的 4/5，窄屏按 CSS 自适应回落），这样首屏正好铺满 5 行，
-// 不会出现加载完还剩半行、或者一屏全是骨架的情况。
-// 列数变化（切 4/5 列、窗口跨断点）必须从第 1 页重新拉，否则分页偏移会重复/漏项。
-const ROWS_PER_PAGE = 5;
+// 一页加载「10 行」（2026-12-08 站长口径：随便逛逛/最新/最热统一——先只露 3 行，
+// 往下滚逐行补到 10 行，露满才亮「加载更多」；点一次又从 3 行开始）。
+// 每行几列取当前真实栅格（桌面按用户选的 4/5，窄屏按 CSS 自适应回落），
+// 这样露满时正好是整 10 行；列数变化（切 4/5 列、窗口跨断点）必须从第 1 页重新拉，
+// 否则分页偏移会重复/漏项。
+const ROWS_PER_PAGE = 10;
+const ROWS_INITIAL = 3;   // 一批里刚载入就露出来的行数，其余 7 行随滚动逐行放开
 // 行式视图（列表 / 无图）共用的两个口径：一行一个作品，页大小、列数都按 1 行算。
 // 无图模式 = 列表行去掉缩略图（gallery 挂 noimg-mode，CSS 收图），信息密度更高、首屏更快
 const isRowView = () => state.view === 'list' || state.view === 'compact';
@@ -460,11 +469,10 @@ function galleryCols() {
   return n >= 1 && n <= 6 ? n : state.cols;
 }
 function pageSizeOf(page = state.page) {
-  // 行式模式一屏 20 条：原本写 ROWS_PER_PAGE * 5，12-04 网格改 5 行后会连带变 25，
-  // 站长没要求动列表视图，写死 20 保持不变。
-  if (isRowView()) return 20;
-  const base = galleryCols() * ROWS_PER_PAGE;            // 4 列 20 条 / 5 列 25 条
-  // 首格宣传卡也占一格：第 1 页少拉一件，首屏才是整 5 行（否则 base+1 会多出一条尾巴）；
+  // 行式视图一行一条：一批 10 行 = 10 条（原先写死 20，跟着 10 行口径改）
+  if (isRowView()) return ROWS_PER_PAGE;
+  const base = galleryCols() * ROWS_PER_PAGE;            // 4 列 40 条 / 5 列 50 条 / 6 列 60 条
+  // 首格宣传卡也占一格：第 1 页少拉一件，露满时才是整 10 行（否则 base+1 会多出一条尾巴）；
   // 「加载更多」的后续页没有宣传卡，按整页条数拉，保证网格继续对齐
   const promoCell = page === 1 && listPromoAd() ? 1 : 0;
   return Math.max(1, base - promoCell);
@@ -631,12 +639,13 @@ let publishEntered = false;
 // 否则「还差 N 项必填」要等用户第一次敲键盘才出现
 let refreshPubProgress = () => {};
 // 11-30：发布独立页把「极速填写 / AI 投稿」提到表单顶部显眼处，两块 DOM 只在整页/弹窗态之间搬家，
-// 不克隆、不重写事件。原位锚点用 #pubStepMore（两块后面的「完善资料」锚点），离开时按原顺序插回。
+// 不克隆、不重写事件。12-07 步骤换序后，原位锚点改用 #pubQuickToolsHome（第 1 步「作品形态」之后），
+// 离开整页时按原顺序插回，仍跟在形态选择后面。
 function arrangePublishQuickTools(enter) {
   const quick = $('pubQuickstart');
   const fill = $('aiFillBox');
   const feed = $('aiFeedBox');
-  const anchor = $('pubStepName');
+  const anchor = $('pubQuickToolsHome');
   if (!quick || !fill || !feed || !anchor) return;
   if (enter) {
     if (fill.parentElement !== quick) quick.appendChild(fill);
@@ -649,6 +658,10 @@ function arrangePublishQuickTools(enter) {
 function showPublishPage() {
   const el = $('uploadModal');
   if (!el) return;
+  // 12-07：发布页的交互初始化原本挂在「首次点击/按键」上，直接进 /publish 时
+  // 点左栏步骤会先跑一遍 setupUploadForm/setupMdEditor，表单当场长高/变矮，页面看起来猛地一跳。
+  // 进整页态前先初始化，让布局在点之前就定下来；弹窗态仍走 showModal 里原有那条路。
+  ensureInteractiveSetups();
   arrangePublishQuickTools(true);
   // 弹窗模板首次取出来时挂在 body 末尾；整页态必须搬进 main，否则会被排到页脚下面。
   // 退出时搬回 body，编辑作品那条 showModal 链路完全不受影响。
@@ -695,7 +708,15 @@ function showDetailPage() {
   if (mainEl && detailModal.parentElement !== mainEl) mainEl.appendChild(detailModal);
   // 直链 /w/:id 时 SSR 正文先顶着，等详情数据到了再换掉，中间不留白屏。
   const seoEl = document.querySelector('main > #seoContent');
-  if (seoEl) seoEl.style.display = 'none';
+  if (seoEl) {
+    // 2026-12-08：两份 DOM 高度差几十像素，直接 display:none 会让整页内容上跳一截。
+    // 先按 SSR 高度把 main 撑住，详情更高时自然往下长；离开详情页由 route() 清掉。
+    if (mainEl && seoEl.style.display !== 'none') {
+      const hold = Math.round(seoEl.getBoundingClientRect().height);
+      if (hold > 0) { mainEl.dataset.detailHold = String(hold); mainEl.style.minHeight = hold + 'px'; }
+    }
+    seoEl.style.display = 'none';
+  }
   document.body.classList.add('on-work');
   detailModal.style.display = 'flex';
   hideCollPop();
@@ -1078,6 +1099,21 @@ function formatDate(iso) {
   if (diff < 86400e3) return Math.round(diff / 3600e3) + ' 小时前';
   if (diff < 7 * 86400e3) return Math.round(diff / 86400e3) + ' 天前';
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+// 「有新更新」标记（2026-12-08）：只认真正的新版本信号——开源件 GitHub 有新推送，
+// 或作者写下的更新记录；后台批量改字段带来的 updatedAt 后移不算，否则近半数老作品
+// 都会挂上角标，标记就失去意义。时间差沿用详情页口径：晚于发布 1 天以上才算。
+// lastActivity 来自服务端（pushed_at 优先，回落 updatedAt），与 updatedAt 不同即为仓库推送。
+function recentUpdateAt(w) {
+  // 老数据里 updatedAt 可能是毫秒数字，Date.parse 不吃数字，先自己接住
+  const asTime = v => typeof v === 'number' ? v : Date.parse(v || '');
+  const a = asTime(w.lastActivity);
+  const c = asTime(w.createdAt);
+  if (!Number.isFinite(a) || !Number.isFinite(c) || a - c <= 86400000) return 0;
+  const fromRepo = !!w.repo && w.lastActivity !== w.updatedAt;
+  const fromLog = Array.isArray(w.updateLog) && w.updateLog.length > 0;
+  return fromRepo || fromLog ? a : 0;
 }
 
 // ---------- 收藏（需登录，存服务端 user.favs，跨设备同步） ----------

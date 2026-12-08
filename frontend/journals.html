@@ -43,6 +43,24 @@ body{
 }
 .tabs button.on{background:var(--soft);border-color:#c9c9f0;color:var(--primary);font-weight:600}
 
+/* 编辑手选 + 酒馆周报（2026-12-07）：跟算法榜单并列的轻栏目，空数据整块收起 */
+.ed-picks,.bar-weekly{margin:0 0 24px;padding:16px 18px;background:var(--card);border:1px solid var(--border);border-radius:16px}
+.ed-picks h2,.bar-weekly h2{font-size:15px;margin:0 0 12px;display:flex;align-items:baseline;gap:10px}
+.ed-picks h2 span,.bar-weekly h2 span{font-size:11.5px;color:var(--muted);font-weight:400}
+.ed-picks-list{display:flex;gap:12px;overflow-x:auto;padding-bottom:4px}
+.ed-card{flex:0 0 190px;display:flex;flex-direction:column;gap:6px;text-decoration:none;color:inherit;background:var(--soft);border:1px solid var(--border);border-radius:12px;padding:8px}
+.ed-card img{width:100%;height:88px;object-fit:cover;border-radius:8px}
+.ed-main{display:flex;flex-direction:column;gap:3px}
+.ed-main b{font-size:13px;line-height:1.4}
+.ed-main em{font-size:11.5px;color:var(--muted);font-style:normal;line-height:1.5}
+.bar-weekly-list{display:flex;flex-direction:column;gap:8px}
+.bw-item{display:flex;align-items:center;gap:10px;font-size:13px;flex-wrap:wrap}
+.bw-idea{color:var(--text)}
+.bw-arrow{color:var(--muted)}
+.bw-item a{color:var(--primary);text-decoration:none}
+.bw-pending{color:var(--muted);font-size:12px}
+@media(max-width:640px){.ed-card{flex-basis:140px}.ed-card img{height:70px}}
+
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
 .issue{
   display:block;width:100%;text-align:left;font-family:inherit;cursor:pointer;
@@ -161,6 +179,16 @@ body{
     <p class="sub">每周一期 · 每月一刊 · 每一期都在这一页</p>
     <p class="back"><a href="/rank">← 回到榜单</a></p>
   </header>
+
+  <!-- 编辑手选 + 酒馆周报（2026-12-07）：跟下面的算法榜单并列，不进计分。空数据时整块收起。 -->
+  <section class="ed-picks" id="edPicks" style="display:none" aria-label="编辑手选">
+    <h2>编辑手选 <span>我们喜欢，但不一定是数据最高的</span></h2>
+    <div class="ed-picks-list" id="edPicksList"></div>
+  </section>
+  <section class="bar-weekly" id="barWeekly" style="display:none" aria-label="本周酒馆交付">
+    <h2>本周酒馆交付 <span>想法变成作品</span></h2>
+    <div class="bar-weekly-list" id="barWeeklyList"></div>
+  </section>
 
   <div class="tabs" id="tabs">
     <button type="button" class="on" data-type="week">周榜</button>
@@ -286,6 +314,38 @@ body{
     if (!issues.length && state.type === 'month' && d.live && d.live.no) html += pendingHtml(d);
     issues.forEach(function(it){ html += cardHtml(it, false); });
     $('list').innerHTML = html || '<p class="empty">还没有往期，先去看看本期榜单吧</p>';
+    renderBarWeekly(d.barDelivered);
+  }
+  // 本周酒馆交付（2026-12-07）：只出「想法 → 已上架作品」的闭环，空则收起。
+  function renderBarWeekly(list){
+    var box = $('barWeekly');
+    if (!box) return;
+    list = Array.isArray(list) ? list : [];
+    if (!list.length){ box.style.display = 'none'; return; }
+    box.style.display = '';
+    $('barWeeklyList').innerHTML = list.map(function(x){
+      var idea = esc(x.idea || '');
+      var work = x.workId
+        ? '<a href="/w/' + encodeURIComponent(x.workId) + '">「' + esc(x.title || '查看作品') + '」↗</a>'
+        : '<span class="bw-pending">还没上架</span>';
+      return '<div class="bw-item"><span class="bw-idea">' + idea + '</span><span class="bw-arrow">→</span>' + work + '</div>';
+    }).join('');
+  }
+  // 编辑手选（2026-12-07）：独立拉取（跟榜单数据解耦），空清单整块收起。
+  function loadEditorPicks(){
+    fetch('/api/editor-picks').then(function(r){ return r.json(); }).then(function(d){
+      var items = (d && d.items) || [];
+      var box = $('edPicks');
+      if (!box) return;
+      if (!items.length){ box.style.display = 'none'; return; }
+      box.style.display = '';
+      $('edPicksList').innerHTML = items.map(function(w){
+        return '<a class="ed-card" href="/w/' + encodeURIComponent(w.id) + '">' +
+          (w.thumb ? '<img src="' + esc(imgUrl(w.thumb, 400)) + '" alt="" loading="lazy" />' : '') +
+          '<span class="ed-main"><b>' + esc(w.titleName || w.title || '') + '</b>' +
+          (w.note ? '<em>' + esc(w.note) + '</em>' : '') + '</span></a>';
+      }).join('');
+    }).catch(function(){ /* 手选栏拉取失败就收起，不影响榜单 */ });
   }
   function load(){
     $('list').innerHTML = '<p class="empty">正在装订往期…</p>';
@@ -399,6 +459,7 @@ body{
 
   syncTabs();
   load();
+  loadEditorPicks();   // 编辑手选独立拉取，跟榜单互不影响（2026-12-07）
   // 邮件里点了「翻开这一期」，进来直接把那一期展开
   var jumpNo = new URLSearchParams(location.search).get('no');
   if (jumpNo) {

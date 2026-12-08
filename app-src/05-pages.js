@@ -1,7 +1,12 @@
 const SITE_NAME = '造梦橱窗';
 const DEFAULT_TITLE = `${SITE_NAME} - 独立开发者作品收录榜 · 免费投稿网站/小程序/软件`;
 
-function setTitle(t) { document.title = t ? `${t} - ${SITE_NAME}` : DEFAULT_TITLE; }
+function setTitle(t) {
+  // 2026-12-07：英文面首页的 <title> 由服务端 seo.head() 写成英文；route() 回首页再调
+  // setTitle('') 会盖回中文站名（站长截图指出的标签页中文）。英文面空标题时不覆盖。
+  if (!t && typeof zmIsEnPath === 'function' && zmIsEnPath()) return;
+  document.title = t ? `${t} - ${SITE_NAME}` : DEFAULT_TITLE;
+}
 
 // 是否处于「完整页面」形态（/w/:id?full=1，用于分享与搜索引擎收录）
 function isFullView() {
@@ -335,8 +340,8 @@ function updateNavActive() {
   if (discoverLink) discoverLink.classList.toggle('active', onDiscover);
   const creatorsLink = document.querySelector('.nav-btn[href="/creators"]');
   if (creatorsLink) creatorsLink.classList.toggle('active', onCreators);
-  const columnLink = document.querySelector('.nav-btn[href="/column"]');
-  if (columnLink) columnLink.classList.toggle('active', onColumn);
+  // 2026-12-07 撤顶导「精选」后不再有 /column 的 nav-btn，故去掉高亮绑定；
+  // onColumn 变量仍被上面的底 tab 兜底逻辑用着，别连变量一起删。
   // PC 排序按钮的选中态跟着 state.sort（H5 上这个按钮不显示，同步了也看不到）
   document.querySelectorAll('#sortToggle .st-btn').forEach(b =>
     b.classList.toggle('active', !onRank && !onWish && !onGuide && b.dataset.sort === state.sort));
@@ -344,19 +349,22 @@ function updateNavActive() {
 
 // ---------- 造梦者书架（/creators）----------
 // 公开 /api/creators：服务端按创作者聚合上线作品的去重访客，纯访客降序，剔匿名与站长。
-// 站内 SPA view（2026-11-20 从独立页并入），切 tab 不整页刷新；分页「加载更多」本地切片。
+// 站内 SPA view（2026-11-20 从独立页并入），切 tab 不整页刷新；2026-12-07 把「加载更多」改成真·分页。
 // 2026-11-20 二改：① 两种排法（总访客 / 单件最佳——单件最佳 = 他访客数最高的那件作品）；
 // ② 名字搜索（本地过滤，不请求）；③ 卡片上加关注按钮（复用 toggleFollow，游客点了弹登录）。
-// 2026-11-20 三改：加「GitHub Star」榜——只收投稿到本站、开源、star>100 的作品，作品卡（非作者卡）。
-// 数据走公开 /api/github-stars（content/github-star-picks.json 人工快照），跟作者榜分池子存。
+// 2026-11-20 三改：加「GitHub Star」榜——只收投稿到本站、开源、star≥50 的作品，作品卡（非作者卡）。
+// 2026-12-07：站长要求补全 50 star 以上的项目并分页（原来只有 >100 的 12 件，且只能加载更多）。
+// 数据走公开 /api/github-stars（content/github-star-picks.json 人工清单，star 每天自动核对），跟作者榜分池子存。
 // 2026-11-22：加「企业认证」tab——走公开 /api/cert-products，含两类：企业主体作者的作品，
 // 以及后台勾了「企业认证」的产品（已同步成作品库里的普通作品）。这里只做集中查看：
 // 它们平时就跟普通作品一起进榜单、搜索和随便逛逛，认证作者本人也仍在作者榜里（名字后面多一枚蓝V）。
-let crList = [], crShown = 0, crMode = 'uv', crQuery = '';
+let crList = [], crPage = 1, crMode = 'uv', crQuery = '';
+// 2026-12-08 书架时间周期：all / month / week，只作用于「总访客 / 单件最佳」两个榜
+let crPeriod = 'all';
 let crStarList = [], crStarAt = '';   // GitHub Star 榜作品池 + 快照时间
 let crCertList = [];                  // 企业认证产品池
 let crFollowed = new Set();   // 我已关注的作者 uid（登录才有；游客点按钮走 toggleFollow 的登录弹窗）
-const CR_PAGE = 24;
+const CR_PAGE = 12;                   // 每页 12 张卡片（PC 四列三行，手机两列六行）
 function crSorted() {
   const list = crList.slice();
   if (crMode === 'top') list.sort((a, b) => (b.topUv || 0) - (a.topUv || 0) || (b.uv || 0) - (a.uv || 0));
@@ -476,15 +484,53 @@ function crCardHtml(r, i) {
     ? '<a class="cr-card" href="' + escapeHtml(r.path) + '" data-nav title="去 ' + escapeHtml(r.name) + ' 的主页">' + inner + '</a>'
     : '<div class="cr-card">' + inner + '</div>';
 }
-function crRenderMore() {
-  const list = crMode === 'cert' ? crCertSorted() : (crMode === 'star' ? crStarSorted() : crSorted());
-  const next = list.slice(crShown, crShown + CR_PAGE);
+function crCurrentList() {
+  return crMode === 'cert' ? crCertSorted() : (crMode === 'star' ? crStarSorted() : crSorted());
+}
+// 2026-12-07 分页：页码保持连续，头尾+当前±1，中间断档用省略号，最多 7 个数字按钮。
+function crRenderPager(total) {
+  const box = $('crPager');
+  if (!box) return;
+  const pages = Math.max(1, Math.ceil(total / CR_PAGE));
+  if (crPage > pages) crPage = pages;
+  if (pages <= 1) { box.hidden = true; box.innerHTML = ''; return; }
+  const btn = (n, label) => '<button type="button" data-cr-page="' + n + '"' +
+    (n === crPage ? ' class="is-active" aria-current="page"' : '') +
+    ' aria-label="第 ' + n + ' 页">' + escapeHtml(label || String(n)) + '</button>';
+  const nums = [1, pages, crPage - 1, crPage, crPage + 1]
+    .filter(n => n >= 1 && n <= pages)
+    .filter((n, i, a) => a.indexOf(n) === i)
+    .sort((a, b) => a - b);
+  let mid = '', last = 0;
+  for (const n of nums) {
+    if (last && n - last > 1) mid += '<span class="cr-pager-gap">…</span>';
+    mid += btn(n);
+    last = n;
+  }
+  box.innerHTML = '<button type="button" data-cr-page="' + (crPage - 1) + '"' +
+    (crPage === 1 ? ' disabled' : '') + '>上一页</button>' + mid +
+    '<button type="button" data-cr-page="' + (crPage + 1) + '"' +
+    (crPage === pages ? ' disabled' : '') + '>下一页</button>';
+  box.hidden = false;
+}
+// 只重画当前页：翻页时别重置 crPage，也别动搜索词和 tab 选中态。
+function crDrawPage() {
   const grid = $('crGrid');
-  grid.insertAdjacentHTML('beforeend', next.map((r, k) =>
-    crMode === 'cert' ? crCertCardHtml(r, crShown + k)
-      : (crMode === 'star' ? crStarCardHtml(r, crShown + k) : crCardHtml(r, crShown + k))).join(''));
-  crShown += next.length;
-  $('crMore').hidden = crShown >= list.length;
+  const list = crCurrentList();
+  const pages = Math.max(1, Math.ceil(list.length / CR_PAGE));
+  if (crPage > pages) crPage = pages;
+  const start = (crPage - 1) * CR_PAGE;
+  const next = list.slice(start, start + CR_PAGE);
+  grid.innerHTML = next.map((r, k) =>
+    crMode === 'cert' ? crCertCardHtml(r, start + k)
+      : (crMode === 'star' ? crStarCardHtml(r, start + k) : crCardHtml(r, start + k))).join('');
+  if (!list.length) grid.innerHTML = '<div class="cr-empty">' +
+    (crQuery.trim()
+      ? '没找到相关的' + (crMode === 'star' ? '开源作品' : crMode === 'cert' ? '企业产品' : '创作者')
+      : crMode === 'cert'
+        ? '还没有企业认证产品。<a href="/enterprise" data-nav>提交你的产品 →</a>'
+        : '书架还在整理中，稍后再来看看') + '</div>';
+  crRenderPager(list.length);
   try { if (window.Icons && Icons.hydrate) Icons.hydrate(grid); } catch { /* 图标脚本没加载就裸文字 */ }
 }
 // 2026-11-22 四改：概览行合并后不再重复报数（总人数在左边概览里），
@@ -495,26 +541,41 @@ function crTallyText(n) {
   if (crMode === 'cert') return q ? '找到 ' + n + ' 件企业产品' : '已核验企业主体 · 与普通作品同池参与榜单';
   if (crMode === 'star') {
     const snap = crStarAt ? ' · 数据截至 ' + String(crStarAt).slice(0, 10) : '';
-    return (q ? '找到 ' + n + ' 件开源作品' : '按 GitHub Star 排序') + snap;
+    return (q ? '找到 ' + n + ' 件开源作品' : '按 GitHub Star 排序 · 共 ' + n + ' 件') + snap;
   }
-  return q ? '找到 ' + n + ' 位创作者' : (crMode === 'top' ? '按单件作品访客排序' : '按总访客排序');
+  const pTxt = crPeriod === 'week' ? '近 7 天' : crPeriod === 'month' ? '近 30 天' : '';
+  const base = '按' + (crMode === 'top' ? '单件作品访客' : '总访客') + '排序 · 共 ' + n + ' 位';
+  return q ? '找到 ' + n + ' 位创作者' : (pTxt ? pTxt + ' · ' + base : base);
 }
+// 切 tab / 改搜索词都从第 1 页重新看起，跟原来的「加载更多」行为一致。
 function crRepaint() {
-  const grid = $('crGrid');
-  const list = crMode === 'cert' ? crCertSorted() : (crMode === 'star' ? crStarSorted() : crSorted());
-  crShown = 0;
-  grid.innerHTML = '';
+  const list = crCurrentList();
+  crPage = 1;
   $('crTally').textContent = crTallyText(list.length);
-  grid.classList.toggle('is-cert', crMode === 'cert');
-  const moreBtn = $('crMoreBtn');
-  if (moreBtn) moreBtn.textContent = crMode === 'cert' ? '加载更多企业产品 →' : '加载更多创作者 →';
-  crRenderMore();
-  if (!list.length) grid.innerHTML = '<div class="cr-empty">' +
-    (crQuery.trim()
-      ? '没找到相关的' + (crMode === 'star' ? '开源作品' : crMode === 'cert' ? '企业产品' : '创作者')
-      : crMode === 'cert'
-        ? '还没有企业认证产品。<a href="/enterprise" data-nav>提交你的产品 →</a>'
-        : '书架还在整理中，稍后再来看看') + '</div>';
+  $('crGrid').classList.toggle('is-cert', crMode === 'cert');
+  crDrawPage();
+}
+function crScrollToGrid() {
+  const grid = $('crGrid');
+  if (!grid) return;
+  const top = grid.getBoundingClientRect().top + window.scrollY - 90;
+  window.scrollTo({ top: Math.max(0, top), behavior: motionOff() ? 'auto' : 'smooth' });
+}
+// 2026-12-08：只换时间周期时重拉创作者榜，star / 企业认证榜不走这里（它们跟时间窗无关）。
+// 请求带上 period，服务端按「该窗口内的访客」重新聚合（老作品这周有人看也算进这周的榜）；
+// 回来只重画榜单区，不动 tab / 搜索框。
+async function crReloadBoard() {
+  try {
+    const r = await fetch('/api/creators?period=' + encodeURIComponent(crPeriod), {
+      credentials: 'same-origin', headers: { Accept: 'application/json' }, cache: 'no-store'
+    });
+    const d = await r.json();
+    crList = Array.isArray(d && d.creators) ? d.creators : [];
+    crRenderHighlights();
+    crRepaint();
+  } catch {
+    showToast('榜单加载失败，再试一次', undefined, 'err');
+  }
 }
 // 页头概览：三个数字从当前榜单数据现算，认证企业数从认证产品池按主体去重（
 // 不再只数有访客的作者——新录的企业产品今天还没人访问，也得算进去）
@@ -575,13 +636,20 @@ function crRenderHighlights() {
 async function loadCreators() {
   const grid = $('crGrid');
   if (!grid) return;
-  crList = []; crShown = 0;
+  crList = []; crPage = 1;
+  crPeriod = 'all';   // 重进书架回到「全部」，别把上次的周/月窗口带过来
+  document.querySelectorAll('[data-cr-period]').forEach(b => {
+    const on = b.dataset.crPeriod === 'all';
+    b.classList.toggle('is-active', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
   grid.innerHTML = '';
-  $('crMore').hidden = true;
+  const pager = $('crPager');
+  if (pager) { pager.hidden = true; pager.innerHTML = ''; }
   try {
     // 已登录就顺手拉「我关注的」：卡片按钮初始态要靠它画（关注关系只有服务端知道）
     const jobs = [
-      fetch('/api/creators', { credentials: 'same-origin', headers: { Accept: 'application/json' } }),
+      fetch('/api/creators?period=' + encodeURIComponent(crPeriod), { credentials: 'same-origin', headers: { Accept: 'application/json' } }),
       fetch('/api/github-stars', { credentials: 'same-origin', headers: { Accept: 'application/json' } }).catch(() => null),
       fetch('/api/cert-products', { credentials: 'same-origin', headers: { Accept: 'application/json' } }).catch(() => null),
       // 右栏「刚刚上架」：只多拿一小批，前端按 createdAt 取前 5；接口挂了就当没有这块，别拖垮整个书架
@@ -619,7 +687,27 @@ async function loadCreators() {
   }
 }
 document.addEventListener('click', async e => {
-  if (e.target.closest('#crMoreBtn')) { crRenderMore(); return; }
+  // 分页按钮：只重画当前页并把视线带回卡片墙顶部，别动 tab / 搜索词。
+  const pageBtn = e.target.closest('[data-cr-page]');
+  if (pageBtn && !pageBtn.disabled) {
+    const n = Number(pageBtn.dataset.crPage);
+    if (Number.isFinite(n) && n >= 1 && n !== crPage) { crPage = n; crDrawPage(); crScrollToGrid(); }
+    return;
+  }
+  // 2026-12-08 时间周期：只切周期，不重置搜索词，留在第 1 页看新窗口的榜
+  const per = e.target.closest('[data-cr-period]');
+  if (per) {
+    const p = per.dataset.crPeriod;
+    if (p === crPeriod) return;
+    crPeriod = p;
+    document.querySelectorAll('[data-cr-period]').forEach(b => {
+      const on = b.dataset.crPeriod === p;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    crReloadBoard();
+    return;
+  }
   const pill = e.target.closest('[data-cr-mode]');
   if (pill) {
     if (pill.dataset.crMode === crMode) return;
@@ -629,6 +717,9 @@ document.addEventListener('click', async e => {
       b.classList.toggle('active', on);
       b.setAttribute('aria-selected', on ? 'true' : 'false');
     });
+    // 时间周期只对「总访客 / 单件最佳」有意义，Star / 企业认证时收起
+    const perWrap = $('crPeriod');
+    if (perWrap) perWrap.hidden = !(crMode === 'uv' || crMode === 'top');
     const cs = $('crSearch');
     if (cs) cs.placeholder = crMode === 'star' ? '找一件开源作品…'
       : crMode === 'cert' ? '找一个企业产品…' : '找一位创作者…';
@@ -2046,7 +2137,8 @@ function renderMePage() {
       <button type="button" class="me-quick-card" id="meStar" title="同步我名下所有开源作品的 GitHub star，按 1:1 换灯火"><span class="me-quick-ico">${ic('github', 20)}</span>更新<br />star 奖励</button>
       <button type="button" class="me-quick-card" id="meGift"><span class="me-quick-ico">${ic('gift', 20)}</span>兑换码<br />领灯火</button>
       <button type="button" class="me-quick-card" id="mePromo" title="用灯火给自己的作品换个推荐位"><span class="me-quick-ico">${ic('promo', 20)}</span>推荐<br />自己的作品</button>
-      <a class="me-quick-card" href="/medals" title="看看攒了几枚、还差什么"><span class="me-quick-ico">${ic('medal', 20)}</span>我的勋章</a>
+      <!-- 2026-12-07 NEW 角标：可外挂徽章上线，引导老用户进勋章页发现领取区（复用未读数角标样式） -->
+      <a class="me-quick-card" href="/medals" title="看看攒了几枚、还差什么"><span class="me-quick-ico">${ic('medal', 20)}</span>我的勋章<span class="me-badge">NEW</span></a>
       <a class="me-quick-card" href="/bar" data-nav><span class="me-quick-ico">${ic('wish', 20)}</span>造梦酒馆</a>
       <a class="me-quick-card" href="/invite"><span class="me-quick-ico">${ic('share', 20)}</span>邀请收录</a>
       ${meFabTilesHtml()}
@@ -2890,14 +2982,9 @@ function route() {
   syncBarComposeCard(path === '/bar/new');
   // 发布产品独立页：切到别的路由就把整页态收干净，别把表单留在下一页底下（11-30）
   if (path !== '/publish') leavePublishPage();
-  // 对比只属于发现页：切走后选择作废，别让别处点「对比」弹出上一页挑的作品
-  if (path !== '/discover' && compareIds.size) {
-    compareIds.clear();
-    syncCompareUrl();
-    paintCompareCount();
-    const cmpMask = $('compareModal');
-    if (cmpMask && cmpMask.style.display !== 'none') hideModal(cmpMask);
-  }
+  // 对比只属于发现页：切走后连模式带选择一起作废，别让别处点「对比」弹出上一页挑的作品。
+  // 走 setCompareMode 而不是手动 clear：保证 body 的 cmp-mode-on 也一起摘掉，勾选框不会残留在别的页。
+  if (path !== '/discover' && (compareIds.size || compareMode)) setCompareMode(false);
   const isWorkPage = path.startsWith('/w/');
   // 2026-12-02：/bar/new 是独立写作页，不是 id 为 new 的帖子，别让它走帖子页那条路
   const isBarPost = /^\/bar\/[^/]+$/.test(path) && path !== '/bar/new';
@@ -2912,9 +2999,17 @@ function route() {
   const isBrandPage = path.startsWith('/brand/');
   // 作品档案页（2026-12-04）：整页 SSR，服务端已按作品写好标题与内容，SPA 只藏首页、不覆盖标题
   const isCasePage = path.startsWith('/case/');
+  // 每日之星档案页（2026-12-07）：整页 SSR，服务端已按当日冠军写好标题，SPA 只藏首页、不覆盖标题
+  const isStarsPage = path === '/stars';
   const isStaticPage = isChronicle || isColumn || isEnPage || isBrandPage || path === '/about' || path === '/rules' || path === '/install' || path === '/invite' || path === '/ads' || path === '/enterprise' || path === '/open' || path === '/app'
-    || path === '/alipay/pay' || path === '/alipay/return' || isCasePage;   // 支付宝网页支付：付款页与同步回跳结果页，整页 SSR，别被 SPA 当垃圾删掉
+    || path === '/alipay/pay' || path === '/alipay/return' || isCasePage || isStarsPage;   // 支付宝网页支付：付款页与同步回跳结果页，整页 SSR，别被 SPA 当垃圾删掉
   document.body.classList.toggle('on-work', isWorkPage);
+  // 2026-12-08：离开 /w/:id 时撤掉 showDetailPage 为防止 SSR→详情换稿跳动撑起的 minHeight。
+  if (!isWorkPage) {
+    const mainEl0 = document.querySelector('main.container') || document.querySelector('main');
+    if (mainEl0 && mainEl0.style.minHeight) mainEl0.style.minHeight = '';
+    if (mainEl0 && mainEl0.dataset.detailHold) delete mainEl0.dataset.detailHold;
+  }
   document.body.classList.toggle('on-bar-post', isBarPost);
   if (wasBarPost && !isBarPost) {
     barPostRouteId = ''; barPostRouteKind = ''; barPostRouteData = null;
@@ -2933,8 +3028,8 @@ function route() {
       $('homeView').style.display = 'none';
       // 品牌橱窗页的 title 由服务端按品牌生成（「品牌名 · 一句话 - 品牌橱窗」），这里别覆盖成「作品规范」；
       // 英文面（/en、/en/column）的 title 也是服务端按英文生成的，同样跳过；
-      // /case/ 档案页标题带作品名，也是服务端写好的，别覆盖成通用静态页标题
-      if (!isBrandPage && !isEnPage && !isCasePage) setTitle(isChronicle ? '造梦编年史'
+      // /case/ 档案页标题带作品名、/stars 标题带当日冠军，都是服务端写好的，别覆盖成通用静态页标题
+      if (!isBrandPage && !isEnPage && !isCasePage && !isStarsPage) setTitle(isChronicle ? '造梦编年史'
         : isColumn ? '精选专栏'
         : (path === '/install' ? '安装到桌面'
         : path === '/ads' ? '投放合作'
@@ -2962,6 +3057,15 @@ function route() {
     // 渲染同一套 DOM（评论、灯火解锁、认领、管理动作都在里面），不再叠遮罩弹窗。
     // 直接链 /w/:id、浏览器前进后退、详情内换作品，都落在这里，只有 push 与否的差别。
     // SSR 正文什么时候撤由 showDetailPage 决定：接口慢就先让爬虫版正文顶着，别白屏。
+    // 2026-12-08：这里先把 main 撑到 SSR 正文的高度，详情 DOM 换进来时不会整页上跳。
+    {
+      const mainEl0 = document.querySelector('main.container') || document.querySelector('main');
+      const seoEl0 = document.querySelector('main > #seoContent');
+      if (mainEl0 && seoEl0 && !mainEl0.dataset.detailHold) {
+        const hold = Math.round(seoEl0.getBoundingClientRect().height);
+        if (hold > 0) { mainEl0.dataset.detailHold = String(hold); mainEl0.style.minHeight = hold + 'px'; }
+      }
+    }
     stripForeignSeoBlocks();
     updateNavActive();
     openWork(decodeURIComponent(path.slice(3)), false);
@@ -3029,7 +3133,7 @@ function route() {
     const rqs = new URLSearchParams(location.search);
     const rt = rqs.get('type'); if (rt) { rankH5.type = rt; rankState.type = rt; }
     const rc = rqs.get('category'); if (rc) rankState.cat = rc;
-    const rp = rqs.get('period'); if (['weekhot', 'week', 'month', 'all', 'peak'].includes(rp)) { rankH5.period = rp; rankState.period = rp; }
+    const rp = rqs.get('period'); if (['day', 'weekhot', 'week', 'month', 'all', 'peak'].includes(rp)) { rankH5.period = rp; rankState.period = rp; }
     const rb = rqs.get('by'); if (['hot', 'likes', 'favs', 'uv'].includes(rb)) { rankH5.by = rb; rankState.by = rb; }
     if (!keepList) {
       loadRankView(); // 不重置筛选，保留用户上次选的那一套
@@ -3215,6 +3319,10 @@ function route() {
   // 内页里 #homeView 是 display:none，setupFeatRail 量不到卡片高度；
   // 这里视图已可见，重量为 6 条/屏的高度并重建圆点，避免右栏只剩一条空壳。
   if (typeof setupFeatRail === 'function') setupFeatRail();
+  // 2026-12-07 修：右栏「酒馆最热」「昨日之星」只在首次 init 拉过，SPA 切走再切回没人重画，
+  // 卡片停留在旧数据/空壳。这里视图已可见，跟精选分页一起补拉（两个函数各自带并发标志/签名防抖）。
+  if (typeof loadHomeBarHot === 'function') loadHomeBarHot();
+  if (typeof loadHomeStar === 'function') loadHomeStar();
   updateNavActive();
   restoreScroll();
 }
