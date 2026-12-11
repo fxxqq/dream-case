@@ -79,6 +79,44 @@
 .sh-user .ico{display:inline-flex;flex:none}
 .sh-user .ico svg{width:22px;height:22px;display:block}
 
+/* 2026-12-11 站长定：独立页账户胶囊与首页 style.css 的 .user-chip 同款，
+   真实头像 + 昵称 + 下拉箭头 + 下拉菜单（不再用上面那套灰色 user 图标的 .sh-user）。
+   颜色走各有主题的变量并给兜底，切主题自动跟；改首页那套时这里一起改，别再漂。 */
+.user-menu{position:relative}
+.user-chip{
+  display:inline-flex;align-items:center;gap:5px;font-size:14px;font-weight:600;
+  color:var(--text,#1f2330);text-decoration:none;background:var(--tk94,#f0eff8);
+  padding:7px 14px;border-radius:999px;white-space:nowrap;
+}
+.user-chip:hover{background:var(--tk92,#e6e4f2)}
+.user-menu .user-chip{border:none;cursor:pointer;font-family:inherit;max-width:200px;overflow:hidden}
+.user-chip .uc-ava{
+  position:relative;overflow:hidden;flex:none;width:28px;height:28px;border-radius:50%;
+  display:inline-grid;place-items:center;background:var(--primary,#5b5bd6);color:#fff;
+  font-size:12px;font-weight:600;line-height:1;
+}
+.user-chip .uc-ava img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit}
+.user-chip .uc-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.um-caret{font-size:10px;color:var(--muted,#6b6b7b);transition:transform .15s}
+.user-menu.open .um-caret{transform:rotate(180deg)}
+.user-dropdown{
+  display:none;position:absolute;right:0;top:calc(100% + 8px);z-index:60;
+  min-width:168px;padding:6px;background:#fff;border:1px solid var(--border,#e6e6f0);
+  border-radius:12px;box-shadow:0 10px 32px rgba(20,20,40,.14);
+}
+.user-menu.open .user-dropdown{display:block}
+.ud-item{
+  display:flex;align-items:center;gap:8px;width:100%;padding:9px 12px;border:none;border-radius:8px;
+  background:none;font-size:13.5px;color:var(--text,#1f2330);cursor:pointer;
+  text-align:left;text-decoration:none;white-space:nowrap;
+}
+.ud-item:hover{background:var(--tk96,#f4f3fb);color:var(--primary,#5b5bd6)}
+.ud-item .ico{display:inline-flex;flex:none;width:15px;height:15px}
+.ud-item .ico svg{width:15px;height:15px;display:block}
+.ud-sep{height:1px;margin:4px 6px;background:var(--border,#e6e6f0)}
+.ud-logout{color:var(--muted,#6b6b7b)}
+@media(max-width:640px){.user-chip .uc-name{display:none}.user-chip{padding:6px;max-width:none}}
+
 /* 手机端：跟主站一样收起顶级导航，只留 logo 和登录/我的 */
 @media (max-width:640px){
   .sh-inner{height:52px;gap:12px;padding:0 16px}

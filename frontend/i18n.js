@@ -60,6 +60,8 @@
 
     /* ---------- 搜索下拉 ---------- */
     '搜作品、作者、关键词，例如「开源作品」': 'Search works, makers or keywords, e.g. "open source"',
+    // 2026-12-11 placeholder 整句（含 / 提示）：属性走整句匹配，这条必须写全，否则英文站只显示中文原文
+    '搜作品、作者、关键词，例如「开源作品」 · 任意页面按 / 快捷搜索': 'Search works, makers or keywords, e.g. "open source" · press / on any page to search',
     '搜作品、作者、关键词': 'Search works, makers or keywords',
     '找到这些': 'Found these',
     '查看全部结果': 'View all results',

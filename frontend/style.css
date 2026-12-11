@@ -14789,28 +14789,8 @@ html.dm-quiet *::after {
   pointer-events: none;
 }
 .wander-new.is-below { top: 40px; }
-/* 逛逛坑位「合作」角标（2026-12-11）：注册有佣金 / 下单有佣金的联盟产品挂这个标，
-   对外与 partner 链接同口径叫「合作」，不暴露内部结算。放图区左下角，
-   避开右上角「新/重温/自荐」那一条，四个角各司其职不打架。
-   列表模式没有图区，改挂标题前（.row-title 是 flex，flex:0 0 auto 不被挤扁）。 */
-.wander-pit-flag {
-  position: absolute; left: 8px; bottom: 8px; z-index: 3;
-  background: rgba(31, 35, 48, .62); color: #fff;
-  font-size: 11px; line-height: 1; padding: 4px 8px; border-radius: 999px; letter-spacing: .06em;
-  pointer-events: none;
-}
-.wander-pit-flag.is-cps { background: rgba(31, 35, 48, .5); }
-/* 左下角本来就被「体验送 N 盏」（.card-lt）和付费价签（.img-paid）占着：
-   撞上就往上错一格，跟 .card-lt 让位 .img-paid 的既有写法一致；三枚同时出现时
-   （CPA 作品 + 限时任务 + 付费）再抬一格，别叠成一坨（2026-12-11 冒烟截图发现被金胶囊盖住）。 */
-.card-img-wrap:has(.card-lt) .wander-pit-flag { bottom: 36px; }
-.card-img-wrap:not(:has(.card-lt)):has(.img-paid) .wander-pit-flag { bottom: 36px; }
-.card-img-wrap:has(.card-lt):has(.img-paid) .wander-pit-flag { bottom: 62px; }
-.row-title > .wander-pit-flag {
-  position: static; left: auto; bottom: auto; flex: 0 0 auto;
-  background: rgba(31, 35, 48, .08); color: var(--muted);
-  padding: 2px 7px; margin-right: 2px;
-}
+/* 逛逛坑位「合作」角标 2026-12-11 撤掉：站长要求坑位卡「悄咪咪」，
+   卡面与普通作品完全一致，样式一并删除（别留死规则让后人对不上代码）。 */
 /* 右上角被角标占住时，左上形态胶囊提前收窄：RouteX 那种长胶囊（iOS 记录每一步…）
    在 5 列窄卡上会顶到角标跟前，留出 68px 给「重温」两个字，别让两截字挤在一起 */
 .card-img-wrap:has(.wander-new) .type-badge,
@@ -20619,7 +20599,9 @@ body.on-work #detailModal .dc-identity .detail-stats {
    手机 ≤640 跟本周精选一起隐藏（与 6494 行 .featured-section display:none 同一处口径）。 */
 .home-bar-hot { margin-top: 24px; }
 .home-bar-hot[hidden] { display: none; }   /* 覆盖 display:flex 习惯，hidden 必须硬收起 */
-.hbh-head { margin-bottom: 10px; }
+/* 2026-12-11 站长：右栏标题统一放卡片外（只留「此刻站里」包在卡里看着不齐），
+   标题上下补一点留白，别贴着上一张卡；左右只给 2px，避免标题比内容卡缩进去一截。 */
+.hbh-head { margin-bottom: 8px; padding: 6px 2px 2px; }
 .hbh-head h2 { font-size: 16px; }
 .hbh-more { font-size: 12.5px; color: var(--primary); text-decoration: none; white-space: nowrap; }
 .hbh-more:hover { text-decoration: underline; }
@@ -20799,15 +20781,10 @@ body.on-work #detailModal .dc-identity .detail-stats {
 .hs-qt img { width: 100%; height: 100%; object-fit: contain; padding: 2px; box-sizing: border-box; display: block; }
 
 /* 此刻站里：一条极简时间线 */
-/* 2026-12-11 站长：整块加白底卡片，跟右栏「昨日之星/热门合集」的白卡统一；
-   原先透明底直接坐在页面浅灰底上，看着没边界、像散落的文字 */
-.home-live {
-  margin-top: 24px;
-  background: #fff;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 14px 12px 10px;
-}
+/* 2026-12-11 站长二改：标题挪回卡片外，跟酒馆最热/昨日之星/热门合集/站点数据统一；
+   原来整块连标题一起套白卡，右栏只有它一个把标题包进去，看着不齐。
+   白卡改挂在列表上，标题留外面；列表仍留内边距，条目不贴边。 */
+.home-live { margin-top: 24px; }
 .home-live[hidden] { display: none !important; }
 .live-pulse { display: inline-flex; align-items: center; gap: 4px; color: #10b981; }
 .live-pulse i {
@@ -20819,7 +20796,11 @@ body.on-work #detailModal .dc-identity .detail-stats {
   70% { box-shadow: 0 0 0 6px rgba(16,185,129,0); }
   100% { box-shadow: 0 0 0 0 rgba(16,185,129,0); }
 }
-.live-list { display: flex; flex-direction: column; gap: 2px; }
+.live-list {
+  display: flex; flex-direction: column; gap: 2px;
+  background: #fff; border: 1px solid var(--border); border-radius: 12px;
+  padding: 8px 6px 6px;
+}
 .live-item {
   display: flex; align-items: flex-start; gap: 8px; padding: 6px 8px;
   border-radius: 8px; color: var(--text); text-decoration: none; min-width: 0;

@@ -6507,7 +6507,9 @@ function promoCardHtml(a, opts) {
   const promoAuthor = a.authorName || (a.work && a.work.authorName) || '';
   // 「不想看」叉号：第一格以前没有关闭入口，访客只能一直看同一张卡。
   // 走和横幅广告同一套本地记录（90 天）+ 关闭上报，后台能看见多少人不想看。
-  const xBtn = `<button class="promo-x" type="button" data-ad-close="${escapeHtml(a.id)}"
+  // o.noClose：逛逛坑位（2026-12-11 站长口径）不挂叉——那一格的定位是「安静混在作品里」，
+  // 叉号等于举牌说这是广告；卡上仍有右下角「不看这个」圆钮，访客要屏蔽照旧能屏蔽。
+  const xBtn = o.noClose ? '' : `<button class="promo-x" type="button" data-ad-close="${escapeHtml(a.id)}"
       aria-label="不想看，关掉这条推荐" title="不想看，关掉">
       <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" /></svg>
     </button>`;
@@ -6917,29 +6919,24 @@ function wanderPromoPool() {
 // 规则：每 5 行（PC 6 列≈30 张、手机 2 列≈10 张，按当前网格列数折算）算一组坑位槽：
 //   · 最多 3 张「在投作品」卡：额外插入，走 promoCardHtml + adTrack 曝光计费（作者花钱投的，
 //     这里露出按曝光扣它的投放额度，不白送）；同一作品本批已有就不重复插，避免一张脸出现两次。
-//   · 本组自动挑 1 件「注册有佣金」（CPA/mixed）、1 件「下单才有佣金」（CPS）挂角标：
-//     只给当批已有的作品挂标，不额外插卡、不占位——最公平，普通作品曝光一点不减。
+//   · 坑位卡不挂任何标（2026-12-11 站长口径「悄咪咪」）：没有「自荐」角标、没有右上角叉、
+//     没有「我也想推荐」入口，原来那枚「合作」小标也撤了——卡面必须跟旁边普通作品一模一样。
+//     CPA/CPS 的差别只留在服务端取卡加权（CPA×3 / 在投×2 / CPS×1），页面上一个字都不露。
 //   · 素材不足不硬凑（当前全站在投很少）：缺的坑位直接由普通作品补位，绝不为了凑数重复推同一条。
-// 三类作品在服务端取卡时另有权重加成（CPA×3 / 在投×2 / CPS×1），这里的角标是「保底露出 + 标识」，
-// 两者叠加不影响概率公平（仍是加权随机，不是硬占位）。
 const WANDER_PIT_PROMO_MAX = 3;     // 每组最多几张在投卡
 const WANDER_PIT_ROWS = 5;          // 每几行算一组坑位
 
-// 给当批作品挂「合作」角标（CPA/CPS 都是本站参与推广的联盟产品，对外统一叫「合作」，
-// 不暴露「注册有佣金/下单有佣金」这种内部结算口径）：只在网格封面或列表行标题插一枚小标。
-// type 仍区分 cpa/cps 仅用于选中逻辑，显示文案统一——对外说法与站内 partner 链接保持一致。
-function wanderPitBadge(html, type, isRow) {
-  const badge = `<span class="wander-pit-flag${type === 'cps' ? ' is-cps' : ''}" title="本站推广合作产品">合作</span>`;
-  // 卡片可能已经挂了「新/重温」或自荐角标，都往 card-img-wrap / row-title 后插，兼容并存。
-  // 封面容器带可选 style（--lqip 占位色）时必须按「开标签整体」匹配：
-  // 写成死字符串 '<div class="card-img-wrap">' 在有 LQIP 的卡上会失配，角标静默不出现
-  //（2026-12-11 冒烟实测：40 张里大部分带 LQIP，一枚「合作」都没挂上）。
-  if (isRow) return html.replace(/(<div class="row-title"[^>]*>)/, m => `${m}${badge}`);
-  return html.replace(/(<div class="card-img-wrap"[^>]*>)/, m => `${m}${badge}`);
+// 逛逛坑位里的在投卡（2026-12-11 站长口径「悄咪咪」）
+// 逛逛坑位里的在投卡（2026-12-11 站长口径「悄咪咪」）：不挂「自荐」角标、不挂右上角叉、
+// 不挂「我也想推荐自己的作品」入口——坑位要长得跟旁边作品一模一样，别一眼看出是买的曝光。
+// 曝光/点击照旧记在投放单上（data-ad + data-native-promo 不动），钱照扣，只是不举牌。
+// 首屏第一格（mountWanderPromo）保持原样：那是站长 11-18 明确要标的推荐位，不在这次口径里。
+function wanderPitPromoHtml(a) {
+  return promoCardHtml(a, { noFlag: true, noJoin: true, noClose: true });
 }
 
 // 组装本批 HTML：按「每组 gap 件作品」分块处理——
-//   ① 组内第一件 CPA、第一件 CPS 挂「合作」角标（只挂标、不新增卡，普通作品零挤占）；
+//   ① 坑位卡不挂标（见上，2026-12-11 站长口径）；
 //   ② 组内均匀分散插入最多 WANDER_PIT_PROMO_MAX 张在投卡（额外追加，走 adTrack 计费）。
 // 分散而非堆在组尾：堆一起会像一串广告带，实测观感差、也违背「每隔5行挑几个位置」的本意。
 function buildWanderBatchHtml(works, allowPromos) {
@@ -6970,17 +6967,8 @@ function buildWanderBatchHtml(works, allowPromos) {
   let pqi = 0;
   for (let gStart = 0; gStart < items.length; gStart += gap) {
     const gEnd = Math.min(items.length, gStart + gap);
-    // ① 组内挂角标（在作品入 out 前先改 items 对应格）
-    let cpaDone = false, cpsDone = false;
-    for (let j = gStart; j < gEnd; j++) {
-      const w = works[j];
-      if (!w || !w.commissionType) continue;
-      const isCpa = w.commissionType === 'CPA' || w.commissionType === 'mixed';
-      const isCps = w.commissionType === 'CPS';
-      if (isCpa && !cpaDone) { items[j] = wanderPitBadge(items[j], 'cpa', isRow); cpaDone = true; }
-      else if (isCps && !cpsDone) { items[j] = wanderPitBadge(items[j], 'cps', isRow); cpsDone = true; }
-      if (cpaDone && cpsDone) break;
-    }
+    // ① 不再给任何作品挂角标：站长 2026-12-11 口径「悄咪咪」——连原来的「合作」小标也一起去掉，
+    // 坑位里只多几张在投卡，卡面跟旁边普通作品一模一样。
     // ② 本组要插几张在投卡 + 分散到组内哪些作品之后
     const wantPromo = Math.min(WANDER_PIT_PROMO_MAX, promoQueue.length - pqi);
     const groupLen = gEnd - gStart;
@@ -6996,14 +6984,14 @@ function buildWanderBatchHtml(works, allowPromos) {
       out.push(items[j]);
       const rel = j - gStart + 1;   // 已铺到组内第几件（1-based）
       while (ii < insertAfter.length && rel === insertAfter[ii] && pqi < promoQueue.length) {
-        out.push(promoCardHtml(promoQueue[pqi]));
+        out.push(wanderPitPromoHtml(promoQueue[pqi]));
         pqi++;
         ii++;
       }
     }
     // 组尾把没插完的补上（组太短、插入点落在末尾之外时兜底，别丢卡）
     while (ii < insertAfter.length && pqi < promoQueue.length) {
-      out.push(promoCardHtml(promoQueue[pqi]));
+      out.push(wanderPitPromoHtml(promoQueue[pqi]));
       pqi++;
       ii++;
     }
@@ -8206,6 +8194,11 @@ const wanderSeen5m = new Map();                // id -> ts：同作品 5 分钟�
 let wanderTotal = 0;
 let wanderLeft = 0;
 const wanderRevisitIds = new Set();            // 服务端标过「重温」的 id：本就在已看名单，不该递减 left
+// 尾部整行对齐的寄存队列（2026-12-11）：坑位卡是「额外插入」的，一批 40 件在 5 列下本来正好 8 行，
+// 多插 2 张就会甩出孤零零一行 2 个（站长截图反馈）。做法：本批渲染完（把整行跨两列的 AdSense
+// .ad-cell、工具卡、首屏卡全算进去）量一次实际占了多少列，末尾多出的那几件先寄存，
+// 下一批开头接着出——页面上永远整行，作品一件不丢，只是往后挪了几格。
+let wanderTailCarry = [];
 
 // 用户滚动了 → 放行首屏闸门。2026-12-06 改：不再在这里立刻按几何位置补记——
 // 滚一下就把首屏全烧掉和「500ms 全烧」是同一个毛病。解闸后交给统一的曝光观测：
@@ -8420,6 +8413,62 @@ function galleryCells(g) {
   return Array.prototype.filter.call(g ? g.children : [], el => !el.classList.contains('ad-cell'));
 }
 
+// ---------- 尾部整行对齐（2026-12-11）----------
+// 坑位卡（在投作品）是额外插进网格的：一批 40 件在 5 列下本来正好 8 行，多插 2 张就甩出
+// 孤零零一行 2 个（站长截图）。这里在本批渲染完成后量一次实际占用的列数——
+// AdSense 的 .ad-cell 拿到创意时横跨两列，没创意时压成 0 高但仍占两格（见 wanderGridColsUsed），
+// 两种都要算对，否则怎么量都对不上——把末尾多出来的作品先摘下来寄存，
+// 下一批开头接着出：页面永远整行，作品一件不丢。
+// 占列数：AdSense 的 .ad-cell 有创意时跨两列（CSS grid-column: span 2）；
+// 没拿到创意时它被 height:0 + order:99 压到队尾——**仍然占着两格**，
+// 但视觉上是空的，所以这里按 0 算：只要作品排满整行，它自己会被挤到下一行，
+// 不会在最后一行挖出两个空洞（2026-12-11 站长截图那「最后一行只有 2 个」就是这么来的）。
+function wanderGridColsUsed(g) {
+  let n = 0;
+  Array.prototype.forEach.call(g.children, el => {
+    if (el.classList.contains('ad-cell')) { if (el.classList.contains('has-ad')) n += 2; return; }
+    n += 1;
+  });
+  return n;
+}
+
+function alignWanderTailRow(g, fresh) {
+  const cols = galleryCols();
+  if (!g || !cols || cols < 2) return;
+  let rem = wanderGridColsUsed(g) % cols;
+  if (!rem) return;
+  const byId = new Map();
+  (fresh || []).forEach(w => byId.set(String(w.id), w));
+  const carry = [];
+  for (let i = g.children.length - 1; i >= 0 && rem > 0; i--) {
+    const el = g.children[i];
+    if (!el.matches || !el.matches('.card, .work-row')) continue;
+    if (el.hasAttribute('data-native-promo')) continue;   // 在投卡留在原位：这次露出要算投放额度
+    const w = byId.get(String(el.dataset.id || ''));
+    if (!w) continue;                                     // 不是本批的（前面批次的尾巴）别动
+    el.remove();
+    carry.unshift(w);
+    rem -= 1;
+  }
+  if (carry.length) wanderTailCarry = carry.concat(wanderTailCarry);
+}
+
+// AdSense 是异步填的：本批排版时那格还是 0 高（按 0 列算），创意一到就变成跨两列，
+// 整行基准随之变化，尾部又可能甩出半行。这里盯住 .ad-cell 的 class（has-ad 增删）重对齐一次。
+// 只往「摘卡」方向走，不会往回加，所以观察器触发多次也不会抖。
+let wanderAdWatch = null;
+let wanderLastFresh = [];
+function watchAdCellFill(g) {
+  if (!g || !window.MutationObserver) return;
+  if (!wanderAdWatch) {
+    wanderAdWatch = new MutationObserver(() => {
+      if (state.sort !== 'wander' || isRowView()) return;
+      alignWanderTailRow(g, wanderLastFresh);
+    });
+  }
+  Array.prototype.forEach.call(g.querySelectorAll('.ad-cell'), el => wanderAdWatch.observe(el, { attributes: true, attributeFilter: ['class'] }));
+}
+
 // ---------- 分批露出（2026-12-08 站长口径）----------
 // 一批 10 行，先只露 3 行；往下滚到接近底部就再放一行，10 行全露出来才亮「加载更多」。
 // 卡片照常一次性渲染/绑定（推广位、曝光观测、bindCards 都按整批挂好），第 4 行起先加
@@ -8595,7 +8644,23 @@ async function loadWanderIntoGallery(reset = true, force = true) {
     // 追加批次去重：正常不会再撞（请求带了 exclude），这里留一道兜底，
     // 防的是「点了加载更多、同时自动触发也发了一次」这种并发双发
     const existing = new Set(Array.from(g.querySelectorAll(WANDER_CARD_SEL), el => el.dataset.id));
-    const fresh = reset ? list : list.filter(w => !existing.has(w.id));
+    // 上一次「尾部整行对齐」摘下来的几件作品先补回队首（2026-12-11），再拼本批。
+    // reset 时直接丢掉：整屏重取会重新拿到它们，留着反而会出现两张一样的卡。
+    if (reset) wanderTailCarry = [];
+    const head = wanderTailCarry;
+    wanderTailCarry = [];
+    // 寄存件可能又被服务端发回来（它没上报过曝光，仍在「没看过」池里），
+    // 所以拼完还要按 id 去一次重，别在同一批里画两张一样的卡。
+    const seenFresh = new Set();
+    const incoming = [];
+    for (const w of (head.length ? head.concat(list) : list)) {
+      const k = String(w && w.id);
+      if (!w || seenFresh.has(k)) continue;
+      if (!reset && existing.has(w.id)) continue;
+      seenFresh.add(k);
+      incoming.push(w);
+    }
+    const fresh = incoming;
     if (!reset && !fresh.length) {
       // 服务端已经把屏上的全排掉了还给不出新卡 = 没看过的都在页面里了。
       // 以前这里静默 return，按钮原地留着 → 用户能一直点、每点一次什么都不动（线上那个 bug）。
@@ -8627,6 +8692,14 @@ async function loadWanderIntoGallery(reset = true, force = true) {
     }
     if (reset) mountWanderPromo();   // 首屏最前面插首页第一格推荐卡（只插一张，其余全是正常作品）
     if (reset) mountToolCards();     // 企业合作工具卡：随便逛逛也插（2026-11-17），随机落在第 3 张以后；看完了不插
+    // 尾部整行对齐：坑位卡、工具卡、首屏卡、AdSense 广告格全算进来之后再对一次。
+    // 只在「后面还有下一批」时做——最后一批摘下来的作品没地方再出，宁可留个不满行。
+    const moreComing = data.state === 'full' || (data.state === 'random' && list.length >= size);
+    if (!isRowView() && moreComing) {
+      wanderLastFresh = fresh;
+      alignWanderTailRow(g, fresh);
+      watchAdCellFill(g);   // 广告格异步填创意后再对一次（见 watchAdCellFill）
+    }
     $('listTitle').textContent = state.q ? `搜索「${state.q}」` : '全部作品';
     syncSearchClearBtn();   // 清空搜索按钮跟着标题走：只有搜索结果态才露出
     renderSearchDidYouMean(null);   // 随便逛逛不带关键词，别留着上一次搜索的「你是不是想搜」

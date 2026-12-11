@@ -223,8 +223,10 @@
         <span class="search-icon"><i class="ico" data-ico="search"></i></span>
         <!-- 输入框够长，完整提示常驻默认（不再聚焦才换文案）。
              站长截图红箭头指这里：抽象提示太空，带个真实例子让人一眼知道能搜什么。
-             2026-12-11 站长要求：再带上「按 / 快捷搜索」提示，让键盘用户知道有这个入口。 -->
-        <input id="searchInput" type="search" name="q" autocomplete="off" placeholder="搜作品、作者、关键词，例如「开源作品」 · 按 / 快捷搜索" />
+             2026-12-11 站长要求：带上 / 快捷搜索提示，让键盘用户知道有这个入口。
+             2026-12-11 站长再要求：写清「任意页面按 /」，别让人误以为要先点进这个框才行——
+             快捷键是全站 keydown 监听，任何页面（输入框外的焦点）按 / 都能唤起搜索弹层。 -->
+        <input id="searchInput" type="search" name="q" autocomplete="off" placeholder="搜作品、作者、关键词，例如「开源作品」 · 任意页面按 / 快捷搜索" />
         <!-- 手机端覆盖层展开时的「取消」按钮（PC 隐藏） -->
         <button type="button" class="search-cancel" id="searchCancel">取消</button>
         <!-- 聚焦时下拉：最近搜索（本地记住）+ 在搜这些（站点真实分类） -->

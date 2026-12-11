@@ -1094,6 +1094,11 @@ const wanderSeen5m = new Map();                // id -> ts：同作品 5 分钟�
 let wanderTotal = 0;
 let wanderLeft = 0;
 const wanderRevisitIds = new Set();            // 服务端标过「重温」的 id：本就在已看名单，不该递减 left
+// 尾部整行对齐的寄存队列（2026-12-11）：坑位卡是「额外插入」的，一批 40 件在 5 列下本来正好 8 行，
+// 多插 2 张就会甩出孤零零一行 2 个（站长截图反馈）。做法：本批渲染完（把整行跨两列的 AdSense
+// .ad-cell、工具卡、首屏卡全算进去）量一次实际占了多少列，末尾多出的那几件先寄存，
+// 下一批开头接着出——页面上永远整行，作品一件不丢，只是往后挪了几格。
+let wanderTailCarry = [];
 
 // 用户滚动了 → 放行首屏闸门。2026-12-06 改：不再在这里立刻按几何位置补记——
 // 滚一下就把首屏全烧掉和「500ms 全烧」是同一个毛病。解闸后交给统一的曝光观测：
@@ -1308,6 +1313,62 @@ function galleryCells(g) {
   return Array.prototype.filter.call(g ? g.children : [], el => !el.classList.contains('ad-cell'));
 }
 
+// ---------- 尾部整行对齐（2026-12-11）----------
+// 坑位卡（在投作品）是额外插进网格的：一批 40 件在 5 列下本来正好 8 行，多插 2 张就甩出
+// 孤零零一行 2 个（站长截图）。这里在本批渲染完成后量一次实际占用的列数——
+// AdSense 的 .ad-cell 拿到创意时横跨两列，没创意时压成 0 高但仍占两格（见 wanderGridColsUsed），
+// 两种都要算对，否则怎么量都对不上——把末尾多出来的作品先摘下来寄存，
+// 下一批开头接着出：页面永远整行，作品一件不丢。
+// 占列数：AdSense 的 .ad-cell 有创意时跨两列（CSS grid-column: span 2）；
+// 没拿到创意时它被 height:0 + order:99 压到队尾——**仍然占着两格**，
+// 但视觉上是空的，所以这里按 0 算：只要作品排满整行，它自己会被挤到下一行，
+// 不会在最后一行挖出两个空洞（2026-12-11 站长截图那「最后一行只有 2 个」就是这么来的）。
+function wanderGridColsUsed(g) {
+  let n = 0;
+  Array.prototype.forEach.call(g.children, el => {
+    if (el.classList.contains('ad-cell')) { if (el.classList.contains('has-ad')) n += 2; return; }
+    n += 1;
+  });
+  return n;
+}
+
+function alignWanderTailRow(g, fresh) {
+  const cols = galleryCols();
+  if (!g || !cols || cols < 2) return;
+  let rem = wanderGridColsUsed(g) % cols;
+  if (!rem) return;
+  const byId = new Map();
+  (fresh || []).forEach(w => byId.set(String(w.id), w));
+  const carry = [];
+  for (let i = g.children.length - 1; i >= 0 && rem > 0; i--) {
+    const el = g.children[i];
+    if (!el.matches || !el.matches('.card, .work-row')) continue;
+    if (el.hasAttribute('data-native-promo')) continue;   // 在投卡留在原位：这次露出要算投放额度
+    const w = byId.get(String(el.dataset.id || ''));
+    if (!w) continue;                                     // 不是本批的（前面批次的尾巴）别动
+    el.remove();
+    carry.unshift(w);
+    rem -= 1;
+  }
+  if (carry.length) wanderTailCarry = carry.concat(wanderTailCarry);
+}
+
+// AdSense 是异步填的：本批排版时那格还是 0 高（按 0 列算），创意一到就变成跨两列，
+// 整行基准随之变化，尾部又可能甩出半行。这里盯住 .ad-cell 的 class（has-ad 增删）重对齐一次。
+// 只往「摘卡」方向走，不会往回加，所以观察器触发多次也不会抖。
+let wanderAdWatch = null;
+let wanderLastFresh = [];
+function watchAdCellFill(g) {
+  if (!g || !window.MutationObserver) return;
+  if (!wanderAdWatch) {
+    wanderAdWatch = new MutationObserver(() => {
+      if (state.sort !== 'wander' || isRowView()) return;
+      alignWanderTailRow(g, wanderLastFresh);
+    });
+  }
+  Array.prototype.forEach.call(g.querySelectorAll('.ad-cell'), el => wanderAdWatch.observe(el, { attributes: true, attributeFilter: ['class'] }));
+}
+
 // ---------- 分批露出（2026-12-08 站长口径）----------
 // 一批 10 行，先只露 3 行；往下滚到接近底部就再放一行，10 行全露出来才亮「加载更多」。
 // 卡片照常一次性渲染/绑定（推广位、曝光观测、bindCards 都按整批挂好），第 4 行起先加
@@ -1483,7 +1544,23 @@ async function loadWanderIntoGallery(reset = true, force = true) {
     // 追加批次去重：正常不会再撞（请求带了 exclude），这里留一道兜底，
     // 防的是「点了加载更多、同时自动触发也发了一次」这种并发双发
     const existing = new Set(Array.from(g.querySelectorAll(WANDER_CARD_SEL), el => el.dataset.id));
-    const fresh = reset ? list : list.filter(w => !existing.has(w.id));
+    // 上一次「尾部整行对齐」摘下来的几件作品先补回队首（2026-12-11），再拼本批。
+    // reset 时直接丢掉：整屏重取会重新拿到它们，留着反而会出现两张一样的卡。
+    if (reset) wanderTailCarry = [];
+    const head = wanderTailCarry;
+    wanderTailCarry = [];
+    // 寄存件可能又被服务端发回来（它没上报过曝光，仍在「没看过」池里），
+    // 所以拼完还要按 id 去一次重，别在同一批里画两张一样的卡。
+    const seenFresh = new Set();
+    const incoming = [];
+    for (const w of (head.length ? head.concat(list) : list)) {
+      const k = String(w && w.id);
+      if (!w || seenFresh.has(k)) continue;
+      if (!reset && existing.has(w.id)) continue;
+      seenFresh.add(k);
+      incoming.push(w);
+    }
+    const fresh = incoming;
     if (!reset && !fresh.length) {
       // 服务端已经把屏上的全排掉了还给不出新卡 = 没看过的都在页面里了。
       // 以前这里静默 return，按钮原地留着 → 用户能一直点、每点一次什么都不动（线上那个 bug）。
@@ -1515,6 +1592,14 @@ async function loadWanderIntoGallery(reset = true, force = true) {
     }
     if (reset) mountWanderPromo();   // 首屏最前面插首页第一格推荐卡（只插一张，其余全是正常作品）
     if (reset) mountToolCards();     // 企业合作工具卡：随便逛逛也插（2026-11-17），随机落在第 3 张以后；看完了不插
+    // 尾部整行对齐：坑位卡、工具卡、首屏卡、AdSense 广告格全算进来之后再对一次。
+    // 只在「后面还有下一批」时做——最后一批摘下来的作品没地方再出，宁可留个不满行。
+    const moreComing = data.state === 'full' || (data.state === 'random' && list.length >= size);
+    if (!isRowView() && moreComing) {
+      wanderLastFresh = fresh;
+      alignWanderTailRow(g, fresh);
+      watchAdCellFill(g);   // 广告格异步填创意后再对一次（见 watchAdCellFill）
+    }
     $('listTitle').textContent = state.q ? `搜索「${state.q}」` : '全部作品';
     syncSearchClearBtn();   // 清空搜索按钮跟着标题走：只有搜索结果态才露出
     renderSearchDidYouMean(null);   // 随便逛逛不带关键词，别留着上一次搜索的「你是不是想搜」

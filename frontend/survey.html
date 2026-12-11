@@ -14,7 +14,11 @@
     .choice:has(.other-input){align-items:flex-start}.other-input{display:block;width:100%;margin-top:8px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);outline:none}.other-input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
     @media(max-width:900px){.layout{grid-template-columns:minmax(0,1fr)}.side{position:static}.progress-card{padding:16px 18px}.section-nav{display:flex;overflow:auto;gap:6px}.section-nav a{white-space:nowrap}.progress-track{margin:10px 0 12px}.side-tip{display:none}.hero{padding:38px 32px}.section{padding:30px}.form-footer{padding:24px 30px}}
     @media(max-width:600px){.shell{padding:16px 14px 44px}.topbar{margin-bottom:16px}.top-note{font-size:11px}.hero{padding:30px 24px;border-radius:22px;margin-bottom:18px}.hero h1{font-size:30px}.hero p{font-size:14px}.meta{margin-top:20px}.layout{gap:16px}.form-card{border-radius:18px}.section{padding:25px 20px}.section-heading{margin-bottom:22px}.choice-grid{grid-template-columns:1fr}.q-title{font-size:14px}.matrix th{font-size:10px}.matrix th:first-child,.matrix td:first-child{position:sticky;left:0;background:#fff;z-index:1;min-width:118px;padding-left:10px}.matrix th:first-child{background:#faf8f3}.matrix select{min-width:72px}.form-footer{flex-direction:column;align-items:stretch;padding:22px 20px}.form-footer{width:calc(100% - 20px);flex-direction:row;align-items:center;padding:10px 12px calc(10px + env(safe-area-inset-bottom));gap:10px}.form-footer .footer-note{font-size:11px}.form-footer .submit-btn{width:auto;min-width:126px}.message{margin:0 20px 20px}.success{padding:48px 22px}.score-row{gap:8px}.score-caption{font-size:11px}}
-  </style>
+  /* 2026-12-11 站长：提交后可回到原记录修改，不重复计数。 */
+.success-actions{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;margin-top:22px}
+.success-actions button{min-width:120px}
+.edit-note{font-size:12px;color:#99978f;margin-top:14px!important}
+</style>
 </head>
 <body>
 <!-- 站头图标必须同步加载，否则 data-ico 会是空节点 -->
@@ -95,7 +99,8 @@
         <div class="success-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
         <h2>感谢你的认真反馈！</h2>
         <p>每一条建议都已被记录。我们会认真阅读，把大家的期待变成下一步的改进。</p>
-        <button type="button" id="restartBtn">再填一份</button>
+        <div class="success-actions"><button type="button" id="editBtn">修改回答</button><button type="button" id="restartBtn">再填一份</button></div>
+        <p class="edit-note">修改资格保存在当前浏览器，更换浏览器或清除网站数据后将无法修改。</p>
       </div>
     </main>
   </div>
@@ -106,7 +111,8 @@
 <script>
 (function(){
   'use strict';
-  var DRAFT_KEY='zm94-survey-draft-v3';
+  var DRAFT_KEY='zm94-survey-draft-v4';
+  var RECEIPT_KEY='zm94-survey-receipt-v1';
   var form=document.getElementById('surveyForm');
   var submitBtn=document.getElementById('submitBtn');
   var loadMessage=document.getElementById('loadMessage');
@@ -118,6 +124,7 @@
   var optionsMap={};
   var saveTimer=null;
   var submitting=false;
+  var receipt=null;
   var fields=[
     {name:'身份',type:'select',options:['独立开发者 / 创作者','产品经理 / 运营 / 设计等互联网从业者','普通用户，喜欢发现和使用各种产品','其他']},
     {name:'主要使用目的',type:'select',options:['发现值得使用的新产品','查看自己作品的数据和反馈','推广自己的作品','投稿或认领作品','和其他用户交流','完成任务、领取奖励','随便逛逛','其他']},
@@ -204,25 +211,34 @@
     ['重点优化功能','未提到的功能','最满意的地方','最想吐槽的地方','一个建议','其他想法','推荐分数','推荐原因'].forEach(function(name){if(answered(values,name))payload[name]=values[name];});
     return payload;
   }
+  function saveReceipt(value){receipt=value;try{if(value)localStorage.setItem(RECEIPT_KEY,JSON.stringify(value));else localStorage.removeItem(RECEIPT_KEY);}catch(e){}}
+  function restoreReceipt(){try{var raw=localStorage.getItem(RECEIPT_KEY);if(raw)receipt=JSON.parse(raw);}catch(e){}}
+  function showSuccess(message){form.classList.add('hidden');successPanel.classList.add('show');successPanel.querySelector('h2').textContent=message||'感谢你的认真反馈！';successPanel.scrollIntoView({behavior:'smooth',block:'center'});}
+  function startEdit(){if(!receipt)return;setValues(receipt.answers||{});form.classList.remove('hidden');successPanel.classList.remove('show');submitBtn.textContent='保存修改 →';formMessage.textContent='修改会更新原回答，不会新增一份。';formMessage.className='message show';window.scrollTo({top:0,behavior:'smooth'});}
   function submitSurvey(){
-    if(submitting)return;if(!validate()){showMessage('还有必答题未完成，请检查后再提交。','error');return;}hideMessage();submitting=true;submitBtn.disabled=true;submitBtn.textContent='提交中…';
+    if(submitting)return;if(!validate()){showMessage('请检查填写内容后再提交。','error');return;}hideMessage();submitting=true;submitBtn.disabled=true;submitBtn.textContent=receipt?'保存中…':'提交中…';
     var values=getValues();
-    fetch('/api/survey',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(buildPayload(values))})
+    var editing=!!receipt;
+    var payload=buildPayload(values);if(editing)payload.editToken=receipt.editToken;
+    fetch(editing?'/api/survey/'+encodeURIComponent(receipt.id):'/api/survey',{method:editing?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
       .then(function(response){return response.json().catch(function(){return {};}).then(function(data){if(!response.ok)throw new Error(data.error||'提交失败');return data;});})
-      .then(function(){clearDraft();form.classList.add('hidden');successPanel.classList.add('show');successPanel.scrollIntoView({behavior:'smooth',block:'center'});})
+      .then(function(data){clearDraft();saveReceipt({id:data.id,editToken:data.editToken,answers:data.answers||payload});submitBtn.textContent='提交问卷 →';showSuccess(editing?'回答已更新！':'感谢你的认真反馈！');})
       .catch(function(err){console.error('[survey] 提交失败:',err);showMessage(err.message||'提交失败，请稍后重试。你的填写内容已保存为草稿。','error');})
-      .then(function(){submitting=false;submitBtn.disabled=false;submitBtn.textContent='提交问卷 →';});
+      .then(function(){submitting=false;submitBtn.disabled=false;});
   }
   function init(){
     document.querySelectorAll('.question .q-num').forEach(function(node,index){node.textContent='Q'+(index+1);});
     form.addEventListener('submit',function(e){e.preventDefault();submitSurvey();});
     form.addEventListener('input',function(e){if(e.target.name){queueSave();updateProgress();}});
     form.addEventListener('change',function(){queueSave();updateProgress();});
-    document.getElementById('restartBtn').addEventListener('click',function(){form.reset();form.classList.remove('hidden');successPanel.classList.remove('show');clearDraft();renderAll();window.scrollTo({top:0,behavior:'smooth'});});
+    document.getElementById('editBtn').addEventListener('click',startEdit);
+    document.getElementById('restartBtn').addEventListener('click',function(){form.reset();saveReceipt(null);submitBtn.textContent='提交问卷 →';form.classList.remove('hidden');successPanel.classList.remove('show');clearDraft();renderAll();window.scrollTo({top:0,behavior:'smooth'});});
     var links=Array.prototype.slice.call(document.querySelectorAll('.section-nav a'));
     if('IntersectionObserver' in window){var observer=new IntersectionObserver(function(entries){entries.forEach(function(entry){if(entry.isIntersecting){links.forEach(function(a){a.classList.toggle('active',a.getAttribute('href')==='#'+entry.target.id);});}});},{rootMargin:'-10% 0px -70% 0px',threshold:0});document.querySelectorAll('.section').forEach(function(s){observer.observe(s);});}
     loadMessage.classList.add('hidden');
     renderAll();
+    restoreReceipt();
+    if(receipt){var hasDraft=false;try{hasDraft=!!localStorage.getItem(DRAFT_KEY);}catch(e){}if(hasDraft)startEdit();else showSuccess('你的回答已提交');}
   }
   init();
 })();

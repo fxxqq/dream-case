@@ -12195,7 +12195,15 @@ app.get('/api/me', (req, res) => {
 app.get('/api/me/brief', (req, res) => {
   res.set('Cache-Control', 'no-store');
   const u = currentUser(req);
-  res.json({ loggedIn: !!u, name: u ? displayNameOf(u.username) : '' });
+  // 2026-12-11 站长定：独立页站头账户胶囊与首页用同款（真实头像+昵称+下拉菜单），
+  // 不再另画灰色 user 图标版。这里多回头像与主页标识，仍是纯读、不触发 grantArrive/昵称兜底，
+  // 守住「站头接口无副作用」的约定；头像白名单与前端 safeAvatarUrl(AVA_RE) 逐字一致。
+  res.json({
+    loggedIn: !!u,
+    name: u ? displayNameOf(u.username) : '',
+    avatar: u && /^\/uploads\/av-[A-Za-z0-9_-]+\.webp$/.test(String(u.avatar || '')) ? u.avatar : '',
+    slug: u ? (slugOf(u) || u.id || '') : ''
+  });
 });
 
 // 任务中心（/tasks）：状态在服务端算好，前端只画。未登录 401，页面自己弹登录。
@@ -42515,9 +42523,11 @@ app.post('/api/survey', (req, res) => {
   if (Array.isArray(answers['愿意常来的功能']) && answers['愿意常来的功能'].length > 3) {
     return res.status(400).json({ error: '愿意常来的功能最多选择 3 项' });
   }
+  const editToken = crypto.randomBytes(24).toString('hex');
   const row = {
     id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
     submittedAt: new Date().toISOString(),
+    editTokenHash: crypto.createHash('sha256').update(editToken).digest('hex'),
     answers
   };
   try { fs.appendFileSync(SURVEY_FILE, JSON.stringify(row) + '\n', 'utf8'); }
@@ -42525,7 +42535,49 @@ app.post('/api/survey', (req, res) => {
     console.error('[survey] 写入失败:', err.message);
     return res.status(500).json({ error: '提交失败，请稍后重试' });
   }
-  return res.status(201).json({ ok: true, id: row.id });
+  return res.status(201).json({ ok: true, id: row.id, editToken, answers: row.answers });
+});
+
+// 匿名修改（2026-12-11）：只认提交时发给本人的修改凭证，凭证仅存哈希，避免库泄露后可改他人回答。
+app.put('/api/survey/:id', (req, res) => {
+  if (!rateLimit('survey-edit:' + clientIp(req), 20, 3600000)) {
+    return res.status(429).json({ error: '操作过于频繁，请稍后再试' });
+  }
+  const id = String(req.params.id || '');
+  const token = String(req.body && req.body.editToken || '');
+  if (!id || !token) return res.status(400).json({ error: '缺少修改凭证，请重新提交问卷' });
+  let answers;
+  try { answers = cleanSurveyPayload(req.body); }
+  catch (err) { return res.status(400).json({ error: err.message || '问卷内容格式有误' }); }
+  if (Array.isArray(answers['优先改进方向']) && answers['优先改进方向'].length > 3) {
+    return res.status(400).json({ error: '优先改进方向最多选择 3 项' });
+  }
+  if (Array.isArray(answers['愿意常来的功能']) && answers['愿意常来的功能'].length > 3) {
+    return res.status(400).json({ error: '愿意常来的功能最多选择 3 项' });
+  }
+  const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+  const tempFile = SURVEY_FILE + '.' + process.pid + '.tmp';
+  try {
+    const lines = fs.readFileSync(SURVEY_FILE, 'utf8').split('\n').filter(Boolean);
+    let found = false;
+    const output = lines.map(line => {
+      let row;
+      try { row = JSON.parse(line); } catch { return line; }
+      if (!row || row.id !== id) return line;
+      const savedHash = row.editTokenHash || (row.editToken ? crypto.createHash('sha256').update(row.editToken).digest('hex') : '');
+      if (!savedHash || savedHash !== tokenHash) return line;
+      found = true;
+      return JSON.stringify({ ...row, editTokenHash: savedHash, editToken: undefined, updatedAt: new Date().toISOString(), answers });
+    }).join('\n') + '\n';
+    if (!found) return res.status(404).json({ error: '未找到这份回答，或修改凭证已失效' });
+    fs.writeFileSync(tempFile, output, 'utf8');
+    fs.renameSync(tempFile, SURVEY_FILE);
+  } catch (err) {
+    console.error('[survey] 修改失败:', err.message);
+    try { fs.unlinkSync(tempFile); } catch {}
+    return res.status(500).json({ error: '修改失败，请稍后重试' });
+  }
+  return res.json({ ok: true, id, editToken: token, answers });
 });
 
 // 站长查问卷：只读最近 N 条，避免问卷多了把整份文件塞进响应。
