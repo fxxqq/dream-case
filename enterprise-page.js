@@ -15,9 +15,11 @@ module.exports = { register };
 function register(deps) {
   const { app, seo, shell, sendHtml, visibleWorks, authorEntries } = deps;
 
-  // 入口按钮的留资话术：写清「写什么」，比写「快来联系」有用
-  const fbHint = '写清四件事就够了：产品是什么、给谁用、官网或下载地址、有没有免费额度或试用。'
-    + '留一个能联系上的微信或邮箱，一周内回你；不合适也会说一句为什么。';
+  // 2026-12-10 站长定：企业入驻改成自助填表、填完直接发布，不再让站长每次手录。
+  // 入口按钮从这个「留一段话走反馈通道」改成打开结构化表单（[data-ent-apply]），
+  // 数据只落 brands.json（/brand/xxx），source=ent-self，蓝标「企业入驻」，
+  // 绝不写 tools.json / 返佣台账——那批注册/CPS 产品推广力度不同，不能混账。
+  // 2026-12-10 站长定：这些内部分账口径只留注释给维护者看，页面文案一律不写给访客（FAQ / meta / 页尾都清）。
 
   app.get('/enterprise', (req, res) => {
     const base = seo.baseUrl(req);
@@ -28,8 +30,8 @@ function register(deps) {
     const headHtml = seo.head({
       title: `企业产品入驻 - 只看产品 - ${seo.SITE_NAME}`,
       description: seo.truncate(
-        '造梦橱窗的企业入驻通道：不收费，只看产品本身。'
-        + '产品交过来我们真用一遍，合适就排一页品牌橱窗，不合适直说。'
+        '造梦橱窗的企业入驻通道：不收费，填一页资料当场发布品牌橱窗，不用等审核。'
+        + '页面标「企业入驻」，和广告投放分开。'
         + '站里现在有 ' + worksCount + ' 件个人创作者的作品。', 150),
       keywords: '企业产品入驻,品牌橱窗,独立开发者社区,产品合作,造梦橱窗',
       canonical: base + '/enterprise',
@@ -44,8 +46,7 @@ function register(deps) {
       ],
     });
 
-    const ctaBtn = (label, extra) => `<button type="button" class="btn-primary ent-btn" data-fb="企业入驻"
-      data-fb-title="企业产品入驻申请" data-fb-hint="${seo.esc(fbHint)}">${label}</button>${extra || ''}`;
+    const ctaBtn = (label, extra) => `<button type="button" class="btn-primary ent-btn" data-ent-apply>${label}</button>${extra || ''}`;
 
     const block = `<div id="seoContent" class="seo-wrap ent-page">
     ${seo.breadcrumbHtml(base, [{ name: '首页', href: '/' }, { name: '企业产品入驻' }])}
@@ -54,13 +55,13 @@ function register(deps) {
       <span class="ent-eyebrow">企业产品入驻 · 长期开放</span>
       <h1>只要产品够硬，<br /><em>尽管提交</em></h1>
       <p class="ent-sub">这里是个人创作者的橱窗，也留了几格给认真做产品的团队。
-      如果你做出了真有人用的东西，只是还没什么人知道——发过来，我们看看。
-      入驻<b>不收费</b>，能不能上，只看产品本身。</p>
+      如果你做出了真有人用的东西，只是还没什么人知道——填一页，当场就有自己的品牌橱窗。
+      入驻<b>不收费</b>，不用等审核，也不用先准备材料。</p>
       <div class="ent-cta-row">
-        ${ctaBtn('提交产品')}
+        ${ctaBtn('填写资料，立即上线')}
         <a class="btn-ghost ent-btn-ghost" href="/">先看看站里都收了什么</a>
       </div>
-      <p class="ent-chips"><span>不收费</span><span>只看产品本身</span><span>一周内有回音</span><span>不合适直说</span></p>
+      <p class="ent-chips"><span>不收费</span><span>填完即上线</span><span>不用等审核</span><span>内容你先填好</span></p>
     </section>
 
     <p class="ent-fact">站里现在有 <b>${worksCount}</b> 件作品、<b>${authorCount}</b> 位做过东西的人。
@@ -121,18 +122,19 @@ function register(deps) {
     <section class="ent-sec">
       <div class="ent-sec-head">
         <h2>怎么进来</h2>
-        <p>三步，不用先准备一堆材料。</p>
+        <p>一份表单，填完当场发布，不用等回音。</p>
       </div>
       <ol class="ent-steps">
-        <li><b>1</b><div><h3>发一段话</h3><p>写清产品是什么、给谁用、官网或下载地址、有没有免费额度，留个微信或邮箱。
-        点下面的按钮，走站内反馈通道，游客也能提交。</p></div></li>
-        <li><b>2</b><div><h3>我们自己用一遍</h3><p>一到两周，装在自己机器上真用，不看你给的 PPT。
-        合适就排期；不合适会直说，不吊着。</p></div></li>
-        <li><b>3</b><div><h3>排期上线</h3><p>页面内容你先过一遍再发。之后想改文案、换截图，随时说，不另收费。</p></div></li>
+        <li><b>1</b><div><h3>填一页资料</h3><p>产品名、一句话、产品故事、卖点、适合谁、官网链接，能传图就传图。
+        留个邮箱或微信给站长（只他能看到，不上页面）。</p></div></li>
+        <li><b>2</b><div><h3>当场生成品牌页</h3><p>提交成功立刻上线，网址是 <b>/brand/你填的缩写</b>，链接当场给你。
+        首屏标「企业入驻 · 未收费」，不冒充站内精选。</p></div></li>
+        <li><b>3</b><div><h3>之后随时改</h3><p>想改文案、换截图，留言给站长就行，不另收费。
+        内容不合规或夸大宣传的，我们会下线并说明原因。</p></div></li>
       </ol>
       <div class="ent-cta-row">
-        ${ctaBtn('提交产品')}
-        <span class="ent-cta-hint">一封邮件的信息量就够，不用做材料。</span>
+        ${ctaBtn('填写资料，立即上线')}
+        <span class="ent-cta-hint">和广告投放是两回事，互不混淆。</span>
       </div>
     </section>
 
@@ -148,25 +150,25 @@ function register(deps) {
         <details><summary>能保证多少曝光？</summary>
           <p>不能，也不承诺。位置按当期情况排，产品合适就上，排满了就等下一期。
           谁跟你说能保底多少 PV，都是在卖数字，不是在帮你做产品。</p></details>
-        <details><summary>多久有回复？</summary>
-          <p>一周内。没通过也会说一句为什么——通常就一句话：产品不对路，或者内容对不上。</p></details>
+        <details><summary>填了就一定上线吗？</summary>
+          <p>当场就上线，不用等回复。但如果宣传不实、导灰产、内容和产品对不上，我们会下线并联系你说明原因。</p></details>
         <details><summary>已经在投广告的，还能入驻吗？</summary>
-          <p>能，但两套账分得很清：广告位标「广告」、按周付费、有曝光数据；
+          <p>能，但两者分得很清：广告位标「广告」、按周付费、有曝光数据；
           入驻页标「企业合作」、不收费、不进广告统计。两者不互相打折，也不互相绑定。</p></details>
       </div>
     </section>
 
     <section class="ent-final">
       <h2>把一个产品，讲成一页能读完的东西</h2>
-      <p>不用做素材、不用写 Brief，把产品链接丢过来就行，剩下的我们自己看。</p>
+      <p>不用做素材、不用写 Brief，把产品信息填进表单，当场就有自己的品牌橱窗。</p>
       <div class="ent-cta-row">
-        ${ctaBtn('提交产品')}
+        ${ctaBtn('填写资料，立即上线')}
         <a class="btn-ghost ent-btn-ghost" href="/">先逛逛橱窗</a>
       </div>
     </section>
 
-    <p class="ent-disclaimer">本站保留拒绝权：产品不合规、宣传不实，或和站内读者明显无关的，不会上。
-    企业合作内容由品牌方提供、页面首屏标注「企业合作」，站方按当期展示，不代为背书。
+    <p class="ent-disclaimer">本站保留拒绝权：产品不合规、宣传不实，或和站内读者明显无关的，会上线后下线并说明原因。
+    企业自助入驻内容由品牌方自行填写、页面首屏标注「企业入驻 · 未收费」，站方按当期展示，不代为背书；
     想直接买广告位（按周付费、标「广告」）的，看 <a href="/ads">投放合作</a>。</p>
   </div>`;
 

@@ -88,6 +88,11 @@ body{
   stroke-linecap:round;stroke-linejoin:round;
 }
 .medal.off .mico{stroke:var(--off)}
+/* 彩色成品勋章（2026-12-11 百炼成金）：整枚图铺满 .medal，未点亮时灰度压暗表示还没拿到。
+   有 svg 字段的勋章走这条，其余勋章仍走上面的 mshape+mico 剪影，互不影响。 */
+.medal .msvg{position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:contain}
+.medal.on .msvg{filter:drop-shadow(0 4px 10px rgba(138,109,31,.35))}
+.medal.off .msvg{filter:grayscale(1) opacity(.42)}
 
 .nm{font-size:13.5px;font-weight:600;letter-spacing:.2px}
 .off .nm{color:#5d6479}
@@ -305,6 +310,9 @@ body{
   </header>
   <main id="main"></main>
 
+  <!-- 谷歌广告位（2026-12-10）：勋章墙下方横幅，内容/脚本由 sendStandalone 注入 -->
+  <!--ADSENSE-->
+
   <!-- 可外挂徽章：能带走的资产。数据是 /api/me/embed-badges，未登录时显示引导登录。 -->
   <section class="eband" id="embedBand">
     <div class="eb-hd">
@@ -455,6 +463,9 @@ SHAPE.L3 = (() => {
 /* 一枚完整的图形 = 形状剪影（点亮填层级渐变 / 未点亮灰底）+ 同形状内缩 0.8 倍的细环 + 居中图标 */
 function medalInner(b) {
   const on = b.state === 'on';
+  // 彩色成品 SVG（2026-12-11 百炼成金）：服务端下发 svg 字段就整图渲染，未点亮灰度压暗表示还没拿到。
+  // 没有 svg 的勋章一律走下面的形状剪影 + 线性图标，老勋章不受影响。
+  if (b.svg) return '<img class="msvg" src="' + ebEsc(b.svg) + '" alt="' + ebEsc(b.name) + '" loading="lazy">';
   const tier = TIERS.find(t => t.key === b.t);
   const d = SHAPE[tier.key];
   const fill = on ? 'url(#mg-' + tier.key + ')' : '#eef0f6';

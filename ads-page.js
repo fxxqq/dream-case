@@ -28,12 +28,16 @@ function register(deps) {
     ? (redeemCfg(s.slotKey).showPacks[0] || lampOf(s.week)) : lampOf(s.week);
   const lampOfMonth = s => s.selfServe && s.slotKey
     ? (redeemCfg(s.slotKey).showPacks[1] || lampOf(s.month)) : lampOf(s.month);
-  // 2026-12-03 页脚徽章位改成单档 6000 盏 / 30 天（6 折）：价格口径仍是 1 盏 = 1 次曝光，
-  // 但不再是「周包 / 月包」两档，刊例里的周期文案跟着服务端 fixedPack 走，别再写死「周」。
+  // 2026-12-03 页脚徽章位改包段价；2026-12-09 再改成「一周 / 一个月」两档（showPacks[0]=7 天、[1]=30 天）。
+  // 刊例里的周期文案跟着服务端 packDays 走，别再写死「周」或单一「30 天」。
   // 折扣角标按 current/original 现算，后台改 showPacks 后刊例跟着变，不留过期文案。
   const fixedTermOf = s => !!(s.selfServe && s.slotKey && redeemCfg(s.slotKey).fixedPack);
-  const termLabelOf = s => fixedTermOf(s)
-    ? `${redeemCfg(s.slotKey).defaultDays || 30} 天` : '周';
+  const termLabelOf = s => {
+    if (!fixedTermOf(s)) return '周';
+    const c = redeemCfg(s.slotKey);
+    const days = Array.isArray(c.packDays) && c.packDays.length ? c.packDays : [c.defaultDays || 30];
+    return days.length > 1 ? `${days[0]} 天起` : `${days[0]} 天`;
+  };
   const yuanOfWeek = s => Math.round(lampOfWeek(s) / YUAN_PER_LAMP);   // 站外现金参考随灯火换算，保持同一锚点
 
   // 价格口径（2026-12-01 改）：站内统一用「灯火」计价——包段 = 固定曝光次数，
@@ -46,10 +50,27 @@ function register(deps) {
   const YUAN_PER_LAMP = 100;             // 1 元 = 100 盏，站内换算锚点
   const lampOf = yuan => yuan * YUAN_PER_LAMP;
   // 页脚徽章位的现价/原价只认后台配置，刊例和投放页一个口径（2026-12-03 6 折）。
-  const fbCfg = redeemCfg('footer-badge');
-  const fbLamp = (fbCfg.showPacks || [])[0] || lampOf(100);
-  const fbOrig = fbCfg.originalPack || 0;
-  const fbDiscount = fbOrig > fbLamp ? `${Math.round(fbLamp / fbOrig * 100) / 10}折` : '';
+  // 2026-12-09：改成一周 / 一个月两档，原价与天数都按数组逐档取；
+  // 并且改成「每次请求现算」——原来在 register 里算一次，后台改完价要重启才更新，
+  // 而这一页就是要给外站客户看价的，价目挂旧了比没有更糟。
+  const fbNow = () => {
+    const c = redeemCfg('footer-badge');
+    const packs = c.showPacks || [];
+    const days = Array.isArray(c.packDays) ? c.packDays : [];
+    const origs = Array.isArray(c.originalPacks) ? c.originalPacks : [];
+    const lamp = packs[0] || lampOf(100);
+    const orig = origs[0] || c.originalPack || 0;
+    // 2026-12-09 站长：折扣标成「限时」（saleTag 由服务端配置下发），招商页和投放页同一套文案
+    const tag = c.saleTag || '';
+    const discount = orig > lamp ? `${tag}${Math.round(lamp / orig * 100) / 10}折` : '';
+    // 两档价目一句话：「限时6折 1500 盏 / 7 天 · 限时6折 6000 盏 / 30 天」。
+    const tiersText = packs.map((v, i) => {
+      const o = origs[i] || 0;
+      const disc = o > v && v > 0 ? `${tag}${Math.round(v / o * 100) / 10}折 ` : '';
+      return `${disc}${v} 盏 / ${days[i] || c.defaultDays || 30} 天`;
+    }).join(' · ');
+    return { lamp, orig, discount, tiersText };
+  };
   const ADV_SLOTS = [
     {
       no: '01', name: '首页头部横幅', tag: '流量最大',
@@ -98,11 +119,12 @@ function register(deps) {
       week: 100, month: 100,
       selfServe: true, slotKey: 'footer-badge',
       pitch: '拉到页脚的每个人，都能在两枚熟悉徽章旁边看见你。',
-      note: `和「新趣集 / CakeGrowth」徽章并排，全站每页都有。站内作者用灯火自助投：${fbDiscount ? `${fbDiscount}优惠 ` : ''}${fbLamp} 盏 / ${fbCfg.defaultDays || 30} 天一个档${fbOrig ? `（原价 ${fbOrig} 盏）` : ''}，到期没投完按原价退回。`
+      // 这段价目跟着后台配的档位现拼（getter），所以这里不能写成普通字符串
+      get note() { return `和「新趣集 / CakeGrowth」徽章并排，全站每页都有。站内作者用灯火自助投：${fbNow().tiersText}，到期没投完按原价退回。`; }
     }
   ];
   const SELF_SLOT = ADV_SLOTS.find(s => s.selfServe);   // 自助位（页脚徽章位），灯火价从后台配置读
-  const selfLampStart = `${fixedTermOf(SELF_SLOT) ? `${termLabelOf(SELF_SLOT)}档` : '1 周包'} ${lampOfWeek(SELF_SLOT)} 盏起`;
+  const selfLampStart = () => `${fixedTermOf(SELF_SLOT) ? `${termLabelOf(SELF_SLOT)}档` : '1 周包'} ${lampOfWeek(SELF_SLOT)} 盏起`;
   // 一排小骨架图：给每个位置配一张「它长在页面哪儿」的示意图，比文字描述快得多。
   // 只画灰条不画真内容——广告主看的是位置，不是作品。
   function advSkel(kind) {
@@ -174,7 +196,7 @@ function register(deps) {
       title: `投放合作 · 广告位招租 - 头部 / 页脚 / 详情页 / 小程序 / 页脚徽章位，灯火计价的实样和刊例都在这 - ${seo.SITE_NAME}`,
       description: truncateText(
         `造梦橱窗广告位招租：首页头部横幅、全站页脚通栏、作品详情页、小程序三处打包、页脚友链区徽章位，` +
-        `站内作者用灯火自助投，${selfLampStart}，没投完可退。已运营 ${stats.runDays} 天，近 7 天 ${uv7.size} 位访客、${totalPv7} 次浏览。`, 150),
+        `站内作者用灯火自助投，${selfLampStart()}，没投完可退。已运营 ${stats.runDays} 天，近 7 天 ${uv7.size} 位访客、${totalPv7} 次浏览。`, 150),
       keywords: '投放合作,广告位招租,独立开发者,开发者社区广告,小程序广告位,造梦橱窗',
       canonical: base + '/ads',
       type: 'website',
@@ -238,6 +260,7 @@ function register(deps) {
     };
 
     const posCard = (s, i) => {
+      const fb = fbNow();
       const skelKind = s.no === '01' ? 'top' : s.no === '02' ? 'footer' : s.no === '03' ? 'detail' : s.no === '05' ? 'footer-badge' : 'mini';
       return `<article class="adv-pos${i % 2 ? ' is-flip' : ''}" id="pos-${s.no}">
         <div class="adv-pos-map">
@@ -260,7 +283,7 @@ function register(deps) {
           </dl>
           <p class="adv-pos-note">${seo.esc(s.note)}</p>
           <div class="adv-pos-buy">
-            <span class="adv-price">${seo.esc(String(lampOfWeek(s)))}<small> 盏 / ${termLabelOf(s)}</small>${s.selfServe && fbDiscount ? `<span class="zm-disc">${seo.esc(fbDiscount)}</span><span class="zm-was">原价 ${fbOrig} 盏</span>` : ''}${fixedTermOf(s) ? '' : `<em>包月 ${seo.esc(String(lampOfMonth(s)))} 盏</em>`}<i>站外现金 ¥${yuanOfWeek(s)} / ${termLabelOf(s)}${fixedTermOf(s) ? '' : ` · 首周 ¥${Math.round(yuanOfWeek(s) * ADV_TRIAL)}`}</i></span>
+            <span class="adv-price">${seo.esc(String(lampOfWeek(s)))}<small> 盏 / ${termLabelOf(s)}</small>${s.selfServe && fb.discount ? `<span class="zm-disc">${seo.esc(fb.discount)}</span><span class="zm-was">原价 ${fb.orig} 盏</span>` : ''}${fixedTermOf(s) ? '' : `<em>包月 ${seo.esc(String(lampOfMonth(s)))} 盏</em>`}<i>站外现金 ¥${yuanOfWeek(s)} / ${termLabelOf(s)}${fixedTermOf(s) ? '' : ` · 首周 ¥${Math.round(yuanOfWeek(s) * ADV_TRIAL)}`}</i></span>
             ${s.selfServe
               ? `<a class="btn-primary adv-btn" href="/promote">用灯火自助投放</a>`
               : `<button type="button" class="btn-primary adv-btn" data-fb="广告投放" data-fb-title="广告投放咨询" data-fb-hint="想订「${seo.esc(s.name)}」：说一下你想推的产品、大概投多久，留个微信或邮箱，站长看到会回你档期和报价。">留资订这个位置</button>`}
@@ -269,11 +292,12 @@ function register(deps) {
       </article>`;
     };
 
+    const fbPrice = fbNow();
     const tableRows = ADV_SLOTS.map(s => `<tr>
         <td class="adv-td-no">${s.no}</td>
         <td><b>${seo.esc(s.name)}</b><span class="adv-td-sub">${seo.esc(s.where)}</span><span class="adv-td-sub adv-td-rule">${seo.esc(s.rule)}</span></td>
         <td class="adv-td-rule">${seo.esc(s.rule)}</td>
-        <td class="adv-td-price">${lampOfWeek(s)} 盏${fixedTermOf(s) ? ` / ${termLabelOf(s)}` : ''}${s.selfServe && fbDiscount ? ` <span class="zm-disc">${seo.esc(fbDiscount)}</span>` : ''}</td>
+        <td class="adv-td-price">${lampOfWeek(s)} 盏${fixedTermOf(s) ? ` / ${termLabelOf(s)}` : ''}${s.selfServe && fbPrice.discount ? ` <span class="zm-disc">${seo.esc(fbPrice.discount)}</span>` : ''}</td>
         <td class="adv-td-price">${fixedTermOf(s) ? '—' : `${lampOfMonth(s)} 盏`}</td>
         <td class="adv-td-trial">¥${yuanOfWeek(s)}<small>站外</small></td>
       </tr>`).join('');
@@ -292,7 +316,7 @@ function register(deps) {
           <button type="button" class="btn-ghost adv-btn" data-fb="广告投放" data-fb-title="广告投放咨询" data-fb-hint="${fbHint}">站外客户留资咨询</button>
           <a class="btn-ghost adv-btn adv-cta-sub" href="#adv-positions">先看五个位置长什么样</a>
         </div>
-        <p class="adv-trust"><span>五个位置可单独投</span><span>灯火计价，${selfLampStart}</span><span>曝光点击每天可查</span><span>没投完按原价退回</span></p>
+        <p class="adv-trust"><span>五个位置可单独投</span><span>灯火计价，${selfLampStart()}</span><span>曝光点击每天可查</span><span>没投完按原价退回</span></p>
       </div>
       <div class="adv-showcase" aria-hidden="true">
         <div class="adv-showcase-pc">

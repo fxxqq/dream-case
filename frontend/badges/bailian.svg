@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240" role="img" aria-label="百炼成金勋章">
+  <defs>
+    <!-- 为什么：四段金渐变沿光照方向铺开，让金属章有铸造的立体感，而不是一块平金（2026-12-11） -->
+    <linearGradient id="bg-rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff1b8"/><stop offset=".28" stop-color="#f6cb4a"/>
+      <stop offset=".55" stop-color="#e0a012"/><stop offset=".8" stop-color="#b8740a"/><stop offset="1" stop-color="#8a5206"/>
+    </linearGradient>
+    <linearGradient id="bg-inner" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe9a0"/><stop offset="1" stop-color="#cf8a08"/>
+    </linearGradient>
+    <radialGradient id="bg-core" cx=".5" cy=".4" r=".64">
+      <stop offset="0" stop-color="#7a3f14"/><stop offset=".6" stop-color="#4a240d"/><stop offset="1" stop-color="#24110a"/>
+    </radialGradient>
+    <linearGradient id="bg-flame" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#ff5a1f"/><stop offset=".5" stop-color="#ff9f1c"/><stop offset="1" stop-color="#ffd83d"/>
+    </linearGradient>
+    <linearGradient id="bg-ingot" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff4c2"/><stop offset=".45" stop-color="#ffd45e"/><stop offset="1" stop-color="#d68a08"/>
+    </linearGradient>
+    <linearGradient id="bg-steel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f4f2ea"/><stop offset=".5" stop-color="#b9bdc4"/><stop offset="1" stop-color="#7c828d"/>
+    </linearGradient>
+    <linearGradient id="bg-ribbon" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d8432f"/><stop offset="1" stop-color="#93221c"/>
+    </linearGradient>
+    <radialGradient id="bg-shine" cx=".3" cy=".24" r=".55">
+      <stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- 外廓：12 齿金属章，跟站点 L3 造梦者名录同一形状族，金棕渐变属 L3 色系 -->
+  <path d="M220.46 93.08 A41.99 41.99 0 0 1 220.46 146.92 A41.99 41.99 0 0 1 193.54 193.54 A41.99 41.99 0 0 1 146.92 220.46 A41.99 41.99 0 0 1 93.08 220.46 A41.99 41.99 0 0 1 46.46 193.54 A41.99 41.99 0 0 1 19.54 146.92 A41.99 41.99 0 0 1 19.54 93.08 A41.99 41.99 0 0 1 46.46 46.46 A41.99 41.99 0 0 1 93.08 19.54 A41.99 41.99 0 0 1 146.92 19.54 A41.99 41.99 0 0 1 193.54 46.46 A41.99 41.99 0 0 1 220.46 93.08 Z"
+        fill="url(#bg-rim)" stroke="#5a3a0a" stroke-width="3" stroke-linejoin="round"/>
+  <!-- 内缩金环：把外齿和内芯隔开，做出金属压边的层次 -->
+  <path d="M220.46 93.08 A41.99 41.99 0 0 1 220.46 146.92 A41.99 41.99 0 0 1 193.54 193.54 A41.99 41.99 0 0 1 146.92 220.46 A41.99 41.99 0 0 1 93.08 220.46 A41.99 41.99 0 0 1 46.46 193.54 A41.99 41.99 0 0 1 19.54 146.92 A41.99 41.99 0 0 1 19.54 93.08 A41.99 41.99 0 0 1 46.46 46.46 A41.99 41.99 0 0 1 93.08 19.54 A41.99 41.99 0 0 1 146.92 19.54 A41.99 41.99 0 0 1 193.54 46.46 A41.99 41.99 0 0 1 220.46 93.08 Z"
+        fill="url(#bg-inner)" stroke="#a9700a" stroke-width="2" transform="translate(120 120) scale(.88) translate(-120 -120)"/>
+
+  <!-- 内芯：熔炉暗底 + 一圈点状金铆钉 -->
+  <circle cx="120" cy="120" r="75" fill="url(#bg-core)" stroke="#8a5206" stroke-width="2"/>
+  <circle cx="120" cy="120" r="68" fill="none" stroke="#d9a52a" stroke-width="2" stroke-dasharray="2 7" stroke-linecap="round" opacity=".75"/>
+
+  <!-- 炉火：三簇火苗托住金锭，表达「百炼」的火候 -->
+  <g fill="url(#bg-flame)" opacity=".95">
+    <path d="M80 158 C71 138 84 127 89 111 C94 129 106 135 101 158 Z"/>
+    <path d="M160 158 C169 136 157 125 151 108 C146 130 134 136 139 158 Z"/>
+    <path d="M120 170 C106 148 117 132 120 116 C129 134 138 149 120 170 Z"/>
+  </g>
+
+  <!-- 金锭：千锤百炼后成型的真金，顶面高光 + 侧面暗部 -->
+  <path d="M84 138 L156 138 L168 170 L72 170 Z" fill="url(#bg-ingot)" stroke="#a9700a" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M84 138 L156 138 L150 126 L90 126 Z" fill="#fff3bf" stroke="#a9700a" stroke-width="2" stroke-linejoin="round"/>
+  <text x="120" y="163" text-anchor="middle" font-family="'PingFang SC','Microsoft YaHei',sans-serif" font-size="26" font-weight="700" fill="#8a5206">金</text>
+
+  <!-- 锤子：斜压在金锭上方，锤头钢色、木柄棕色，坐实「锤炼」意象 -->
+  <g transform="rotate(38 96 92)">
+    <rect x="88" y="58" width="16" height="62" rx="7" fill="#8a5a2a" stroke="#5e3a14" stroke-width="2"/>
+    <rect x="72" y="46" width="48" height="24" rx="6" fill="url(#bg-steel)" stroke="#5f646d" stroke-width="2"/>
+    <rect x="72" y="46" width="48" height="7" rx="3" fill="#fff" opacity=".5"/>
+  </g>
+
+  <!-- 火星与顶星：几点飞溅的火花 + 三颗评级星，让章面不空又不抢主图 -->
+  <g fill="#ffe9a0">
+    <circle cx="70" cy="72" r="3"/><circle cx="176" cy="86" r="2.6"/><circle cx="164" cy="60" r="2"/>
+    <circle cx="58" cy="112" r="2"/>
+  </g>
+  <g fill="#fff1b8" stroke="#b8740a" stroke-width="1">
+    <path d="M120 40 l3.2 7 7.6 .9 -5.6 5.2 1.5 7.5 -6.7 -3.8 -6.7 3.8 1.5 -7.5 -5.6 -5.2 7.6 -.9 Z"/>
+  </g>
+
+  <!-- 飘带：底部压一条红绶带写章名，中文名是这枚章的身份 -->
+  <path d="M56 186 L40 180 L48 200 L40 220 L58 214 Z" fill="#7d1a16"/>
+  <path d="M184 186 L200 180 L192 200 L200 220 L182 214 Z" fill="#7d1a16"/>
+  <path d="M52 184 H188 V214 H52 Z" fill="url(#bg-ribbon)" stroke="#6d1814" stroke-width="2"/>
+  <text x="120" y="206" text-anchor="middle" font-family="'PingFang SC','Microsoft YaHei',sans-serif" font-size="21" font-weight="700" letter-spacing="3" fill="#fff4d6">百炼成金</text>
+
+  <!-- 高光罩：最后一层柔光统一质感 -->
+  <circle cx="120" cy="120" r="112" fill="url(#bg-shine)" pointer-events="none"/>
+</svg>

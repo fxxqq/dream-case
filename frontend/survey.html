@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f7f5ef">
+  <meta name="robots" content="noindex,follow" />
+  <title>功能体验问卷 · 造梦橱窗</title>
+  <meta name="description" content="花 3 分钟告诉我们你的使用体验，一起决定造梦橱窗下一步的改进方向。" />
+  <style>
+    :root{--bg:#f7f5ef;--paper:#fff;--ink:#282a2e;--muted:#74767c;--line:#e9e6de;--accent:#eb5e37;--accent-dark:#cc4524;--accent-soft:#fff0e9;--green:#2b7a5b;--shadow:0 12px 36px rgba(50,43,30,.07);--radius:22px}
+    *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;line-height:1.65;-webkit-font-smoothing:antialiased}button,input,select,textarea{font:inherit}button,a,input,select,textarea{-webkit-tap-highlight-color:transparent}a{color:inherit}.shell{max-width:1180px;margin:0 auto;padding:28px 24px 70px}.topbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:28px}.brand{display:flex;align-items:center;gap:11px;font-weight:800;letter-spacing:.02em}.brand-mark{width:34px;height:34px;border-radius:11px;background:var(--accent);display:grid;place-items:center;color:#fff;box-shadow:0 5px 14px rgba(235,94,55,.25)}.brand-mark svg{width:20px;height:20px}.top-note{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:7px}.dot{width:7px;height:7px;border-radius:50%;background:#4e9b72;display:inline-block}.hero{position:relative;overflow:hidden;background:#262a30;color:#fff;border-radius:28px;padding:48px 50px;margin-bottom:28px;box-shadow:var(--shadow)}.hero:before,.hero:after{content:"";position:absolute;border-radius:50%;filter:blur(1px);opacity:.9}.hero:before{width:310px;height:310px;right:-90px;top:-170px;background:radial-gradient(circle at 40% 45%,#ff9d61,#eb5e37 55%,transparent 70%)}.hero:after{width:250px;height:250px;right:110px;bottom:-190px;border:45px solid rgba(255,255,255,.07)}.eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:12px;letter-spacing:.12em;color:#ffc4ad;font-weight:700;margin-bottom:14px}.hero h1{font-size:clamp(30px,4.5vw,48px);line-height:1.2;margin:0 0 16px;letter-spacing:-.03em;position:relative}.hero p{max-width:620px;color:#c9cbd0;margin:0;font-size:16px;position:relative}.meta{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px;position:relative}.meta span{font-size:12px;color:#e9e9eb;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.09);padding:6px 12px;border-radius:999px}.layout{display:grid;grid-template-columns:250px minmax(0,1fr);gap:28px;align-items:start}.layout>*{min-width:0}.side{position:sticky;top:24px}.progress-card{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:22px;box-shadow:var(--shadow)}.progress-head{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700}.progress-head strong{color:var(--accent);font-size:18px}.progress-track{height:7px;background:#f0ede6;border-radius:999px;margin:14px 0 18px;overflow:hidden}.progress-bar{height:100%;width:0;background:linear-gradient(90deg,#f28b58,var(--accent));border-radius:999px;transition:width .35s ease}.section-nav{display:grid;gap:4px}.section-nav a{display:flex;align-items:center;gap:10px;text-decoration:none;padding:9px 10px;border-radius:10px;color:var(--muted);font-size:13px;transition:.2s}.section-nav a:hover,.section-nav a.active{background:var(--accent-soft);color:var(--accent-dark)}.nav-num{font-size:11px;width:21px;height:21px;border-radius:7px;background:#f0ede6;display:grid;place-items:center;font-weight:700}.section-nav a.active .nav-num{background:var(--accent);color:#fff}.side-tip{font-size:12px;color:var(--muted);margin:16px 8px;display:flex;gap:7px;align-items:flex-start}.form-card{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}.section{padding:34px 38px;border-bottom:1px solid var(--line);scroll-margin-top:20px}.section:last-of-type{border-bottom:0}.section-heading{display:flex;align-items:flex-start;gap:14px;margin-bottom:26px}.section-index{flex:0 0 auto;width:34px;height:34px;border-radius:11px;background:var(--accent-soft);color:var(--accent-dark);display:grid;place-items:center;font-size:13px;font-weight:800}.section-heading h2{font-size:20px;margin:0 0 3px;letter-spacing:-.01em}.section-heading p{font-size:13px;color:var(--muted);margin:0}.question{margin:0 0 26px}.question:last-child{margin-bottom:0}.q-title{display:flex;gap:7px;align-items:baseline;font-size:15px;font-weight:700;margin-bottom:11px}.q-num{color:var(--accent);font-size:12px;min-width:22px}.required{color:var(--accent);font-size:12px}.hint{font-size:12px;color:var(--muted);font-weight:400;margin-left:4px}.control{width:100%;border:1px solid #ddd9d0;background:#fdfcf9;color:var(--ink);border-radius:12px;padding:12px 14px;outline:none;transition:.2s;min-height:46px}.control:focus{border-color:var(--accent);box-shadow:0 0 0 4px rgba(235,94,55,.1);background:#fff}textarea.control{resize:vertical;min-height:96px}.choice-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.choice-grid.one{grid-template-columns:1fr}.choice{position:relative;display:flex;align-items:flex-start;gap:10px;padding:11px 13px;border:1px solid #e4e0d8;border-radius:12px;cursor:pointer;background:#fdfcf9;font-size:14px;transition:.18s;line-height:1.45}.choice:hover{border-color:#f0b29d;background:#fffaf7}.choice input{position:absolute;opacity:0;pointer-events:none}.choice-mark{flex:0 0 auto;width:18px;height:18px;border:1.5px solid #c8c3ba;border-radius:6px;background:#fff;margin-top:1px;display:grid;place-items:center;transition:.18s}.choice input[type="radio"]+.choice-mark{border-radius:50%}.choice input:checked+.choice-mark{background:var(--accent);border-color:var(--accent)}.choice input:checked+.choice-mark:after{content:"";width:8px;height:4px;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:translateY(-1px) rotate(-45deg)}.choice input[type="radio"]:checked+.choice-mark:after{width:6px;height:6px;border:0;border-radius:50%;background:#fff;transform:none}.choice:has(input:checked){border-color:var(--accent);background:var(--accent-soft);color:var(--accent-dark)}.choice input:focus-visible+.choice-mark{outline:3px solid rgba(235,94,55,.25);outline-offset:2px}.matrix{width:100%;border-collapse:separate;border-spacing:0;border:1px solid var(--line);border-radius:14px;overflow:hidden}.matrix th{background:#faf8f3;color:var(--muted);font-size:11px;font-weight:600;padding:10px 6px;text-align:center;border-bottom:1px solid var(--line)}.matrix th:first-child{text-align:left;padding-left:14px;min-width:150px}.matrix td{padding:9px 6px;border-bottom:1px solid #f0ede6;text-align:center}.matrix tr:last-child td{border-bottom:0}.matrix td:first-child{text-align:left;padding-left:14px;font-size:13px;font-weight:600}.matrix select{width:100%;min-width:76px;border:1px solid #e0dcd4;border-radius:8px;background:#fff;padding:7px 4px;color:var(--ink);font-size:12px;outline:none}.matrix select:focus{border-color:var(--accent)}.matrix-wrap{overflow-x:auto;margin:0 -4px;padding:0 4px}.score-row{display:flex;align-items:center;gap:14px}.score-row input{flex:1}.score-caption{font-size:12px;color:var(--muted);white-space:nowrap}.form-footer{padding:26px 38px 32px;background:#fcfbf7;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:20px}.footer-note{font-size:12px;color:var(--muted);max-width:360px}.submit-btn{border:0;background:var(--accent);color:#fff;font-weight:700;border-radius:13px;padding:14px 28px;cursor:pointer;box-shadow:0 8px 20px rgba(235,94,55,.22);transition:.2s;white-space:nowrap}.submit-btn:hover{background:var(--accent-dark);transform:translateY(-1px)}.submit-btn:disabled{opacity:.65;cursor:wait;transform:none}.message{display:none;margin:0 38px 24px;padding:12px 15px;border-radius:12px;font-size:13px}.message.error{display:block;background:#fff0ee;color:#b5372b;border:1px solid #f3cbc6}.message.info{display:block;background:#fff7e8;color:#8a5a12;border:1px solid #f1dfb6}.success{display:none;padding:64px 38px;text-align:center}.success.show{display:block}.success-icon{width:72px;height:72px;border-radius:50%;background:#e9f6ef;color:var(--green);display:grid;place-items:center;margin:0 auto 20px}.success-icon svg{width:34px;height:34px}.success h2{margin:0 0 10px;font-size:26px}.success p{color:var(--muted);margin:0 auto 24px;max-width:420px}.success button{border:1px solid var(--line);background:#fff;border-radius:12px;padding:11px 20px;cursor:pointer;color:var(--ink)}.hidden{display:none!important}.loading-note{font-size:12px;color:var(--muted);padding:8px 0}.footer{text-align:center;color:#99978f;font-size:12px;margin-top:30px}.z-ad{overflow:hidden}
+    body{padding-bottom:112px}.form-footer{position:fixed;z-index:80;left:50%;bottom:0;transform:translateX(-50%);width:min(720px,calc(100% - 28px));margin:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));flex-direction:row;align-items:center;justify-content:space-between;gap:16px;background:rgba(255,255,255,.94);border:1px solid var(--line);border-bottom:0;border-radius:16px 16px 0 0;box-shadow:0 -8px 30px rgba(50,43,30,.09);backdrop-filter:blur(14px)}.form-footer .footer-note{margin:0;font-size:12px;line-height:1.5}.form-footer .submit-btn{width:auto;min-width:156px;flex-shrink:0}
+    .choice:has(.other-input){align-items:flex-start}.other-input{display:block;width:100%;margin-top:8px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);outline:none}.other-input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+    @media(max-width:900px){.layout{grid-template-columns:minmax(0,1fr)}.side{position:static}.progress-card{padding:16px 18px}.section-nav{display:flex;overflow:auto;gap:6px}.section-nav a{white-space:nowrap}.progress-track{margin:10px 0 12px}.side-tip{display:none}.hero{padding:38px 32px}.section{padding:30px}.form-footer{padding:24px 30px}}
+    @media(max-width:600px){.shell{padding:16px 14px 44px}.topbar{margin-bottom:16px}.top-note{font-size:11px}.hero{padding:30px 24px;border-radius:22px;margin-bottom:18px}.hero h1{font-size:30px}.hero p{font-size:14px}.meta{margin-top:20px}.layout{gap:16px}.form-card{border-radius:18px}.section{padding:25px 20px}.section-heading{margin-bottom:22px}.choice-grid{grid-template-columns:1fr}.q-title{font-size:14px}.matrix th{font-size:10px}.matrix th:first-child,.matrix td:first-child{position:sticky;left:0;background:#fff;z-index:1;min-width:118px;padding-left:10px}.matrix th:first-child{background:#faf8f3}.matrix select{min-width:72px}.form-footer{flex-direction:column;align-items:stretch;padding:22px 20px}.form-footer{width:calc(100% - 20px);flex-direction:row;align-items:center;padding:10px 12px calc(10px + env(safe-area-inset-bottom));gap:10px}.form-footer .footer-note{font-size:11px}.form-footer .submit-btn{width:auto;min-width:126px}.message{margin:0 20px 20px}.success{padding:48px 22px}.score-row{gap:8px}.score-caption{font-size:11px}}
+  </style>
+</head>
+<body>
+<!-- 站头图标必须同步加载，否则 data-ico 会是空节点 -->
+<script src="/icons.js"></script>
+<!--SITE_HEADER-->
+<div class="shell">
+  <section class="hero">
+    <div class="eyebrow">PRODUCT SURVEY · 2026</div>
+    <h1>让好功能，<br>被真正需要的人看见。</h1>
+    <p>你的一次真实反馈，会帮助我们决定下一步把时间花在哪里。聊聊你如何使用造梦橱窗，以及哪些地方还可以更好。</p>
+    <div class="meta"><span>约 3 分钟</span><span>15 道题</span><span>可跳过任意题</span><span>无需填写联系方式</span><span>支持自动保存草稿</span></div>
+  </section>
+
+  <div class="layout">
+    <aside class="side">
+      <div class="progress-card">
+        <div class="progress-head"><span>填写进度</span><strong id="progressText">0%</strong></div>
+        <div class="progress-track" role="progressbar" aria-label="填写进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progressTrack"><div class="progress-bar" id="progressBar"></div></div>
+        <nav class="section-nav" aria-label="问卷章节">
+          <a href="#basic" class="active"><span class="nav-num">01</span>基本情况</a>
+          <a href="#usage"><span class="nav-num">02</span>使用目的</a>
+          <a href="#rating"><span class="nav-num">03</span>体验评价</a>
+          <a href="#priority"><span class="nav-num">04</span>改进优先级</a>
+          <a href="#advice"><span class="nav-num">05</span>开放建议</a>
+          <a href="#nps"><span class="nav-num">06</span>推荐意愿</a>
+        </nav>
+      </div>
+      <div class="side-tip"><span>✦</span><span>草稿会保存在当前浏览器，提交成功后自动清除。</span></div>
+    </aside>
+
+    <main class="form-card">
+      <div id="loadMessage" class="message info">正在准备问卷，请稍候…</div>
+      <form id="surveyForm" novalidate>
+        <section class="section" id="basic">
+          <div class="section-heading"><span class="section-index">01</span><div><h2>先认识一下你</h2><p>帮助我们理解你的使用场景。</p></div></div>
+          <div class="question"><div class="q-title"><span class="q-num">Q1</span>你的身份是？</div><div class="choice-grid" data-field="身份" data-type="select"></div></div>
+        </section>
+
+        <section class="section" id="usage">
+          <div class="section-heading"><span class="section-index">02</span><div><h2>你为什么来到造梦橱窗</h2><p>功能使用数据由站内统计，这里只问你的真实目的。</p></div></div>
+          <div class="question"><div class="q-title"><span class="q-num">Q2</span>你打开造梦橱窗时，最想完成什么？</div><div class="choice-grid" data-field="主要使用目的" data-type="select"></div></div>
+        </section>
+
+        <section class="section" id="rating">
+          <div class="section-heading"><span class="section-index">03</span><div><h2>体验怎么样</h2><p>没用过的功能可以选择「没用过」。</p></div></div>
+          <div class="question"><div class="q-title"><span class="q-num">Q8</span>请评价你使用过的功能</div><div class="matrix-wrap"><table class="matrix"><thead><tr><th>功能模块</th><th>满意程度</th></tr></thead><tbody id="featureRatings"></tbody></table></div></div>
+          <div class="question"><div class="q-title"><span class="q-num">Q9</span>你如何评价网站整体？</div><div class="matrix-wrap"><table class="matrix"><thead><tr><th>评价维度</th><th>满意程度</th></tr></thead><tbody id="overallRatings"></tbody></table></div></div>
+          <div class="question"><div class="q-title"><span class="q-num">Q10</span>使用过程中遇到过哪些问题？<span class="hint">可多选</span></div><div class="choice-grid" data-field="遇到的问题" data-type="multi_select"></div></div>
+        </section>
+
+        <section class="section" id="priority">
+          <div class="section-heading"><span class="section-index">04</span><div><h2>下一步最该做什么</h2><p>你的选择会直接影响我们的优化顺序。</p></div></div>
+          <div class="question"><div class="q-title"><span class="q-num">Q11</span>你认为最应该优先改进哪些方面？<span class="hint">最多选 3 项</span></div><div class="choice-grid" data-field="优先改进方向" data-type="multi_select" data-max="3"></div></div>
+          <div class="question"><div class="q-title"><span class="q-num">Q12</span>哪些功能做得更好，会让你更愿意常来？<span class="hint">最多选 3 项</span></div><div class="choice-grid" data-field="愿意常来的功能" data-type="multi_select" data-max="3"></div></div>
+          <div class="question"><label class="q-title" for="focusFeature"><span class="q-num">Q13</span>如果只能重点优化一个功能，你希望是？</label><input class="control" id="focusFeature" name="重点优化功能" maxlength="200" placeholder="例如：作品搜索、投稿流程、数据看板…"></div>
+          <div class="question"><label class="q-title" for="missingFeature"><span class="q-num">Q14</span>有没有问卷里没提到、但你常用的功能？</label><input class="control" id="missingFeature" name="未提到的功能" maxlength="200" placeholder="简单说说它的名字或用途"></div>
+        </section>
+
+        <section class="section" id="advice">
+          <div class="section-heading"><span class="section-index">05</span><div><h2>说点心里话</h2><p>具体的故事和建议，比单纯的评分更有帮助。</p></div></div>
+          <div class="question"><label class="q-title" for="bestPart"><span class="q-num">Q15</span>你最满意造梦橱窗的哪一点？为什么？</label><textarea class="control" id="bestPart" name="最满意的地方" maxlength="1000" placeholder="可以是一个功能、一次体验，或某个让你记住的细节…"></textarea></div>
+          <div class="question"><label class="q-title" for="worstPart"><span class="q-num">Q16</span>最让你想吐槽或想离开的一点是什么？</label><textarea class="control" id="worstPart" name="最想吐槽的地方" maxlength="1000" placeholder="哪里影响了你的使用？当时发生了什么？"></textarea></div>
+          <div class="question"><label class="q-title" for="oneAdvice"><span class="q-num">Q17</span>如果只能给造梦橱窗提一个建议，你会说什么？</label><textarea class="control" id="oneAdvice" name="一个建议" maxlength="1000" placeholder="这一刻，你最希望我们改变什么？"></textarea></div>
+          <div class="question"><label class="q-title" for="moreIdeas"><span class="q-num">Q18</span>关于作品发现、投稿推广、数据工具或社区玩法，你还有什么想法？</label><textarea class="control" id="moreIdeas" name="其他想法" maxlength="1500" placeholder="欢迎天马行空，也欢迎具体到某个操作步骤的建议。"></textarea></div>
+        </section>
+
+        <section class="section" id="nps">
+          <div class="section-heading"><span class="section-index">06</span><div><h2>最后，你愿意推荐我们吗</h2><p>0 分代表完全不可能，10 分代表非常可能。</p></div></div>
+          <div class="question"><label class="q-title" for="npsScore"><span class="q-num">Q19</span>你有多大可能把造梦橱窗推荐给朋友或同行？</label><div class="score-row"><span class="score-caption">完全不可能</span><input class="control" type="number" id="npsScore" name="推荐分数" min="0" max="10" step="1" inputmode="numeric" placeholder="0–10"><span class="score-caption">非常可能</span></div></div>
+          <div class="question"><label class="q-title" for="npsReason"><span class="q-num">Q20</span>你给出这个分数的主要原因是什么？</label><textarea class="control" id="npsReason" name="推荐原因" maxlength="1000" placeholder="说说打动你，或让你犹豫的地方…"></textarea></div>
+        </section>
+
+        <div id="formMessage" class="message" role="status" aria-live="polite"></div>
+        <div class="form-footer"><div class="footer-note">提交即表示你同意我们使用这些反馈改进产品。问卷不设置姓名、手机号等联系方式。</div><button class="submit-btn" id="submitBtn" type="submit">提交问卷 →</button></div>
+      </form>
+
+      <div class="success" id="successPanel" role="status" aria-live="polite">
+        <div class="success-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        <h2>感谢你的认真反馈！</h2>
+        <p>每一条建议都已被记录。我们会认真阅读，把大家的期待变成下一步的改进。</p>
+        <button type="button" id="restartBtn">再填一份</button>
+      </div>
+    </main>
+  </div>
+  <!--ADSENSE-->
+  <footer class="footer">造梦橱窗 · 一起把好产品带到更多人面前</footer>
+</div>
+
+<script>
+(function(){
+  'use strict';
+  var DRAFT_KEY='zm94-survey-draft-v3';
+  var form=document.getElementById('surveyForm');
+  var submitBtn=document.getElementById('submitBtn');
+  var loadMessage=document.getElementById('loadMessage');
+  var formMessage=document.getElementById('formMessage');
+  var successPanel=document.getElementById('successPanel');
+  var progressBar=document.getElementById('progressBar');
+  var progressText=document.getElementById('progressText');
+  var progressTrack=document.getElementById('progressTrack');
+  var optionsMap={};
+  var saveTimer=null;
+  var submitting=false;
+  var fields=[
+    {name:'身份',type:'select',options:['独立开发者 / 创作者','产品经理 / 运营 / 设计等互联网从业者','普通用户，喜欢发现和使用各种产品','其他']},
+    {name:'主要使用目的',type:'select',options:['发现值得使用的新产品','查看自己作品的数据和反馈','推广自己的作品','投稿或认领作品','和其他用户交流','完成任务、领取奖励','随便逛逛','其他']},
+    {name:'遇到的问题',type:'multi_select',options:['不知道有什么功能','功能入口太深，找不到','操作步骤太多','页面加载慢','手机端显示或操作不方便','作品信息不完整','搜索找不到想要的内容','投稿审核慢或结果不清晰','数据统计看不懂','规则说明不清楚','通知太多或打扰','遇到过报错、卡顿或页面异常','暂时没遇到问题','其他']},
+    {name:'优先改进方向',type:'multi_select',max:3,options:['提升作品质量与审核效率','优化搜索、分类和标签','提升首页与推荐内容质量','简化投稿和作品管理','完善数据统计与作者工具','优化推广和广告投放效果','改进签到、灯火和奖励玩法','加强社区交流氛围','优化手机端和小程序体验','提升加载速度与稳定性','让新用户更快了解功能和规则','其他']},
+    {name:'愿意常来的功能',type:'multi_select',max:3,options:['浏览、搜索作品','点赞、收藏、评论','关注作者、关注标签','查看排行榜、逛逛、最新、最热','查看作品数据 / 作者看板','投稿、提交作品','管理自己的作品','申请作品认领','签到、看广告补签','灯火兑换、自荐位、广告投放','打赏、解锁付费内容','邀请好友、分享作品','参加创作挑战 / 征稿活动','发帖、回帖、私信','订阅期刊','申请徽章、查看成就','意见反馈、申诉','其他']}
+  ];
+  var featureLabels=['找作品（搜索、分类、标签、排行榜）','看作品（详情介绍、图片、官网跳转）','互动（点赞、收藏、评论、关注）','投稿与作品管理','作品数据与作者看板','推广与广告投放','灯火、签到与奖励体系','社区交流、帖子与私信','期刊、活动与徽章成就','小程序体验'];
+  var overallLabels=['页面美观度','操作流畅度','加载速度','手机端体验','内容质量','作品数量与多样性','功能易懂程度'];
+  featureLabels.forEach(function(label){fields.push({name:'功能评价：'+label,type:'select',options:['没用过','很不满意','不太满意','一般','比较满意','非常满意'],matrix:true,label:label});});
+  overallLabels.forEach(function(label){fields.push({name:'整体评价：'+label,type:'select',options:['很不满意','不太满意','一般','比较满意','非常满意'],matrix:true,label:label});});
+
+  function el(tag,className,text){var node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node;}
+  function optionItems(field){return (optionsMap[field.name]||field.options||[]).map(function(item){return typeof item==='string'?{text:item,id:item}:item;});}
+  function renderChoice(field){
+    var box=document.querySelector('[data-field="'+field.name+'"]');
+    if(!box)return;
+    box.textContent='';
+    optionItems(field).forEach(function(opt){
+      var label=el('label','choice');
+      var input=document.createElement('input');
+      input.type=field.type==='multi_select'?'checkbox':'radio';input.name=field.name;input.value=opt.id;if(field.required)input.required=true;
+      var mark=el('span','choice-mark');label.appendChild(input);label.appendChild(mark);label.appendChild(document.createTextNode(opt.text));
+      if(opt.text==='其他'){
+        var otherInput=el('input','other-input');otherInput.type='text';otherInput.name=field.name+'其他';otherInput.maxLength=200;otherInput.placeholder='请补充具体内容';otherInput.setAttribute('aria-label',field.name+'：其他');
+        otherInput.addEventListener('input',function(){if(field.type!=='multi_select'&&!input.checked){input.checked=true;box.querySelectorAll('input[type="radio"]').forEach(function(r){r.required=r.checked;});}queueSave();updateProgress();});
+        label.appendChild(otherInput);
+      }
+      input.addEventListener('change',function(){if(field.type!=='multi_select'){box.querySelectorAll('input[type="radio"]').forEach(function(other){other.required=!other.checked;});}validateMax(field);queueSave();updateProgress();});
+      box.appendChild(label);
+    });
+  }
+  function renderMatrix(target,list){
+    var body=document.getElementById(target);body.textContent='';
+    list.forEach(function(field){var tr=document.createElement('tr');var td1=document.createElement('td');td1.textContent=field.label;var td2=document.createElement('td');var select=el('select','control');select.name=field.name;select.setAttribute('aria-label',field.label+'满意程度');var blank=el('option','','请选择');blank.value='';select.appendChild(blank);optionItems(field).forEach(function(opt){var o=el('option','',opt.text);o.value=opt.id;select.appendChild(o);});select.addEventListener('change',function(){queueSave();updateProgress();});td2.appendChild(select);tr.appendChild(td1);tr.appendChild(td2);body.appendChild(tr);});
+  }
+  function renderAll(){fields.forEach(function(field){if(!field.matrix)renderChoice(field);});renderMatrix('featureRatings',fields.filter(function(f){return f.name.indexOf('功能评价：')===0;}));renderMatrix('overallRatings',fields.filter(function(f){return f.name.indexOf('整体评价：')===0;}));restoreDraft();updateProgress();}
+  function validateMax(field){var box=document.querySelector('[data-field="'+field.name+'"]');if(!box||!field.max)return true;var checked=box.querySelectorAll('input:checked');if(checked.length>field.max){var last=Array.prototype.slice.call(checked).pop();last.checked=false;showMessage('这一题最多选择 '+field.max+' 项。','error');updateProgress();return false;}return true;}
+  function choiceValue(field,input){
+    if(!input||input.value!=='其他')return input?input.value:'';
+    var other=form.elements[field.name+'其他'];var text=other?other.value.trim():'';
+    return text?'其他：'+text:'其他';
+  }
+  function getValues(){
+    var values={};
+    fields.forEach(function(field){
+      if(field.matrix){var select=form.elements[field.name];values[field.name]=select?select.value:'';}
+      else if(field.type==='multi_select'){values[field.name]=Array.prototype.map.call(form.querySelectorAll('input[name="'+field.name+'"]:checked'),function(i){return choiceValue(field,i);});}
+      else{var radio=form.querySelector('input[name="'+field.name+'"]:checked');values[field.name]=choiceValue(field,radio);}
+    });
+    ['重点优化功能','未提到的功能','最满意的地方','最想吐槽的地方','一个建议','其他想法','推荐分数','推荐原因'].forEach(function(name){var node=form.elements[name];values[name]=node?node.value.trim():'';});
+    return values;
+  }
+  function setValues(values){
+    fields.forEach(function(field){
+      var value=values[field.name];
+      if(field.matrix){var select=form.elements[field.name];if(select)select.value=value||'';}
+      else if(field.type==='multi_select'){var arr=Array.isArray(value)?value:[];form.querySelectorAll('input[name="'+field.name+'"]').forEach(function(input){input.checked=arr.some(function(item){return item===input.value||item.indexOf(input.value+'：')===0;});});}
+      else{form.querySelectorAll('input[name="'+field.name+'"]').forEach(function(input){input.checked=input.value===value||String(value||'').indexOf(input.value+'：')===0;});}
+      var other=form.elements[field.name+'其他'];if(other){var raw=field.type==='multi_select'?(Array.isArray(value)?value:[]):[value];var found=raw.map(function(item){return String(item||'');}).find(function(item){return item.indexOf('其他：')===0;});other.value=found?found.slice(3):'';}
+    });
+    ['重点优化功能','未提到的功能','最满意的地方','最想吐槽的地方','一个建议','其他想法','推荐分数','推荐原因'].forEach(function(name){var node=form.elements[name];if(node&&values[name]!==undefined)node.value=values[name];});
+  }
+  function queueSave(){clearTimeout(saveTimer);saveTimer=setTimeout(function(){try{localStorage.setItem(DRAFT_KEY,JSON.stringify(getValues()));}catch(e){}},300);}
+  function restoreDraft(){try{var raw=localStorage.getItem(DRAFT_KEY);if(raw)setValues(JSON.parse(raw));}catch(e){}}
+  function clearDraft(){try{localStorage.removeItem(DRAFT_KEY);}catch(e){}clearTimeout(saveTimer);}
+  function answered(values,name){var v=values[name];return Array.isArray(v)?v.length>0:String(v||'').trim()!=='';}
+  function updateProgress(){
+    var values=getValues();var total=0,done=0;
+    fields.forEach(function(f){total++;if(answered(values,f.name))done++;});
+    ['重点优化功能','未提到的功能','最满意的地方','最想吐槽的地方','一个建议','其他想法','推荐分数','推荐原因'].forEach(function(n){total++;if(answered(values,n))done++;});
+    var pct=Math.round(done/total*100);progressBar.style.width=pct+'%';progressText.textContent=pct+'%';progressTrack.setAttribute('aria-valuenow',pct);
+  }
+  function showMessage(text,type){formMessage.textContent=text;formMessage.className='message '+(type||'error');}
+  function hideMessage(){formMessage.textContent='';formMessage.className='message';}
+  function validate(){
+    fields.forEach(function(field){if(field.matrix)return;var other=form.elements[field.name+'其他'];if(other&&form.querySelector('input[name="'+field.name+'"][value="其他"]:checked')&&!other.value.trim()){showMessage('选择了「其他」的题目，请补充具体内容。','error');other.focus();return false;}});
+    if(!form.reportValidity())return false;
+    return true;
+  }
+  function buildPayload(values){
+    var payload={};
+    fields.forEach(function(field){if(answered(values,field.name))payload[field.name]=values[field.name];});
+    ['重点优化功能','未提到的功能','最满意的地方','最想吐槽的地方','一个建议','其他想法','推荐分数','推荐原因'].forEach(function(name){if(answered(values,name))payload[name]=values[name];});
+    return payload;
+  }
+  function submitSurvey(){
+    if(submitting)return;if(!validate()){showMessage('还有必答题未完成，请检查后再提交。','error');return;}hideMessage();submitting=true;submitBtn.disabled=true;submitBtn.textContent='提交中…';
+    var values=getValues();
+    fetch('/api/survey',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(buildPayload(values))})
+      .then(function(response){return response.json().catch(function(){return {};}).then(function(data){if(!response.ok)throw new Error(data.error||'提交失败');return data;});})
+      .then(function(){clearDraft();form.classList.add('hidden');successPanel.classList.add('show');successPanel.scrollIntoView({behavior:'smooth',block:'center'});})
+      .catch(function(err){console.error('[survey] 提交失败:',err);showMessage(err.message||'提交失败，请稍后重试。你的填写内容已保存为草稿。','error');})
+      .then(function(){submitting=false;submitBtn.disabled=false;submitBtn.textContent='提交问卷 →';});
+  }
+  function init(){
+    document.querySelectorAll('.question .q-num').forEach(function(node,index){node.textContent='Q'+(index+1);});
+    form.addEventListener('submit',function(e){e.preventDefault();submitSurvey();});
+    form.addEventListener('input',function(e){if(e.target.name){queueSave();updateProgress();}});
+    form.addEventListener('change',function(){queueSave();updateProgress();});
+    document.getElementById('restartBtn').addEventListener('click',function(){form.reset();form.classList.remove('hidden');successPanel.classList.remove('show');clearDraft();renderAll();window.scrollTo({top:0,behavior:'smooth'});});
+    var links=Array.prototype.slice.call(document.querySelectorAll('.section-nav a'));
+    if('IntersectionObserver' in window){var observer=new IntersectionObserver(function(entries){entries.forEach(function(entry){if(entry.isIntersecting){links.forEach(function(a){a.classList.toggle('active',a.getAttribute('href')==='#'+entry.target.id);});}});},{rootMargin:'-10% 0px -70% 0px',threshold:0});document.querySelectorAll('.section').forEach(function(s){observer.observe(s);});}
+    loadMessage.classList.add('hidden');
+    renderAll();
+  }
+  init();
+})();
+</script>
+</body>
+</html>

@@ -42,6 +42,15 @@ const LOOSE_MAX_PARTS = 6;  // 片段数封顶，防止超长查询把索引跑�
 const LOOSE_POS_DECAY = 0.5; // 片段位置衰减：越靠前越贴近用户原意
 const LOOSE_MAX_ROWS = 3;   // 严格结果少于这么多才补充：多于 3 条说明用户意图已被满足
 const LOOSE_BOOST = 0.6;    // 补充项统一打折，整词命中的永远排在前面
+// 2026-12-11「娱乐游戏蚂蚁」：蚂蚁搬家被一串分类/关键词都叫「游戏」的作品盖住。
+// 拆词兜底里，主字段（标题）命中再乘一档：作品名里的词比泛分类、标签语更能代表用户找的东西。
+// 只影响拆词补充项，完整词严格匹配的分数和排序不动。
+const LOOSE_NAME_BOOST = 1.35;
+// 2026-12-10 站长截图「我想制作ppt」翻出两件音乐软件：整句被切成 2 字片段后，
+// 「我想」这种口水词只在简介正文里出现（权重 2），谁都能蹭中，滑窗就把它当命中塞进结果。
+// 兜底片段只在「有实义的字段」（权重≥5：标题/关键词/作者/分类/形态/标签语）上认命中，
+// 正文/域名不再单独把作品送进兜底结果。整词严格/容错/概念扩展的路径一个字节不动。
+const LOOSE_MIN_WEIGHT = 5;
 // 第 6 层概念扩展：比滑窗更「近似」，折扣压得更低，绝不能盖过任何原文命中。
 const EXPAND_BOOST = 0.45;
 
@@ -341,6 +350,7 @@ function versionOf(w) {
 
 function createSearcher({ fields }) {
   const cache = new WeakMap();
+  const maxFieldWeight = fields.reduce((n, [, weight]) => Math.max(n, weight), 0);
 
   function indexOf(w) {
     const ver = versionOf(w);
@@ -363,27 +373,31 @@ function createSearcher({ fields }) {
   // 单件作品 × 一组词 → { s, raw, parts }
   //   parts = 每个词各自的得分（0 = 这个词没命中）；s = 全中时才是和，否则 0（AND 语义）
   //   fuzzySet = 允许走容错的词下标集合（null = 全部严格）
+  //   minWeight = 可选，只统计权重≥此值的字段（滑窗兜底专用，见 LOOSE_MIN_WEIGHT）；
+  //               主路径不传，行为与改造前完全一致。
   // 注意：即便有词没命中也要把后面的词算完 —— rank 靠 parts 统计「哪个词全站一条都没
   // 命中」，只看整体命中与否会把这个信息吃掉。
-  function scoreWork(w, tokens, fuzzySet) {
+  function scoreWork(w, tokens, fuzzySet, minWeight) {
     const fs = indexOf(w);
     const parts = [];
-    let total = 0, rawHit = false, all = true;
+    let total = 0, rawHit = false, all = true, bestWeight = 0;
     for (let i = 0; i < tokens.length; i++) {
       const t = tokens[i];
       const fz = !!fuzzySet && fuzzySet.has(i);
-      let best = 0;
+      let best = 0, tokenWeight = 0;
       for (const f of fs) {
         if (!f.raw) continue;
+        if (minWeight && f.weight < minWeight) continue;
         if (f.raw.indexOf(t) >= 0) rawHit = true;
         const s = fieldScore(f, t, fz);
-        if (s > best) best = s;
+        if (s > best) { best = s; tokenWeight = f.weight; }
       }
       if (!best) all = false;
+      bestWeight = Math.max(bestWeight, tokenWeight);
       parts.push(best);
       total += best;
     }
-    return { s: all ? total : 0, raw: rawHit && all, parts };
+    return { s: all ? total : 0, raw: rawHit && all, parts, bestWeight };
   }
 
   // 返回 { s, raw }：s = 0 不命中；raw = 是否靠原文（非拼音）命中过
@@ -420,18 +434,21 @@ function createSearcher({ fields }) {
 
   // 兜底打分：每个片段都走正常打分（字段权重 × 匹配质量 × 长度惩罚）再乘位置衰减，
   // 命中片段越多说明越贴近整句，给一点叠加加成。任一片段命中即入结果，分数决定排序。
+  // 2026-12-10：这里的片段得分单独走「只看实义字段」的口径（见 scoreWork 末参），
+  // 别让「我想」这类只在简介正文里泛滥的口水词把不相干作品蹭进兜底结果。
   function looseScore(w, parts) {
-    let total = 0, hits = 0, raw = false, firstHit = false;
+    let total = 0, hits = 0, raw = false, firstHit = false, nameHit = false;
     for (let i = 0; i < parts.length; i++) {
-      const r = scoreWork(w, [parts[i].tok], null);
+      const r = scoreWork(w, [parts[i].tok], null, LOOSE_MIN_WEIGHT);
       if (r.s <= 0) continue;
       hits++;
+      if (r.bestWeight >= maxFieldWeight) nameHit = true;
       if (i === 0) firstHit = true;   // 首个片段通常是品类核心词（短剧），不是「生成」这种泛词
       if (r.raw) raw = true;
       total += r.s / (1 + parts[i].pos * LOOSE_POS_DECAY);
     }
     if (!hits) return null;
-    return { s: total * (1 + 0.18 * (hits - 1)), raw, hits, firstHit };
+    return { s: total * (1 + 0.18 * (hits - 1)) * (nameHit ? LOOSE_NAME_BOOST : 1), raw, hits, firstHit };
   }
 
   // 一批作品跑一遍。

@@ -201,18 +201,11 @@ function isLikedNow(w) {
   try { return localStorage.getItem('liked:' + w.id) === '1'; } catch { return false; }
 }
 
-// ---------- 卡片操作：一颗 ✦，hover 散开四件事（2026-11-15 站长要的；2026-12-04 下掉送灯火） ----------
-// 封面上只留一颗按钮；鼠标靠近这颗 ✦（触屏点这颗）时，四个动作沿四分之一圆弧扇出：
-// 分享 / 点赞 / 收藏 / 屏蔽。收起来时全部缩回那颗按钮里、opacity 归零。
-// 2026-12-04：站长嫌互动入口太多，送灯火全站下掉（线上 24 笔广告代送里 23 笔是站长侧，
-// 真实外部仅 1 笔）。服务端接口和历史打赏数据都留着；要恢复把 ca-lamp 加回 acts 即可，
-// 扇面按颗数自动铺档，不用改 CSS。
-//
-// 位置不在 JS 里算：每颗只拿一个序号 --i，角度 = 起角 + i × 间隔，全在 CSS 里算；
-// 半径 --r 和直径 --sz 按卡片宽度（cqw）自适应，窄卡自动收小。
-// 动作数量是会变的（自己的作品没有屏蔽，预告中、审核中的作品没有赞/收藏），
-// 所以用的是「固定弦长」而不是「固定弧长」：几颗就铺几档，5 颗正好铺满四分之一弧，
-// 3 颗就收成一小把 —— 颗距始终一样，不会出现「少两颗就散成三颗孤零零的球」。
+// ---------- 卡片操作：右下角两颗并排按钮（2026-12-09 站长定） ----------
+// 原来是一颗 ✦ hover 扇出分享/点赞/收藏/屏蔽；站长反馈分享和屏蔽在卡片上用得很少，
+// 于是卡片只留点赞、收藏两颗，桌面 hover 整张卡片时在封面右下角并排露出。
+// 触屏没有 hover 就常驻，键盘 Tab 进来也露出；分享、屏蔽仍留在详情弹窗和设置里，
+// 这里只是撤掉卡片上的入口，不删功能、不改服务端。两颗沿用原 data-* 绑定，交互链路不变。
 // 发现页的作品对比：勾选态只放在这里，地址栏用 ?compare= 同步（replaceState，不重跑 route）。
 // 最多 3 件——再多人眼就读不过来了；切离发现页自动清空，不让选择跟着用户跑。
 const compareIds = new Set();
@@ -239,32 +232,16 @@ if (compareMode) {
 }
 
 function cardActionsHtml(w) {
-  const coming = isComing(w);
+  // 预告中 / 审核中的作品本来就不给赞和收藏；没有可点的动作就别留一个空操作区。
+  if (isComing(w)) return '';
   const liked = isLikedNow(w);
   const faved = isFav(w.id);
   // 只给 aria-label，不给 title：每颗自己带 .ca-tip 气泡，原生 tooltip 会跟它打架
-  const mk = (cls, attrs, ico, tip) =>
-    ({ cls, attrs, ico, tip });
-  const acts = [];
-  // 顺序：分享 → 点赞 → 收藏 → 屏蔽（--i 是扇面序号：第一颗从正上方起，沿弧往左铺到最左端）
-  // 2026-12-04：ca-lamp（送灯火）整颗移除，见本文件顶部说明
-  acts.push(mk('ca-share', `data-share-work="${w.id}" aria-label="分享"`, ic('sharecard'), '分享'));
-  if (!coming) {
-    acts.push(mk('ca-like' + (liked ? ' active' : ''), `data-likework="${w.id}" aria-label="点赞"`, ic('heart'), liked ? '取消赞' : '点赞'));
-    acts.push(mk('ca-fav' + (faved ? ' active' : ''), `data-fav="${w.id}" aria-label="收藏"`, ic('fav'), faved ? '已收藏' : '收藏'));
-  }
-  if (!w.owned) {
-    // 屏蔽：只对自己生效，图标收在扇面里不再常驻封面（免得误触）
-    acts.push(mk('ca-block', `data-blockwork="${w.id}" data-bw-title="${escapeHtml(w.title)}" aria-label="屏蔽这个作品"`, ic('block'), '屏蔽'));
-  }
-  const items = acts.map((a, i) =>
-    `<button type="button" style="--i:${i}" class="ca-item ${a.cls}" ${a.attrs}><span class="ca-face">${a.ico}</span><span class="ca-tip">${a.tip}</span></button>`
-  ).join('');
-  return `<div class="card-actions">
-        <span class="ca-glow" aria-hidden="true"></span>
-        <button type="button" class="ca-trigger" aria-label="分享、点赞、收藏、屏蔽" aria-expanded="false" title="分享 · 点赞 · 收藏 · 屏蔽"><span class="ca-spark">${ic('sparkle')}</span><span class="ca-dot" aria-hidden="true"></span></button>
-        ${items}
-      </div>`;
+  const items = [
+    `<button type="button" class="ca-item ca-like${liked ? ' active' : ''}" data-likework="${w.id}" aria-label="${liked ? '取消赞' : '点赞'}"><span class="ca-face">${ic('heart')}</span><span class="ca-tip">${liked ? '取消赞' : '点赞'}</span></button>`,
+    `<button type="button" class="ca-item ca-fav${faved ? ' active' : ''}" data-fav="${w.id}" aria-label="${faved ? '已收藏，再点一次取消' : '收藏'}"><span class="ca-face">${ic('fav')}</span><span class="ca-tip">${faved ? '已收藏' : '收藏'}</span></button>`
+  ].join('');
+  return `<div class="card-actions">${items}</div>`;
 }
 
 // 卡片标签行（2026-11-26）：关键词最多取 2 枚排在简介下面，扫一眼就知道品类。
@@ -296,6 +273,9 @@ function cardHtml(w, opts = {}) {
   const cc = w.commentCount || 0;
   const [ctName, ctIntro] = cardTitleLines(w);
   const ownTools = !!opts.ownerTools && !!w.owned;
+  // 2026-12-10 站长反馈：自己的主页页头已经署了名，作品卡再写一遍名字太吵；
+  // 只在本人作品格（ownerTools）里收掉名字，头像/勋章/认证胶囊保留，访客主页和首页照旧显示。
+  const showCardAuthorName = !ownTools;
   const updAt = recentUpdateAt(w);   // 真有新版本才挂角标（口径见 01-core.js）；发现页复用同一张卡
   // 封面角标配额（2026-11-18 视觉降噪）：一张卡最多两枚——「是什么」（形态或名次）+「一个状态」。
   // 以前置顶/众判中/开发中/付费四枚可以同时叠在封面上，四个人同时喊，谁也不突出。
@@ -331,7 +311,7 @@ function cardHtml(w, opts = {}) {
         <div class="card-desc">${escapeHtml(ctIntro)}</div>
         ${cardTagChipsHtml(w)}
         <div class="card-meta">
-          <span class="card-author">${avaChip(w)}${ghMedalHtml(w.authorTags)}<span class="author-name">${escapeHtml(anamePlain(w))}</span>${certMiniHtml(w.authorCert)}</span>
+          <span class="card-author">${avaChip(w)}${ghMedalHtml(w.authorTags)}${showCardAuthorName ? `<span class="author-name">${escapeHtml(anamePlain(w))}</span>` : ''}${certMiniHtml(w.authorCert)}</span>
           <span class="card-tags"><span class="card-cat">${escapeHtml(w.category)}</span>${osBadgeHtml(w)}${w.crypto ? cryptoChipHtml() : ''}</span>
         </div>
         ${opts.metricLabel ? `<div class="card-rank-metric"><span class="card-rank-metric-label">${escapeHtml(opts.metricLabel)}</span><b class="card-rank-metric-val">${opts.metricValue}</b></div>` : ''}
@@ -415,22 +395,11 @@ function revealCards(container) {
   });
 }
 
-// 单张卡片的交互（点开详情 / 收藏 / 分享 / 屏蔽）。
+// 单张卡片的交互（点开详情 / 点赞 / 收藏）。
 // 整批渲染（bindCards）和「编辑保存后就地换掉一张卡」（patchWorkInList）共用这一份，
 // 换卡片时只绑新节点，别再把整批重绑一遍——重复绑会让收藏按钮一次点出两次请求，等于点了又取消
-// 扇面同一时间只开一个：触屏上点了别处就收起来，别让上一张卡的按钮悬在封面上
-function closeCardActions(keep) {
-  document.querySelectorAll('.card-actions.is-open').forEach(x => {
-    if (x === keep) return;
-    x.classList.remove('is-open');
-    const t = x.querySelector('.ca-trigger');
-    if (t) t.setAttribute('aria-expanded', 'false');
-  });
-}
-document.addEventListener('click', e => {
-  if (e.target.closest && e.target.closest('.card-actions')) return;
-  closeCardActions(null);
-}, true);
+// 2026-12-09：操作区不再有展开态，显隐全交给 CSS（hover / focus-within / 触屏常驻），
+// 旧的 ✦ 触发器开关整套撤掉，避免留下一堆永远用不到的 is-open 状态。
 
 function bindCardNode(el) {
   if (!el) return;
@@ -447,7 +416,7 @@ function bindCardNode(el) {
     if (e.target.closest('.cmp-pick')) { e.stopPropagation(); return; }
     // 限时体验奖励角标是去任务中心的真实链接：放行给全局 data-nav，别顺手弹作品详情
     if (e.target.closest('.lt-reward')) return;
-    // 扇面里的每颗按钮（含触发器）都归 .card-actions 管，不能再让卡片顺手把详情打开
+    // 操作区里的两颗按钮都归 .card-actions 管，不能再让卡片顺手把详情打开
     if (e.target.closest('.card-actions')) return;
     // 卡片里有一层真实链接（卡片底部 <a class="card-link">）：
     // Ctrl/⌘/Shift 点击交给浏览器在新标签打开完整页面，普通点击仍用弹窗
@@ -456,7 +425,7 @@ function bindCardNode(el) {
     openWork(el.dataset.id);
   });
   // 对比勾选：change 在 checkbox 上触发；标签整行都要吃掉点击，
-  // 不能让封面的整卡链接/操作扇面顺手把作品详情弹出来（2026-11-24 站长反馈）
+  // 不能让封面的整卡链接/操作按钮顺手把作品详情弹出来（2026-11-24 站长反馈）
   const cmp = el.querySelector('[data-cmp-pick]');
   if (cmp) {
     const cmpLabel = cmp.closest('.cmp-pick');
@@ -478,41 +447,7 @@ function bindCardNode(el) {
       syncCompareUrl();
     });
   }
-  // 扇面开关：桌面靠 CSS 的 .card-actions:hover 展开（指针进到 ✦ 附近就开），
-  // 点击只是「确认要操作」——把 .is-open 置真，鼠标彻底离开再由 pointerleave 收，
-  // 所以绝不会「粘住」；触屏没有 hover，全靠 click 开合。
-  const actions = el.querySelector('.card-actions');
-  const trigger = actions && actions.querySelector('.ca-trigger');
-  const hoverOpen = !!(window.matchMedia && window.matchMedia('(hover: hover)').matches);
-  if (trigger) {
-    trigger.addEventListener('click', e => {
-      e.stopPropagation();
-      e.preventDefault();
-      // 桌面：指针压着时 CSS 已经摊开了，这里再 toggle 会变成「点一下看不见反应」，只置真
-      if (hoverOpen && actions.classList.contains('is-open')) return;
-      const open = !actions.classList.contains('is-open');
-      actions.classList.toggle('is-open', open);
-      trigger.setAttribute('aria-expanded', open ? 'true' : 'false');
-      closeCardActions(actions);
-    });
-    if (hoverOpen) {
-      // 指针离开整把扇面就收（含 ✦ 周围 9px 热区）。
-      // 不判 activeElement：鼠标点过 ✦ 之后触发器会拿到焦点，那不是键盘用户；
-      // 键盘 Tab 进来的那种情况由 CSS 的 :has(:focus-visible) 自己撑着，这里收不掉它。
-      actions.addEventListener('pointerleave', () => {
-        actions.classList.remove('is-open');
-        trigger.setAttribute('aria-expanded', 'false');
-      });
-    } else {
-      // 触屏上点完任何一颗就收起来（不然要点一下别处才收）。
-      // 必须用捕获阶段：每颗自己的 handler 都会 stopPropagation，冒泡阶段收不到。
-      actions.addEventListener('click', e => {
-        if (!e.target.closest || !e.target.closest('.ca-item')) return;
-        actions.classList.remove('is-open');
-        trigger.setAttribute('aria-expanded', 'false');
-      }, true);
-    }
-  }
+  // 两颗按钮的显隐不靠 JS：桌面 hover 整卡、键盘 focus-within、触屏常驻，全在 CSS 里。
   el.querySelectorAll('[data-fav]').forEach(btn => {
     btn.addEventListener('click', async e => {
       e.stopPropagation();
@@ -555,7 +490,7 @@ function bindCardNode(el) {
         }
         btn.title = now ? '取消赞' : '点赞';
         btn.setAttribute('aria-label', btn.title);
-        // 扇面里的气泡文案跟着翻转（原来改的是 title，现在按钮不带原生 tooltip 了）
+        // 按钮上的气泡文案跟着翻转（按钮不带原生 tooltip，避免双提示）
         const tipEl = btn.querySelector('.ca-tip');
         if (tipEl) tipEl.textContent = now ? '取消赞' : '点赞';
         // 匿名访客把已赞态记在本机；登录用户由服务端按账号记（与详情弹窗同一口径）
@@ -758,6 +693,9 @@ function bindCards(container) {
   revealCards(container);
   // 新渲染的卡片纳入详情预取观察（预取模块未启动/不支持时内部直接 return）
   if (typeof observeWorkCards === 'function') observeWorkCards(container);
+  // 2026-12-10：作者主页 / 标签页 / 发现页 / 公开合集重绘后重新挂位置曝光观测，
+  // 实现在 04-home.js（函数声明全脚本提升），这里只按容器 id 做无侵入挂载。
+  if (typeof wsObserveExtraCards === 'function') wsObserveExtraCards(container);
 }
 
 // ---------- 不再看这个作品（永久屏蔽，只影响我自己的列表） ----------
@@ -822,7 +760,8 @@ function removeWorkFromList(id) {
   const cur = parseInt((cnt.textContent.match(/\d+/) || [0])[0], 10) || 0;
   if (cur > 0) cnt.textContent = `共 ${cur - removed} 件`;
   const empty = $('empty');
-  if (empty && !gallery.children.length) empty.style.display = 'block';
+  // 广告格（.ad-cell）常驻 gallery，不是作品；不排除它的话屏蔽掉最后一件也不会显示空状态
+  if (empty && !galleryCells(gallery).length) empty.style.display = 'block';
 }
 
 // 编辑保存后只换掉列表里的那卡，不重拉整页——否则首页会被清空重画、滚动位置钳回顶部，
@@ -1198,6 +1137,13 @@ function applyAdspotSpotlight() {
     hits.push(el);
   });
   if (!hits.length) {
+    // 2026-12-09 站头横幅位：SSR 直出的通栏，空池时显示的是站内公告、也没有可圈的容器；
+    // 直接给一句提示并滚到页顶，别让点击「看效果」的人以为点坏了。
+    if (slot === 'top-banner') {
+      try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (_) { window.scrollTo(0, 0); }
+      if (!adspotToastDone) { adspotToastDone = true; showToast('站头横幅位当前没有在投的作品，这里是站内公告'); }
+      return;
+    }
     // 这一位当前没在投（或未下发）：退而圈住槽位容器本身，并在里面说明，别让人以为点坏了。
     // 2026-12-03 页脚徽章位空池时容器 display:none（renderAdSlot 刻意隐藏，免得页脚摆「此位待售」），
     // 投放前来看效果的恰恰是这种空位——这里临时显形再圈，直接改 style 不改广告逻辑，带 ?adspot= 的落地页才走。
@@ -1269,7 +1215,9 @@ function adHtml(a, opts) {
   const adAuthor = a.source === 'redeem' ? (a.authorName || (a.work && a.work.authorName) || '') : '';
   // 2026-12-04 站长：页脚徽章位里的产品投放，角标写成「作者自荐」——比单写「自荐」更清楚，
   // 也和旁边 CakeGrowth 的「推广合作」眉标成套。其他位保持原「自荐 / 广告」口径不动。
-  const badgeText = a.source === 'redeem' ? (footerIcon ? '作者自荐' : '自荐') : '广告';
+  // 2026-12-10 站长：运营广告角标改后台可配（字段 badge），留空仍显示「广告」；
+  // 自荐位（source=redeem）不看 badge，法规口径「自荐/作者自荐」不能动。
+  const badgeText = a.source === 'redeem' ? (footerIcon ? '作者自荐' : '自荐') : (a.badge || '广告');
   return `<div class="ad-card-wrap">
     <a class="ad-card${hasImg ? ' has-img' : ''}${isText ? ' ad-text-card' : ''}${compact ? ' ad-compact' : ''}" href="${escapeHtml(a.url)}"
       ${newTab ? 'target="_blank" ' : ''}rel="noopener nofollow sponsored" data-ad="${escapeHtml(a.id)}"${adWorkId ? ` data-ad-work="${escapeHtml(adWorkId)}"` : ''}>
@@ -1424,6 +1372,47 @@ function visitorId() {
   return vidMem;
 }
 
+// ---------- 作品在各自然浏览位置的曝光 / 点击埋点（2026-12-10；推广位复用广告账）----------
+// 只记「哪件作品在哪个位置被看到、被点开」，与 expo.json（逛逛发牌）和广告投放账完全分开。
+// 曝光由调用方在作品条目露出过半并停留够时间后触发，同一作品同一位置 5 分钟内只报一次，
+// 防止来回滚动把次数刷高；点击每次点进详情报一次。300ms 批量合并，离页时 keepalive 补发。
+// 搜索从「最新/最热」里单拆；详情推荐、发现页、作者主页、标签页、合集页、小程序专栏一并补齐。
+// 顺序跟服务端 WORK_SURFACE_LABEL 保持一致，后台表格直接按服务端下发的顺序排。
+const WS_SURFACES = ['wander', 'latest', 'hot', 'rank', 'discover', 'search', 'detail', 'authorPage', 'tag', 'collection', 'mini'];
+const wsQueue = [];
+const wsSeen = new Map();
+let wsTimer = null;
+function wsFlush() {
+  if (wsTimer) { clearTimeout(wsTimer); wsTimer = null; }
+  if (!wsQueue.length) return;
+  const items = wsQueue.splice(0, 50);
+  if (wsQueue.length && !wsTimer) wsTimer = setTimeout(wsFlush, 300);
+  try {
+    fetch('/api/work-surface/track', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true,
+      body: JSON.stringify({ items, vid: visitorId() })
+    }).catch(() => {});
+  } catch { /* 埋点失败不影响浏览 */ }
+}
+function trackWorkSurface(id, surface, type) {
+  if (!id || !WS_SURFACES.includes(surface)) return;
+  const kind = type === 'clk' ? 'clk' : 'imp';
+  if (kind === 'imp') {
+    // 首屏闸门由各列表自己管（逛逛沿用 wanderFoldGate），这里只挡重复滚动
+    const key = surface + ':' + id;
+    const now = Date.now();
+    if (now - (wsSeen.get(key) || 0) < 5 * 60 * 1000) return;
+    wsSeen.set(key, now);
+    if (wsSeen.size > 500) {
+      for (const [k, t] of wsSeen) if (now - t > 5 * 60 * 1000) wsSeen.delete(k);
+    }
+  }
+  wsQueue.push({ id, surface, type: kind });
+  if (wsQueue.length >= 50) wsFlush();
+  else if (!wsTimer) wsTimer = setTimeout(wsFlush, 300);
+}
+window.addEventListener('pagehide', () => { if (wsQueue.length) wsFlush(); });
+
 // 广告埋点统一带上访客 ID（服务端按它去重计费；没带的走老的 IP 口径兜底）
 function adTrack(id, action) {
   // 点击包频控：点过「纯点击包」兑换位的本机记录一笔，之后这条不再推给这台浏览器
@@ -1513,7 +1502,7 @@ function weightedSplice(rest) {
 function adLineHtml(a) {
   const internal = !a.extUrl && (!!a.workId || /^\/w\//.test(String(a.url || '')));
   const id = a.workId || String(a.url || '').split('/w/')[1] || '';
-  const flag = a.source === 'redeem' ? '自荐' : '广告';
+  const flag = a.source === 'redeem' ? '自荐' : (a.badge || '广告');
   const tag = internal ? 'div' : 'a';
   const href = internal ? '' : ` href="${escapeHtml(a.url)}" target="_blank" rel="noopener nofollow sponsored"`;
   return `<${tag} class="ad-line${internal ? '' : ' promo-ext'}"${href}
@@ -1578,8 +1567,9 @@ function renderAdSlot(el, slot, opts = {}) {
   });
   // 详情位：正在浏览的作品不给自己打广告（推荐恰好推广的就是当前作品时排除）
   if (slot === 'detail' && state.currentWork && state.currentWork.id) {
-    const curUrl = '/w/' + encodeURIComponent(state.currentWork.id);
-    list = list.filter(a => a.url !== curUrl);
+    // 2026-12-10：作品可能有固定链接，后台配的推广单两种写法都认，别把当前作品推给自己
+    const curUrls = ['/w/' + encodeURIComponent(state.currentWork.id), workPath(state.currentWork)];
+    list = list.filter(a => !curUrls.includes(String(a.url || '')));
   }
   // 2026-11-22 站长「后台配几条就摆几条」：本机 × 过（不想看）/ 点击包点过的记录会把池子
   // 削到配置条数以下（重度访客一天就能把一个位子的单全藏一遍），右栏就少一条、像坏了。
@@ -1712,17 +1702,26 @@ function renderAdSlot(el, slot, opts = {}) {
       node.addEventListener('click', () => adTrack(node.dataset.ad, 'click'));
     }
   } else if (slot === 'footer-badge') {
-    // 页脚友链区徽章位（2026-12-01）：和新趣集 / CakeGrowth 两枚固定徽章同排的小卡。
-    // 复用 adHtml（曝光/点击/关闭/author 署名全套都在里面，不另写一套免得漏计费事件）；
-    // 多位投放每次随机一条，跟右栏位同口径。空池整块隐藏——页脚人人可见，不摆「此位待售」。
-    const a = myAdPreview(slot, list) || weightedPick(list);
-    if (!a) {
+    // 页脚友链区徽章位（2026-12-01）：和新趣集 / CakeGrowth 等固定徽章同排的小卡。
+    // 2026-12-09 站长纠正：这里是「固定并列展示」，不是轮展——页脚那几枚本身就是常驻的，
+    // 作者徽章随机只出一条会显得一闪就没。改成几位作者就并几枚。
+    // 2026-12-09 站长：页脚固定徽章只有 3 枚（新趣集 / Product Hunt / CakeGrowth），
+    // 广告位摆 5 枚会盖过主人，也把页脚撑到第三行；收紧到 3 枚，第二行刚好对齐三枚。
+    // 注意 maxActive 不是这个上限——那是「同一用户全站同时在投」的闸，别拿它当库存。
+    // 复用 adHtml（曝光/点击/关闭/署名全套都在里面），每枚各自独立计曝光，不另写一套。
+    const FB_BADGE_MAX = 3;
+    const preview = myAdPreview(slot, list);
+    // 刚投完的那条排最前，作者一眼能看到自己；其余保持服务端给的权重顺序
+    const shown = (preview ? [preview].concat(list.filter(a => a.id !== preview.id)) : list).slice(0, FB_BADGE_MAX);
+    if (!shown.length) {
       el.innerHTML = '';
       el.style.display = 'none';
       return;
     }
-    el.style.display = '';
-    el.innerHTML = `<div class="fb-badge-wrap">${adHtml(a, { compact: true, footerIcon: true })}</div>`;
+    // 注意：这个位在 style.css 里默认 display:none，这里必须显式给 flex——
+    // 早先写的是 ''（清空 inline），会落回 CSS 的 none，等于整块不显示。
+    el.style.display = 'flex';
+    el.innerHTML = shown.map(a => `<div class="fb-badge-wrap">${adHtml(a, { compact: true, footerIcon: true })}</div>`).join('');
     markTruncAds(el);
   } else if (slot === 'footer' && list.every(a => a.kind === 'text')) {
     // 页脚：纯文字广告一行并排，最多 3 格；没卖满时不再补「招租」占位（见 AD_RENT_CARD 口径），
@@ -1843,7 +1842,8 @@ function promoCardHtml(a, opts) {
     let html = isRowView() ? listHtml(a.work) : cardHtml(a.work, {});
     // 11-18 恢复角标：自荐位虽伪装成正常作品（可赞可藏可点详情），但要一眼看出它是推荐位，
     // 否则第一格会被误当成「最新第一条」。后台投单（source=admin）标「广告」，别混写。
-    const flag = a.source === 'redeem' ? '自荐' : '广告';
+    // 2026-12-10 运营广告角标走后台可配 badge，留空回落「广告」；自荐仍固定「自荐」。
+    const flag = a.source === 'redeem' ? '自荐' : (a.badge || '广告');
     if (!o.noFlag) {
       if (isRowView()) {
         html = html.replace('<div class="row-title">',
@@ -1919,7 +1919,7 @@ function promoCardHtml(a, opts) {
           ${promoAuthor ? `<span class="promo-author">作者 ${escapeHtml(promoAuthor)}</span>` : ''}
           ${o.noJoin ? '' : (a.source === 'redeem'
             ? `<span class="promo-tip promo-join" data-join-promote title="用灯火给自己的作品换个推荐位">我也想推荐自己的作品</span>`
-            : `<span class="promo-tip">广告</span>`)}
+            : `<span class="promo-tip">${escapeHtml(a.badge || '广告')}</span>`)}
           <span class="promo-go">${a.extUrl ? '打开链接 ↗' : '看看 →'}</span>
         </div>
       </div>
@@ -2145,7 +2145,13 @@ function mountListPromo() {
   wrap.innerHTML = promoCardHtml(ad);
   wirePromoClick(wrap.firstElementChild);
   const first = gallery.querySelector('.card, .work-row');
+  // 2026-12-10：首页 gallery 首位常驻一格 AdSense 广告卡（.ad-cell），列表重绘时它原地不动。
+  // 自荐卡要插到它前面，顺序才是「自荐 → 广告 → 作品」；挪 wrap 是新建的 div，不碰广告节点。
+  // 置顶作品优先的老规矩不动：真有置顶时仍排在它后面（那一位站长手动顶的，比自荐位硬）。
+  const adCell = gallery.firstElementChild && gallery.firstElementChild.classList.contains('ad-cell')
+    ? gallery.firstElementChild : null;
   if (first && first.querySelector('.pin-badge') && first.nextSibling) gallery.insertBefore(wrap, first.nextSibling);
+  else if (adCell) gallery.insertBefore(wrap, adCell);
   else if (first) gallery.insertBefore(wrap, first);
   else gallery.appendChild(wrap);
   observeAds(wrap);   // 真正曝光埋点：卡滚进视野才算一次，同一次浏览只报一次
@@ -2222,28 +2228,102 @@ function wanderPromoPool() {
   return pool;
 }
 
+// ---------- 随便逛逛「坑位」（2026-12-11，站长定）----------
+// 规则：每 5 行（PC 6 列≈30 张、手机 2 列≈10 张，按当前网格列数折算）算一组坑位槽：
+//   · 最多 3 张「在投作品」卡：额外插入，走 promoCardHtml + adTrack 曝光计费（作者花钱投的，
+//     这里露出按曝光扣它的投放额度，不白送）；同一作品本批已有就不重复插，避免一张脸出现两次。
+//   · 本组自动挑 1 件「注册有佣金」（CPA/mixed）、1 件「下单才有佣金」（CPS）挂角标：
+//     只给当批已有的作品挂标，不额外插卡、不占位——最公平，普通作品曝光一点不减。
+//   · 素材不足不硬凑（当前全站在投很少）：缺的坑位直接由普通作品补位，绝不为了凑数重复推同一条。
+// 三类作品在服务端取卡时另有权重加成（CPA×3 / 在投×2 / CPS×1），这里的角标是「保底露出 + 标识」，
+// 两者叠加不影响概率公平（仍是加权随机，不是硬占位）。
+const WANDER_PIT_PROMO_MAX = 3;     // 每组最多几张在投卡
+const WANDER_PIT_ROWS = 5;          // 每几行算一组坑位
+
+// 给当批作品挂「合作」角标（CPA/CPS 都是本站参与推广的联盟产品，对外统一叫「合作」，
+// 不暴露「注册有佣金/下单有佣金」这种内部结算口径）：只在网格封面或列表行标题插一枚小标。
+// type 仍区分 cpa/cps 仅用于选中逻辑，显示文案统一——对外说法与站内 partner 链接保持一致。
+function wanderPitBadge(html, type, isRow) {
+  const badge = `<span class="wander-pit-flag${type === 'cps' ? ' is-cps' : ''}" title="本站推广合作产品">合作</span>`;
+  // 卡片可能已经挂了「新/重温」或自荐角标，都往 card-img-wrap / row-title 后插，兼容并存。
+  // 封面容器带可选 style（--lqip 占位色）时必须按「开标签整体」匹配：
+  // 写成死字符串 '<div class="card-img-wrap">' 在有 LQIP 的卡上会失配，角标静默不出现
+  //（2026-12-11 冒烟实测：40 张里大部分带 LQIP，一枚「合作」都没挂上）。
+  if (isRow) return html.replace(/(<div class="row-title"[^>]*>)/, m => `${m}${badge}`);
+  return html.replace(/(<div class="card-img-wrap"[^>]*>)/, m => `${m}${badge}`);
+}
+
+// 组装本批 HTML：按「每组 gap 件作品」分块处理——
+//   ① 组内第一件 CPA、第一件 CPS 挂「合作」角标（只挂标、不新增卡，普通作品零挤占）；
+//   ② 组内均匀分散插入最多 WANDER_PIT_PROMO_MAX 张在投卡（额外追加，走 adTrack 计费）。
+// 分散而非堆在组尾：堆一起会像一串广告带，实测观感差、也违背「每隔5行挑几个位置」的本意。
 function buildWanderBatchHtml(works, allowPromos) {
+  const isRow = isRowView();
   const items = works.map(wanderCardHtml);
-  if (!allowPromos) return items.join('');
-  const pool = wanderPromoPool();
-  if (!pool.length || !items.length) return items.join('');
-  const used = new Set();
-  const slots = [];
-  const n = Math.min(WANDER_PROMO_PER_BATCH, pool.length);
-  for (let i = 0; i < n; i++) {
-    let cand = null;
-    for (const a of pool) {
-      if (!used.has(a.id) && !wanderInsertedPromoIds.has(a.id)) { cand = a; break; }
+  if (!items.length) return '';
+  // 「每隔 5 行」按 PC 网格 6 列×5 行≈30 张折算；手机列表一行一张，同样按 30 张分组，
+  // 否则在投卡密度会爆到 60%，与「稀疏露出」的本意相反。
+  const cols = isRow ? 6 : Math.max(1, galleryCols());
+  const gap = Math.max(WANDER_PIT_ROWS, cols * WANDER_PIT_ROWS);   // 一组坑位覆盖的作品张数（约30）
+
+  // 在投素材队列：本批没出现、本页会话没插过的自荐位，按作品 key 去重
+  const batchIds = new Set(works.map(w => w.id));
+  const promoQueue = [];
+  if (allowPromos && typeof wanderPromoPool === 'function') {
+    const seen = new Set();
+    for (const a of wanderPromoPool()) {
+      if (a.workId && batchIds.has(a.workId)) continue;
+      const key = promoWorkKey(a) || a.id;
+      if (!key || seen.has(key) || wanderInsertedPromoWorkIds.has(key)) continue;
+      seen.add(key);
+      promoQueue.push(a);
+      if (promoQueue.length >= 12) break;   // 够两组用即可，别一次备太多
     }
-    if (!cand) break;
-    used.add(cand.id);
-    const idx = Math.floor(Math.random() * (items.length + 1));   // 本批作品里随机一个位置
-    slots.push({ idx, html: promoCardHtml(cand) });
   }
-  // 从靠后的位置往前插，保证前面索引不偏移
-  slots.sort((a, b) => b.idx - a.idx);
-  for (const s of slots) items.splice(s.idx, 0, s.html);
-  return items.join('');
+
+  const out = [];
+  let pqi = 0;
+  for (let gStart = 0; gStart < items.length; gStart += gap) {
+    const gEnd = Math.min(items.length, gStart + gap);
+    // ① 组内挂角标（在作品入 out 前先改 items 对应格）
+    let cpaDone = false, cpsDone = false;
+    for (let j = gStart; j < gEnd; j++) {
+      const w = works[j];
+      if (!w || !w.commissionType) continue;
+      const isCpa = w.commissionType === 'CPA' || w.commissionType === 'mixed';
+      const isCps = w.commissionType === 'CPS';
+      if (isCpa && !cpaDone) { items[j] = wanderPitBadge(items[j], 'cpa', isRow); cpaDone = true; }
+      else if (isCps && !cpsDone) { items[j] = wanderPitBadge(items[j], 'cps', isRow); cpsDone = true; }
+      if (cpaDone && cpsDone) break;
+    }
+    // ② 本组要插几张在投卡 + 分散到组内哪些作品之后
+    const wantPromo = Math.min(WANDER_PIT_PROMO_MAX, promoQueue.length - pqi);
+    const groupLen = gEnd - gStart;
+    // 计算插入点（相对组内偏移，升序）：均匀铺开，避免都挨在一起
+    const insertAfter = [];
+    if (wantPromo > 0 && groupLen > 0) {
+      for (let k = 1; k <= wantPromo; k++) {
+        insertAfter.push(Math.floor((groupLen * k) / (wantPromo + 1)));   // 组内第 n 件作品之后
+      }
+    }
+    let ii = 0;
+    for (let j = gStart; j < gEnd; j++) {
+      out.push(items[j]);
+      const rel = j - gStart + 1;   // 已铺到组内第几件（1-based）
+      while (ii < insertAfter.length && rel === insertAfter[ii] && pqi < promoQueue.length) {
+        out.push(promoCardHtml(promoQueue[pqi]));
+        pqi++;
+        ii++;
+      }
+    }
+    // 组尾把没插完的补上（组太短、插入点落在末尾之外时兜底，别丢卡）
+    while (ii < insertAfter.length && pqi < promoQueue.length) {
+      out.push(promoCardHtml(promoQueue[pqi]));
+      pqi++;
+      ii++;
+    }
+  }
+  return out.join('');
 }
 
 function wireWanderPromo(node, a) {
@@ -2294,7 +2374,7 @@ document.addEventListener('click', e => {
   }
   // 灯火自荐位的「正常作品卡」形态：只记点击埋点，不拦事件、不开详情——
   // 这张卡已经被 bindCardNode 当普通作品绑好了（点开详情 / 点赞 / 收藏 / 分享都走它）。
-  // 扇面里的按钮（点赞/收藏/分享/屏蔽）不算「点进广告」，排除掉免得刷点击额。
+  // 操作区里的按钮（点赞/收藏）不算「点进广告」，排除掉免得刷点击额。
   const native = e.target.closest && e.target.closest('[data-native-promo]');
   if (native && native.dataset.ad && !e.target.closest('.card-actions')) {
     adTrack(native.dataset.ad, 'click');

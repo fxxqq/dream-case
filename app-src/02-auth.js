@@ -4,7 +4,8 @@ function saveMeSnapshot() {
     if (!state.user) { localStorage.removeItem(ME_SNAPSHOT_KEY); return; }
     const u = state.user;
     localStorage.setItem(ME_SNAPSHOT_KEY, JSON.stringify({
-      username: u.username, nickname: u.nickname || '', avatar: u.avatar || '',
+      // 2026-12-10：推广链接只认用户 id；快照不带 id，首绘就会拿登录名顶上（站长发现外链泄露 @账号）
+      id: u.id || '', username: u.username, nickname: u.nickname || '', avatar: u.avatar || '',
       points: u.points || 0, checkin: u.checkin || {},
       unreadNotices: Number(u.unreadNotices || 0),
       passSet: u.passSet !== false,
@@ -20,7 +21,7 @@ function restoreMeSnapshot() {
     const s = JSON.parse(raw);
     if (!s || !s.username) return;
     state.user = {
-      username: s.username, nickname: s.nickname || '', avatar: s.avatar || '',
+      id: s.id || '', username: s.username, nickname: s.nickname || '', avatar: s.avatar || '',
       points: s.points || 0, checkin: s.checkin || {},
       unreadNotices: Number(s.unreadNotices || 0),
       passSet: s.passSet !== false,
@@ -63,6 +64,7 @@ function renderAuthBox() {
           <button class="ud-item" id="statsBtn">${ic('bars', 15)} 作品数据</button>
           <button class="ud-item" id="pointsBtn">${ic('lamp', 15)} 灯光明细<span class="ud-pts">${pts}</span></button>
           <button class="ud-item" id="promoBtn">${ic('promo', 15)} 推荐自己的作品</button>
+          <a class="ud-item" href="/affiliate" data-nav>${ic('gift', 15)} 推广联盟</a>
           <div class="ud-sep"></div>
           <a class="ud-item" href="/settings" data-nav>${ic('gear', 15)} 账号设置</a>
           ${state.user.isAdmin ? `<a class="ud-item" href="/admin" target="_blank" rel="noopener" title="管理后台（新标签页打开）">${ic('shield', 15)} 管理后台</a>` : ''}
@@ -490,6 +492,41 @@ function maybeNudgePassSetup() {
   }, 2300);
 }
 
+// ---------- 每天首次访问自动弹签到框（2026-12-11）----------
+// 站长需求：签到弹窗里给个开关，开了以后每天第一次打开站点自动弹签到框；默认关，不弹。
+// 偏好记本机 localStorage（跟「看视频领灯火」隐藏开关同路子，不占服务端），隐私模式读不到就当关。
+const CK_AUTO_POPUP_KEY = 'dm_ck_auto_popup';
+const CK_AUTO_POPUP_DAY_KEY = 'dm_ck_auto_popup_day';   // 记上次真弹的本地日期，同一天不再弹
+function ckAutoPopupOn() {
+  try { return localStorage.getItem(CK_AUTO_POPUP_KEY) === '1'; } catch { return false; }   // 默认不弹
+}
+function setCkAutoPopupOn(v) {
+  try {
+    if (v) localStorage.setItem(CK_AUTO_POPUP_KEY, '1');
+    else localStorage.removeItem(CK_AUTO_POPUP_KEY);
+  } catch { /* 隐私模式存不了：本次会话内按 checkbox 状态走 */ }
+}
+function localDayStr() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+// 每天首次进站自动弹签到：没登录 / 开关关 / 今天弹过都不弹。
+// 真弹之前先让开其它弹窗（密码引导 2300ms、认领、投稿续填、作品整页），避免叠窗打架。
+// 日期只在真弹那一刻写：被别的弹窗挡住就下次访问再试，仍算「当天首次」。
+function maybeAutoOpenCheckin() {
+  if (!state.user || !ckAutoPopupOn()) return;
+  let last = '';
+  try { last = localStorage.getItem(CK_AUTO_POPUP_DAY_KEY) || ''; } catch { return; }
+  const today = localDayStr();
+  if (last === today) return;
+  setTimeout(() => {
+    if (!state.user || modalStack.length) return;                       // 有别的弹窗开着就不抢
+    if (document.body.classList.contains('on-work')) return;           // 正在看作品整页，别打断
+    try { localStorage.setItem(CK_AUTO_POPUP_DAY_KEY, today); } catch { /* 存不了就本次会话不重复弹 */ }
+    openStats('checkin');
+  }, 3200);
+}
+
 // 「我的」页正开着就重画：移动端登录入口和退出入口都在「我的」页里，
 // 登录/退出后不重画的话页面会一直停在旧视图（登录完还显示「登录造梦橱窗」）
 async function refreshMeViewIfActive() {
@@ -522,6 +559,15 @@ async function afterAuth(data) {
   // 2026-12-02：在 /promote 页点「先登录」成功后，正文还是进页时画的游客引导，
   // 站头变了正文没变；这里按新登录态补画投放面板（函数内部自带游客/登录两种态）。
   if (zmPath() === '/promote') loadRedeemPanel();
+  if (zmPath() === '/lamp-shop') loadLampShop();   // 灯火小铺：登录态变了要重画（游客引导 ↔ 商品卡）
+  if (zmPath() === '/affiliate') renderAffiliatePage();
+  // 2026-12-11：标签条候选池按账号取（following / dismissed 都在里面），换了身份必须作废重画；
+  // 不作废的话游客态那批「+ 关注」会挂到登录后，刚关注完的标签又在条上出现一次。
+  try {
+    if (typeof resetWtagCache === 'function') resetWtagCache();
+    if (typeof syncHomeWtagStrip === 'function') syncHomeWtagStrip();
+    if (typeof mountDiscWtagStrip === 'function') mountDiscWtagStrip();
+  } catch { /* 标签条非关键路径，失败不影响登录 */ }
   hideModal(authModal);
   const gnb = $('guestNoticeBar'); if (gnb) gnb.hidden = true;   // 登录后走铃铛，收起游客公告条
   showToast(data.invited
@@ -595,6 +641,14 @@ async function doLogout() {
   renderAuthBox();
   // 2026-12-02：在 /promote 页退出后正文也得退回游客态，别留着上一账号的算价卡和作品列表
   if (zmPath() === '/promote') loadRedeemPanel();
+  if (zmPath() === '/lamp-shop') loadLampShop();   // 灯火小铺：登录态变了要重画（游客引导 ↔ 商品卡）
+  if (zmPath() === '/affiliate') renderAffiliatePage();
+  // 2026-12-11：退出后标签条要退回游客口径（无关注 / 无 × 记录），同上，作废候选池再重画。
+  try {
+    if (typeof resetWtagCache === 'function') resetWtagCache();
+    if (typeof syncHomeWtagStrip === 'function') syncHomeWtagStrip();
+    if (typeof mountDiscWtagStrip === 'function') mountDiscWtagStrip();
+  } catch { /* 标签条非关键路径，失败不影响退出 */ }
   saveMeSnapshot();   // 退出即清快照，下次刷新首绘直接是「登录 / 注册」
   refreshDraftHint(); // 草稿挂在账号上，退出后角标必须收掉（否则下一个人会看到别人的份数）
   showToast('已退出登录');
@@ -683,10 +737,13 @@ async function loadMe() {
   if (state.user && state.user.arrive && state.user.arrive.given) {
     showToast(`欢迎回来，今天到访 +${state.user.arrive.points || 2} 盏灯火`, 3600, 'ok');
   }
+  // 每天首次访问自动弹签到框（开关默认关，开了才弹）；自己会避开其它弹窗和作品整页
+  maybeAutoOpenCheckin();
   // 刷新页面 / OAuth 回跳建立的登录态同样要引导：临时号主动弹一次「账号与密码」
   maybeNudgePassSetup();
   // 直接打开 /tasks 时 route() 跑在登录态之前（先画了游客态），接口回来后补画一次
   if (zmPath() === '/tasks') renderTasksPage();
+  if (zmPath() === '/affiliate') renderAffiliatePage();
 }
 
 // 第三方登录入口是否显示：服务端配置了 clientId/secret 才亮出来，
@@ -737,13 +794,13 @@ const NOTICE_TABS = [
 const NOTICE_CAT_OF_KIND = {
   promo: 'promo', ad: 'ad', points: 'points',
   announce: 'system', system: 'system', tag: 'system',
-  'bar-reply': 'msg', 'dm-user': 'msg', 'follow-new': 'msg'
+  'bar-reply': 'msg', 'dm-user': 'msg', 'follow-new': 'msg', 'tag-new': 'msg'
 };
 // 「消息」这一栏里其实混着几个场子：作品评论 / 提问、站长私信、意见反馈、酒馆回应。
 // 只有酒馆需要单独点明出处——它不是「我的作品有人说话」，点进去也不在作品详情。
 // 不给它开第七栏：480px 的弹窗塞 6 个两字标签已经到底了，手机端连图标都让位了；
 // 一枚小标签足够，未读照样计入「消息」。
-const NOTICE_KIND_TAG = { 'bar-reply': { name: '酒馆', cls: 'bar' }, 'dm-user': { name: '私信', cls: 'msg' }, 'follow-new': { name: '关注', cls: 'follow' } };
+const NOTICE_KIND_TAG = { 'bar-reply': { name: '酒馆', cls: 'bar' }, 'dm-user': { name: '私信', cls: 'msg' }, 'follow-new': { name: '关注', cls: 'follow' }, 'tag-new': { name: '标签', cls: 'tagnew' } };
 function noticeCatOf(n) {
   return (n && n.cat) || NOTICE_CAT_OF_KIND[(n && n.kind) || ''] || 'msg';
 }
@@ -978,6 +1035,10 @@ function renderNoticeList() {
       </div>
       <div class="notice-text">${escapeHtml(n.text || '')}</div>
       ${hasThread ? `<button type="button" class="notice-reply-btn" data-reply="${escapeHtml(n.threadId)}">${n.kind === 'dm' ? '查看对话' : '回复'}</button>` : ''}
+      ${n.kind === 'tag-new' ? `<div class="notice-tag-acts">
+        <button type="button" class="nta-btn" data-tagmute="${escapeHtml(n.tagKey || '')}" title="只设置这个标签的上新提醒，不影响关注">上新提醒设置</button>
+        <button type="button" class="nta-btn" data-tagall title="一次设置所有标签的提醒">所有标签通知设置</button>
+      </div>` : ''}
     </div>`;
   }).join('');
   // 私信合成条目：点开就是那段对话（不是作品详情），关消息面板顺手把这一栏结算成已读
@@ -1027,6 +1088,14 @@ function renderNoticeList() {
   });
   box.querySelectorAll('.notice-reply-btn').forEach(btn => {
     btn.onclick = e => { e.stopPropagation(); openNoticeReply(btn.dataset.reply); };
+  });
+  // 标签上新通知的两个退订入口：按用户口径「跳到设置页」，由设置页的「标签通知」承载开关
+  box.querySelectorAll('.notice-tag-acts .nta-btn').forEach(btn => {
+    btn.onclick = e => {
+      e.stopPropagation();
+      closeNoticePanel();
+      navigate('/settings?tagNotify=' + (btn.hasAttribute('data-tagall') ? 'all' : encodeURIComponent(btn.dataset.tagmute || '')));
+    };
   });
   bindNoticeMutedBanner(box);
 }
@@ -1287,6 +1356,7 @@ function dmRenderList() {
       ${avaHtml(p.name || p.username, p.avatar, 'dm-ava', false, p.id || p.username)}
       <span class="dm-item-main">
         <span class="dm-item-top"><b>${escapeHtml(dmPeerName(p))}</b><i>${fmtNoticeTime(t.lastAt)}</i></span>
+        ${t.workContext && t.workContext.title ? `<span class="dm-item-work">关于《${escapeHtml(t.workContext.title)}》</span>` : ''}
         <span class="dm-item-sub">${escapeHtml(t.lastText || '')}</span>
       </span>
       ${t.unread ? `<span class="dm-badge">${t.unread > 99 ? '99+' : t.unread}</span>` : ''}
@@ -1324,9 +1394,11 @@ function dmRenderChat(scrollToEnd) {
   const peer = dmCurrent.peer || {};
   paintAvatar($('dmPeerAvatar'), dmPeerName(peer), peer.avatar);
   $('dmPeerName').textContent = dmPeerName(peer);
-  $('dmPeerSub').textContent = dmCurrent.blockedByMe ? '已屏蔽对方'
+  const dmStatus = dmCurrent.blockedByMe ? '已屏蔽对方'
     : (dmCurrent.blockedMe ? '对方已屏蔽你'
       : (dmCurrent.closed ? '对话已关闭' : (dmCurrent.muted ? '消息免打扰' : '')));
+  const dmWork = dmCurrent.workContext && dmCurrent.workContext.title ? `关于《${dmCurrent.workContext.title}》` : '';
+  $('dmPeerSub').textContent = [dmWork, dmStatus].filter(Boolean).join(' · ');
   const msgs = Array.isArray(dmCurrent.messages) ? dmCurrent.messages : [];
   box.innerHTML = msgs.length ? msgs.map(m => `
     <div class="dm-msg${m.mine ? ' is-mine' : ''}" data-mid="${escapeHtml(m.id || '')}">
@@ -1530,8 +1602,8 @@ async function openDmThread(id) {
   }
 }
 
-// 从作者主页 / 作品页进来：ref 可以是用户 id、账号名或个性地址
-async function openDmWith(ref, name) {
+// 从作者主页 / 作品页进来：ref 可以是用户 id、账号名或个性地址；workId 用来保留作品语境
+async function openDmWith(ref, name, workId) {
   if (!state.user) { openAuth('login'); return; }
   if (!state.user.dmBeta) { showToast('私信暂时关闭了，过阵子再来'); return; }
   if (!ref) { showToast('这位作者还没有绑定账号，收不到私信', undefined, 'err'); return; }
@@ -1541,7 +1613,7 @@ async function openDmWith(ref, name) {
   $('dmPeerName').textContent = name || '私信';
   $('dmThread').innerHTML = '<div class="dm-loading">正在打开…</div>';
   try {
-    const r = await fetch('/api/dm/with/' + encodeURIComponent(ref), { cache: 'no-store' });
+    const r = await fetch('/api/dm/with/' + encodeURIComponent(ref) + (workId ? '?workId=' + encodeURIComponent(workId) : ''), { cache: 'no-store' });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.error || '打不开私信');
     dmCurrent = { ...d, threadId: d.threadId || null };
@@ -1581,7 +1653,8 @@ async function sendDm() {
   try {
     const payload = dmCurrent.threadId
       ? { threadId: dmCurrent.threadId, text }
-      : { to: dmCurrent.peer && dmCurrent.peer.id, text };
+      : { to: dmCurrent.peer && dmCurrent.peer.id, text,
+          workId: dmCurrent.workContext && dmCurrent.workContext.id ? dmCurrent.workContext.id : '' };
     const r = await fetch('/api/dm/send', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
@@ -1591,6 +1664,7 @@ async function sendDm() {
     dmCurrent.threadId = d.threadId;
     dmCurrent.messages = (dmCurrent.messages || []).concat(d.message);
     if (d.peer) dmCurrent.peer = d.peer;
+    if (d.workContext) dmCurrent.workContext = d.workContext;
     input.value = '';
     dmRenderChat(true);
     await loadDmThreads(true);

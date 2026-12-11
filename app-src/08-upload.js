@@ -792,6 +792,8 @@ function setupUploadForm() {
   let draftId = null;      // 正在编辑的草稿 id（null = 还没建）
   let coverUrl = '';       // 服务端已有的封面（草稿续填或刚才保存上来的）
   let qrUrl = '';          // 服务端已有的二维码
+  let favUrl = '';         // 服务端已有的作品图标（favicon，选填）
+  let favCleared = false;  // 编辑模式：图标被删除（提交时真正删服务器上的那张）
   let draftTimer = null;   // 输入防抖
   let draftBusy = false;   // 串行化：同一时刻只跑一个保存请求
   let draftAgain = false;  // 保存期间又有改动 → 完事再来一次
@@ -800,7 +802,8 @@ function setupUploadForm() {
   // ---- 粘贴上传 ----
   function setPasteTarget(t) {
     pasteTarget = t;
-    document.querySelectorAll('.upload-dropzone[data-paste]').forEach(el => {
+    // 图标区的抓取按钮和预览图也算粘贴目标，不能只认 .upload-dropzone
+    document.querySelectorAll('[data-paste]').forEach(el => {
       el.classList.toggle('paste-active', el.dataset.paste === t);
     });
   }
@@ -837,6 +840,12 @@ function setupUploadForm() {
     if (target === 'qrcode') {
       if (!setFileInput(form.qrcode, file)) { showToast('这张图没粘进来，请点上传按钮选图', undefined, 'err'); return; }
       showToast('已粘贴小程序码', undefined, 'ok');
+      return;
+    }
+    // 作品图标（favicon）：塞进 form.favicon，预览由它的 change 处理器接管
+    if (target === 'favicon') {
+      if (!form.favicon || !setFileInput(form.favicon, file)) { showToast('这张图没粘进来，请点上传按钮选图', undefined, 'err'); return; }
+      showToast('已粘贴作品图标', undefined, 'ok');
       return;
     }
     if (galleryItems.length >= MAX_GALLERY_ITEMS) { showToast(`作品图片最多 ${MAX_GALLERY_ITEMS} 张`, undefined, 'err'); return; }
@@ -1226,6 +1235,138 @@ function setupUploadForm() {
     openImgZoom($('qrPreviewImg').getAttribute('src'), '二维码预览');
   };
 
+  // 作品图标（选填）：清空 / 点图放大
+  if ($('favClear')) $('favClear').onclick = e => {
+    e.preventDefault();
+    form.favicon.value = '';
+    favUrl = '';
+    $('favPreviewImg').removeAttribute('src');
+    $('favPreviewBox').style.display = 'none';
+    favCleared = true;   // 编辑模式下：提交时真正删除服务器上的图标
+    if ($('favFetchStatus')) { $('favFetchStatus').textContent = ''; $('favFetchStatus').className = 'form-hint fav-fetch-status'; }
+    showToast('已删除作品图标', undefined, 'ok');
+    scheduleDraftSave(300);
+  };
+  if ($('favPreviewImg')) $('favPreviewImg').onclick = e => {
+    e.preventDefault();
+    const src = $('favPreviewImg').getAttribute('src');
+    if (src) openImgZoom(src, '图标预览');
+  };
+
+  // 作品图标：从「网站地址 / 官网」抓 favicon，App Store 链接则抓应用图标。
+  // 浏览器不能跨域读任意站点 HTML，所以网站图标走带 CORS 的图标服务；App Store 走苹果官方 Lookup。
+  // 抓到的图统一压成 256 PNG 塞回 form.favicon，后面预览/草稿/提交链路一点不动。
+  const favFetchBtn = $('favFetch');
+  const favFetchStatus = $('favFetchStatus');
+  if (favFetchBtn && form.favicon) {
+    const setFavStatus = (msg, kind) => {
+      if (!favFetchStatus) return;
+      favFetchStatus.textContent = msg || '';
+      favFetchStatus.classList.toggle('is-err', kind === 'err');
+      favFetchStatus.classList.toggle('is-ok', kind === 'ok');
+    };
+    const fetchWithTimeout = (url, ms, options) => {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), ms);
+      const init = Object.assign({}, options || {}, { signal: ctrl.signal });
+      // 不用 Promise.finally：老一点的移动内核也能跑
+      return fetch(url, init).then(
+        r => { clearTimeout(timer); return r; },
+        e => { clearTimeout(timer); throw e; }
+      );
+    };
+    const parseIconSource = raw => {
+      const s = String(raw || '').trim();
+      if (!s) throw new Error('先填上面的「网站地址」或「官网」，再点抓取');
+      let u;
+      try { u = new URL(/^https?:\/\//i.test(s) ? s : 'https://' + s); }
+      catch (_) { throw new Error('链接不对，检查一下再抓'); }
+      if (!/^https?:$/.test(u.protocol)) throw new Error('只支持 http / https 链接');
+      if (!u.hostname || !/^[a-z0-9.-]+$/i.test(u.hostname)) throw new Error('链接里的域名不对，检查一下');
+      // apps.apple.com/<国家>/app/<名字>/id数字，以及 itunes.apple.com/<国家>/app/id数字
+      const m = String(u.href).match(/^https?:\/\/(?:apps|itunes)\.apple\.com\/([a-z]{2})\/(?:app\/)?(?:[^/]+\/)?id(\d{6,12})(?:[/?#].*)?$/i);
+      return m
+        ? { kind: 'app', id: m[2], country: m[1].toLowerCase(), label: 'App Store' }
+        : { kind: 'web', host: u.hostname, label: u.hostname };
+    };
+    const appIconUrl = async src => {
+      const api = 'https://itunes.apple.com/lookup?id=' + encodeURIComponent(src.id)
+        + '&country=' + encodeURIComponent(src.country);
+      const r = await fetchWithTimeout(api, 12000, { headers: { Accept: 'application/json' } });
+      if (!r.ok) throw new Error('App Store 暂时没回应，稍后再试');
+      const j = await r.json().catch(() => ({}));
+      const app = j && Array.isArray(j.results) && j.results[0];
+      if (!app) throw new Error('没查到这个 App，链接对吗？');
+      const art = String(app.artworkUrl512 || app.artworkUrl100 || '');
+      if (!art) throw new Error('这个 App 没提供图标，请手动上传');
+      // Lookup 偶尔只给 100×100，换成 512 的同一张图，别让首页小方块糊掉
+      return { url: art.replace(/\/100x100bb\.(jpg|png)$/i, '/512x512bb.$1'), label: app.trackName || src.label };
+    };
+    const fileFromImageUrl = async url => {
+      const r = await fetchWithTimeout(url, 15000);
+      if (!r.ok) throw new Error('图标没下载下来（' + r.status + '）');
+      const blob = await r.blob();
+      if (!blob || !/^image\//.test(blob.type || '')) throw new Error('抓回来的不是图片，请手动上传');
+      const objectUrl = URL.createObjectURL(blob);
+      try {
+        const img = new Image();
+        await new Promise((resolve, reject) => {
+          img.onload = resolve;
+          img.onerror = () => reject(new Error('图标读不出来，请手动上传'));
+          img.src = objectUrl;
+        });
+        if (img.naturalWidth < 16 || img.naturalHeight < 16) throw new Error('抓到的图标太小，请手动上传');
+        const size = 256;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        ctx.imageSmoothingEnabled = true;
+        if ('imageSmoothingQuality' in ctx) ctx.imageSmoothingQuality = 'high';
+        const scale = Math.min(size / img.naturalWidth, size / img.naturalHeight);
+        const w = img.naturalWidth * scale;
+        const h = img.naturalHeight * scale;
+        ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+        const png = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+        if (!png) throw new Error('图标转换失败，请手动上传');
+        return new File([png], 'favicon.png', { type: 'image/png' });
+      } finally {
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
+    favFetchBtn.addEventListener('click', async () => {
+      setPasteTarget('favicon');   // 抓完紧接着按 Ctrl+V 就落到图标区，别被全局重置回图片列表
+      // 链接框是按作品形态动态渲染的（input[data-ltype]），不是固定的 form.url；
+      // 优先 Web，再取任意一个平台链接，最后才回落到「官网」。
+      const webLink = document.querySelector('#linkInputs input[data-ltype="Web"]');
+      const anyLink = document.querySelector('#linkInputs input[data-ltype]');
+      const raw = [webLink && webLink.value, anyLink && anyLink.value, form.site && form.site.value]
+        .map(v => String(v || '').trim()).find(Boolean);
+      let src;
+      try { src = parseIconSource(raw); }
+      catch (e) { setFavStatus(e.message, 'err'); showToast(e.message, undefined, 'err'); return; }
+      favFetchBtn.disabled = true;
+      setFavStatus('正在从 ' + src.label + ' 抓取图标…');
+      try {
+        const picked = src.kind === 'app'
+          ? await appIconUrl(src)
+          : { url: 'https://icon.horse/icon/' + encodeURIComponent(src.host), label: src.label };
+        const file = await fileFromImageUrl(picked.url);
+        if (!setFileInput(form.favicon, file)) throw new Error('图标没能填进表单，请手动上传');
+        favCleared = false;
+        scheduleDraftSave(300);
+        setFavStatus('已抓取「' + picked.label + '」的图标；不满意可删掉重抓', 'ok');
+        showToast('作品图标已抓取', undefined, 'ok');
+      } catch (e) {
+        const msg = (e && e.message) ? e.message : '没抓到图标，请手动上传';
+        setFavStatus(msg, 'err');
+        showToast(msg, undefined, 'err');
+      } finally {
+        favFetchBtn.disabled = false;
+      }
+    });
+  }
+
   // 投稿承诺两套文案：新投稿完整承诺（服务端记 agreeAt），编辑轻量重申（服务端记 agreeAtEdited）
   const AGREE_LABEL_NEW = '我已阅读并同意 <a href="/rules" target="_blank" rel="noopener">《作品规范》</a>，不放置个人微信、公众号、收款码、外链下载码等违规入口；确认这是本人创作或已获作者授权代发，截图与文字不侵犯他人著作权';
   const AGREE_LABEL_EDIT = '继续遵守 <a href="/rules" target="_blank" rel="noopener">《作品规范》</a>，本次修改后的内容由我负责';
@@ -1256,9 +1397,10 @@ function setupUploadForm() {
     clearTimeout(draftTimer);
     draftAgain = false;
     $('modalTitle').textContent = '提交作品';
-    // 审核规则不在表单顶部唠叨，留到点「提交」时的选择弹窗里再说
-    $('formHint').textContent = state.user ? `作者：${state.user.nickname || state.user.username}` : '';
-    $('formHint').style.display = state.user ? 'block' : 'none';
+    // 2026-12-11 站长要求：新投稿表单顶部不再展示作者署名，避免一进来就在最显眼处顶着昵称。
+    // 编辑态由 openUploadEdit 单独写入「修改后立即生效」提示，不受这里影响。
+    $('formHint').textContent = '';
+    $('formHint').style.display = 'none';
     // 换回新投稿 / 别人的作品：把站长编辑专用的暗号条收起来，别残留上一件的明文
     const accbReset = $('adminClaimCodeBar');
     if (accbReset) accbReset.style.display = 'none';
@@ -1283,6 +1425,11 @@ function setupUploadForm() {
     kwSig = '';
     if (kwInput) kwInput.value = '';
     $('qrPreviewBox').style.display = 'none';
+    // 作品图标（选填）也归零：预览收起、状态复位，别把上一件的图标带进新投稿
+    if ($('favPreviewBox')) { $('favPreviewImg').removeAttribute('src'); $('favPreviewBox').style.display = 'none'; }
+    favUrl = '';
+    favCleared = false;
+    if ($('favFetchStatus')) { $('favFetchStatus').textContent = ''; $('favFetchStatus').className = 'form-hint fav-fetch-status'; }
     hideQrTip();   // 换作品/清空表单时把上一张码的体检结论一起收掉
     $('submitBtn').textContent = '提交';
     galleryItems.forEach(it => { if (it.kind === 'new') URL.revokeObjectURL(it.src); });
@@ -1543,6 +1690,12 @@ function setupUploadForm() {
       // 删掉的码也要告诉服务端：草稿里存的是上一次自动上传的那张图，不显式删就一直留着，
       // 下一次自动存草稿服务端还会把旧地址回传回来 —— 用户看到的就是「码删不掉」。
       else if (qrCleared && draftId) fd.set('removeQrcode', '1');
+      // 作品图标（选填）：选了就随草稿上传，删了就告诉服务端清掉，同一套口径
+      const favFile = form.favicon && form.favicon.files[0];
+      if (favFile && favFile.type && favFile.type.startsWith('image/')) {
+        const fav = await resizeImage(favFile, 256, 0.92, 'image/png');   // 图标留透明底，统一出 PNG
+        fd.set('favicon', fav || favFile, fav ? 'favicon.png' : (favFile.name || 'favicon.png'));
+      } else if (favCleared && draftId) fd.set('removeFavicon', '1');
 
       const res = await fetch('/api/drafts', { method: 'POST', body: fd });
       const data = await res.json().catch(() => ({}));
@@ -1574,6 +1727,18 @@ function setupUploadForm() {
         } else if (qrCleared) {
           $('qrPreviewImg').removeAttribute('src');
           $('qrPreviewBox').style.display = 'none';
+        }
+      }
+      // 图标回写：本地 File 已变成服务端图，下次保存不用再传；被删掉的就保持空
+      if (data.favicon !== undefined && $('favPreviewBox')) {
+        favUrl = favCleared ? '' : (data.favicon || '');
+        if (favUrl) {
+          form.favicon.value = '';
+          $('favPreviewImg').src = favUrl;
+          $('favPreviewBox').style.display = 'block';
+        } else if (favCleared) {
+          $('favPreviewImg').removeAttribute('src');
+          $('favPreviewBox').style.display = 'none';
         }
       }
       if ((data.image || Array.isArray(data.images)) && galleryItems.some(it => it.kind === 'new')) {
@@ -1637,6 +1802,13 @@ function setupUploadForm() {
     if (qrUrl) {
       $('qrPreviewImg').src = qrUrl;
       $('qrPreviewBox').style.display = 'block';
+    }
+    // 草稿里存过的作品图标（选填）：续填时把它显示出来
+    favUrl = d.favicon || '';
+    favCleared = false;
+    if ($('favPreviewBox')) {
+      if (favUrl) { $('favPreviewImg').src = favUrl; $('favPreviewBox').style.display = 'block'; }
+      else { $('favPreviewImg').removeAttribute('src'); $('favPreviewBox').style.display = 'none'; }
     }
     originalImages = Array.isArray(d.images) ? d.images.slice() : [];
     // 封面跟着第一张图走：把封面拼回列表第 0 位，界面上它仍是「首图」
@@ -1839,6 +2011,13 @@ function setupUploadForm() {
       $('qrPreviewBox').style.display = 'block';
     } else {
       $('qrPreviewBox').style.display = 'none';
+    }
+    // 作品图标（选填）回填：编辑已有作品时把已存的图标显示出来，方便换 / 删
+    favUrl = w.favicon || '';
+    favCleared = false;
+    if ($('favPreviewBox')) {
+      if (favUrl) { $('favPreviewImg').src = favUrl; $('favPreviewBox').style.display = 'block'; }
+      else { $('favPreviewImg').removeAttribute('src'); $('favPreviewBox').style.display = 'none'; }
     }
     showModal(uploadModal);
     // 补全入口：弹窗展开后再把光标送到缺的那一栏（等一拍布局稳定，smooth 滚到中间）
@@ -2417,10 +2596,11 @@ function setupUploadForm() {
   refreshUploadAfterAuth = () => {
     const af = $('authorField');
     if (af) af.style.display = state.user ? 'none' : 'block';
+    // 2026-12-11：新投稿表单顶部的作者署名已去掉，扫码登录这里也别再把它带回来。
     const fh = $('formHint');
     if (fh) {
-      fh.textContent = state.user ? `作者：${state.user.nickname || state.user.username}` : '';
-      fh.style.display = state.user ? 'block' : 'none';
+      fh.textContent = '';
+      fh.style.display = 'none';
     }
     updateCardLivePreview(true);
   };
@@ -2633,6 +2813,14 @@ function setupUploadForm() {
     $('qrPreviewBox').style.display = 'block';
     inspectQr(file);   // 本地体检：这图里到底有没有码
   });
+  // 作品图标（选填）：选了就预览，跟二维码同一套（不做体检，图标不看内容）
+  if (form.favicon) form.favicon.addEventListener('change', e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    favCleared = false;
+    $('favPreviewImg').src = URL.createObjectURL(file);
+    $('favPreviewBox').style.display = 'block';
+  });
   form.images.addEventListener('change', e => {
     for (const f of e.target.files) {
       if (galleryItems.length >= MAX_GALLERY_ITEMS) { showToast(`作品图片最多 ${MAX_GALLERY_ITEMS} 张`, undefined, 'err'); break; }
@@ -2642,7 +2830,7 @@ function setupUploadForm() {
   });
 
   // 鼠标移到某个上传区、或点它一下，即把它设为粘贴目标（触屏没有 hover，靠点击/聚焦）
-  document.querySelectorAll('.upload-dropzone[data-paste]').forEach(dz => {
+  document.querySelectorAll('[data-paste]').forEach(dz => {
     const pick = () => setPasteTarget(dz.dataset.paste);
     dz.addEventListener('mouseenter', pick);
     dz.addEventListener('pointerdown', pick);
@@ -2652,7 +2840,7 @@ function setupUploadForm() {
   // 点在别处（比如去填标题）就把粘贴目标收回作品图片列表：
   // 否则「刚才 hover 过码区」会让之后粘进来的截图默默覆盖二维码
   document.addEventListener('pointerdown', e => {
-    if (e.target && e.target.closest && e.target.closest('.upload-dropzone[data-paste]')) return;
+    if (e.target && e.target.closest && e.target.closest('[data-paste]')) return;
     if (pasteTarget !== 'images') setPasteTarget('images');
   }, true);
 
@@ -2667,6 +2855,49 @@ function setupUploadForm() {
     if (!file) return;
     e.preventDefault();
     applyPastedImage(pasteTarget, file);
+  });
+
+  // 图标区 Ctrl+C：把当前作品图标（本地选的 / 已存服务端的）复制成 PNG 到系统剪贴板。
+  // 只在鼠标停在图标区或焦点在图标区内时接管，别抢走正文里正常的文字复制。
+  let favKeyActive = false;
+  const favField = $('faviconField');
+  if (favField) {
+    favField.addEventListener('mouseenter', () => { favKeyActive = true; });
+    favField.addEventListener('mouseleave', () => { favKeyActive = false; });
+    favField.addEventListener('focusin', () => { favKeyActive = true; });
+    favField.addEventListener('focusout', e => {
+      if (!favField.contains(e.relatedTarget)) favKeyActive = false;
+    });
+  }
+  const favBlobForCopy = async () => {
+    const file = form.favicon && form.favicon.files[0];
+    if (file && /^image\//.test(file.type || '')) return resizeImage(file, 256, 0.92, 'image/png');
+    if (favUrl) {
+      const r = await fetch(favUrl);
+      if (!r.ok) throw new Error('已存的图标取不出来');
+      const blob = await r.blob();
+      const f = new File([blob], 'favicon.png', { type: blob.type || 'image/png' });
+      return resizeImage(f, 256, 0.92, 'image/png');
+    }
+    return null;
+  };
+  document.addEventListener('keydown', async e => {
+    if (!(e.ctrlKey || e.metaKey) || String(e.key || '').toLowerCase() !== 'c') return;
+    if (uploadModal.style.display === 'none') return;
+    const t = e.target;
+    if (t && /^(INPUT|TEXTAREA)$/.test(t.tagName || '')) return;
+    const inField = !!(favField && t && favField.contains && favField.contains(t));
+    if (!favKeyActive && !inField) return;
+    e.preventDefault();
+    try {
+      const png = await favBlobForCopy();
+      if (!png) { showToast('还没有图标可复制', undefined, 'err'); return; }
+      if (!navigator.clipboard || !window.ClipboardItem) throw new Error('当前浏览器不支持复制图片');
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+      showToast('图标已复制，可在图标区按 Ctrl+V 粘贴', undefined, 'ok');
+    } catch (err) {
+      showToast((err && err.message) || '复制图标失败', undefined, 'err');
+    }
   });
 
   // ---- 发布时机弹窗（2026-12-07，Product Hunt 式）----
@@ -2950,8 +3181,15 @@ function setupUploadForm() {
       return;
     }
 
-    // 未登录：先让用户选「注册免审直发」还是「匿名提交等审核」
+    // 2026-12-09 作品必须署名：游客先填作者名，再选「注册免审直发」或「署名提交等审核」。
     if (!state.user && !editId) {
+      const authorInput = form.author;
+      const signature = authorInput ? authorInput.value.trim() : '';
+      if (!signature || /^(匿名|anonymous)$/i.test(signature)) {
+        showToast('请填写作品署名，不能使用「匿名」', undefined, 'err');
+        if (authorInput) { authorInput.focus(); authorInput.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+        return;
+      }
       const choice = await askSubmitChoice();
       if (choice === 'auth') {
         saveDraft();
@@ -3071,6 +3309,11 @@ function setupUploadForm() {
       if (editId || draftId) {
         if (!form.image.files.length) fd.delete('image');
         if (!qrAllowed || !form.qrcode.files.length) fd.delete('qrcode');
+        // 图标（选填）：没选新图就删掉文件字段让服务端沿用；明确删过就带上 removeFavicon
+        if (!form.favicon || !form.favicon.files.length) {
+          fd.delete('favicon');
+          if (favCleared) fd.set('removeFavicon', '1');
+        }
         fd.set('keepExisting', '1');
         if (removedImages.length) fd.set('removedImages', JSON.stringify(removedImages));
         // 二维码被手动删除（且没选新的），或改了形态不再需要二维码
@@ -3094,6 +3337,13 @@ function setupUploadForm() {
         const thumb = await resizeImage(file, 960, 0.82);
         if (main) { fd.set('image', main, 'cover.jpg'); }
         if (thumb) { fd.set('thumb', thumb, 'thumb.jpg'); }
+      }
+
+      // 作品图标（选填）：方图压到 256 足够（首页那排只显示 26px），不传就不影响提交
+      const favFile = form.favicon && form.favicon.files[0];
+      if (favFile && favFile.type && favFile.type.startsWith('image/')) {
+        const fav = await resizeImage(favFile, 256, 0.92, 'image/png');
+        fd.set('favicon', fav || favFile, fav ? 'favicon.png' : (favFile.name || 'favicon.png'));
       }
 
       // 宣传图：按界面顺序逐张压缩后追加（最多 9 张）。
@@ -3145,15 +3395,23 @@ function setupUploadForm() {
       const schedAction = (schedHint && data.id && state.user && !data.anonymous)
         ? { label: '预览作品页', onClick: () => window.open('/w/' + encodeURIComponent(data.id) + '?full=1', '_blank', 'noopener') }
         : null;
-      showToast(
-        schedHint ? schedHint
+      // 关键词回执（2026-12-09）：全新的词要等站长确认。先说清楚「不影响展示、也能被搜到」，
+      // 别让作者以为自己填的词被吞了；被系统归一的（记账工具→记账）也告知一句。
+      const kwPending = Array.isArray(data.keywordsPending) ? data.keywordsPending : [];
+      const kwAliased = Array.isArray(data.keywordsAliased) ? data.keywordsAliased : [];
+      const kwHint = kwPending.length
+        ? ` ${kwPending.length} 个新关键词（${kwPending.slice(0, 2).join('、')}${kwPending.length > 2 ? '…' : ''}）会先请站长看一眼——作品照常展示、也能被搜到。`
+        : kwAliased.length
+          ? ` 已把「${kwAliased[0].from}」归到「${kwAliased[0].to}」。`
+          : '';
+      const baseMsg = schedHint ? schedHint
         : wasEdit
           ? (bonus > 0 ? '修改已保存，开源奖励 +50 盏灯火已到账' : '修改已保存')
-        : data.anonymous ? (data.status === 'approved' ? '提交成功，已通过 AI 初审直接上线' : '已提交，审核通过后上线（注册可免审直发）')
-        : data.needReview ? '提交成功，AI 初审未通过，等待人工审核后展示'
-        : bonus > 0 ? `提交成功，开源奖励 +50 盏灯火已到账 ·${rewardHint}作品页可点「外宣包」做宣传`
-        : `提交成功 ·${rewardHint}作品页可点「外宣包」做宣传`,
-        schedHint ? 8000 : (instantLive ? 4200 : undefined), 'ok', schedAction);
+          : data.anonymous ? (data.status === 'approved' ? '提交成功，已通过 AI 初审直接上线' : '已提交，审核通过后上线（注册可免审直发）')
+            : data.needReview ? '提交成功，AI 初审未通过，等待人工审核后展示'
+              : bonus > 0 ? `提交成功，开源奖励 +50 盏灯火已到账 ·${rewardHint}作品页可点「外宣包」做宣传`
+                : `提交成功 ·${rewardHint}作品页可点「外宣包」做宣传`;
+      showToast(baseMsg + kwHint, schedHint ? 8000 : (instantLive ? 5000 : undefined), 'ok', schedAction);
       if (bonus > 0 || Number(data.uploadRewardInstant) > 0) loadMe();   // 开源 / 首件即时到账后立刻刷新头部灯火数
       // 匿名投稿没有账号可查：直接打开「投稿进度」页，链接可收藏，之后随时回来看
       if (!wasEdit && data.statusUrl) {
@@ -3182,7 +3440,8 @@ function setupUploadForm() {
         }
         // 详情弹窗还开着（URL 仍是 /w/xxx）就把内容刷成刚存下的样子；?full=1 整页模式不弹窗，
         // 和以前 route() 在整页视图直接 return 的口径一致
-        if (zmPath() === '/w/' + encodeURIComponent(editedId) && !isFullView()) openWork(editedId, false);
+        // 2026-12-10：设了固定链接的作品，地址栏是 /w/<slug>，两种形态都要认，否则改完详情还是旧的
+        if (!isFullView() && (zmPath() === workPath(data) || zmPath() === '/w/' + encodeURIComponent(editedId))) openWork(editedId, false);
       } else {
         // 投完跳去「最新」看自己的作品：这是程序跳转，不写 dm_sort——
         // 用户可能习惯「最热」，不该因为投了一次稿就把习惯改掉
@@ -3308,7 +3567,7 @@ function setupPublishOk() {
 }
 
 // 用 canvas 缩放图片，返回 Blob（失败时返回 null，让原图上传）
-function resizeImage(file, maxSize, quality) {
+function resizeImage(file, maxSize, quality, mime) {
   return new Promise(resolve => {
     const img = new Image();
     const url = URL.createObjectURL(file);
@@ -3320,7 +3579,8 @@ function resizeImage(file, maxSize, quality) {
       const canvas = document.createElement('canvas');
       canvas.width = w; canvas.height = h;
       canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-      canvas.toBlob(b => resolve(b), 'image/jpeg', quality);
+      // 2026-12-10 作品图标走 PNG：图标多半带透明底，转 JPEG 底色会变黑
+      canvas.toBlob(b => resolve(b), mime || 'image/jpeg', quality);
     };
     img.onerror = () => { URL.revokeObjectURL(url); resolve(null); };
     img.src = url;
@@ -3420,10 +3680,11 @@ function detailFromName() {
   const names = {
     '/': '首页', '/rank': '榜单', '/discover': '发现', '/bar': '造梦酒馆',
     '/creators': '创作者', '/mini': '小程序', '/column': '精选专栏', '/chronicle': '造梦编年史',
-    '/favs': '我的收藏', '/likes': '我的点赞', '/following': '我的关注', '/me': '我的',
+    '/favs': '我的收藏', '/likes': '我的点赞', '/following': '我的关注', '/tags': '标签广场', '/me': '我的',
     '/guide': '外宣指南', '/tasks': '任务', '/settings': '设置'
   };
   if (names[path]) return names[path];
+  if (path.startsWith('/tag/')) return '标签广场';
   if (path.startsWith('/list/')) return '合集';
   if (path.startsWith('/u/')) return '作者主页';
   if (path.startsWith('/w/')) return '';   // 从另一件作品点进来，不叫「返回作品」——直接说返回上一页

@@ -18,6 +18,8 @@
     页面上不再写解释句——原口径说明被站长定为废话，别再加回去。
   - 企业 / 个人两块名录在 2026-12-03 改成 tab（一次只显示一组）：新增投放者照着对应 panel 里的卡片加一条即可。
   - 2026-12-03 站长：个人卡不展示「出现过的位置」，位置细节对企业卡保留即可。
+  - 2026-12-11 站长：活跃项目里的 Seko、码上飞也录入企业名录。链接沿用作品库里的 cgref.cn 返佣短链原样，
+    别改成裸域——短链参数是收入；配图用已在本站的作品封面图，不引外链 favicon 免得糊/失效。
 -->
 <style>
 :root{
@@ -70,10 +72,22 @@ a{color:var(--primary);text-decoration:none}
 .slots-label{font-size:12px;color:var(--muted);margin-top:12px}
 .slots{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .slots span{font-size:11.5px;color:#565c72;background:#f4f5fa;border:1px solid var(--border);border-radius:7px;padding:2px 8px}
-.acard-foot{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-top:auto;padding-top:14px}
-.acard-foot a{font-size:13px;font-weight:600}
-.acard-foot .out{color:var(--muted);font-weight:400}
-.acard-foot a:hover{text-decoration:underline}
+.acard-foot{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:auto;padding-top:14px}
+/* 2026-12-11 站长：主按钮做大做明显（原来只是细文字链，截图里几乎看不见）。 */
+.acard-foot a{
+  display:inline-block;padding:7px 16px;border-radius:9px;
+  font-size:14px;font-weight:600;line-height:1.5;text-decoration:none;
+  color:#fff;background:var(--primary);
+  transition:background-color .18s ease,transform .18s ease;
+}
+.acard-foot a:hover{background:#4d4dc4;text-decoration:none;transform:translateY(-1px)}
+.acard-foot a:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.acard-foot .out{padding:7px 4px;color:var(--muted);font-weight:400;background:transparent}
+.acard-foot .out:hover{color:var(--primary);background:transparent}
+@media (prefers-reduced-motion: reduce){
+  .acard-foot a{transition:none}
+  .acard-foot a:hover{transform:none}
+}
 
 /* 2026-12-03 站长：联系卡只保留一份通用文案和二维码，不再单独切企业/个人（名录处已有 tab）。 */
 .wx-contact{
@@ -149,7 +163,7 @@ a{color:var(--primary);text-decoration:none}
   <!-- 2026-12-03 站长：企业/个人名录改成 tab，一次只显示一组，避免上下两大块把页面撑长。 -->
   <section class="list-wrap" aria-label="投放过的企业和个人">
     <div class="list-tabs" role="tablist" aria-label="投放者类型">
-      <button type="button" class="wx-tab list-tab is-active" id="list-tab-company" role="tab" aria-selected="true" aria-controls="list-panel-company">企业<span>1 家</span></button>
+      <button type="button" class="wx-tab list-tab is-active" id="list-tab-company" role="tab" aria-selected="true" aria-controls="list-panel-company">企业<span>3 家</span></button>
       <button type="button" class="wx-tab list-tab" id="list-tab-person" role="tab" aria-selected="false" aria-controls="list-panel-person" tabindex="-1">个人<span>1 位</span></button>
     </div>
     <div id="list-panel-company" class="list-panel" role="tabpanel" aria-labelledby="list-tab-company">
@@ -167,6 +181,41 @@ a{color:var(--primary);text-decoration:none}
           <div class="slots"><span>页脚友链区 · 徽章位</span></div>
           <div class="acard-foot">
             <a href="https://cakegrowth.cn/?partner=A8D0C5ED88F6" target="_blank" rel="noopener noreferrer">看看它 ↗</a>
+          </div>
+        </article>
+
+        <!-- 2026-12-11 站长：活跃项目 Seko、码上飞录入企业名录；返佣短链原样保留，别去参数。 -->
+        <article class="acard">
+          <div class="acard-top">
+            <span class="media is-cover"><img src="/uploads/1795490197617-e4m3io.jpg" alt="Seko AI 短剧工具" loading="lazy" /></span>
+            <span class="acard-id">
+              <b class="name">Seko</b>
+              <span class="kind">企业 · AI 短剧工具</span>
+            </span>
+          </div>
+          <p class="acard-desc">商汤做的 AI 短剧工具，从剧本到成片一条龙；接了 Seedance 2.0，真人效果拉满、无需排队，新用户还送免费算力。</p>
+          <div class="slots-label">出现过的位置</div>
+          <div class="slots"><span>详情页 · 榜单</span><span>逛逛首位</span><span>小程序首页 / 详情 / 酒馆</span></div>
+          <div class="acard-foot">
+            <a href="https://seko.cgref.cn/s/ogewjpwnp2" target="_blank" rel="noopener noreferrer sponsored">看看它 ↗</a>
+            <a class="out" href="/w/k4kpdwkjnfcp">看作品 ›</a>
+          </div>
+        </article>
+
+        <article class="acard">
+          <div class="acard-top">
+            <span class="media is-cover"><img src="/uploads/1795291332866-w9u7gs.jpg" alt="码上飞 AI 应用开发" loading="lazy" /></span>
+            <span class="acard-id">
+              <b class="name">码上飞</b>
+              <span class="kind">企业 · AI 应用开发</span>
+            </span>
+          </div>
+          <p class="acard-desc">一句话生成小程序、APP 和网站的 AI 应用开发智能体，不用写代码；一键发布到多平台，还带独立后台，方便后续运营管理。</p>
+          <div class="slots-label">出现过的位置</div>
+          <div class="slots"><span>详情页 · 榜单</span><span>逛逛首位</span><span>小程序首页 / 详情 / 酒馆</span></div>
+          <div class="acard-foot">
+            <a href="https://codeflying.cgref.cn/s/41ev1jdev8" target="_blank" rel="noopener noreferrer sponsored">看看它 ↗</a>
+            <a class="out" href="/w/rnxnazmtnzab">看作品 ›</a>
           </div>
         </article>
       </div>
@@ -202,6 +251,9 @@ a{color:var(--primary);text-decoration:none}
   </section>
 
   <p class="note">这是展示用的名录，不是实时订单数据；当前实际出现的作品以各页面为准。<br />想上榜？<a href="/promote">用灯火投放自己的作品 ›</a></p>
+
+  <!-- 谷歌广告位（2026-12-10）：名录末尾横幅，由 sendStandalone 注入 -->
+  <!--ADSENSE-->
 </div>
 
 <footer class="site-footer">

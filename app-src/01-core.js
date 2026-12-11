@@ -35,6 +35,9 @@ function zmUrl(path) {
   if (/^\/en(\/|$)/.test(path) || !path.startsWith('/')) return path;
   return '/en' + path;
 }
+// 作品的对外地址（2026-12-10）：设了固定链接就用 slug，没设还是 /w/<id>。
+// 地址栏、复制链接、分享卡统一走这里——各处自己拼 '/w/' + id 的话，作者花钱买的好看链接等于白买。
+function workPath(w) { return '/w/' + encodeURIComponent((w && (w.slug || w.id)) || ''); }
 
 // ---------- 英文模式的海外优先推荐（2026-12-03）----------
 // 站长口径：切到英文后，首页精选与发现页优先给海外作品（纯英文站 / 中外文切换站，
@@ -241,6 +244,10 @@ function saveSort(v) {
 function syncSortToggle() {
   document.querySelectorAll('#sortToggle .st-btn').forEach(b =>
     b.classList.toggle('active', b.dataset.sort === state.sort));
+  // 2026-12-09：排序切换时同步首页「随便逛逛」上方标签条的显隐（标签条实现在 11-social 段）。
+  // 首屏这次调用(文件顶部早于 11-social 的 const)会让函数内部异步段延后跑，届时声明已就绪；
+  // 用 typeof 守卫 + try 兜底，首屏 DOM 未就绪时静默跳过，绝不影响首屏点亮。
+  try { if (typeof syncHomeWtagStrip === 'function') syncHomeWtagStrip(); } catch { /* 忽略 */ }
 }
 
 // ---------- 筛选条件记忆（dm_filters，由「记住我的选择」开关控制） ----------
@@ -555,6 +562,8 @@ function ensureInteractiveSetups() {
   setupPhoneVerify();
   setupPhoneKeep();
   setupFeedback();
+  setupEnterpriseApply();
+  setupBrandSocial();
   setupCollections();
   setupCompare();
   setupPromoKit();
@@ -721,6 +730,17 @@ function showDetailPage() {
   detailModal.style.display = 'flex';
   hideCollPop();
   paintDetailBack();   // 返回条文案按当前来源页写（榜单/发现/首页…）
+  // 2026-12-10 站长截图：短简介作品的正文卡下面空出一大片，页脚广告被顶到很下面。
+  // 根因是上面那层 hold——SSR 爬虫正文比真详情高（实测 2547 vs 1824），min-height 一直
+  // 撑着 main，多出的高度就变成空白。hold 只是为了防「SSR→详情」换稿那一瞬间整页上跳，
+  // 真详情渲染出来后它就没意义了：这里把 main 的 min-height 收回到详情实际高度。
+  // 图片可能还没加载完、此刻量得偏小也不要紧——min-height 只是下限，图片撑高时自然会长。
+  if (mainEl && mainEl.dataset.detailHold) {
+    requestAnimationFrame(() => {
+      const real = Math.round(detailModal.getBoundingClientRect().height);
+      if (real > 0) { mainEl.style.minHeight = real + 'px'; mainEl.dataset.detailHold = String(real); }
+    });
+  }
 }
 document.addEventListener('keydown', e => {
   const top = modalStack[modalStack.length - 1];
@@ -1042,10 +1062,10 @@ function showToast(msg, ms, type, action) {   // type: 'ok' 绿勾 | 'err' 红�
 // 展示名：作品带 authorName（服务端按账号查昵称），评论带 displayName；
 // 账号（author/username）只用于链接和身份判定，界面上尽量不直接露出来
 const dname = w => (w && (w.authorName || w.author)) || '';
-// 作品作者行的展示文本：匿名发布的作品不带 @ 前缀，只显示「匿名」
-const aname = w => (w && w.anonymous ? '匿名' : '@' + dname(w));
+// 2026-12-09 站内作品统一展示署名：不再因历史 anonymous 标记把作者行改成「匿名」。
+const aname = w => '@' + (dname(w) || '站内作者');
 // 带「头像圆点」一起出现时的作者名：@ 前缀省掉，避免「创 @创客77」这种重复感
-const anamePlain = w => (w && w.anonymous ? '匿名' : dname(w));
+const anamePlain = w => dname(w) || '站内作者';
 const cname = c => (c && (c.displayName || c.username)) || '';
 
 // ---------- 兜底头像着色 ----------
@@ -1465,3 +1485,178 @@ let openWorkTipPanelHook = null;   // setupDetailActions 内部注入：卡片�
 // 会突然蹦出来，整个头部跟着晃一下。把上次登录态的轻量快照存 localStorage，init() 一开始
 // 就按快照先画一版（首绘之前，视觉上无跳变），等 /api/me 回来再用真实数据重画校准。
 // 会话过期 / 换号时快照画错一下下就被真实接口纠正，代价可接受。
+// （快照实现 saveMeSnapshot / restoreMeSnapshot 在 02-auth.js 开头，这里只留说明注释。）
+
+// ===== 阅读增强层（2026-12-09）：字号 / 目录 / 沉浸 =====
+// 取社区长文阅读页的长处：给「作品详情整页」和「酒馆帖子页」加一条左栏阅读工具条——
+// A-/A/A+ 字号、文章目录（点选跳转 + 滚动高亮）、沉浸阅读（收起两侧只看正文），
+// 再配合正文限宽 + 行距放宽 + 小标题竖线。纯增量：只在两个整页阅读视图里注入 DOM，
+// 不改 index.html 模板、不动 SSR、不碰右栏广告位和任何既有按钮的 id/事件。
+// 字号与沉浸偏好存 localStorage，两个页面统一，刷新后保留。
+const RD_FS = [0.9, 1, 1.12, 1.25];          // 四档字号倍率，第 1 档＝原尺寸
+const RD_FS_KEY = 'zm_rd_fs';
+const RD_IMM_KEY = 'zm_rd_immersive';
+let rdFsIdx = 1;
+try { const n = parseInt(localStorage.getItem(RD_FS_KEY), 10); if (n >= 0 && n < RD_FS.length) rdFsIdx = n; } catch (_) {}
+function rdApplyFs() { document.documentElement.style.setProperty('--rd-scale', String(RD_FS[rdFsIdx])); }
+function rdSetFs(next) {
+  rdFsIdx = Math.max(0, Math.min(RD_FS.length - 1, next));
+  rdApplyFs();
+  try { localStorage.setItem(RD_FS_KEY, String(rdFsIdx)); } catch (_) {}
+  rdSyncToolState();
+}
+rdApplyFs();
+
+let rdImmersive = false;
+try { rdImmersive = localStorage.getItem(RD_IMM_KEY) === '1'; } catch (_) {}
+// 沉浸态下左栏工具条会被收起，顶部保留同款字号控制与退出键（全站单例，懒创建）。
+// 12-09 站长反馈：退出入口应跟字号在一起，不必再让读者去右下角找。
+function rdEnsureImmersiveTools() {
+  if (document.querySelector('.rd-immersive-tools')) return;
+  const tools = document.createElement('div');
+  tools.className = 'rd-immersive-tools';
+  tools.setAttribute('role', 'group');
+  tools.setAttribute('aria-label', '沉浸阅读工具');
+  tools.innerHTML =
+    '<div class="rd-font" role="group" aria-label="正文字号">' +
+      '<button type="button" data-rd-fs="down" title="缩小字号">A-</button>' +
+      '<button type="button" data-rd-fs="reset" title="恢复标准字号"><b data-rd-fs-label>标准</b></button>' +
+      '<button type="button" data-rd-fs="up" title="放大字号">A+</button>' +
+    '</div>' +
+    '<button type="button" class="rd-immersive-exit" title="退出沉浸阅读，恢复两侧栏"><span aria-hidden="true">↙</span>退出沉浸</button>';
+  tools.addEventListener('click', e => {
+    if (e.target.closest('.rd-immersive-exit')) { rdToggleImmersive(); return; }
+    const f = e.target.closest('[data-rd-fs]');
+    if (f && f.getAttribute('data-rd-fs')) rdSetFs(f.getAttribute('data-rd-fs') === 'reset' ? 1 : rdFsIdx + (f.getAttribute('data-rd-fs') === 'up' ? 1 : -1));
+  });
+  document.body.appendChild(tools);
+}
+function rdApplyImmersive() {
+  document.body.classList.toggle('rd-immersive', !!rdImmersive);
+  if (rdImmersive) rdEnsureImmersiveTools();
+  rdSyncToolState();
+}
+function rdToggleImmersive() {
+  rdImmersive = !rdImmersive;
+  rdApplyImmersive();
+  try { localStorage.setItem(RD_IMM_KEY, rdImmersive ? '1' : '0'); } catch (_) {}
+  // 退出沉浸时正文宽高恢复，重排目录浮层锚点（若开着）先关掉，免得飘在错位置
+  rdCloseToc();
+}
+
+let rdTocPanel = null;
+function rdCloseToc() { if (rdTocPanel) { rdTocPanel.remove(); rdTocPanel = null; } }
+function rdSyncToolState() {
+  document.querySelectorAll('.rd-tools, .rd-immersive-tools').forEach(box => {
+    const label = box.querySelector('[data-rd-fs-label]');
+    if (label) label.textContent = ['小', '标准', '大', '最大'][rdFsIdx];
+    const im = box.querySelector('[data-rd-immersive]');
+    if (im) { im.classList.toggle('is-on', !!rdImmersive); im.setAttribute('aria-pressed', rdImmersive ? 'true' : 'false'); }
+  });
+}
+// 收集可跳转章节：优先正文里真实标题，不足两个时用关键区块兜底（标题文字更贴近内容）
+function rdSections(container, kind) {
+  const out = [];
+  const add = (el, label) => {
+    if (!el || out.some(s => s.el === el)) return;
+    const st = getComputedStyle(el);
+    if (st.display === 'none' || st.visibility === 'hidden' || !el.offsetParent) return;
+    const text = (label || el.textContent || '').trim().replace(/\s+/g, ' ');
+    if (!text || text.length > 40) return;
+    if (!el.id) el.id = 'rdsec-' + out.length + '-' + Math.random().toString(36).slice(2, 6);
+    out.push({ el, text });
+  };
+  container.querySelectorAll('h2,h3,h4,.cp-replies-head').forEach(h => {
+    if (h.closest('.dc-identity')) return;   // 作品名不当章节
+    add(h);
+  });
+  // 2026-12-09 站长定：只有详情和评论的短页面不显示目录。评论、一眼看懂都不算
+  // 文章章节；只有简介与更新记录/作者其他作品/同类作品等至少两个真实内容区块同时
+  // 出现时才兜底。酒馆闲聊同样不硬凑，想法帖有真实章节自然会出现目录。
+  if (out.length < 2 && kind === 'work') {
+    const intro = container.querySelector('#detailPrompt');
+    // 短简介即使底下有推荐/评论，也仍然是一篇短文；正文不足 280 字不做区块兜底，
+    // 但正文自带两个以上小标题时走上面的真实标题，不受这个长度限制。
+    if (intro && intro.textContent.trim().length >= 280) {
+      const blocks = [['#detailPrompt', '作品简介'], ['#detailUpdates', '更新记录'], ['#detailAuthorWorks', '作者其他作品'], ['#detailRelated', '同类作品']];
+      blocks.forEach(([sel, label]) => add(container.querySelector(sel), label));
+    }
+  }
+  return out;
+}
+function rdOpenToc(btn, sections) {
+  const wasOpen = !!rdTocPanel && rdTocPanel.dataset.owner === btn.dataset.rdOwner;
+  rdCloseToc();
+  if (wasOpen) return;
+  if (!sections.length) { showToast('这篇还没有可跳转的章节', undefined); return; }
+  const panel = document.createElement('div');
+  panel.className = 'rd-toc-panel';
+  panel.dataset.owner = btn.dataset.rdOwner || '';
+  panel.innerHTML = '<div class="rd-toc-head">文章目录</div>' + sections.map(s =>
+    `<button type="button" class="rd-toc-item" data-rd-goto="${s.el.id}" title="跳到：${escapeHtml(s.text)}">${escapeHtml(s.text)}</button>`).join('');
+  document.body.appendChild(panel);
+  rdTocPanel = panel;
+  const r = btn.getBoundingClientRect();
+  const h = panel.offsetHeight;
+  panel.style.top = Math.max(12, Math.min(r.top, window.innerHeight - h - 16)) + 'px';
+  const left = r.right + 14;
+  panel.style.left = (left + 250 > window.innerWidth ? Math.max(12, r.left - 254) : left) + 'px';
+  panel.addEventListener('click', e => {
+    const it = e.target.closest('[data-rd-goto]');
+    if (!it) return;
+    const target = document.getElementById(it.getAttribute('data-rd-goto'));
+    if (target) window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 76, behavior: 'smooth' });
+    rdCloseToc();
+  });
+  panel.querySelectorAll('[data-rd-goto]').forEach(b => b.classList.toggle('is-active', b.getAttribute('data-rd-goto') === sections[0].el.id));
+}
+let rdSpyTimer = null, rdSpyOff = null;
+function rdWatchSections(sections) {
+  if (rdSpyOff) { rdSpyOff(); rdSpyOff = null; }
+  if (!sections.length) return;
+  const tick = () => {
+    rdSpyTimer = null;
+    if (!rdTocPanel) return;
+    let active = sections[0];
+    for (const s of sections) { if (s.el.getBoundingClientRect().top <= 120) active = s; else break; }
+    rdTocPanel.querySelectorAll('[data-rd-goto]').forEach(b => b.classList.toggle('is-active', b.getAttribute('data-rd-goto') === active.el.id));
+  };
+  const onScroll = () => { if (!rdSpyTimer) rdSpyTimer = setTimeout(tick, 80); };
+  window.addEventListener('scroll', onScroll, { passive: true });
+  const off = setInterval(() => { if (!rdTocPanel) { clearInterval(off); window.removeEventListener('scroll', onScroll); if (rdSpyOff === off) rdSpyOff = null; } }, 1000);
+  rdSpyOff = () => { clearInterval(off); window.removeEventListener('scroll', onScroll); };
+}
+function rdEnhance(railSel, bodySel, kind) {
+  const rail = document.querySelector(railSel);
+  const body = document.querySelector(bodySel);
+  if (!rail || !body) return;
+  const old = rail.querySelector('.rd-tools'); if (old) old.remove();
+  const tools = document.createElement('div');
+  tools.className = 'rd-tools';
+  tools.innerHTML =
+    '<div class="rd-font" role="group" aria-label="正文字号">' +
+      '<button type="button" data-rd-fs="down" title="缩小字号">A-</button>' +
+      '<button type="button" data-rd-fs="reset" title="恢复标准字号"><b data-rd-fs-label>标准</b></button>' +
+      '<button type="button" data-rd-fs="up" title="放大字号">A+</button>' +
+    '</div>' +
+    '<button type="button" class="rd-tool-btn" data-rd-immersive title="沉浸阅读：收起两侧，只看正文"><span class="rd-ico">⛶</span><span class="rd-t">沉浸</span></button>' +
+    '<button type="button" class="rd-tool-btn" data-rd-toc title="文章目录"><span class="rd-ico">☰</span><span class="rd-t">目录</span></button>';
+  tools.querySelector('[data-rd-toc]').dataset.rdOwner = kind;
+  // 2026-12-09 复原：工具条原先插在 rail.firstChild，把左栏第一格「访问」挤到第三格。
+  // 站长要求「之前啥样现在就啥样」——访问/点赞回第一格，工具条挪到按钮末尾，功能不撤。
+  rail.appendChild(tools);
+  const sections = rdSections(body, kind);
+  if (sections.length < 2) { const t = tools.querySelector('[data-rd-toc]'); if (t) t.style.display = 'none'; }
+  rdSyncToolState();
+  rdApplyImmersive();
+  tools.addEventListener('click', e => {
+    const f = e.target.closest('[data-rd-fs]');
+    if (f && f.getAttribute('data-rd-fs')) { rdSetFs(f.getAttribute('data-rd-fs') === 'reset' ? 1 : rdFsIdx + (f.getAttribute('data-rd-fs') === 'up' ? 1 : -1)); return; }
+    if (e.target.closest('[data-rd-immersive]')) { rdToggleImmersive(); return; }
+    const tb = e.target.closest('[data-rd-toc]');
+    if (tb) { rdOpenToc(tb, sections); rdWatchSections(sections); return; }
+  });
+}
+document.addEventListener('click', e => {
+  if (rdTocPanel && !e.target.closest('.rd-toc-panel') && !e.target.closest('[data-rd-toc]')) rdCloseToc();
+});

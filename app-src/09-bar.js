@@ -1022,8 +1022,14 @@ async function toggleBarFav(kind, id, btn) {
     if (kind === 'post' && chatModalId === id && chatModalData) {
       chatModalData.faved = d.faved; chatModalData.favCount = d.favCount;
     }
-    document.querySelectorAll(`.bar-row[data-id="${id}"] [data-bar-fav], #chatModalBody [data-bar-fav], #barPostView [data-bar-fav]`)
+    document.querySelectorAll(`.bar-row[data-id="${id}"] [data-bar-fav], #chatModalBody [data-bar-fav], #barPostView [data-bar-fav], #authorPostsList .fav-post[data-id="${CSS.escape(String(id))}"] [data-bar-fav]`)
       .forEach(b => paintBarFavBtn(b, d.faved, d.favCount));
+    // 「发布的帖子」tab 是公开列表，收藏态原地更新即可（不摘卡片），缓存也同步免得切回来变旧
+    if (Array.isArray(authorTabState.posts)) {
+      authorTabState.posts.forEach(x => {
+        if (String(x && x.item && x.item.id) === String(id)) { x.item.faved = d.faved; x.item.favCount = d.favCount; }
+      });
+    }
     if (barPostActive() && barPostRouteData && barPostRouteData.id === id) {
       barPostRouteData.faved = d.faved;
       barPostRouteData.favCount = d.favCount;
@@ -1263,7 +1269,14 @@ function mountPubIntoAuth() {
   // 目标顺序：中/EN 胶囊 → 发布 → 铃铛 → 签到/灯火 → 头像（02-auth.js 的注释同口径）
   const pill = $('zmLangSwitch');
   const bell = auth.querySelector('.notice-entry, #noticeBtn');
-  if (!bell && !pill) return;          // 账户区还没画（极端时序），交给下次重绘
+  if (!bell && !pill) {
+    // 2026-12-09 修初始化竞态：游客态账户区只有「登录 / 注册」，没有铃铛和语言胶囊。
+    // 原先这里直接 return，若 pubWrap 刚被 renderAuthBox 的 innerHTML 冲出文档，就会永久
+    // 脱离 DOM——随后 setupUploadForm 的 $('openUpload') 为 null，整条详情初始化中断。
+    // 游客态也把发布按钮插回账户区首位；等登录态重绘，下面会再按正式顺序归位。
+    if (wrap.parentNode !== auth) auth.insertBefore(wrap, auth.firstChild);
+    return;
+  }
   const anchorAfterPill = (pill && pill.parentNode === auth) ? pill.nextSibling : null;
   const ref = anchorAfterPill || bell;
   if (wrap.parentNode === auth && (anchorAfterPill ? wrap.previousElementSibling === pill : wrap.nextElementSibling === bell)) return;
@@ -1668,6 +1681,11 @@ async function openBarPostRoute(id, push = false) {
       path: location.pathname, search: location.search, y: window.scrollY
     }));
     history.pushState({}, '', zmUrl('/bar/' + encodeURIComponent(id)));
+    // 12-10 站长截图「从首页酒馆最热点帖子卡在正在打开帖子…」：这一支是首页右栏
+    // 直接调 openBarPostRoute(id,true)、绕过 route() 的，on-bar-post 一直没加上，
+    // barPostActive() 为假 → renderChatPost() 把正文画进隐藏的 chatModalBody，
+    // 可见的 bpBody 永远停在 loading。这里补上 class，让正文画回独立页容器。
+    document.body.classList.add('on-bar-post');
   }
   skipNextListReload = true;   // 退回 /bar 时列表原样留着，别重新拉一遍
   // 从酒馆列表点进来时浏览器还停在原来的滚动位置，帖子会被顶到屏幕中间甚至页脚。
@@ -1757,6 +1775,10 @@ function paintBarPostRail(item, kind) {
       watchBtn.appendChild(n);
     }
   }
+  // 阅读增强（2026-12-09）：字号/目录/沉浸工具条。放在 rail 每次重建的末尾，
+  // 首绘和收藏后重绘（上方 1032 行）都会走到；rdEnhance 幂等，先删旧 tool 再注入。
+  // 正文此时已画完，目录扫得到小标题。
+  rdEnhance('#bpRail', '#bpBody', 'bar');
 }
 
 function paintBarPostAside(item, kind) {

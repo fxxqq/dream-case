@@ -262,7 +262,7 @@ function navigate(path) {
 // 「我的收藏 / 我的点赞」已收编成独立页面 /favs、/likes（2026-11-12），
 // 原先从其他页跳首页再滚到列表区的 scrollWorksHeadSoon 不再有使用场景，函数已删。
 
-const SPA_VIEW_IDS = ['homeView', 'rankView', 'wishView', 'barComposeView', 'miniView', 'guideView', 'howtoView', 'authorView', 'listView', 'promoteView', 'discoverView', 'creatorsView', 'meView', 'settingsView', 'tasksView', 'favView', 'likeView', 'followView', 'barPostView'];
+const SPA_VIEW_IDS = ['homeView', 'rankView', 'wishView', 'barComposeView', 'miniView', 'guideView', 'howtoView', 'authorView', 'listView', 'promoteView', 'lampShopView', 'discoverView', 'creatorsView', 'meView', 'settingsView', 'affiliateView', 'worksDataView', 'tasksView', 'favView', 'likeView', 'followView', 'barPostView', 'tagsView', 'tagView'];
 // 关详情弹窗退回时「不藏、不重播进场动画」的视图 id。route() 在 keepList 时写入，
 // showView()/closeAllViews() 消费；非退回路由一律是 null，行为与从前完全一致（2026-11-27）
 let keptEnterViewId = null;
@@ -318,13 +318,15 @@ function updateNavActive() {
   const onCreators = zmPath() === '/creators';
   const onMini = zmPath() === '/mini';
   const onColumn = zmPath() === '/column' || zmPath().startsWith('/column/');
-  // 移动端底部 Tab 高亮：橱窗=首页/作品详情/作者页，其余按路径精确匹配
+  // 移动端底部 Tab 高亮：橱窗=首页/作品详情/作者页，其余按路径精确匹配。
+  // 2026-12-10 站长定：底栏「发现」换成「酒馆」，所以 /bar 与 /bar/* 要亮酒馆那格；
+  // /discover 已不在底栏（顶导仍保留入口），不再点亮任何底栏项，免得亮错格子。
   const p = zmPath();
-  const tabKey = p === '/discover' ? 'discover'
+  const tabKey = onWish ? 'bar'
     : p === '/me' || p === '/following' || p.startsWith('/list/') ? 'me'
     : onRank ? 'rank'
     : (p === '/' || p.startsWith('/w/') || p.startsWith('/u/')) ? 'home'
-    : (onWish || onGuide || onMini || onColumn || onCreators) ? ''   // 酒馆/指南/小程序专栏/精选专栏/造梦者书架不占 Tab，全部不亮
+    : (onDiscover || onGuide || onMini || onColumn || onCreators) ? ''   // 发现/指南/小程序专栏/精选专栏/造梦者书架不占 Tab，全部不亮
     : 'home';
   document.querySelectorAll('.tab-item').forEach(t =>
     t.classList.toggle('active', t.dataset.tab === tabKey));
@@ -949,8 +951,18 @@ async function loadDiscover() {
 // 分类计数 / 筛选 / 排序 / 快搜都在本地现算，切换筛选不重复请求。
 // 卡片直接复用站内 cardHtml + bindCards：点赞/收藏/屏蔽/详情弹窗行为与首页完全同源。
 const DISC_PC_CAT_ICO = {
-  '效率工具': ['bolt', '#5b5bd6'], '生活助手': ['bulb', '#f0a020'], '内容创作': ['palette', '#e05a8a'],
-  '学习教育': ['journal', '#3b82f6'], '娱乐游戏': ['fire', '#f26d3d'], '开发工具': ['api', '#2f9e7e'],
+  // 2026-12-11 站长要的分类图标：线上现行 13 类逐个配专属图标 + 配色。
+  // 为什么描边款优先：cat-ico 底色是彩色、图标走 currentColor→白，描边款（briefcase/leaf/chat…）
+  // 落上去是干净白线；palette/api 这类写死色填充的会跟底色糊在一起，只给存量类保留。
+  // 旧的分类名（改版前存量作品仍在用）一律保留映射，删了老作品又变回灰色占位。
+  '职场办公': ['briefcase', '#3e8ed0'], '居家生活': ['home', '#d9702a'], '内容创作': ['palette', '#e05a8a'],
+  '学习充电': ['gradcap', '#4a7fd6'], '娱乐游戏': ['fire', '#d9582b'], '休闲放松': ['leaf', '#2f8c70'],
+  '兴趣社区': ['chat', '#d24b8c'], '旅行户外': ['compass', '#2f9ece'], '求职应聘': ['idbadge', '#2e9e6b'],
+  '发现好站': ['star', '#7a5cd6'], '编程开发': ['layers', '#5b5bd6'], '投资理财': ['coin', '#b57c15'],
+  '阅读资讯': ['journal', '#6a7fd6'],
+  // —— 以下为改版前的存量分类，保留映射，避免老作品图标丢失 ——
+  '效率工具': ['bolt', '#5b5bd6'], '生活助手': ['bulb', '#f0a020'],
+  '学习教育': ['journal', '#3b82f6'], '开发工具': ['api', '#2f9e7e'],
   '自媒体工具': ['megaphone', '#d24b8c'], '音乐媒体': ['chart', '#8b5cf6'], '手工 DIY': ['shapes', '#e08a2e'],
   '亲子时光': ['heart', '#ef6a6a'], '刷题网站': ['question', '#4f7ad6'], '悠闲放松': ['clock', '#7a9cc6'],
   '玄学占卜': ['sparkle', '#9b6fd4'], '广播播客': ['bar', '#5aa6b8'], '众言社区': ['chat', '#4a9c8f'],
@@ -1836,6 +1848,23 @@ function bindMeFabTiles(root) {
 // ---------- 账号设置页（/settings） ----------
 // 原来塞在头像下拉的二级展开里，设置项以后只会变多，收成独立页面。
 // 每行只做「入口」：点行打开各自的弹窗（昵称/密码/绑定/屏蔽），不在页内重复造表单。
+
+// 标签条隐藏后的恢复入口（2026-12-10）：前台点「不再展示」只藏这条导航，
+// 恢复必须有个找得回来的地方——登录/游客都给这一行，别把游客锁死在隐藏态。
+function wtagSettingRowHtml() {
+  const hidden = wtagStripHidden();
+  return '<div class="st-row st-row-static">'
+    + '<span class="st-ico">' + ic('layers', 18) + '</span>'
+    + '<span class="st-main"><b>按标签逛逛</b><i>首页和发现页的标签导航，隐藏后可在这里恢复</i></span>'
+    + '<span class="st-val' + (hidden ? '' : ' st-dim') + '">' + (hidden ? '已隐藏' : '展示中') + '</span>'
+    + (hidden ? '<button type="button" class="st-mini-btn" id="stTagStripRestore">恢复展示</button>' : '')
+    + '</div>';
+}
+function bindWtagSettingRow() {
+  const btn = $('stTagStripRestore');
+  if (btn) btn.onclick = () => { restoreWtagStrip(); renderSettingsPage(); };
+}
+
 function renderSettingsPage() {
   const body = $('settingsBody');
   if (!state.user) {
@@ -1843,8 +1872,10 @@ function renderSettingsPage() {
       <div class="st-login">
         <p>登录后才能改昵称、密码、消息提示这些</p>
         <button type="button" class="btn-primary" id="settingsLoginBtn">先登录</button>
-      </div>`;
+      </div>
+      <div class="st-list st-tag-strip-setting">${wtagSettingRowHtml()}</div>`;
     $('settingsLoginBtn').onclick = () => openAuth('login');
+    bindWtagSettingRow();
     return;
   }
   const u = state.user;
@@ -1906,6 +1937,12 @@ function renderSettingsPage() {
       ${nMutedCats ? `<span class="st-val">${nMutedCats} 个板块已屏蔽</span>` : ''}
       <span class="st-more">›</span>
     </button>
+    <button type="button" class="st-row" id="stTagNotify">
+      <span class="st-ico">${ic('layers', 18)}</span>
+      <span class="st-main"><b>标签通知</b><i>关注的标签上架新作品时的提醒：可一次全关，也能按标签单独关</i></span>
+      <span class="st-more">›</span>
+    </button>
+    ${wtagSettingRowHtml()}
     ${ghOn ? `
     <button type="button" class="st-row" id="stGh">
       <span class="st-ico">${ic('github', 18)}</span>
@@ -1936,6 +1973,8 @@ function renderSettingsPage() {
   loadEmailStatus();
   $('stPubKey').onclick = openPubKeyModal;
   $('stMute').onclick = openNoticePrefsModal;
+  $('stTagNotify').onclick = () => openTagNotifyModal();
+  bindWtagSettingRow();
   const ghRow = $('stGh'); if (ghRow) ghRow.onclick = openGhModal;
   const gRow = $('stG'); if (gRow) gRow.onclick = openGModal;
   $('stBlocked').onclick = () => openBlockedList('works');
@@ -2141,6 +2180,7 @@ function renderMePage() {
       <a class="me-quick-card" href="/medals" title="看看攒了几枚、还差什么"><span class="me-quick-ico">${ic('medal', 20)}</span>我的勋章<span class="me-badge">NEW</span></a>
       <a class="me-quick-card" href="/bar" data-nav><span class="me-quick-ico">${ic('wish', 20)}</span>造梦酒馆</a>
       <a class="me-quick-card" href="/invite"><span class="me-quick-ico">${ic('share', 20)}</span>邀请收录</a>
+      <a class="me-quick-card" href="/affiliate" data-nav><span class="me-quick-ico">${ic('gift', 20)}</span>推广联盟</a>
       ${meFabTilesHtml()}
     </div>
     ${onMobileMe ? '' : `
@@ -2219,7 +2259,7 @@ function renderMePage() {
 }
 
 // ---------- 分享归因：?ref= 落地 ----------
-// 分享链接形如 /w/xxx?ref=账号名。落地时把 ref 记在本机（7 天有效），
+// 分享链接形如 /w/xxx?ref=用户id。落地时把 ref 记在本机（7 天有效），
 // 并向服务端报一次「有效访问」——是否真加分由服务端按 IP 去重后决定，前端说了不算。
 const REF_KEY = 'dm_ref';
 const REF_TTL = 7 * 24 * 3600e3;
@@ -2231,9 +2271,10 @@ function refStore() {
     return r;
   } catch { return null; }
 }
-// 当前用户自己的分享身份：优先用用户 id（纯 ASCII，链接干净），旧汉字账号名链接服务端仍兼容
+// 2026-12-10：分享身份只认用户 id。@账号只用于登录，绝不拼进外链；取不到就不带 ref。
+// 服务端仍兼容老账号名链接，但新生成的链接一律不泄露登录名。
 function myRefName() {
-  return state.user ? (state.user.id || state.user.username) : '';
+  return state.user && state.user.id ? String(state.user.id) : '';
 }
 // 给链接挂上分享者身份
 function withRef(url) {
@@ -2263,7 +2304,8 @@ function captureRef() {
   const ref = String(url.searchParams.get('ref') || '').trim();
   if (!ref) return;
   const workId = (zmPath().match(/^\/w\/([A-Za-z0-9_-]+)/) || [])[1] || '';
-  const ok = /^[\w\u4e00-\u9fa5·]{2,50}$/.test(ref);
+  // 12-09：账号名放开 emoji 后 ref 也得认 emoji，否则带 emoji 名的分享链接归因会丢
+  const ok = /^[\w\u4e00-\u9fa5·\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u200D\uFE0F]{2,50}$/u.test(ref);
   if (ok) {
     try {
       localStorage.setItem(REF_KEY, JSON.stringify({ ref, workId, at: Date.now() }));
@@ -3118,6 +3160,20 @@ function route() {
     if (!publishEntered) { publishEntered = true; startNewSubmission(); }
     return;
   }
+  // 标签广场 /tags 与单标签页 /tag/:key（2026-12-09）：SPA 视图，服务端另有 SSR 区块给爬虫
+  if (path === '/tags' || path.startsWith('/tag/')) {
+    if (path === '/tags') {
+      showView('tagsView');
+      setTitle('标签广场');
+      loadTagsPage();
+    } else {
+      showView('tagView');
+      loadTagDetailPage(decodeURIComponent(path.slice(5)));
+    }
+    updateNavActive();
+    restoreScroll();
+    return;
+  }
   if (path === '/creators') {
     showView('creatorsView');
     setTitle('造梦者书架');
@@ -3238,6 +3294,15 @@ function route() {
     restoreScroll();
     return;
   }
+  // 灯火小铺（2026-12-10 从 /promote 拆出）：独立路由，复用投放页那套支付逻辑，只渲染灯火包。
+  if (path === '/lamp-shop') {
+    showView('lampShopView');
+    setTitle('灯火小铺');
+    loadLampShop();
+    updateNavActive();
+    restoreScroll();
+    return;
+  }
   if (path === '/discover') {
     showView('discoverView');
     setTitle('发现');
@@ -3246,6 +3311,8 @@ function route() {
     const pc = setDiscoverMode();
     if (pc) { if (!discPcLoaded || !keepList) renderDiscoverPc(); }
     else if (!keepList) loadDiscover();
+    // 2026-12-09：发现页上方也挂一条「按标签逛逛」两行标签条（PC/移动共用宿主，见 11-social）
+    try { if (typeof mountDiscWtagStrip === 'function') mountDiscWtagStrip(); } catch { /* 忽略 */ }
     maybeShowDiscEditTip(pc);   // 第 2 次进发现页提示「分类」可编辑（见函数头注释）
     updateNavActive();
     restoreScroll();
@@ -3277,6 +3344,35 @@ function route() {
     showView('settingsView');
     setTitle('账号设置');
     renderSettingsPage();
+    // 站内消息里「上新提醒设置 / 所有标签通知设置」跳来时，直接展开标签通知设置
+    try {
+      const tn = new URLSearchParams(location.search).get('tagNotify');
+      if (tn !== null) {
+        history.replaceState({}, '', zmUrl('/settings'));
+        openTagNotifyModal(tn);
+      }
+    } catch (e) { /* 深链参数坏了就停在设置页，不影响其它入口 */ }
+    updateNavActive();
+    restoreScroll();
+    return;
+  }
+  if (path === '/affiliate') {
+    showView('affiliateView');
+    setTitle('推广联盟');
+    renderAffiliatePage();
+    updateNavActive();
+    restoreScroll();
+    return;
+  }
+  // 作品数据（独立页面 /works-data，2026-12-10）：原先是弹窗，内容越堆越多柜不下，
+  // 改成整页。数据与渲染在 renderWorksDataPage()（10-grow.js），编辑器/分享卡走站内弹窗。
+  // 未登录进来由 renderWorksDataPage 里弹登录并给「去登录」，不在这拦。
+  if (path === '/works-data') {
+    showView('worksDataView');
+    setTitle('作品数据');
+    // ?work=<id> 决定进这一页时看单件还是全部；顺手清数据缓存，保证从别处进来拿到的是新数据
+    wdSyncSelFromUrl();
+    renderWorksDataPage();
     updateNavActive();
     restoreScroll();
     return;
@@ -3323,6 +3419,9 @@ function route() {
   // 卡片停留在旧数据/空壳。这里视图已可见，跟精选分页一起补拉（两个函数各自带并发标志/签名防抖）。
   if (typeof loadHomeBarHot === 'function') loadHomeBarHot();
   if (typeof loadHomeStar === 'function') loadHomeStar();
+  // 2026-12-10：站点数据条同理由这里补拉。它原来只在 init「首屏就是首页」时拉一次，
+  // 从内页刷新/直进内页再点回首页就没人拉，heroStats 的 hidden 一直摘不掉，整条空白。
+  if (typeof loadSiteStats === 'function') loadSiteStats();
   updateNavActive();
   restoreScroll();
 }

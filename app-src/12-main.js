@@ -87,6 +87,10 @@ async function init() {
   // 原来这行在 6 个接口串行 await 的最后，/rank 要等 5 个来回才开始请求榜单，
   // 4G 节流下实测白等 2.6 秒，期间屏幕上还是首页——「换页总先加载首页」就是这么来的。
   route();
+  setupQuickSearch();   // `/` 从首帧起可用，不必等第一次点击唤醒其它交互
+  // 品牌橱窗页（2026-12-10）：SSR 整页不会被 route 接管互动，首次交互才初始化会
+  // 让点赞数/评论区首屏一直是初始 0，所以这里主动跑一次（内部有 dataset.bound 守卫，重复调安全）。
+  if (zmPath().startsWith('/brand/')) setupBrandSocial();
   // 2026-12-04 首页右栏「酒馆最热」：容器是静态 HTML，画好就拉（pageshow 首次触发会再调一次，有并发标志合并）
   if (zmPath() === '/') { loadHomeBarHot(); loadHomeStar(); loadSiteStats(); loadHomeLive(); loadHomeCollections(); }   // 首页右栏与数据条：容器是静态 HTML，画好就拉（并发标志合并）
   // 登录态回来了，补画依赖用户的部分；直进详情页且身份跟快照不一致时按真实登录态刷新一次按钮
@@ -94,6 +98,9 @@ async function init() {
   // 2026-12-02：直接打开 /promote 时 route() 可能跑在 /api/me 之前（没有本机快照），
   // 正文先画成了游客引导页；站头随后凭真实登录态刷新了，正文却没人重画，就出现「已登录还显示先登录」。
   if (zmPath() === '/promote' && !!state.user !== hadUser) loadRedeemPanel();
+  // 2026-12-10 灯火小铺：直进 /lamp-shop 时 route() 可能跑在 /api/me 之前先画了游客引导，
+  // 登录态回来后按真实身份补画商品卡（有本机快照且身份没变时不重复拉接口）。
+  if (zmPath() === '/lamp-shop' && !!state.user !== hadUser) loadLampShop();
   // 「猜你喜欢」：登录用户的卡已由服务端直出混进池；未登录才按本机行为异步补 3~5 张。
   // 放在 meReady 之后，避免把账号的口味误判成本机口味（快照态可能是上一次登录留下的）。
   if (!state.user && !(BOOT && Array.isArray(BOOT.heroPool) && BOOT.heroPool.some(w => w && w.kind === 'rec'))) {
@@ -517,10 +524,30 @@ async function loadFooterStats() {
       // 浮层挂在 .footer-meta 里、数据行之后（定位锚点是 .footer-meta，见 style.css）
       el.insertAdjacentHTML('afterend', fsPopHtml);
     }
+    // 2026-12-11 首页右栏「站点数据」卡片：复用同一份 /api/site-stats，不另发请求。
+    // 只有首页有 #homeOpsCard 容器，其他页面此 querySelector 返回 null，自动跳过。
+    const ops = $('homeOpsCard');
+    if (ops) {
+      // 2026-12-11 站长：首页右栏已有同口径「站点数据」卡，页脚那行重复数据撤掉（桌面 ≥641px）；
+      // 手机端右栏整块隐藏，页脚数据行保留，否则手机首页反而看不到运营数据。
+      document.body.classList.add('has-ops-card');
+      const setB = (id, v) => { const n = $(id); if (n) n.textContent = fmt(v); };
+      setB('opsRunDays', s.runDays);
+      const lv = $('opsLaunch'), lw = $('opsLaunchWrap');
+      if (lv) lv.textContent = s.launchDate || '';
+      if (lw) lw.style.display = s.launchDate ? '' : 'none';
+      setB('opsTotalUv', s.totalUv);
+      setB('opsPvToday', s.pvToday); setB('opsUvToday', s.uvToday);
+      setB('opsPv', s.pv); setB('opsUv', s.uv);
+      setB('opsMiniPvToday', s.miniPvToday); setB('opsMiniUvToday', s.miniUvToday);
+      setB('opsMiniPv', s.miniPv); setB('opsMiniUv', s.miniUv);
+      ops.hidden = false;
+    }
     el.style.display = '';
   } catch {
     // 统计拉不到也不能把编年史入口一起弄丢（它现在只挂在这一行上）
     el.innerHTML = `<a class="fs-item fs-link" href="/chronicle">造梦编年史 ↗</a>`;
+    { const ops = $('homeOpsCard'); if (ops) ops.hidden = true; }   // 统计拉不到就把右栏卡片收起，别留破折号
     el.style.display = '';
   }
 }

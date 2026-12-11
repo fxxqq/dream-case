@@ -344,6 +344,18 @@ function cardHtml(w, suffix = '') {
 </a>`;
 }
 
+// 站内 AdSense 横幅位（2026-12-10）：/c /t 聚合列表页与 /w 详情页复用首页同一组广告单元。
+// 这两类页都引 /style.css，容器 .adsense-unit 与 728/320 响应式规则由 style.css 提供（2026-12-10 加了通用规则）；
+// head 的 AdSense 加载器列表页自带、详情页随 SPA 壳带入，这里只出 ins 槽位 + 入队。
+const AD_CLIENT = 'ca-pub-5526491839331555';
+function adBannerHtml(id) {
+  return `<div class="adsense-unit" id="${id}">
+  <ins class="adsbygoogle adsense-728" style="width:728px;height:90px" data-ad-client="${AD_CLIENT}" data-ad-slot="3262454437"></ins>
+  <ins class="adsbygoogle adsense-320" style="width:320px;height:100px" data-ad-client="${AD_CLIENT}" data-ad-slot="9301249177"></ins>
+  <script>(adsbygoogle = window.adsbygoogle || []).push({});(adsbygoogle = window.adsbygoogle || []).push({});</script>
+</div>`;
+}
+
 /** 作品详情页的服务端渲染正文
  *  opts.full = true 时输出「完整页面」形态：完整展示宣传图，并给出在橱窗内互动/返回的入口。
  *  两种形态共用同一个 canonical（/w/:id），避免被搜索引擎当成重复页面。 */
@@ -549,6 +561,7 @@ function workArticle(base, w, trail, related = [], opts = {}) {
   return `<div id="seoContent" class="seo-wrap${full ? ' seo-full' : ''}" data-full="${full ? '1' : '0'}">
   ${breadcrumbHtml(base, trail)}
   ${fullBody}
+  ${full ? adBannerHtml('adsWorkBar') : ''}
   ${authorWorksHtml}
   ${relatedHtml}
 </div>`;
@@ -779,6 +792,7 @@ function listPage(base, { title, description, h1, activeName, kind = 'c', subtit
       <span>按形态浏览：</span>
       ${types.map(t => `<a href="/t/${encodeURIComponent(t)}">${svgIco(TYPE_SVG[t] || 'other')} ${esc(t)}</a>`).join('')}
     </div>
+    ${adBannerHtml('adsListBar')}
   </main>
   <footer class="site-footer">
     <div class="container footer-inner">

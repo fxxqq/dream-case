@@ -465,7 +465,11 @@ async function submitJuryVote(vote) {
 function renderDetailBox(box, headText, list) {
   if (!box) return;
   list = (Array.isArray(list) ? list : []).filter(x => x && x.id);
-  if (!list.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  if (!list.length) {
+    box.style.display = 'none'; box.innerHTML = '';
+    if (typeof wsStopObserve === 'function') wsStopObserve('ws-' + box.id);
+    return;
+  }
   box.style.display = 'block';
   // 缩略图走 400 档（服务端 THUMB_SIZES 只有 400/800/1200/1600，160 会直接 404 → 破图）；
   // no-referrer：作品封面可能是 B 站 / 微信图床的外链，带本站 Referer 会被防盗链拒成 403；
@@ -478,13 +482,15 @@ function renderDetailBox(box, headText, list) {
   };
   box.innerHTML = `<div class="related-head">${escapeHtml(headText)}</div>
     <div class="related-list">${list.map(x => `
-      <button type="button" class="related-item" data-related="${escapeHtml(x.id)}">
+      <button type="button" class="related-item" data-related="${escapeHtml(x.id)}" data-id="${escapeHtml(x.id)}">
         ${thumbHtml(x)}
         <span class="related-main">
           <b class="related-name">${escapeHtml(x.titleName || x.title || '')}</b>
           <span class="related-desc">${escapeHtml(x.cardDesc || x.introText || '')}</span>
         </span>
       </button>`).join('')}</div>`;
+  // 相关作品 + 作者的其他作品都算详情页推荐位，和自然列表同口径记曝光（2026-12-10）。
+  if (typeof wsObserveCards === 'function') wsObserveCards('ws-' + box.id, box, '.related-item[data-id]', 'detail');
   box.querySelectorAll('[data-related]').forEach(el => {
     // 滚动位置统一交给 openWork 处理：换作品回顶、回到看过的还原旧位置，这里别再手动清零
     el.onclick = () => openWork(el.dataset.related);
@@ -624,11 +630,12 @@ async function openWork(id, push = true, opts = {}) {
     // 最近查看：只要真打开了就记，不管是不是作者自己（这是给自己看的痕迹，不是 PV）。
     // opts.noTrack 是解锁后原地重渲染——同一次访问不该刷时间戳，跳过。
     // /w/xxx 直链也走这里，所以本机浏览痕迹不会漏掉直接分享进来的作品。
-    if (!opts.noTrack) pushRecentWork(id);
+    // 记作品 id 而不是传进来的 key：slug 是地址不是身份，换了 slug 不该多出一条浏览痕迹
+    if (!opts.noTrack) pushRecentWork(w.id);
     // 作品维度 PV：以弹窗方式打开时单独上报一次；/w/xxx 直链已由 trackPageView 计入，不重复
     // 作者自己打开自己的作品不计数（后端同样会拦一道），否则预览几次就把自己的数据刷高了
     // opts.noTrack：解锁后原地重渲染，这种「同一个人同一次访问」不该再计一次
-    if (!opts.noTrack && !w.owned && (push || zmPath() !== '/w/' + id)) trackWorkView(id);
+    if (!opts.noTrack && !w.owned && (push || zmPath() !== workPath(w))) trackWorkView(w.id);
     if (push) {
       // 记下打开详情前的来源页（pushState.from + sessionStorage 各存一份）：
       // 真机内核可能在详情开着时把页面重载掉、history.state 随之丢失，
@@ -636,7 +643,8 @@ async function openWork(id, push = true, opts = {}) {
       // y：来源页的滚动位置。整页详情自己滚 window，退回时用这份 y 还原列表，
       // 否则会把详情里的滚动位置带到列表上（返回后列表跳回顶部/半截）。
       const from = { path: location.pathname, search: location.search, y: window.scrollY, at: Date.now() };
-      history.pushState({ dm: 'work', from }, '', zmUrl('/w/' + id));
+      // 地址栏用固定链接（设了 slug 就是 /w/<slug>），别让买了好看地址的作品在栏里还是乱码
+      history.pushState({ dm: 'work', from }, '', zmUrl(workPath(w)));
       try { sessionStorage.setItem('dmDetailFrom', JSON.stringify(from)); } catch { /* 隐私模式写不进就算了 */ }
       // 另存一份首页滚动位置：详情里点面包屑「橱窗」回首页时，即使中间串了好几件作品，
       // 也能还原最初离开首页时看到的位置（dmDetailFrom 会被详情链路上每一跳覆盖）。
@@ -736,6 +744,7 @@ async function openWork(id, push = true, opts = {}) {
     // 2026-11-30：浏览拆成「多少人看过 · 打开多少次」。人数走详情接口 viewsUv（与榜单同源），
     // 次数仍是 w.views（与卡片/SEO 同口径，老作品数字不会变）；账本没数据（uv=0）的老作品回落成原来的「N 浏览」，
     // 免得出现「0 人看过」。title 里写清口径，免得站长以为是数据错了。
+    // 2026-12-09 复原：站长指出「次数」被今天的改动删掉了——两个数字都要显示，一个都不能少。
     const viewUv = w.viewsUv || 0;
     const viewText = viewUv > 0
       ? `<span title="累计 ${viewUv} 人打开过（同一人只算 1 个）；${w.views} 次浏览含同一人反复打开">${viewUv} 人看过 · ${w.views} 次浏览</span>`
@@ -952,13 +961,14 @@ async function openWork(id, push = true, opts = {}) {
       pkBtn.style.display = w.owned ? '' : 'none';
       pkBtn.onclick = w.owned ? () => openPromoKit(w) : null;
     }
-    // 作品档案页（2026-12-04）：跟「外宣包」相邻但不受作者限制——档案是公开的证明页，
-    // 浏览者也能打开、顺手复制嵌入卡贴到自己站上，双向导流的入口本来就该对所有人开。
+    // 作品档案页（2026-12-04 加，2026-12-09 改口径）：档案页本质是作者的自述展示 + 嵌入代码工具，
+    // 浏览者点进去看到的数据详情页本身就有，嵌入代码也没处贴——对来逛的人纯噪音（站长 12-09 拍板）。
+    // 改为与「外宣包」同口径：仅作者本人可见；页面本身不删，作者仍可从自己主页/外宣直达。
     // 新标签页打开：档案页是整页 SSR，当前详情弹窗留着别关，方便对照。
     const caseBtn = $('casePageBtn');
     if (caseBtn) {
-      caseBtn.style.display = '';
-      caseBtn.onclick = () => window.open('/case/' + encodeURIComponent(w.id), '_blank', 'noopener');
+      caseBtn.style.display = w.owned ? '' : 'none';
+      caseBtn.onclick = w.owned ? () => window.open('/case/' + encodeURIComponent(w.id), '_blank', 'noopener') : null;
     }
 
     const qrBox = $('detailQrBox');
@@ -1154,6 +1164,14 @@ async function openWork(id, push = true, opts = {}) {
         followEl.onclick = () => toggleFollow(w.authorId, followEl);
       }
     }
+    // 2026-12-09：作品维度「联系作者」。按钮只在作者已绑账号且私信内测开放时出现，
+    // 打开后把 workId 一并带上，聊天头部和会话列表都能看见这段对话由哪件作品开始。
+    const dmEl = $('detailDm');
+    if (dmEl) {
+      const canDm = !w.owned && !!w.authorId && !!(state.user && state.user.dmBeta);
+      dmEl.style.display = canDm ? 'inline-flex' : 'none';
+      dmEl.onclick = canDm ? () => openDmWith(w.authorId, aname(w), w.id) : null;
+    }
 
     // 自己的作品：数据区下方显示高亮管理条（编辑 / 下架 / 删除）；别人的作品：登录后可屏蔽，有账号的作者可拉黑
     // 站长账号看别人的作品：同样出这条（浅琥珀色），但只留「站长编辑」——
@@ -1186,6 +1204,8 @@ async function openWork(id, push = true, opts = {}) {
     const ownerSep = ownerBar.querySelector('.owner-bar-sep');
     if (ownerSep) ownerSep.style.display = siteEdit ? 'none' : '';
     paintSchedTip(w);   // 定时发布提示：右栏顶部，仅作者本人 + 未到点的定时作品
+    // 固定链接（2026-12-10）：作者本人 / 站长出那张买地址的卡；访客只保留左栏「复制链接」
+    paintWorkSlug(w, canManage || siteEdit);
     $('blockWork').style.display = (!canManage && !siteEdit && state.user) ? 'inline-block' : 'none';
     // 竖排胶囊列的「屏蔽」（2026-11-19）：亮出条件和底部那颗完全一致（别人的作品 + 已登录），
     // 旧缓存 HTML 里可能没有这颗按钮，缺失就跳过，别让 TypeError 把 openWork 后面的渲染带崩
@@ -1231,6 +1251,9 @@ async function openWork(id, push = true, opts = {}) {
 
     showDetailPage();
     paintDetailCrumb(w);   // 面包屑用本件作品的分类和标题，跟返回按钮、卡片分开
+    // 阅读增强（2026-12-09）：左栏注入字号/目录/沉浸工具条。正文此时已填充完整，
+    // 目录能扫到真实小标题；异步的 AI 点评/评论不参与目录，不影响。
+    rdEnhance('#detailRail', '#detailModal .detail-info', 'work');
     // 滚动位置：详情内换作品 → 记下上一件滚到哪、回到看过的作品就还原；其余一律从头。
     // 整页形态滚的是 window（弹窗形态滚 .detail-info），两种都记在同一个备忘里。
     // prevId === id（登录态刷新/解锁后原地重开）不动滚动，别把用户正在看的位置掐回顶上。
@@ -1573,6 +1596,185 @@ async function loadComments(workId) {
   } catch {
     listEl.innerHTML = '<div class="comment-empty">评论加载失败</div>';
     countEl.textContent = '';
+  }
+}
+
+// ---------- 作品的固定链接 /w/<slug>（2026-12-10）----------
+// 两件事：左栏「复制链接」人人可用（复制干净地址，不带 ?ref= 分享码）；
+// 右栏那张卡只给作者本人 / 站长（花灯火买、改）。地址一律走 workPath()，
+// 别在这里自己拼 '/w/' + id —— 那样作者花钱买的好看链接永远发不出去。
+let workSlugTimer = null;
+let workSlugSeq = 0;
+let workSlugSuggestSeq = 0;   // 候选词请求也防串：换作品/反复开关弹窗时，旧响应不能盖新列表
+
+function setWorkSlugMsg(text, kind) {
+  const el = $('workSlugMsg');
+  if (!el) return;
+  el.textContent = text || '';
+  el.className = 'nick-msg' + (kind ? ' ' + kind : '');
+}
+
+// 复制地址：优先剪贴板；老内核 / 非 https 下没有权限，就把地址摆出来让人手抄，别静默失败
+async function copyWorkAbsUrl(w, okMsg) {
+  const url = location.origin + workPath(w);
+  try {
+    if (!(navigator.clipboard && navigator.clipboard.writeText)) throw new Error('no clipboard');
+    await navigator.clipboard.writeText(url);
+    showToast(okMsg || '链接已复制，可以发出去了', undefined, 'ok');
+    return true;
+  } catch {
+    showToast(url, 6000);
+    return false;
+  }
+}
+
+// 右栏卡片 + 左栏复制按钮：openWork 每次渲染都调一次，内容跟着 currentWork 走
+function paintWorkSlug(w, canEdit) {
+  const fixBtn = $('copyFixLink');
+  if (fixBtn) fixBtn.onclick = () => copyWorkAbsUrl(w);
+
+  const card = $('slugCard');
+  if (!card) return;
+  // 站长也照价（2026-12-11 站长要求）：adminEdit 只决定这张卡给不给看，不决定价格。
+  // 真价以接口为准，这里只给个预告；站长要能跟普通作者一样看到价格、走通扣费流程。
+  card.style.display = canEdit ? 'block' : 'none';
+  if (!canEdit) return;
+  const has = !!w.slug;
+  $('slugCardNow').textContent = location.host + workPath(w);
+  $('slugCardNow').title = location.origin + workPath(w);   // 卡片里会被省略号截断，悬停看全
+  $('slugCardPrice').textContent = has ? '换地址按长度计价' : '7 位起 200 盏，越短越贵';
+  $('slugCardTip').textContent = has
+    ? '老地址会自动 301 到这里，印出去的名片、二维码照旧能用。'
+    : '现在这串地址是随机生成的，念着拗口、记着费劲。起个有意义、好记的词（作品名、产品名都行），发出去别人一眼就知道是什么。';
+  $('slugCardBuy').innerHTML = `<i class="ico b-ico">${ic('edit')}</i> ${has ? '换个更好记的' : '买个固定链接'}`;
+  $('slugCardCopy').onclick = () => copyWorkAbsUrl(w, '固定链接已复制');
+  $('slugCardBuy').onclick = () => openWorkSlugModal(w);
+}
+
+function openWorkSlugModal(w) {
+  const box = $('workSlugModal');
+  if (!box) return;
+  const inp = $('workSlugInput');
+  const has = !!w.slug;
+  inp.value = w.slug || '';
+  // 短位一口价、7 位起仍分首设/换（2026-12-10 站长定价）；弹窗实时价以 check 回包为准，这里只给开场提示
+  $('workSlugTip').textContent = has
+    ? `现在是 ${location.host}/w/${w.slug}。按长度计价：3–4 位 10000、5 位 5000、6 位 1000、7 位起换一次 500 盏，老地址永久 301 到新地址。`
+    : `现在是 ${location.host}/w/${w.id}。按长度计价：3–4 位 10000、5 位 5000、6 位 1000、7 位起 200 盏。起个能看懂的词，比如作品名、产品名，别用没意义的字母。`;
+  $('workSlugSubmit').textContent = has ? '换掉' : '买下';
+  setWorkSlugMsg('');
+  $('workSlugClose').onclick = () => hideModal(box);
+  bindMaskClose(box, () => hideModal(box));
+  $('workSlugCancel').onclick = () => hideModal(box);
+  $('workSlugSubmit').onclick = () => submitWorkSlug(w);
+  inp.oninput = () => {
+    // 输入阶段就规范掉：大写折小写、非法字符直接吞掉（粘贴一整个网址时最明显）。
+    // 只在真的变了的时候回写：每敲一个字都重设 value 会把光标顶到末尾，
+    // 中段改字 / 全选改字就变成往后追加（2026-12-10 端到端自测踩到）。
+    const raw = inp.value;
+    // 只收小写字母和数字：横杠、大写、符号一律吞掉，跟服务端口径一致（2026-12-10）
+    const cleaned = raw.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (cleaned !== raw) {
+      const pos = inp.selectionStart == null ? cleaned.length : inp.selectionStart;
+      const keep = raw.slice(0, pos).toLowerCase().replace(/[^a-z0-9]/g, '').length;
+      inp.value = cleaned;
+      try { inp.setSelectionRange(keep, keep); } catch { /* 老内核没有 setSelectionRange 就算了 */ }
+    }
+    scheduleWorkSlugCheck(w);
+  };
+  inp.onkeydown = e => { if (e.key === 'Enter') submitWorkSlug(w); };
+  showModal(box);
+  setTimeout(() => { inp.focus(); inp.select(); }, 60);
+  scheduleWorkSlugCheck(w);   // 顺手查一次：把「当前这个能不能用 / 多少钱」先说出来
+  loadWorkSlugSuggestions(w); // 候选词是锦上添花，失败不挡手动输入
+}
+
+// 后端按作品标题/简介造几个没被占用的词；这里只渲染成可点的小卡片，判定仍以服务端为准
+async function loadWorkSlugSuggestions(w) {
+  const box = $('workSlugSuggest');
+  const list = $('workSlugSuggestList');
+  if (!box || !list) return;   // 老缓存 HTML 没有这块就安静跳过
+  const seq = ++workSlugSuggestSeq;
+  box.style.display = 'none';
+  list.innerHTML = '';
+  try {
+    const r = await fetch(`/api/works/${encodeURIComponent(w.id)}/slug/suggest`, { cache: 'no-store' });
+    const d = await r.json().catch(() => ({}));
+    if (seq !== workSlugSuggestSeq) return;
+    const items = Array.isArray(d.items) ? d.items : [];
+    if (!items.length) return;
+    list.innerHTML = items.map(it =>
+      `<button type="button" class="slug-suggest-chip" data-slug="${escapeHtml(it.slug || '')}">${escapeHtml(it.slug || '')}</button>`
+    ).join('');
+    list.querySelectorAll('.slug-suggest-chip').forEach(btn => {
+      btn.onclick = () => {
+        $('workSlugInput').value = btn.dataset.slug;
+        scheduleWorkSlugCheck(w);
+      };
+    });
+    box.style.display = '';
+  } catch { /* 建议失败就别打扰用户，手填照旧 */ }
+}
+
+// 查重防抖 400ms；seq 丢掉过期响应——打字快时后发的先回，旧结果不能盖新结果
+function scheduleWorkSlugCheck(w) {
+  const inp = $('workSlugInput');
+  const val = (inp.value || '').trim();
+  clearTimeout(workSlugTimer);
+  const btn = $('workSlugSubmit');
+  // 空输入示例站名 zaomeng，别拿无意义的拼音当样例（2026-12-10 站长要求）
+  if (!val) { setWorkSlugMsg('起个语义化的词，比如 zaomeng'); return; }
+  if (val === (w.slug || '')) { setWorkSlugMsg('这就是现在的地址'); return; }
+  // 3 位起（2026-12-10 短位开卖）：前端先拦一遍，真判定仍在服务端
+  if (val.length < 3) { setWorkSlugMsg('至少 3 位', 'err'); return; }
+  setWorkSlugMsg('检查中…');
+  const seq = ++workSlugSeq;
+  workSlugTimer = setTimeout(async () => {
+    try {
+      const r = await fetch(`/api/works/${encodeURIComponent(w.id)}/slug/check?slug=${encodeURIComponent(val)}`, { cache: 'no-store' });
+      const d = await r.json().catch(() => ({}));
+      if (seq !== workSlugSeq) return;
+      if (d.ok) {
+        setWorkSlugMsg(`${location.host}${d.path} 可以用`, 'ok');
+        if (btn) btn.textContent = d.price > 0 ? `花 ${d.price} 盏保存` : '免费保存';
+      } else {
+        setWorkSlugMsg(d.error || '这个地址不能用', 'err');
+      }
+    } catch {
+      // 网络抖动不拦人：保存时服务端还会再判一次
+      if (seq === workSlugSeq) setWorkSlugMsg('');
+    }
+  }, 400);
+}
+
+async function submitWorkSlug(w) {
+  const inp = $('workSlugInput');
+  const val = (inp.value || '').trim().toLowerCase();
+  if (!val) return setWorkSlugMsg('请输入想要的固定链接', 'err');
+  if (val === (w.slug || '')) return setWorkSlugMsg('这就是现在的地址', 'err');
+  const btn = $('workSlugSubmit');
+  if (btn) btn.disabled = true;
+  setWorkSlugMsg('保存中…');
+  try {
+    const r = await fetch(`/api/works/${encodeURIComponent(w.id)}/slug`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ slug: val })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { setWorkSlugMsg(d.error || '保存失败，稍后再试', 'err'); return; }
+    // 本地立刻生效：地址栏、卡片、复制按钮一起换，不用等一次刷新
+    w.slug = d.slug || '';
+    if (state.currentWork && state.currentWork.id === w.id) state.currentWork.slug = w.slug;
+    if (state.user && d.points != null) state.user.points = d.points;
+    hideModal($('workSlugModal'));
+    // 换地址是「同一页换门牌号」：用 replaceState，别在历史里留一条「按返回回到旧地址」的坑
+    history.replaceState(history.state, '', zmUrl(workPath(w)));
+    paintWorkSlug(w, w.owned || w.adminEdit === true);
+    showToast(`固定链接已生效：${location.host}${workPath(w)}`, 6000, 'ok');
+  } catch {
+    setWorkSlugMsg('网络异常，稍后再试', 'err');
+  } finally {
+    if (btn) btn.disabled = false;
   }
 }
 

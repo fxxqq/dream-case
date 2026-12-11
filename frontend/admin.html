@@ -391,6 +391,25 @@
       background:#e7e9f2; color:#626a80; font-size:11px; line-height:1.6; font-weight:600;
     }
     .tab-badge.is-new { background:#e5484d; color:#fff; }
+    /* 后台目录编排：只改当前浏览器的顺序与显示名，不动接口权限和 data-tab。 */
+    .side-layout-tools { display:flex; align-items:center; gap:6px; padding:0 4px 8px; border-bottom:1px dashed var(--border); margin-bottom:4px; }
+    .side-layout-tools button { border:1px solid var(--border); background:#fff; color:#5a5f70; border-radius:7px; padding:5px 8px; font:inherit; font-size:12px; cursor:pointer; }
+    .side-layout-tools button:hover { color:var(--primary); border-color:#c9c9ef; }
+    .side-layout-tools .sl-go { background:#eeeefc; border-color:#dcdcf8; color:var(--primary); font-weight:600; }
+    .side-layout-tools .sl-reset { margin-left:auto; }
+    .tab-label, .sg-label { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .tab-edit-btn { display:none; flex:none; margin-left:auto; width:22px; height:22px; align-items:center; justify-content:center; border-radius:6px; color:#858ba0; font-size:13px; line-height:1; }
+    .tab-edit-btn:hover { background:#e8e8fb; color:var(--primary); }
+    .tab-edit-btn + .tab-badge { margin-left:2px; }
+    body.tab-layout-editing .tab { cursor:grab; outline:1px dashed #c9c9e8; outline-offset:-1px; padding-right:6px; }
+    body.tab-layout-editing .tab:active { cursor:grabbing; }
+    body.tab-layout-editing .tab-edit-btn { display:inline-flex; }
+    body.tab-layout-editing .side-block { border:1px dashed transparent; border-radius:9px; }
+    body.tab-layout-editing .side-block.sl-drop { border-color:#8e8ee0; background:#f7f7ff; }
+    body.tab-layout-editing .side-block.sl-dragging { opacity:.45; }
+    body.tab-layout-editing .tab.sl-dragging { opacity:.4; }
+    body.tab-layout-editing .side-group { cursor:grab; }
+    .sl-help { padding:0 8px 8px; color:var(--muted); font-size:11.5px; line-height:1.55; }
     .admin-main { flex:1; min-width:0; }
     @media (max-width: 900px) {
       .admin-layout { flex-direction:column; }
@@ -549,6 +568,9 @@
     .tag.badge-chip { background:#f2eefe; color:#6b46c1; font-weight:600; }
     .tag.badge-chip.l3 { background:#fff4e0; color:#b0730a; }
     .tag.badge-chip.pending { background:#fff0f1; color:var(--danger); }
+    /* 标签审核状态（2026-12-10）：「词表内」用中性灰，别跟「60 件作品」那枚淡紫混在一起；
+       「未审核」「通过」「待审」复用 bad/ok/warn 三色，扫一眼就知道哪批没人看过。 */
+    .tag.t-raw { background:#f1f3f6; color:#6b7280; }
     /* 账号列：账号名单独一格，等宽字体好比对 */
     .acct-name { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:12.5px; white-space:nowrap; }
     /* 用户标签：行内编辑器 + 标签库条 */
@@ -1524,6 +1546,7 @@
     .blk-table th, .blk-table td { padding:9px 11px; border-bottom:1px solid #f0f1f7; vertical-align:middle; }
     .blk-table tbody tr:hover { background:#fcfcff; }
     .blk-title { font-weight:600; color:var(--text); }
+    .blk-sec-title { margin:16px 0 8px; font-weight:600; color:var(--text); }
     .blk-sub { display:block; margin-top:2px; font-size:11.5px; color:var(--muted); }
     .blk-num { font-variant-numeric:tabular-nums; font-weight:600; }
     .blk-num.warn { color:#d48806; }
@@ -1572,6 +1595,19 @@
     </div>
   </header>
 
+  <div class="modal-mask" id="tabLayoutMask">
+    <div class="modal" style="max-width:430px">
+      <h2>编辑目录条目</h2>
+      <div class="field"><label for="tabLayoutName">显示名称</label><input type="text" id="tabLayoutName" maxlength="16" /></div>
+      <div class="field"><label for="tabLayoutGroup">移动到分组</label><select id="tabLayoutGroup"></select></div>
+      <div class="field"><label for="tabLayoutPos">组内位置</label><select id="tabLayoutPos"></select></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px">
+        <button type="button" class="btn btn-ghost" id="tabLayoutCancel">取消</button>
+        <button type="button" class="btn btn-primary" id="tabLayoutSave">保存</button>
+      </div>
+    </div>
+  </div>
+
   <div class="wrap">
     <div class="login" id="loginBox">
       <h1>管理员登录</h1>
@@ -1608,80 +1644,89 @@
     <div id="adminBox" style="display:none">
       <div class="admin-layout">
         <aside class="side" id="tabs">
-          <!-- 2026-11-20 按业务口径重排侧栏：用户 / 流量 / 产品 / 搜索 / 推广 / 系统（11-21 把流量提到第二位）。
-               每个 tab 只出现一次（重复会造成 active/badge 双份、移动端横排重影）；
-               默认只展开「产品」组（含落地页待审核），六组组名一屏可见；开合状态记 localStorage。 -->
-          <div class="side-block" data-sgroup="用户">
-            <button type="button" class="side-group">用户<svg class="sg-arrow" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <div class="side-layout-tools">
+            <button type="button" class="sl-go" id="tabLayoutEdit">编排目录</button>
+            <button type="button" class="sl-reset" id="tabLayoutReset" hidden>恢复默认</button>
+          </div>
+          <div class="sl-help" id="tabLayoutHelp" hidden>拖动条目或组名可排序；点条目右侧铅笔改名、移动。</div>
+          <!-- 2026-12-11 站长重新定口径：按用户数据 / 流量 / 产品 / 内容 / 设置 / 开发者自荐 / 商务广告 / 系统 / 搜索 / 待分组 / 站务分组。
+               每个 tab 只出现一次（重复会造成 active/badge 双份、移动端横排重影）；默认只展开「产品」，开合状态记 localStorage。
+               定时消息与发布设置原是同一个 data-tab，会导致两处同时高亮且只能打开作品发布页；消息改用 schedmsg，权限归站点配置。 -->
+          <div class="side-block" data-sgroup="用户数据">
+            <button type="button" class="side-group">用户数据<svg class="sg-arrow" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
             <div class="side-items">
               <button class="tab" data-tab="users">用户管理</button>
               <button class="tab" data-tab="regstats">注册统计</button>
               <button class="tab" data-tab="regcodestats">验证注册</button>
-              <button class="tab" data-tab="reports">投诉处理</button>
-              <button class="tab" data-tab="claims">认领申请</button>
-              <button class="tab" data-tab="anonip">匿名投稿</button>
-              <button class="tab" data-tab="feedback">意见反馈</button>
-              <button class="tab" data-tab="wxkf">微信客服</button>
-              <button class="tab" data-tab="broadcast">群发通知</button>
-              <button class="tab" data-tab="topbanner" title="独立于站头、置顶在最顶端的全站通栏横幅">置顶横幅</button>
-              <button class="tab" data-tab="groupqr">进群二维码</button>
-              <button class="tab" data-tab="scheduled">定时消息</button>
-              <button class="tab" data-tab="replies">作者回复</button>
               <button class="tab" data-tab="smsauth">实名核验</button>
+              <button class="tab" data-tab="broadcast">群发通知</button>
               <button class="tab" data-tab="gift">兑换码</button>
-              <button class="tab" data-tab="bounty">悬赏奖励</button>
             </div>
           </div>
           <div class="side-block" data-sgroup="流量">
             <button type="button" class="side-group">流量<svg class="sg-arrow" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
             <div class="side-items">
-              <button class="tab" data-tab="discover">随便逛逛</button>
               <button class="tab" data-tab="traffic">流量构成</button>
+              <button class="tab" data-tab="discover">随便逛逛</button>
+              <button class="tab" data-tab="outlinks">外链点击</button>
               <button class="tab" data-tab="behavior">行为流水</button>
               <button class="tab" data-tab="funnel">转化漏斗</button>
-              <button class="tab" data-tab="outlinks">外链点击</button>
-              <button class="tab" data-tab="linkhealth">外链巡检</button>
-              <button class="tab" data-tab="friends">友情链接</button>
             </div>
           </div>
           <div class="side-block" data-sgroup="产品" data-open="1">
             <button type="button" class="side-group">产品<svg class="sg-arrow" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
             <div class="side-items">
-              <button class="tab active" data-tab="pending">待审核</button>
-              <button class="tab" data-tab="all">全部作品</button>
-              <button class="tab" data-tab="blockrec">屏蔽记录</button>
+              <button class="tab active" data-tab="all">作品列表</button>
               <button class="tab" data-tab="offline">已下架</button>
+              <button class="tab" data-tab="pending">待审核</button>
+              <button class="tab" data-tab="worksurface" title="每件作品每天在各浏览位置的曝光与点击">产品位置统计</button>
+              <button class="tab" data-tab="scheduled" title="设了定时发布、到点前不公开的作品">发布设置</button>
+              <button class="tab" data-tab="blockrec">产品屏蔽记录</button>
               <button class="tab" data-tab="featured">本周精选</button>
-              <button class="tab" data-tab="jury">众人小法官</button>
-              <button class="tab" data-tab="comments">评论管理</button>
-              <button class="tab" data-tab="ideas">造梦酒馆</button>
-              <button class="tab" data-tab="badges">造梦勋章</button>
-              <button class="tab" data-tab="opensub">开源收录</button>
-              <button class="tab" data-tab="limited">限时任务</button>
-              <button class="tab" data-tab="categories">分类管理</button>
-              <button class="tab" data-tab="scenes">场景归类</button>
-              <button class="tab" data-tab="types">形态管理</button>
+              <button class="tab" data-tab="brands">企业品牌橱窗</button>
+              <button class="tab" data-tab="comments">产品评论管理</button>
             </div>
           </div>
-          <div class="side-block" data-sgroup="搜索">
-            <button type="button" class="side-group">搜索<svg class="sg-arrow" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <div class="side-block" data-sgroup="内容">
+            <button type="button" class="side-group">内容<svg class="sg-arrow" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
             <div class="side-items">
-              <button class="tab" data-tab="searchkw">搜索词</button>
+              <button class="tab" data-tab="types">形态管理</button>
+              <button class="tab" data-tab="scenes">场景归类</button>
+              <button class="tab" data-tab="categories">分类管理</button>
+              <button class="tab" data-tab="tags" title="前台 /tags 标签广场的作品标签：改名 / 删除">标签管理</button>
+              <button class="tab" data-tab="ideas">造梦酒馆</button>
+              <button class="tab" data-tab="opensub">开源收录</button>
             </div>
           </div>
-          <div class="side-block" data-sgroup="推广">
-            <button type="button" class="side-group">推广<svg class="sg-arrow" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <div class="side-block" data-sgroup="设置">
+            <button type="button" class="side-group">设置<svg class="sg-arrow" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            <div class="side-items">
+              <button class="tab" data-tab="groupqr">进群二维码</button>
+              <button class="tab" data-tab="bounty">悬赏奖励</button>
+              <button class="tab" data-tab="friends">友情链接</button>
+              <button class="tab" data-tab="wechat">公众号文章</button>
+              <button class="tab" data-tab="rankart" title="周榜/月榜/日榜自动配 AI 点评，生成草稿后确认发到酒馆">榜单文章</button>
+            </div>
+          </div>
+          <div class="side-block" data-sgroup="开发者自荐">
+            <button type="button" class="side-group">开发者自荐<svg class="sg-arrow" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
             <div class="side-items">
               <button class="tab" data-tab="redeem">推荐效果</button>
-              <button class="tab" data-tab="ads">广告位</button>
               <button class="tab" data-tab="tools">推荐位</button>
               <button class="tab" data-tab="promos">产品推荐</button>
               <button class="tab" data-tab="promote">推广</button>
               <button class="tab" data-tab="orders">支付订单</button>
+            </div>
+          </div>
+          <div class="side-block" data-sgroup="商务广告">
+            <button type="button" class="side-group">商务广告<svg class="sg-arrow" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            <div class="side-items">
+              <button class="tab" data-tab="topbanner" title="独立于站头、置顶在最顶端的全站通栏横幅">置顶横幅</button>
+              <button class="tab" data-tab="ads">广告位</button>
+              <button class="tab" data-tab="adsense" title="页面 × 广告位的浏览 / 请求 / 填充 / 可见曝光；点击要看 AdSense 官方报表">谷歌广告</button>
+              <button class="tab" data-tab="affiliate" title="推广现金返现：冷静期 / 满¥30提现 / 人工审核打款">返现提现审核</button>
               <button class="tab" data-tab="invite">邀请链接产品</button>
-              <button class="tab" data-tab="brands">品牌橱窗</button>
-              <button class="tab" data-tab="wechat">公众号文章</button>
-              <button class="tab" data-tab="rankart" title="周榜/月榜/日榜自动配 AI 点评，生成草稿后确认发到酒馆">榜单文章</button>
+              <button class="tab" data-tab="schedmsg">定时消息</button>
             </div>
           </div>
           <div class="side-block" data-sgroup="系统">
@@ -1690,6 +1735,32 @@
               <button class="tab" data-tab="admins">管理员</button>
               <button class="tab" data-tab="deploy">部署实例</button>
               <button class="tab" data-tab="storage">存储容量</button>
+            </div>
+          </div>
+          <div class="side-block" data-sgroup="搜索">
+            <button type="button" class="side-group">搜索<svg class="sg-arrow" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            <div class="side-items">
+              <button class="tab" data-tab="searchkw">搜索词</button>
+            </div>
+          </div>
+          <div class="side-block" data-sgroup="待分组">
+            <button type="button" class="side-group">待分组<svg class="sg-arrow" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            <div class="side-items">
+              <button class="tab" data-tab="badges">造梦勋章</button>
+            </div>
+          </div>
+          <div class="side-block" data-sgroup="站务">
+            <button type="button" class="side-group">站务<svg class="sg-arrow" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            <div class="side-items">
+              <button class="tab" data-tab="limited">限时任务</button>
+              <button class="tab" data-tab="jury">众人小法官</button>
+              <button class="tab" data-tab="anonip">匿名投稿</button>
+              <button class="tab" data-tab="reports">投诉处理</button>
+              <button class="tab" data-tab="claims">认领申请</button>
+              <button class="tab" data-tab="feedback">意见反馈</button>
+              <button class="tab" data-tab="wxkf">微信客服</button>
+              <button class="tab" data-tab="linkhealth">外链巡检</button>
+              <button class="tab" data-tab="replies">作者回复</button>
             </div>
           </div>
         </aside>
@@ -1764,23 +1835,19 @@
           <input name="wname" placeholder="好记的名字，最长 20（汉字算 2），如：星空邮局" />
           <input name="wtag" maxlength="20" style="margin-top:8px" placeholder="它帮谁做什么，20 字内，如：小游戏在线合集" />
         </div>
-        <!-- 作者 + 匿名发布并排一行（11-13 站长要求），状态单独一行 -->
+        <!-- 2026-12-09 站长要求作品统一署名，后台不再提供匿名代传开关。 -->
         <div class="grid2">
           <div class="field">
-            <label>作者</label>
+            <label>作者（必填）</label>
             <div class="author-ac">
-              <input name="author" id="workAuthor" maxlength="50" placeholder="填站内账号名会自动绑定归属；留空默认管理员" autocomplete="off" />
+              <input name="author" id="workAuthor" maxlength="50" placeholder="必填；填站内账号名会自动绑定归属" autocomplete="off" />
               <div class="ac-list" id="authorAc" style="display:none"></div>
             </div>
             <p class="cat-hint">归属只认账号：填的账号名在站内存在就绑给 TA；还没注册的名字，作品会停在「未认领」，以后有人注册同名也拿不走，需要你在列表里用「指定账号」绑定。</p>
           </div>
-          <div class="field" id="adminAnonField">
-            <label>匿名发布</label>
-            <div class="os-picker" id="anonPicker">
-              <label class="os-opt"><input type="radio" name="anonymous" value="0" checked /><span>实名（署名作者）</span></label>
-              <label class="os-opt"><input type="radio" name="anonymous" value="1" /><span>匿名（代传，可被认领）</span></label>
-            </div>
-            <p class="cat-hint" id="adminAnonHint">匿名后前台统一显示「匿名」，作品无归属、开放认领，真正的作者可提交证据认领走；后台仍可见并编辑。新建作品默认实名，要代传再点匿名。</p>
+          <div class="field">
+            <label>署名规则</label>
+            <p class="cat-hint">所有作品都必须显示作者名，不能使用「匿名」。查不到作者时先填一个站内署名，后续核实后再改。</p>
           </div>
         </div>
         <div class="field">
@@ -1947,6 +2014,20 @@
           </label>
           <div class="gallery-previews" id="galleryPreviews"></div>
         </div>
+        <!-- 作品图标（favicon，选填）：2026-12-10 站长要的——首页「即将上架」那排小方块用它。
+             代录时能和封面一起传，不传也行（前台投稿同一口径）。 -->
+        <div class="field" id="adminFavField" data-paste="favicon">
+          <label>作品图标（选填）</label>
+          <label class="upload-dropzone small">
+            <input type="file" name="favicon" accept="image/*" />
+            <span class="dropzone-icon">✦</span>
+            <span class="dropzone-text">上传作品图标<br /><small>正方形小图标，建议 256×256</small></span>
+          </label>
+          <div class="preview-box" id="favPreviewBox">
+            <img id="favPreviewImg" alt="图标预览" width="120" height="120" />
+            <button type="button" class="preview-remove" id="favClear" title="删除图标">✕</button>
+          </div>
+        </div>
         <div class="field">
           <label>是否开源</label>
           <div class="os-picker">
@@ -2038,6 +2119,11 @@
         <div class="field">
           <label>按钮文字（选填）</label>
           <input name="cta" maxlength="20" placeholder="了解更多" />
+        </div>
+        <div class="field">
+          <label>角标文字（选填）</label>
+          <input name="badge" maxlength="12" placeholder="默认「广告」；可填「新功能」「活动」等" />
+          <div class="hint" style="padding:6px 0 0;font-size:12px">卡片左上角的红色小标签。留空显示「广告」；站内新功能公告可填「新功能」。自荐位不受此设置影响。</div>
         </div>
         <div class="field" id="adImageField">
           <label>横幅图片（选填，横图效果最好） <em class="paste-tip">建议 1400×280，2MB 内</em></label>
@@ -2452,7 +2538,9 @@
   <script>
     // 口令不再存在浏览器里：登录时用口令换一张 HttpOnly cookie（脚本读不到），
     // 之后所有请求靠 cookie 鉴权，URL 里不会再出现 key（旧做法会把口令写进 nginx 日志）
-    let currentTab = 'pending';
+    // 2026-12-09 站长要求：作品后台默认看「已发布」范围的列表；已发布/全部作品合并到「作品列表」一个入口，
+    // 默认范围由 renderTab('all') 传 published，定时待发的件仍单独在「发布设置」里看。
+    let currentTab = 'all';
     // URL 带 #users 时优先进用户管理（分享的筛选链接直接落地），否则用上次停留的 tab（2026-11-26）
     if (location.hash.startsWith('#users') && document.querySelector('#tabs .tab[data-tab="users"]')) {
       currentTab = 'users';
@@ -3235,6 +3323,235 @@
       if (dirty) badgeSeenPut(seen);
     }
 
+    // ---- 目录编排（2026-12-11 站长要求）：顺序与改名只存当前浏览器，不改权限和接口标识。 ----
+    const TAB_LAYOUT_KEY = 'adminTabLayoutV1';
+    const tabsBox = $('tabs');
+    let tabLayoutEditing = false;
+    let tabLayoutDrag = null;
+    let tabLayoutEditingKey = null;
+    const tabLayoutDefaults = [];
+    const tabLayoutDefaultNames = {};
+    const tabLayoutDefaultGroups = {};
+    function tabLayoutWrapLabels() {
+      tabsBox.querySelectorAll('.side-block').forEach(block => {
+        const head = block.querySelector('.side-group');
+        const textNode = [...head.childNodes].find(n => n.nodeType === 3 && n.textContent.trim());
+        const label = document.createElement('span');
+        label.className = 'sg-label';
+        label.textContent = textNode.textContent.trim();
+        head.insertBefore(label, textNode);
+        textNode.remove();
+        block.dataset.sgroup = block.dataset.sgroup || label.textContent;
+        tabLayoutDefaultGroups[block.dataset.sgroup] = block.dataset.open === '1';
+        block.querySelectorAll('.tab').forEach(btn => {
+          // 原文本节点必须先摘掉：只插入 .tab-label 会留下旧的裸文字，
+          // 侧栏上同一项就出现两遍（12-11 站长截图「行为流水」「转化漏斗」）。
+          const textNodes = [...btn.childNodes].filter(n => n.nodeType === 3 && n.textContent.trim());
+          const text = textNodes.map(n => n.textContent).join('').trim();
+          textNodes.forEach(n => n.remove());
+          const label = document.createElement('span');
+          label.className = 'tab-label';
+          label.textContent = text;
+          btn.insertBefore(label, btn.firstChild);
+          const edit = document.createElement('span');
+          edit.className = 'tab-edit-btn';
+          edit.dataset.tabEdit = btn.dataset.tab;
+          edit.setAttribute('role', 'button');
+          edit.setAttribute('aria-label', '编辑目录条目');
+          edit.title = '改名 / 移动';
+          edit.textContent = '✎';
+          btn.appendChild(edit);
+          tabLayoutDefaultNames[btn.dataset.tab] = label.textContent;
+        });
+        tabLayoutDefaults.push({ id: block.dataset.sgroup, keys: [...block.querySelectorAll('.tab')].map(b => b.dataset.tab) });
+      });
+    }
+    function tabLayoutRead() {
+      try {
+        const v = JSON.parse(localStorage.getItem(TAB_LAYOUT_KEY));
+        return v && v.v === 1 && v.groups && v.names ? v : null;
+      } catch { return null; }
+    }
+    function tabLayoutSnapshot() {
+      return {
+        v: 1,
+        groups: [...tabsBox.querySelectorAll('.side-block')].map(b => ({ id: b.dataset.sgroup, keys: [...b.querySelectorAll('.tab')].map(x => x.dataset.tab) })),
+        names: Object.fromEntries([...tabsBox.querySelectorAll('.tab')].map(b => [b.dataset.tab, b.querySelector('.tab-label').textContent]))
+      };
+    }
+    function tabLayoutSave() {
+      try { localStorage.setItem(TAB_LAYOUT_KEY, JSON.stringify(tabLayoutSnapshot())); } catch { /* ignore */ }
+      $('tabLayoutReset').hidden = !tabLayoutRead();
+    }
+    function tabLayoutApply() {
+      const cfg = tabLayoutRead();
+      const blocks = new Map([...tabsBox.querySelectorAll('.side-block')].map(b => [b.dataset.sgroup, b]));
+      const allBtns = new Map([...tabsBox.querySelectorAll('.tab')].map(b => [b.dataset.tab, b]));
+      const used = new Set();
+      if (cfg) {
+        const order = [];
+        (cfg.groups || []).forEach(g => {
+          const block = blocks.get(g.id);
+          if (!block) return;
+          order.push(g.id);
+          const items = block.querySelector('.side-items');
+          (g.keys || []).forEach(key => {
+            const btn = allBtns.get(key);
+            if (!btn || used.has(key)) return;
+            items.appendChild(btn); used.add(key);
+          });
+        });
+        // 新版本新增的 tab 不在旧配置里：回默认组，避免配置更新后入口消失。
+        tabLayoutDefaults.forEach(g => g.keys.forEach(key => {
+          if (used.has(key)) return;
+          const block = blocks.get(g.id);
+          if (block) { block.querySelector('.side-items').appendChild(allBtns.get(key)); used.add(key); }
+        }));
+        order.forEach(id => tabsBox.appendChild(blocks.get(id)));
+        Object.entries(cfg.names || {}).forEach(([key, name]) => {
+          const btn = allBtns.get(key);
+          if (btn && typeof name === 'string' && name.trim()) btn.querySelector('.tab-label').textContent = name.trim().slice(0, 16);
+        });
+      }
+      $('tabLayoutReset').hidden = !cfg;
+    }
+    function tabLayoutSetEditing(on) {
+      tabLayoutEditing = on;
+      document.body.classList.toggle('tab-layout-editing', on);
+      $('tabLayoutEdit').textContent = on ? '完成编排' : '编排目录';
+      $('tabLayoutEdit').classList.toggle('sl-go', !on);
+      $('tabLayoutHelp').hidden = !on;
+      tabsBox.querySelectorAll('.tab').forEach(b => { b.draggable = on; });
+      tabsBox.querySelectorAll('.side-group').forEach(b => { b.draggable = on; });
+      if (on) tabsBox.querySelectorAll('.side-block').forEach(b => b.classList.remove('collapsed'));
+    }
+    function tabLayoutOpenEditor(key) {
+      const btn = tabsBox.querySelector(`.tab[data-tab="${key}"]`);
+      if (!btn) return;
+      tabLayoutEditingKey = key;
+      $('tabLayoutName').value = btn.querySelector('.tab-label').textContent;
+      const groupSel = $('tabLayoutGroup');
+      groupSel.innerHTML = '';
+      tabsBox.querySelectorAll('.side-block').forEach(b => {
+        const opt = document.createElement('option');
+        opt.value = b.dataset.sgroup;
+        opt.textContent = b.querySelector('.sg-label').textContent;
+        groupSel.appendChild(opt);
+      });
+      groupSel.value = btn.closest('.side-block').dataset.sgroup;
+      tabLayoutFillPositions();
+      showModal($('tabLayoutMask'));
+      setTimeout(() => $('tabLayoutName').focus(), 0);
+    }
+    function tabLayoutFillPositions() {
+      const key = tabLayoutEditingKey;
+      const group = $('tabLayoutGroup').value;
+      const sel = $('tabLayoutPos');
+      sel.innerHTML = '';
+      const keys = [...tabsBox.querySelector(`.side-block[data-sgroup="${group}"]`).querySelectorAll('.tab')].map(b => b.dataset.tab).filter(k => k !== key);
+      keys.forEach((k, i) => {
+        const opt = document.createElement('option');
+        opt.value = i;
+        opt.textContent = `第 ${i + 1} 位`;
+        sel.appendChild(opt);
+      });
+      const end = document.createElement('option');
+      end.value = keys.length;
+      end.textContent = `末尾（第 ${keys.length + 1} 位）`;
+      sel.appendChild(end);
+      const btn = tabsBox.querySelector(`.tab[data-tab="${key}"]`);
+      const old = btn.closest('.side-block').dataset.sgroup === group ? keys.indexOf(key) : -1;
+      sel.value = old >= 0 ? old : keys.length;
+    }
+    tabLayoutWrapLabels();
+    tabLayoutApply();
+    $('tabLayoutEdit').onclick = () => tabLayoutSetEditing(!tabLayoutEditing);
+    let tabLayoutResetArmed = false;
+    $('tabLayoutReset').onclick = () => {
+      if (!tabLayoutResetArmed) {
+        tabLayoutResetArmed = true;
+        $('tabLayoutReset').textContent = '确认恢复？';
+        setTimeout(() => { tabLayoutResetArmed = false; $('tabLayoutReset').textContent = '恢复默认'; }, 3000);
+        return;
+      }
+      try { localStorage.removeItem(TAB_LAYOUT_KEY); } catch { /* ignore */ }
+      location.reload();
+    };
+    $('tabLayoutCancel').onclick = () => hideModal($('tabLayoutMask'));
+    $('tabLayoutGroup').onchange = tabLayoutFillPositions;
+    $('tabLayoutSave').onclick = () => {
+      const key = tabLayoutEditingKey;
+      const btn = tabsBox.querySelector(`.tab[data-tab="${key}"]`);
+      const name = $('tabLayoutName').value.trim();
+      if (!btn || !name) return;
+      btn.querySelector('.tab-label').textContent = name.slice(0, 16);
+      const target = tabsBox.querySelector(`.side-block[data-sgroup="${$('tabLayoutGroup').value}"]`);
+      const keys = [...target.querySelectorAll('.tab')].filter(b => b.dataset.tab !== key);
+      const pos = Math.max(0, Math.min(keys.length, Number($('tabLayoutPos').value) || 0));
+      target.querySelector('.side-items').insertBefore(btn, keys[pos] || null);
+      tabLayoutSave();
+      hideModal($('tabLayoutMask'));
+    };
+    tabsBox.addEventListener('click', e => {
+      const edit = e.target.closest('[data-tab-edit]');
+      if (edit) { e.preventDefault(); e.stopPropagation(); tabLayoutOpenEditor(edit.dataset.tabEdit); return true; }
+      if (tabLayoutEditing && e.target.closest('.tab')) { e.preventDefault(); e.stopPropagation(); return true; }
+    }, true);
+    tabsBox.addEventListener('dragstart', e => {
+      if (!tabLayoutEditing) return;
+      const tab = e.target.closest('.tab');
+      const group = e.target.closest('.side-block');
+      if (tab) tabLayoutDrag = { type: 'tab', key: tab.dataset.tab, el: tab };
+      else if (group) tabLayoutDrag = { type: 'group', id: group.dataset.sgroup, el: group };
+      else return;
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', tab ? tab.dataset.tab : group.dataset.sgroup);
+      const draggingEl = tabLayoutDrag.el;
+      setTimeout(() => draggingEl.classList.add('sl-dragging'), 0);
+    });
+    tabsBox.addEventListener('dragover', e => {
+      if (!tabLayoutDrag) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      tabsBox.querySelectorAll('.sl-drop').forEach(x => x.classList.remove('sl-drop'));
+      const tab = e.target.closest('.tab');
+      const block = e.target.closest('.side-block');
+      if (tabLayoutDrag.type === 'tab' && tab && tab !== tabLayoutDrag.el) {
+        const r = tab.getBoundingClientRect();
+        tab.classList.toggle('sl-drop', false);
+        tab.style.borderTop = e.clientY < r.top + r.height / 2 ? '2px solid #8e8ee0' : '';
+        tab.style.borderBottom = e.clientY >= r.top + r.height / 2 ? '2px solid #8e8ee0' : '';
+      } else if (block && block !== tabLayoutDrag.el) block.classList.add('sl-drop');
+    });
+    tabsBox.addEventListener('dragleave', e => {
+      const tab = e.target.closest('.tab');
+      if (tab && !tab.contains(e.relatedTarget)) { tab.style.borderTop = ''; tab.style.borderBottom = ''; }
+    });
+    tabsBox.addEventListener('drop', e => {
+      if (!tabLayoutDrag) return;
+      e.preventDefault();
+      const tab = e.target.closest('.tab');
+      const block = e.target.closest('.side-block');
+      if (tabLayoutDrag.type === 'tab' && tab && tab !== tabLayoutDrag.el) {
+        const r = tab.getBoundingClientRect();
+        tab.parentNode.insertBefore(tabLayoutDrag.el, e.clientY < r.top + r.height / 2 ? tab : tab.nextSibling);
+      } else if (tabLayoutDrag.type === 'tab' && block && block !== tabLayoutDrag.el.closest('.side-block')) {
+        block.querySelector('.side-items').appendChild(tabLayoutDrag.el);
+      } else if (tabLayoutDrag.type === 'group' && block && block !== tabLayoutDrag.el) {
+        const r = block.getBoundingClientRect();
+        tabsBox.insertBefore(tabLayoutDrag.el, e.clientY < r.top + r.height / 2 ? block : block.nextSibling);
+      }
+      tabLayoutDrag = null;
+      tabsBox.querySelectorAll('.sl-drop,.sl-dragging').forEach(x => x.classList.remove('sl-drop', 'sl-dragging'));
+      tabsBox.querySelectorAll('.tab').forEach(x => { x.style.borderTop = ''; x.style.borderBottom = ''; });
+      tabLayoutSave();
+    });
+    tabsBox.addEventListener('dragend', () => {
+      tabLayoutDrag = null;
+      tabsBox.querySelectorAll('.sl-drop,.sl-dragging').forEach(x => x.classList.remove('sl-drop', 'sl-dragging'));
+      tabsBox.querySelectorAll('.tab').forEach(x => { x.style.borderTop = ''; x.style.borderBottom = ''; });
+    });
+
     // ---- 侧栏分组折叠：默认只展开「产品」组、其余收起；手动开合记 localStorage。 ----
     const SG_KEY = 'adminSideGroups';
     const sideGroupState = () => { try { return JSON.parse(localStorage.getItem(SG_KEY)) || {}; } catch { return {}; } };
@@ -3300,9 +3617,13 @@
       const dscBar = $('dscBar');
       if (dscBar) dscBar.style.display = 'none';
       panel.innerHTML = '<div class="empty">加载中…</div>';
+      // 作品列表一个入口：默认已发布（保住 12-09「默认落在已发布」口径），列表头可切「全部」。
+      // 老链接 / localStorage 里残留的 #published 也归到这个入口，不留死链。
+      if (tab === 'published') tab = 'all';
+      if (tab === 'all') return loadWorks('published');
+      if (tab === 'scheduled') return loadWorks('scheduled');
       if (tab === 'pending') return loadWorks('pending');
       if (tab === 'offline') return loadWorks('offline');
-      if (tab === 'all') return loadWorks('全部');
       if (tab === 'blockrec') return loadBlockRecords();
       if (tab === 'reports') return loadReports();
       if (tab === 'jury') return loadJury();
@@ -3314,12 +3635,14 @@
       if (tab === 'ideas') return loadIdeasAdmin();
       if (tab === 'badges') return loadBadgesAdmin();
       if (tab === 'categories') return loadCategories();
+      if (tab === 'tags') return loadWorkTags();
       if (tab === 'scenes') return loadScenesAdmin();
       if (tab === 'types') return loadTypes();
       if (tab === 'tools') return loadTools();
       if (tab === 'ads') return loadAds();
       if (tab === 'promote') return loadPromotions();
       if (tab === 'orders') return loadXpayOrders();
+      if (tab === 'affiliate') return loadAffiliate();
       if (tab === 'invite') return loadInviteProducts();
       if (tab === 'brands') return loadBrands();
       if (tab === 'promos') return loadPromos();
@@ -3328,7 +3651,7 @@
       if (tab === 'broadcast') return loadBroadcast();
       if (tab === 'topbanner') return loadTopBanner();
       if (tab === 'groupqr') return loadGroupQr();
-      if (tab === 'scheduled') return loadScheduledMessages();
+      if (tab === 'schedmsg') return loadScheduledMessages();
       if (tab === 'replies') return loadReplies();
       if (tab === 'gift') return loadGift();
       if (tab === 'bounty') return loadBountyConfig();
@@ -3340,6 +3663,8 @@
       if (tab === 'regcodestats') return loadRegCodeStats();
       if (tab === 'redeem') return loadRedeemEffects();
       if (tab === 'discover') return loadDiscover();
+      if (tab === 'worksurface') return loadWorkSurfaceStats();
+      if (tab === 'adsense') return loadAdsenseStats();
       if (tab === 'featured') return loadFeaturedAdmin();
       if (tab === 'opensub') return loadOpenSub();
       if (tab === 'limited') return loadLimitedAdmin();
@@ -3352,6 +3677,195 @@
       if (tab === 'admins') return loadAdminsTab();
       if (tab === 'wechat') return loadWechatArticles();
       if (tab === 'rankart') return loadRankArticles();
+    }
+
+    // ---- 作品位置统计 tab（2026-12-10；12-10 晚补齐长尾位置）----
+    // 每件作品每天在各浏览位置被看到、被点开几次/几人；列由服务端 surfaces 下发，别在这里写死位置表。
+    // 自然位置读作品位置账，推广位只读归集广告账；这里只读，不改任何账。
+    let wsDay = '', wsQ = '';
+    async function loadWorkSurfaceStats() {
+      try {
+        const qs = new URLSearchParams({ limit: '500' });
+        if (wsDay) qs.set('day', wsDay);
+        if (wsQ) qs.set('q', wsQ);
+        renderWorkSurfaceStats(await api('/api/admin/work-surface-stats?' + qs.toString()));
+      } catch (e) {
+        if (e.status === 401 || e.status === 403) return backToLogin('口令已失效，请重新输入');
+        panel.innerHTML = '<div class="empty">加载失败：' + esc(e.message) + '</div>';
+      }
+    }
+    function renderWorkSurfaceStats(d) {
+      const days = Array.isArray(d.days) ? d.days : [];
+      const day = String(d.day || '');
+      const rows = Array.isArray(d.rows) ? d.rows : [];
+      const sum = d.totals || {};
+      // 服务端是位置的唯一口径；老后端没下发 surfaces 时退回最初五列，别让后台白屏。
+      const keys = Object.keys(d.surfaces || {});
+      const useKeys = keys.length ? keys : ['wander', 'latest', 'hot', 'rank', 'promo'];
+      const label = k => esc((d.surfaces && d.surfaces[k]) || k);
+      const tile = (n, name) => `<div class="stat-tile"><b>${Number(n) || 0}</b><span>${name}</span></div>`;
+      // 一格两行：上排「曝光次数 / 人数」，下排「点开次数 / 人数」；数字口径全文案统一
+      const cell = s => `<b style="display:block;font-size:13px">${(s && s.impPv) || 0} / ${(s && s.impUv) || 0}</b>`
+        + `<i style="font-style:normal;color:var(--muted)">点 ${(s && s.clkPv) || 0} / ${(s && s.clkUv) || 0}</i>`;
+      const dayOpts = days.length
+        ? days.slice().reverse().map(x => `<option value="${esc(x)}"${x === day ? ' selected' : ''}>${esc(x)}</option>`).join('')
+        : `<option value="">${esc(day || '暂无数据')}</option>`;
+      panel.innerHTML = `
+        <div class="blk-toolbar">
+          <select id="wsDay" title="按天查看；默认落在最近有数据的一天">${dayOpts}</select>
+          <input id="wsQ" placeholder="搜作品名 / 作者 / 作品 ID" value="${esc(wsQ)}">
+          <button type="button" class="btn-ghost" id="wsGo">搜索</button>
+          <button type="button" class="btn-ghost" id="wsRefresh">刷新</button>
+          <span class="blk-count">${esc(day)} · 共 ${Number(d.totalRows) || 0} 件，显示 ${rows.length} 件</span>
+        </div>
+        <div class="stats blk-stats">
+          ${tile(sum.impPv, '曝光次数')}${tile(sum.impUv, '曝光人数')}
+          ${tile(sum.clkPv, '点开次数')}${tile(sum.clkUv, '点开人数')}
+        </div>
+        <div class="blk-wrap"><table class="blk-table">
+          <thead><tr><th>作品</th><th>作者</th>${useKeys.map(k => `<th>${label(k)}</th>`).join('')}<th>合计</th></tr></thead>
+          <tbody>${rows.length ? rows.map(r => `
+            <tr>
+              <td><a class="blk-link" href="/w/${encodeURIComponent(r.id)}" target="_blank" rel="noopener">${esc(r.title || r.id)}</a><span class="blk-sub">ID ${esc(r.id)}</span></td>
+              <td>${esc(r.author || '—')}</td>
+              ${useKeys.map(k => `<td>${cell(r[k])}</td>`).join('')}
+              <td>${cell(r.total)}</td>
+            </tr>`).join('') : `<tr><td colspan="${useKeys.length + 3}"><div class="empty">这一天还没有浏览记录</div></td></tr>`}</tbody>
+        </table></div>
+        <div class="blk-note">
+          每格上排「曝光次数 / 人数」，下排「点开次数 / 人数」；人数按登录账号或浏览器标识当天去重，合计人数跨所有位置再去重一次。<br />
+          自然位置曝光＝作品条目露出过半并停留 1.5 秒，同作品同位置同访客 5 分钟只算 1 次；点开＝点进作品详情，收藏/分享等按钮不算。搜索结果单列，详情推荐合并「相关作品 + 作者的其他作品」；收藏 / 点赞这类个人书架不计。推广位直接汇总广告账，历史数据也能显示。作者本人看自己的作品不计入。<br />
+          自然位置从 2026-12-10 起记录；推广位沿用广告账历史。最多显示 500 件，更多请用上方关键词缩小范围。
+        </div>`;
+      const sel = $('wsDay');
+      if (sel) sel.onchange = () => { wsDay = sel.value; loadWorkSurfaceStats(); };
+      const q = $('wsQ');
+      if (q) q.onkeydown = e => { if (e.key === 'Enter') { wsQ = (q.value || '').trim(); loadWorkSurfaceStats(); } };
+      const go = $('wsGo');
+      if (go) go.onclick = () => { wsQ = (($('wsQ') || {}).value || '').trim(); loadWorkSurfaceStats(); };
+      const rf = $('wsRefresh');
+      if (rf) rf.onclick = () => loadWorkSurfaceStats();
+    }
+
+    // ---- 谷歌广告 tab（2026-12-11）----
+    // 页面 × 广告位的三段账：请求（push 了）/ 填充（Google 给了创意）/ 可见曝光（真进了视口）。
+    // 全部只读，数据来自 /api/admin/adsense-stats（记在 data/adsense-stats.json）。
+    // 「点击」这一列永远是空的：创意在 Google 的跨域 iframe 里，站内 JS 拿不到点击，
+    // 要看点击只能去 AdSense 后台（或以后接 Management API），这里不猜、不用近似值糊。
+    let adSpan = 7;
+    const adNum = n => Number(n) || 0;
+    const adPct = n => (adNum(n) ? adNum(n) + '%' : '—');
+    async function loadAdsenseStats() {
+      try {
+        renderAdsenseStats(await api('/api/admin/adsense-stats?days=' + adSpan));
+      } catch (e) {
+        if (e.status === 401 || e.status === 403) return backToLogin('口令已失效，请重新输入');
+        panel.innerHTML = '<div class="empty">加载失败：' + esc(e.message) + '</div>';
+      }
+    }
+    function adsenseCsv(d) {
+      const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+      const out = [];
+      out.push(['# 范围', d.from + ' ~ ' + d.to].map(q).join(','));
+      out.push(['# 页面', 'PV', 'UV', '广告请求', '已填充', '填充率%', '可见曝光', '曝光/请求%', '曝光/UV', '点击'].map(q).join(','));
+      (d.pages || []).forEach(r => out.push([r.label + ' ' + r.page, r.pv, r.uv, r.req, r.fill, r.fillRate, r.imp, r.impRate, r.impPerUv, '（需 AdSense 报表）'].map(q).join(',')));
+      out.push('');
+      out.push(['# 位置', '页面', '位 id', '尺寸', '请求', '已填充', '填充率%', '可见曝光', '曝光/请求%', '点击'].map(q).join(','));
+      (d.unitRows || []).forEach(r => out.push([r.label, r.pageLabel + ' ' + r.page, r.unit, r.size, r.req, r.fill, r.fillRate, r.imp, r.impRate, '（需 AdSense 报表）'].map(q).join(',')));
+      out.push('');
+      out.push(['# 位置汇总（跨页面）', '位 id', '尺寸', '出现页面', '请求', '已填充', '填充率%', '可见曝光', '曝光/请求%', '点击'].map(q).join(','));
+      (d.unitTotals || []).forEach(r => out.push([r.label, r.unit, r.size, r.pages, r.req, r.fill, r.fillRate, r.imp, r.impRate, '（需 AdSense 报表）'].map(q).join(',')));
+      return '\ufeff' + out.join('\r\n');
+    }
+    function renderAdsenseStats(d) {
+      const t = d.totals || {};
+      const spans = [[1, '今天'], [7, '近 7 天'], [30, '近 30 天'], [90, '近 90 天']];
+      const tile = (n, name, hint) => `<div class="stat-tile"${hint ? ` title="${esc(hint)}"` : ''}><b>${adNum(n)}</b><span>${name}</span></div>`;
+      const pageRows = d.pages || [];
+      const unitRows = d.unitRows || [];
+      const bar = (n, max) => {
+        const w = max ? Math.max(2, Math.round(adNum(n) / max * 100)) : 0;
+        return `<i class="ad-bar" style="display:block;height:4px;border-radius:2px;background:var(--accent,#5b5bd6);opacity:.55;width:${w}%;margin-top:4px"></i>`;
+      };
+      const maxImp = Math.max(1, ...unitRows.map(r => adNum(r.imp)));
+      // 没数据的位按服务端判定列出：只报「页面有人看、位却一次没被请求」的（服务端算，前端别猜）
+      const missing = d.missingUnits || [];
+      panel.innerHTML = `
+        <div class="blk-toolbar">
+          <select id="adSpan" title="统计窗口">${spans.map(([v, n]) => `<option value="${v}"${v === adSpan ? ' selected' : ''}>${n}</option>`).join('')}</select>
+          <button type="button" class="btn-ghost" id="adCsv">导出 CSV</button>
+          <button type="button" class="btn-ghost" id="adRefresh">刷新</button>
+          <span class="blk-count">${esc(d.from || '')} ~ ${esc(d.to || '')} · ${pageRows.length} 个页面 / ${unitRows.length} 个位置有数据</span>
+        </div>
+        <div class="stats blk-stats">
+          ${tile(t.pv, '页面浏览 PV')}
+          ${tile(t.uv, '访客 UV')}
+          ${tile(t.req, '广告请求')}
+          ${tile(t.fill, '已填充', 'Google 回了创意的次数；填充率 ' + adPct(t.fillRate))}
+          ${tile(t.imp, '可见曝光', '像素面积 ≥50% 进入视口且已填充才算；占请求 ' + adPct(t.impRate))}
+          ${tile(t.impPerUv, '曝光 / 访客', '平均每个访客在广告位上看到几次')}
+        </div>
+        <div class="blk-sec-title">按页面</div>
+        <div class="blk-wrap"><table class="blk-table">
+          <thead><tr><th>页面</th><th>PV</th><th>UV</th><th>广告请求</th><th>已填充</th><th>填充率</th><th>可见曝光</th><th>曝光/请求</th><th>曝光/UV</th><th title="站内拿不到 AdSense 点击">点击</th></tr></thead>
+          <tbody>${pageRows.length ? pageRows.map(r => `
+            <tr>
+              <td>${esc(r.label)}<span class="blk-sub">${esc(r.page)}</span></td>
+              <td>${adNum(r.pv)}</td><td>${adNum(r.uv)}</td>
+              <td>${adNum(r.req)}</td><td>${adNum(r.fill)}</td><td>${adPct(r.fillRate)}</td>
+              <td><b>${adNum(r.imp)}</b></td><td>${adPct(r.impRate)}</td><td>${adNum(r.impPerUv)}</td>
+              <td title="需看 AdSense 官方报表">—</td>
+            </tr>`).join('') : `<tr><td colspan="10"><div class="empty">这个窗口还没有广告数据（先让人来看看，或换个窗口）</div></td></tr>`}</tbody>
+        </table></div>
+        <div class="blk-sec-title">按位置（页面 × 广告位）</div>
+        <div class="blk-wrap"><table class="blk-table">
+          <thead><tr><th>位置</th><th>页面</th><th>尺寸</th><th>请求</th><th>已填充</th><th>填充率</th><th>可见曝光</th><th>曝光/请求</th><th title="站内拿不到 AdSense 点击">点击</th></tr></thead>
+          <tbody>${unitRows.length ? unitRows.map(r => `
+            <tr>
+              <td>${esc(r.label)}<span class="blk-sub">${esc(r.unit)}</span></td>
+              <td>${esc(r.pageLabel)}<span class="blk-sub">${esc(r.page)}</span></td>
+              <td>${esc(r.size || '—')}</td>
+              <td>${adNum(r.req)}</td><td>${adNum(r.fill)}</td><td>${adPct(r.fillRate)}</td>
+              <td><b>${adNum(r.imp)}</b>${bar(r.imp, maxImp)}</td><td>${adPct(r.impRate)}</td>
+              <td title="需看 AdSense 官方报表">—</td>
+            </tr>`).join('') : `<tr><td colspan="9"><div class="empty">这个窗口还没有位置数据</div></td></tr>`}</tbody>
+        </table></div>
+        ${missing.length ? `<div class="blk-note">⚠️ 这些位页面有人看、却一次都没被请求：${missing.map(u => esc(u.label) + '（' + esc(u.page) + '）').join('、')}。要么视图没打开，要么 ins 没进 push 队列，先查这里。</div>` : ''}
+        <div class="blk-sec-title">按位置汇总（跨页面，页脚这类多处出现的位并成一行）</div>
+        <div class="blk-wrap"><table class="blk-table">
+          <thead><tr><th>位置</th><th>尺寸</th><th>出现页面</th><th>请求</th><th>已填充</th><th>填充率</th><th>可见曝光</th><th>曝光/请求</th><th title="站内拿不到 AdSense 点击">点击</th></tr></thead>
+          <tbody>${(d.unitTotals || []).length ? (d.unitTotals || []).map(r => `
+            <tr>
+              <td>${esc(r.label)}<span class="blk-sub">${esc(r.unit)}</span></td>
+              <td>${esc(r.size || '—')}</td>
+              <td>${adNum(r.pages)}</td>
+              <td>${adNum(r.req)}</td><td>${adNum(r.fill)}</td><td>${adPct(r.fillRate)}</td>
+              <td><b>${adNum(r.imp)}</b>${bar(r.imp, Math.max(1, ...(d.unitTotals || []).map(x => adNum(x.imp))))}</td>
+              <td>${adPct(r.impRate)}</td>
+              <td title="需看 AdSense 官方报表">—</td>
+            </tr>`).join('') : `<tr><td colspan="9"><div class="empty">这个窗口还没有位置数据</div></td></tr>`}</tbody>
+        </table></div>
+        <div class="blk-note">
+          口径：<b>PV</b>＝页面被打开的次数（SPA 切页、刷新各算一次）；<b>UV</b>＝按访客键当天去重的人数（登录按账号，未登录按本机访客 ID），跨天窗口按人再去重一次，不是每天人数相加。<br />
+          <b>广告请求</b>＝对这个位调用 push 的次数；<b>已填充</b>＝Google 回了创意；<b>可见曝光</b>＝创意已填充且至少 50% 面积进入视口，同一次浏览同一个位只记 1 次。<br />
+          <b>点击站内拿不到</b>：创意在 Google 的跨域 iframe 里，父页面收不到点击事件，盖透明层去抓点击违反 AdSense 政策。要看点击请到 AdSense 后台按「广告单元 / 网址」查，或以后接 Management API 拉回来。<br />
+          站长本人与「流量统计排除名单」里的访客不进这本账；数据保留 90 天。
+        </div>`;
+      const sel = $('adSpan');
+      if (sel) sel.onchange = () => { adSpan = Number(sel.value) || 7; loadAdsenseStats(); };
+      const rf = $('adRefresh');
+      if (rf) rf.onclick = () => loadAdsenseStats();
+      const csv = $('adCsv');
+      if (csv) csv.onclick = () => {
+        try {
+          const blob = new Blob([adsenseCsv(d)], { type: 'text/csv;charset=utf-8' });
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = `谷歌广告-${d.from}-${d.to}.csv`;
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+        } catch (e) { alert('导出失败：' + e.message); }
+      };
     }
 
     // ---- 支付订单 tab（2026-11-23，站长专属） ----
@@ -3470,6 +3984,119 @@
           }
         };
       });
+    }
+
+    // ---- 返现提现审核 tab（2026-12-10，站长专属） ----
+    // 推广联盟现金返现：冷静期 30 天 → 满 ¥30 可申请 → 站长核对实名后手动转账 → 标记打款。
+    // 现金账与灯火账分家，不走 addPoints。接口 requireOwner，tab 归「推广」权限组。
+    let affData = null;
+    const affStatus = s => ({
+      pending: ['冷静期中', 'xp-st-pending'], available: ['可提现', 'xp-st-paid'],
+      requested: ['待审核', 'xp-st-pending'], paid: ['已打款', 'xp-st-ok'],
+      rejected: ['已驳回', 'xp-st-refund'], void: ['已作废', 'xp-st-refund']
+    }[s] || [s || '—', '']);
+    async function loadAffiliate(filter) {
+      try {
+        const q = filter ? ('?status=' + encodeURIComponent(filter)) : '';
+        affData = await api('/api/admin/affiliate-rebates' + q);
+        renderAffiliate(affData, filter || '');
+      } catch (e) {
+        if (e.status === 401 || e.status === 403) return backToLogin('口令已失效，请重新输入');
+        panel.innerHTML = '<div class="empty">加载失败：' + esc(e.message) + '</div>';
+      }
+    }
+    function renderAffiliate(d, filter) {
+      const sum = d.sum || {}, cfg = d.config || {};
+      const rows = (d.records || []).map(r => {
+        const [st, cls] = affStatus(r.status);
+        const w = r.withdraw || {};
+        const hasWd = r.status === 'requested' && w.alipayAccount;
+        const detail = r.channel === 'alipay' ? '支付宝' : '微信';
+        return `
+        <tr>
+          <td class="xp-no">${esc(r.id)}<i class="xp-kind">${esc(detail)} · ${esc(r.orderNo || '')}</i></td>
+          <td>${esc(r.inviterName || r.inviterUid)}<i class="xp-kind">邀请 ${esc(r.payerName || r.payerUid)}</i></td>
+          <td>${esc(r.productName || '充值')}</td>
+          <td class="xp-fee">¥${(r.paidFen / 100).toFixed(2)}<i class="xp-kind">返 30%</i></td>
+          <td class="xp-fee"><b>¥${(r.rebateFen / 100).toFixed(2)}</b></td>
+          <td><span class="xp-st ${cls}">${st}</span>${r.voidAfterPaid ? '<i class="xp-kind">打款后退款</i>' : ''}</td>
+          <td class="xp-time">${xpTime(r.createdAt)}${w.requestedAt ? `<i>申请 ${xpTime(w.requestedAt)}</i>` : ''}${w.paidAt ? `<i>付 ${xpTime(w.paidAt)}</i>` : ''}</td>
+          <td class="xp-act">${hasWd ? `<button type="button" class="xp-btn xp-aff-review" data-wd="${esc(r.withdrawId)}" data-acct="${esc(w.alipayAccount)}" data-name="${esc(w.realName)}" data-fen="${r.rebateFen}">审核</button>` : (w.proof ? `<i class="xp-kind">凭证 ${esc(w.proof)}</i>` : '')}</td>
+        </tr>`;
+      }).join('');
+      const filters = [['', '全部'], ['pending', '冷静期'], ['available', '可提现'], ['requested', '待审核'], ['paid', '已打款'], ['void', '已作废']]
+        .map(([k, label]) => `<button type="button" class="xp-btn aff-filter${filter === k ? ' is-on' : ''}" data-st="${k}">${label}</button>`).join(' ');
+      panel.innerHTML = `
+        <h2>返现提现审核 <span class="xp-sub">推广联盟 · 现金账（与灯火账分家）</span></h2>
+        <div class="xp-tiles">
+          <span class="stat-tile" title="累计返现总额（含已作废）"><b>¥${((sum.fen || 0) / 100).toFixed(2)}</b><span>累计返现</span></span>
+          <span class="stat-tile"><b>${sum.pending || 0}</b><span>冷静期中</span></span>
+          <span class="stat-tile"><b>${sum.available || 0}</b><span>可提现</span></span>
+          <span class="stat-tile"><b>${sum.requested || 0}</b><span>待审核</span></span>
+          <span class="stat-tile"><b>${sum.paid || 0}</b><span>已打款</span></span>
+          <span class="stat-tile"><b>${sum.void || 0}</b><span>已作废</span></span>
+        </div>
+        <div class="xp-warn">规则：实付 ×${((cfg.rate || 0.3) * 100).toFixed(0)}%，注册后 ${cfg.windowDays || 365} 天内充值才算；冷静期 ${cfg.cooldownDays || 30} 天；满 ¥${((cfg.minWithdrawFen || 3000) / 100).toFixed(0)} 才能申请。退款自动作废，已打款后退款会打标记供人工追偿。</div>
+        <div class="aff-filters">${filters}</div>
+        <div class="rd-scroll"><table class="rd-table xp-table">
+          <thead><tr><th>记录/订单</th><th>邀请人</th><th>消费</th><th>实付</th><th>返现</th><th>状态</th><th>时间</th><th>操作</th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="8" class="empty">这个状态下还没有记录</td></tr>'}</tbody>
+        </table></div>
+        <p class="xp-foot">审核流程：核对「真实姓名 + 支付宝账号」一致 → 你手动在支付宝转账 → 填打款凭证点「标记已打款」。驳回会退回可提现，用户可改账号重提。</p>`;
+      panel.querySelectorAll('.aff-filter').forEach(btn => {
+        btn.onclick = () => loadAffiliate(btn.dataset.st);
+      });
+      panel.querySelectorAll('.xp-aff-review').forEach(btn => {
+        btn.onclick = () => openAffReview(btn);
+      });
+    }
+    function openAffReview(btn) {
+      const wd = btn.dataset.wd, acct = btn.dataset.acct, name = btn.dataset.name, fen = btn.dataset.fen;
+      const box = document.createElement('div');
+      box.style.cssText = 'position:fixed;inset:0;background:rgba(20,22,30,.45);display:flex;align-items:center;justify-content:center;z-index:9999;padding:20px';
+      box.innerHTML = `
+        <div style="background:#fff;border-radius:14px;padding:24px;max-width:460px;width:100%;box-shadow:0 12px 40px rgba(0,0,0,.2)">
+          <h3 style="margin:0 0 12px;font-size:17px">审核返现提现</h3>
+          <p style="font-size:13px;line-height:1.8;color:#666">
+            提现单：<b>${esc(wd)}</b><br>
+            姓名：<b>${esc(name)}</b>　支付宝：<b>${esc(acct)}</b><br>
+            金额：<b>¥${(Number(fen) / 100).toFixed(2)}</b>
+          </p>
+          <p style="font-size:12px;color:#888">请先在支付宝核实姓名与账号一致并手动转账，再回来标记。凭证填支付宝转账单号或备注，便于对账。</p>
+          <input id="affProof" type="text" maxlength="200" placeholder="打款凭证 / 支付宝转账单号（选填）" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #d9dbe5;border-radius:7px;font-size:13px;margin:6px 0" />
+          <input id="affNote" type="text" maxlength="200" placeholder="备注 / 驳回原因（驳回时必填）" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #d9dbe5;border-radius:7px;font-size:13px;margin:6px 0" />
+          <div style="display:flex;gap:10px;margin-top:16px;justify-content:flex-end">
+            <button type="button" class="xp-btn" id="affCancel">取消</button>
+            <button type="button" class="xp-btn" id="affReject" style="color:#e5484d">驳回重提</button>
+            <button type="button" class="xp-btn xp-deliver" id="affPass">标记已打款</button>
+          </div>
+        </div>`;
+      document.body.appendChild(box);
+      const close = () => box.remove();
+      box.querySelector('#affCancel').onclick = close;
+      box.onclick = e => { if (e.target === box) close(); };
+      const submit = action => async () => {
+        const proof = box.querySelector('#affProof').value.trim();
+        const note = box.querySelector('#affNote').value.trim();
+        if (action === 'rejected' && !note) return toast('驳回请填写原因');
+        if (action === 'paid' && !confirm('确认已经手动转账给 ' + name + '（' + acct + '）？标记后不可撤销。')) return;
+        btn.disabled = true;
+        try {
+          const r = await api('/api/admin/affiliate-rebates/review', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ withdrawId: wd, action, proof, note }),
+          });
+          toast((action === 'paid' ? '已标记打款' : '已驳回') + '：¥' + (r.fen / 100).toFixed(2));
+          close();
+          loadAffiliate();
+        } catch (e) {
+          btn.disabled = false;
+          if (e.status === 401 || e.status === 403) return backToLogin('口令已失效，请重新输入');
+          toast('操作失败：' + e.message);
+        }
+      };
+      box.querySelector('#affPass').onclick = submit('paid');
+      box.querySelector('#affReject').onclick = submit('rejected');
     }
 
     // ---- 支付宝订单区块（2026-11-25，站长专属） ----
@@ -5353,14 +5980,20 @@
         <td title="曝光包实付 ÷ 曝光包计费次数，只算买曝光包的订单；11-29 拆列，不再把点击包的钱摊进来"><b>${s.costPerViewPack ? s.costPerViewPack + ' 盏' : '—'}</b></td>
         <td title="点击包实付 ÷ 点击包计费次数，只算买点击包的订单"><b>${s.costPerClickPack ? s.costPerClickPack + ' 盏' : '—'}</b></td>
       </tr>`).join('')
-        // 站长 12-08：三枚固定徽章也算推广曝光/点击，只是没有投放单和灯火消耗
-        + ((fb.impPv || fb.clkPv) ? `<tr>
-        <td><b>页脚固定徽章（合作方）</b><span class="tag" title="新趣集 / Product Hunt / CakeGrowth">合作徽章</span></td>
+        // 站长 12-09：三枚固定徽章拆成三行分别看曝光/点击（之前并成一行看不清谁是谁），
+        // 没有投放单/灯火消耗的列留「—」；合计行仍用 fb 汇总，三枚相加不变。
+        + (FB_STATS.badges || []).filter(b => {
+            const t0 = b.total || {}; return (t0.impPv || 0) || (t0.clkPv || 0);
+          }).map(b => {
+            const t0 = b.total || {};
+            return `<tr>
+        <td><b>页脚徽章 · ${esc(b.name)}</b><span class="tag" title="页脚固定合作徽章">合作徽章</span></td>
         <td>—</td>
-        <td>${nf(fb.impPv)}</td><td>${nf(fb.impUv)}</td><td>—</td>
-        <td>${nf(fb.clkPv)}</td><td><b>${pct(fb.impPv ? fb.clkPv / fb.impPv * 100 : 0)}</b></td>
+        <td>${nf(t0.impPv || 0)}</td><td>${nf(t0.impUv || 0)}</td><td>—</td>
+        <td>${nf(t0.clkPv || 0)}</td><td><b>${pct((t0.impPv || 0) ? (t0.clkPv || 0) / t0.impPv * 100 : 0)}</b></td>
         <td>—</td><td>—</td><td>—</td>
-      </tr>` : '');
+      </tr>`;
+          }).join('');
 
       const maxSpent = Math.max(...authors.map(a => a.spent), 1);
       const authorRows = authors.slice(0, 8).map(a => `<div class="bh-row">
@@ -5436,7 +6069,8 @@
           计费去重账存在服务器磁盘上（data/ad-bill.json），发版 / 重启不会把「今天已经扣过」忘掉，同一访客不会被重复扣 ·
           点击明细 2026-11-04 起才有，更早的点击只在「累计」里，窗口内会算成 0 ·
           <b>站长代投已算进曝光 / 点击 / 计费</b>（只统计不扣灯火，消耗仍为 0）·
-          <b>页脚三枚固定徽章</b>（新趣集 / Product Hunt / CakeGrowth）按累计曝光 / 点击并进上表与展示、点击合计，它们不是投放单、没有单数与消耗，UV 按徽章相加 ·
+          <b>页脚三枚固定徽章</b>（新趣集 / Product Hunt / CakeGrowth）各占一行单列曝光 / 点击，并计入展示、点击合计，它们不是投放单、没有单数与消耗，UV 按徽章相加 ·
+          <b>每日之星右栏自荐</b>的曝光按「卡实际展示在这个位置」统计（含随机位落过来的卡，不分站长代投 / 作者投放）；从 2026-12-09 版起才记，之前没有位置埋点补不回 ·
           只看效果不区分投放人，下单 / 暂停 / 撤下退款都在「产品推荐」页操作，这里只读。
         </div>`;
 
@@ -6439,7 +7073,6 @@
                   <button class="mi" data-act="claimopen" data-id="${w.id}">${w.claimable ? '关闭认领' : '开放认领'}</button>
                   <button class="mi" data-act="claimcode" data-id="${w.id}" title="给这件作品设一个单独的认领暗号（≤10 位），发给作者；TA 填对当场归属，无需交证据、无需审核；认领成功后暗号自动作废。同一暗号设在同一位作者的几件作品上 = 作者填一次，这批一起归他">${w.claimCode ? '改暗号' : '认领暗号'}</button>
                   ${w.claimCode ? `<button class="mi" data-act="claimlink" data-id="${w.id}" title="复制这条作品的认领链接（详情页 + ?c=暗号）：发给作者，TA 打开→确认→登录后就当场认领，暗号即作废。同一暗号设在同一位作者的几件上时，也可以发主链 站点域名/?c=暗号 一次整批认领">生成认领链接</button>` : ''}
-                  <button class="mi" data-act="anonymous" data-id="${w.id}">${w.anonymous ? '取消匿名' : '设为匿名'}</button>
                   <button class="mi" data-act="assign" data-id="${w.id}" title="把作品指定给站内某个账号名下">指定账号</button>
                   <button class="mi" data-act="merge" data-id="${w.id}" title="重复投稿合并：把这件的浏览/点赞/收藏/评论/打赏/访问统计并入另一件，然后删除它">合并</button>
                   ${w.blockShift ? `<button class="mi" data-act="blockreset" data-id="${w.id}" title="清除屏蔽降权：用户仍然看不到它，只是这票不再影响首页排序">清除降权</button>` : ''}
@@ -6655,6 +7288,8 @@
 
     // 只替换这一行（或直接移除），不重渲染整个列表 → 页面不跳动、滚动位置不变
     const isOfflineRow = x => (x.status || 'approved') === 'rejected' || !!x.hidden;
+    // 2026-12-09：「发布设置」行内口径与服务端 isScheduledPending 一致——publishAt 设了且还没到点
+    const isScheduledRow = x => !!(x && x.scheduledPending);
     // 「只看匿名」的行内口径：与服务端 isAnonWork 一致——匿名投稿（anon，无归属）＋ 匿名发布（anonymous）
     const isAnonRow = x => !!(x && (x.anon || x.anonymous));
     // 「注册有佣金」行内口径：与服务端 /api/admin/works?commission=1 一致，CPA / mixed 两种算，纯 CPS 不算
@@ -6673,7 +7308,10 @@
       const w = WORK_CACHE[id];
       if (!el) return;
       const stay = w && (curStatus === '全部'
-        || (curStatus === 'offline' ? isOfflineRow(w) : w.status === curStatus))
+        || (curStatus === 'offline' ? isOfflineRow(w)
+          : curStatus === 'published' ? ((w.status || 'approved') === 'approved' && !isScheduledRow(w))
+            : curStatus === 'scheduled' ? isScheduledRow(w)
+              : w.status === curStatus))
         && (!workAnonOnly || isAnonRow(w))
         && (!workCpaOnly || isCpaRow(w))
         && workMatchesQuery(w, workFilters.q);
@@ -6734,7 +7372,17 @@
         const cpaChk = `<label class="chk-inline work-cpa${workCpaOnly ? ' on' : ''}" title="勾上只列注册有佣金的产品：佣金模式 CPA（注册 / 有效用户即结算）或 CPA+CPS（注册 + 成交两段）；纯 CPS 要成交才结算，不算">
             <input type="checkbox" id="workCpaOnly"${workCpaOnly ? ' checked' : ''} /> 只看注册有佣金
           </label>`;
-        const head = `<div class="form-inline" style="border-bottom:1px solid var(--border)">
+        // 范围切换（2026-12-09）：原来「已发布」「全部作品」两个 tab 合成一个，
+        // 范围在列表头切，沿用 curStatus/loadWorks 原有口径，服务端不用改。
+        // 只有从「作品列表」入口进来时给切换（待审核/发布设置/已下架各自仍是独立入口，不混范围）。
+        const scopeInList = currentTab === 'all' || currentTab === 'published';
+        const scopeBtn = (s, label) => `<button type="button" class="btn btn-sm ${status === s ? 'btn-primary' : 'btn-ghost'}" data-workscope="${s}">${label}</button>`;
+        const scopeBar = scopeInList ? `<div class="form-inline" style="border-bottom:1px solid var(--border);padding-top:8px">
+            <span style="font-size:12px;color:var(--muted)">范围</span>
+            ${scopeBtn('published', '已发布')}${scopeBtn('全部', '全部')}
+            <span style="color:var(--muted);font-size:12px">默认只看已上线作品；设了定时发布、到点前不公开的在「发布设置」里</span>
+          </div>` : '';
+        const head = `${scopeBar}<div class="form-inline" style="border-bottom:1px solid var(--border)">
             <button class="btn btn-primary" id="newWorkBtn">＋ 新建作品</button>
             <button class="btn btn-ghost" id="mdImportBtn" title="一份 md 清单批量建成多件作品，统一用默认封面">md 一键导入</button>
             <button class="btn btn-ghost" id="watchScanBtn" title="把最近上架 / 最近改过的已上线作品过一遍重点复核词（代理 IP / 翻墙 / 换网络环境）。只在小标上标出来，不会自动下架或转待审">一键复查</button>
@@ -6742,7 +7390,7 @@
               ${[[7, '最近 7 天'], [30, '最近 30 天'], [90, '最近 90 天'], [0, '全部已上线']]
                 .map(([v, t]) => `<option value="${v}"${watchScanDays === v ? ' selected' : ''}>${t}</option>`).join('')}
             </select>
-            <span style="color:var(--muted);font-size:12px">${countTxt}${!q && status === 'offline' ? ' · 点「查看」核对内容后「恢复上架」，作品会立刻回到首页和榜单（浏览/点赞/灯火数据都保留）' : ''}</span>
+            <span style="color:var(--muted);font-size:12px">${countTxt}${!q && status === 'offline' ? ' · 点「查看」核对内容后「恢复上架」，作品会立刻回到首页和榜单（浏览/点赞/灯火数据都保留）' : ''}${!q && status === 'scheduled' ? ' · 设了定时发布的作品，到点前不公开、不进日榜；改时间或取消定时在「编辑」里' : ''}</span>
             ${anonChk}
             ${cpaChk}
           </div>`;
@@ -6754,7 +7402,9 @@
             ? `没有匹配的作品，换个条件试试，或者点「重置」清空筛选`
             : (filterTxt
               ? `这个列表里没有符合「${filterTxt}」的作品，取消勾选就能看到全部`
-              : (status === 'offline' ? '没有被下架的作品' : '暂无作品'));
+              : (status === 'offline' ? '没有被下架的作品'
+                : status === 'scheduled' ? '没有设了定时发布的作品'
+                  : status === 'published' ? '暂无已发布作品' : '暂无作品'));
           panel.innerHTML = filterCard + head + `<div class="empty">${empty}</div>` + pager;
           bindWorkFilterCard();
           return;
@@ -6824,6 +7474,13 @@
 
     // 「只看匿名」勾选：勾选项跟着列表头每次重绘都会换一个新的 DOM，所以事件委托挂在 panel 上（重绘不丢监听）。
     // 换筛选条件一律回第 1 页，否则会停在超出范围的空页。
+    // 范围切换「已发布 / 全部」：按钮随列表重绘，事件委托挂 panel（不丢监听）。
+    panel.addEventListener('click', e => {
+      const b = e.target && e.target.closest('[data-workscope]');
+      if (!b) return;
+      workSelected.clear();
+      loadWorks(b.dataset.workscope, 1);
+    });
     panel.addEventListener('change', e => {
       if (!e.target) return;
       if (e.target.id === 'watchScanDays') { watchScanDays = Number(e.target.value) || 0; return; }
@@ -7987,11 +8644,13 @@
     // ---- 图片预览（带删除）----
     let existingCover = '';     // 编辑时的原封面（= 列表第 1 项）
     let existingQr = '';        // 编辑时的原二维码
+    let existingFav = '';       // 编辑时的原作品图标（favicon，选填）
     let originalImages = [];    // 编辑时服务器上原有的宣传图（不含封面）
     // 作品图片统一列表：第 0 项就是封面（与前台投稿一致，不再单独传首图）
     //   {kind:'old',url} 服务器上已有 | {kind:'new',file,src} 本次新选/粘贴
     let galItems = [];
     let qrCleared = false;      // 二维码被手动删除
+    let favCleared = false;     // 作品图标被手动删除
 
     // 最多 10 张：第 1 张当封面 + 9 张宣传图（与前台 MAX_GALLERY_ITEMS 同口径）
     const MAX_IMG_ITEMS = 10;
@@ -8253,6 +8912,23 @@
       toast('已删除二维码');
     };
 
+    // 作品图标预览 + 删除（选填字段，跟二维码同一套写法）
+    function renderFavPreview() {
+      const box = $('favPreviewBox');
+      if (!box) return;
+      const f = workForm.favicon && workForm.favicon.files[0];
+      const src = f ? URL.createObjectURL(f) : (favCleared ? '' : (existingFav || ''));
+      box.style.display = src ? 'block' : 'none';
+      if (src) $('favPreviewImg').src = src; else $('favPreviewImg').removeAttribute('src');
+    }
+    $('favClear').onclick = e => {
+      e.preventDefault();
+      if (workForm.favicon) workForm.favicon.value = '';
+      favCleared = true;   // 提交时让服务端把已有图标删掉
+      renderFavPreview();
+      toast('已删除作品图标');
+    };
+
     // 把 galItems 里的新图同步回 file input（FormData / 旧逻辑兼容）
     function syncGalleryInput() {
       const news = galItems.filter(it => it.kind === 'new').map(it => it.file);
@@ -8270,15 +8946,14 @@
       return on ? on.value : '';
     };
 
-    // 匿名开关：勾选后作者输入框禁用并灰化（后台代传场景下作者填了也没用，前台一律显示「匿名」）
+    // 2026-12-09 匿名开关已撤下：作者始终可编辑，保存时服务端会拒绝匿名值。
     function syncAnonAuthorState() {
-      const anon = getFormRadio('anonymous') === '1';
       const ai = workForm.author;
-      ai.disabled = anon;
-      ai.style.opacity = anon ? '0.5' : '';
-      ai.placeholder = anon ? '匿名作品无需填写（前台显示「匿名」）' : '填站内账号名会自动绑定归属；留空默认管理员';
+      if (!ai) return;
+      ai.disabled = false;
+      ai.style.opacity = '';
+      ai.placeholder = '必填；填站内账号名会自动绑定归属';
     }
-    document.querySelectorAll('#anonPicker input').forEach(r => r.addEventListener('change', syncAnonAuthorState));
 
     // 展示阶段：wip（还在做）才露出完成度 / 预计上线时间，其余阶段这两栏收起。
     // 与前台投稿表单的 applyStageFields 是同一套口径，文案也保持一致。
@@ -8712,6 +9387,7 @@
       if (workForm.wname) workForm.wname.maxLength = 20;
       if (workForm.wtag) workForm.wtag.maxLength = 20;
       existingCover = ''; existingQr = ''; originalImages = []; galItems = []; qrCleared = false;
+      existingFav = ''; favCleared = false;
       // 关键词胶囊和介绍编辑器不在 form.reset() 的管辖范围（胶囊是 DOM、Tab 是类名），单独收一下
       adminKwSet([]); adminKwTouched = false; adminKwSig = '';
       adminMdShowWrite();
@@ -8730,7 +9406,7 @@
       setFormRadio('openSource', w ? (w.openSource === true ? '1' : '0') : '0');
       workForm.overseas.checked = !!(w && w.overseas === true);
       setPaidFromWork(w);
-      setFormRadio('anonymous', w ? (w.anonymous === true ? '1' : '0') : '0');   // 新建默认实名，省得每次手动点；编辑保持原状
+      setFormRadio('anonymous', '0');   // 2026-12-09 兼容旧提交逻辑：作品始终按署名展示
       syncAnonAuthorState();
       $('repoField').style.display = getFormRadio('openSource') === '1' ? 'block' : 'none';
       // 展示阶段 + 「一眼看懂」五件套：新建走默认值（已上线 / 全部留空），编辑按作品现状回填
@@ -8787,6 +9463,7 @@
         adminFillEnFields(w);
         existingCover = w.image || '';
         existingQr = w.qrcode || '';
+        existingFav = w.favicon || '';
         // 老数据里若把封面也写进了 images（历史遗留），过滤掉，避免同一张图在列表里出现两次
         originalImages = (w.images || []).filter(u => u !== existingCover);
         // 列表第 1 项 = 原封面，后面跟着原有宣传图：与前台「第一张就是封面」完全同构
@@ -8794,6 +9471,7 @@
         if (existingCover) galItems.unshift({ kind: 'old', url: existingCover });
       }
       renderQrPreview();
+      renderFavPreview();
       renderGalleryPreview();
       syncClaimBonusState();   // 暗号为空 → 奖励栏灰掉（新建 / 编辑回填后都按当前暗号重算一次）
       editorMask.style.display = 'flex';
@@ -8819,6 +9497,7 @@
       if (Object.values(adminQuickLookValues()).some(v => v)) return true;
       if (Object.keys(adminCollectLinks()).length) return true;
       if ((workForm.qrcode && workForm.qrcode.files.length) || galItems.length) return true;
+      if (workForm.favicon && workForm.favicon.files.length) return true;
       return false;
     }
 
@@ -8839,6 +9518,7 @@
       // 作品图片（含封面 = 第 1 项）的顺序和内容是唯一的真相来源，封面不再单独记一份
       parts.push('gal=' + galItems.map(it => it.kind === 'old' ? it.url : 'new:' + (it.file ? it.file.name + ':' + it.file.size : '')).join('|'));
       parts.push('qr=' + (existingQr && !workForm.qrcode.files.length && !qrCleared ? 'kept' : 'changed'));
+      parts.push('fav=' + (workForm.favicon && workForm.favicon.files.length ? 'new' : (existingFav && !favCleared ? 'kept' : 'changed')));
       return parts.join('\n');
     }
     const editorChanged = () => snapshotEditor() !== editorSnapshot;
@@ -8965,6 +9645,11 @@
       if (workForm.qrcode.files[0]) qrCleared = false;
       renderQrPreview();
     };
+    // 作品图标：选填，选了就清掉「已删除」标记
+    workForm.favicon.onchange = () => {
+      if (workForm.favicon.files[0]) favCleared = false;
+      renderFavPreview();
+    };
     // 作品图片：一次可选多张，追加到列表尾部（只有列表为空时，第 1 张才自动成为封面）
     workForm.images.onchange = e => {
       const files = [...e.target.files];
@@ -9032,6 +9717,14 @@
       if (!file) return;
       // 二维码字段隐藏时（网站 / App 等形态）自动落到作品图片，与前台一致
       if (target === 'qrcode' && $('adminQrField').style.display === 'none') target = 'images';
+      // 作品图标（选填）：粘贴直接进 favicon 字段
+      if (target === 'favicon') {
+        if (!workForm.favicon || !putFile(workForm.favicon, file)) { toast('当前浏览器不支持粘贴，请点击选择文件'); return; }
+        favCleared = false;
+        renderFavPreview();
+        toast('已粘贴作品图标');
+        return;
+      }
       if (target !== 'images') {
         if (!putFile(workForm.qrcode, file)) { toast('当前浏览器不支持粘贴，请点击选择文件'); return; }
         toast('已粘贴二维码');
@@ -9196,6 +9889,13 @@
           throw new Error('封面读取失败，请把第一张图删掉重新上传');
         }
 
+        // 作品图标（选填）：选了就压到 256 再传（首页那排小方块只要这么点）；留透明底，出 PNG
+        if (workForm.favicon && workForm.favicon.files[0]) {
+          const fv = workForm.favicon.files[0];
+          const small = await shrink(fv, 256, 0.92, 'image/png');
+          fd.set('favicon', small || fv, small ? 'favicon.png' : (fv.name || 'favicon.png'));
+        }
+
         fd.delete('images');
         // 封面已单独走 image 字段：其余 9 张才是宣传图（第 0 项必须剔除，否则详情页会重复）
         // 注意：原封面被挤到宣传图位置时，服务端 w.images 里并没有它（封面/宣传图是两个字段），
@@ -9227,6 +9927,7 @@
           const removed = removedGallery();
           if (removed.length) fd.set('removedImages', JSON.stringify(removed));
           if (!workForm.qrcode.files.length && qrCleared) fd.set('removeQrcode', '1');
+          if (!workForm.favicon.files.length && favCleared) fd.set('removeFavicon', '1');
         }
 
         const path = editingId ? '/api/admin/works/' + editingId : '/api/admin/works';
@@ -9315,7 +10016,7 @@
     }
 
     // 用 canvas 压缩图片
-    function shrink(file, maxSize, quality) {
+    function shrink(file, maxSize, quality, mime) {
       return new Promise(resolve => {
         const img = new Image();
         const url = URL.createObjectURL(file);
@@ -9326,7 +10027,7 @@
           canvas.width = Math.round(img.width * scale);
           canvas.height = Math.round(img.height * scale);
           canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-          canvas.toBlob(b => resolve(b), 'image/jpeg', quality);
+          canvas.toBlob(b => resolve(b), mime || 'image/jpeg', quality);
         };
         img.onerror = () => { URL.revokeObjectURL(url); resolve(null); };
         img.src = url;
@@ -9508,22 +10209,6 @@
             ? `已标记涉币${r2.cancelled ? `，撤下 ${r2.cancelled} 条推荐位并退回 ${r2.refunded} 盏灯火` : ''}`
             : '已取消涉币标记');
           patchRow(id);
-        } else if (act === 'anonymous') {
-          const anon = !w.anonymous;
-          const real = w.authorReal || w.author;
-          if (anon) {
-            if (!confirm(`设为匿名发布后：\n· 前台所有位置都显示作者「匿名」，别人看不到是 @${real} 发的\n· 作品会从 @${real} 的「我的作品 / 数据看板」里移出，变成无归属的匿名投稿\n· 自动开放认领，真正的作者可以提交证据认领走\n· 后台仍可正常编辑 / 删除，真实提交人会记在这一行里\n\n确定匿名？`)) return;
-          } else if (!confirm(`取消匿名后，前台会重新显示真实作者 @${real}，作品回到原账号名下，同时关闭认领入口。\n\n确定？`)) return;
-          const r = await api(`/api/admin/works/${id}/anonymous`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ anonymous: anon })
-          });
-          w.anonymous = r.anonymous;
-          w.author = r.author;
-          w.claimable = r.claimable;
-          if (r.anonymous) { w.authorReal = real; } else { w.authorReal = ''; }
-          toast(r.anonymous ? '已设为匿名，前台显示「匿名」并开放认领' : '已恢复实名显示，认领已关闭');
         } else if (act === 'claimopen') {
           const open = !w.claimable;
           if (open && !confirm(`开放认领后，访客可以提交创作证据申请认领这个作品；\n审核通过会把作品归属改为申请人（现在是 @${w.author}）。\n\n确定开放？`)) return;
@@ -10527,6 +11212,473 @@
       }
     });
 
+    // ---- 作品标签管理（2026-12-09）----
+    // 前台 /tags 的词来自作品关键词（没存过词的老作品现算一份），没有独立的标签表；
+    // 这里的改名/删除走服务端映射层，兼顾自动词和显式词，并同步标签关注关系。
+    let TAG_LIST = [], TAG_Q = '', TAG_SORT = 'count', TAG_EDIT = null, TAG_DEL = null;
+    let TAG_PENDING = [], TAG_MERGE = null;   // 待审新词 / 正在填「合并到…」的那个词（2026-12-09）
+    let TAG_PQ = '', TAG_PLIMIT = 12, TAG_SCAN = null;   // 待审区搜索词 / 当前展示条数 / 体检预览结果
+    // 用户新建标签台账（2026-12-10）：AI 的结论和理由都在这里，站长不用猜「谁建了这个词」
+    let TAG_CREATED = [], TC_Q = '', TC_FILTER = '', TC_LIMIT = 12;
+    // 用户新建标签台账（2026-12-10）：和「待审新词」分开。待审新词是作品上已有的词，
+    // 这一块是用户主动申请的词——AI 放行后即使暂时没有作品也能在广场里被找到、被关注。
+    const TC_STATUS = {
+      approved: ['已上线', 'ok'], rejected: ['AI 未通过', 'bad'],
+      pending: ['待人工', 'warn'], revoked: ['已撤销', '']
+    };
+    // 标签审核状态（2026-12-10）：站长要一眼分清「审过 / 没审过」。
+    // 广场里的词大半是作品关键词直接聚合的，从来没经过任何审核——这类标红，最扎眼。
+    // 值：[显示名, 圆点/pill 颜色类]，null 表示服务端没给（老后端），此时整列不渲染。
+    const TAG_REVIEW = {
+      unreviewed: ['未审核', 'bad'],
+      canon: ['词表内', 't-raw'],
+      approved: ['站长通过', 'ok'],
+      created: ['用户新建·过审', 'ok'],
+      pending: ['待审', 'warn']
+    };
+    let TAG_RF = '';          // 审核状态筛选（'' = 全部）
+    let TAG_LOG = [], TAG_STAT = null, TAG_LOG_LIMIT = 8;   // 最近审核记录 / 覆盖率统计
+    // 审核概览卡（2026-12-10）：先说清「广场里到底有多少词从没被审过」，再把最近的动作摊开。
+    // 放最上面，因为这是站长打开「标签管理」第一件想确认的事——不是这个标签叫得好不好，
+    // 而是它到底有没有人看过。数字点一下就能筛到对应那批标签。
+    const TAG_ACT = {
+      'ai-pass': ['AI 放行', 'ok'], 'ai-reject': ['AI 拒了', 'bad'], 'ai-pending': ['AI 拿不准', 'warn'],
+      pass: ['通过', 'ok'], rename: ['改名/合并', ''], hide: ['删除', 'bad'], ignore: ['忽略', '']
+    };
+    function reviewBoxHtml() {
+      const s = TAG_STAT;
+      if (!s) return '';
+      const pct = s.total ? Math.round((s.reviewed / s.total) * 100) : 0;
+      const chip = (rf, label, n, cls) => `<button class="tag ${cls || ''}" data-rf="${rf}" style="border:0;cursor:pointer;font-size:12px;padding:4px 10px" title="点一下筛出这批标签">${label} ${n}</button>`;
+      const shown = TAG_LOG.slice(0, TAG_LOG_LIMIT);
+      const rows = shown.map(x => {
+        const a = TAG_ACT[x.action] || [x.action, ''];
+        const t = x.at ? new Date(x.at).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+        return `<div style="padding:7px 0;border-top:1px dashed #e6e6f5">
+          <div><b>${esc(x.name)}</b> <span class="tag ${a[1]}">${a[0]}</span><span class="tag t-raw">${esc(x.by || '')}</span></div>
+          <div class="hint" style="margin:2px 0 0">${t}${x.applicant ? ' · 申请人 ' + esc(x.applicant) : ''}${x.note ? ' · ' + esc(x.note) : ''}</div>
+        </div>`;
+      }).join('');
+      return `<div style="border:1px solid #d8d8ee;background:#fafaff;border-radius:10px;padding:12px 14px;margin-bottom:14px">
+        <div style="font-weight:600;color:#3b3b8f;margin-bottom:4px">标签审核状态：全站 ${s.total} 个标签，审过 ${s.reviewed} 个（${pct}%），<span style="color:var(--danger)">没审过 ${s.unreviewed} 个</span></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 6px">
+          ${chip('unreviewed', '未审核', s.unreviewed, 'bad')}
+          ${chip('canon', '词表内', s.canon, '')}
+          ${chip('approved', '站长通过', s.approved, 'ok')}
+          ${chip('created', '用户新建·过审', s.created, 'ok')}
+          <span class="tag warn" style="font-size:12px;padding:4px 10px;cursor:default">待审新词 ${s.pending}（还没进广场）</span>
+          <span class="tag t-raw" style="font-size:12px;padding:4px 10px;cursor:default">已删除 ${s.hidden}</span>
+        </div>
+        <div class="hint" style="margin:0 0 4px"><b>词表内</b>＝命中代码里的受控词表，本来就是干净词；<b>未审核</b>＝作品关键词直接聚合上来的，没有任何人看过——就是清理清单要处理的那批。点上面的数字可以筛出对应那批标签。</div>
+        <div style="font-weight:600;margin-top:12px">最近审核过什么（${TAG_LOG.length} 条记录）</div>
+        ${shown.length ? rows : '<div class="hint" style="margin-top:6px">还没有任何审核记录：线上一个标签都没被通过、改名或删除过。</div>'}
+        ${TAG_LOG.length > shown.length ? `<div style="margin-top:6px"><button class="btn btn-ghost btn-sm" data-taglogmore="1">再看 ${Math.min(30, TAG_LOG.length - shown.length)} 条（还剩 ${TAG_LOG.length - shown.length}）</button></div>` : ''}
+      </div>`;
+    }
+    function createdRowsHtml() {
+      const ro = adminReadOnly();
+      const q = TC_Q.trim().toLowerCase();
+      let rows = TAG_CREATED.filter(t => !TC_FILTER || t.status === TC_FILTER)
+        .filter(t => !q || String(t.name).toLowerCase().includes(q) || String(t.applicant || '').toLowerCase().includes(q));
+      const shown = rows.slice(0, TC_LIMIT);
+      if (!shown.length) return '<div class="hint" style="margin-top:8px">没有匹配的新建标签申请</div>';
+      return shown.map(t => {
+        const st = TC_STATUS[t.status] || TC_STATUS.pending;
+        const by = (t.review && t.review.by === 'admin') ? '站长' : (t.review && t.review.by === 'ai') ? 'AI' : '规则';
+        return `<div class="row">
+          <div class="row-main">
+            <div class="row-title">${esc(t.name)} <span class="tag ${st[1]}">${st[0]}</span><span class="tag">${t.count || 0} 件作品</span>${t.followers ? `<span class="tag">${t.followers} 人关注</span>` : ''}${Number(t.times) > 1 ? `<span class="tag">申请 ${t.times} 次</span>` : ''}</div>
+            <div class="hint">申请人：${esc(t.applicant || t.uid || '未记名')} · ${new Date(t.at).toLocaleString('zh-CN')} · ${by}审核：${esc((t.review && t.review.reason) || '已提交')}</div>
+            ${t.reason ? `<div class="hint">申请说明：${esc(t.reason)}</div>` : ''}
+          </div>
+          <div class="row-actions">
+            ${ro ? '<span class="hint">名单管理员只读</span>' : t.status === 'approved'
+              ? `<button class="btn btn-ghost btn-sm" data-tcrevoke="${esc(t.key)}" title="撤销后作品上的这个词和关注关系一并清掉">撤销</button>`
+              : `<button class="btn btn-primary btn-sm" data-tcapprove="${esc(t.key)}">通过</button>`}
+            <a class="btn btn-ghost btn-sm" href="/tag/${encodeURIComponent(t.key)}" target="_blank" rel="noopener">看标签</a>
+          </div>
+        </div>`;
+      }).join('') + (rows.length > shown.length ? `<div style="margin-top:8px"><button class="btn btn-ghost btn-sm" data-tcmore="1">再展开 ${Math.min(20, rows.length - shown.length)} 个（还剩 ${rows.length - shown.length}）</button></div>` : '');
+    }
+    function createdBoxHtml() {
+      const counts = { approved: 0, rejected: 0, pending: 0, revoked: 0 };
+      TAG_CREATED.forEach(t => { if (counts[t.status] !== undefined) counts[t.status]++; });
+      return `<div style="border:1px solid #c7d7f5;background:#f5f9ff;border-radius:10px;padding:12px 14px;margin-bottom:14px">
+        <div style="font-weight:600;color:#1e40af;margin-bottom:4px">新建标签申请 ${TAG_CREATED.length} 条（已上线 ${counts.approved} · AI 未通过 ${counts.rejected} · 待人工 ${counts.pending} · 已撤销 ${counts.revoked}）</div>
+        <div class="hint" style="margin:0 0 8px">用户在标签广场提交的词都记在这里，带申请人和 AI 的审核理由。AI 放行后标签直接进广场（0 件作品也能关注）；拿不准的落「待人工」，你点通过才上线。</div>
+        <div class="form-inline">
+          <input id="tcSearch" placeholder="搜标签名或申请人" maxlength="40" value="${esc(TC_Q)}" style="min-width:200px" />
+          <select id="tcFilter">
+            <option value=""${TC_FILTER === '' ? ' selected' : ''}>全部状态</option>
+            <option value="approved"${TC_FILTER === 'approved' ? ' selected' : ''}>已上线</option>
+            <option value="pending"${TC_FILTER === 'pending' ? ' selected' : ''}>待人工</option>
+            <option value="rejected"${TC_FILTER === 'rejected' ? ' selected' : ''}>AI 未通过</option>
+            <option value="revoked"${TC_FILTER === 'revoked' ? ' selected' : ''}>已撤销</option>
+          </select>
+          <span class="hint" style="margin:0">撤销会连作品上的这个词和关注关系一起清掉；只想改名请到下面的标签列表操作。</span>
+        </div>
+        <div id="tagCreatedRows">${createdRowsHtml()}</div>
+      </div>`;
+    }
+    // 待审区：作者写的新词先落在这里，作品照常展示、搜索照常命中，只是还没进标签广场。
+    // 站长不用「定期清理」——不处理＝一直拦着，广场始终干净。
+    function pendingBoxHtml() {
+      if (!TAG_PENDING.length) return '';
+      const ro = adminReadOnly();
+      const q = TAG_PQ.trim().toLowerCase();
+      const pool = q ? TAG_PENDING.filter(t => String(t.name).toLowerCase().includes(q)) : TAG_PENDING;
+      // 体检可能一次捞几百个，全量渲染会卡；默认只铺 12 条，靠搜索和「再展开」往下看
+      const shown = pool.slice(0, TAG_PLIMIT);
+      const fromScan = TAG_PENDING.filter(t => t.fromScan).length;
+      const rows = shown.map(t => {
+        const works = (t.works || []).map(w =>
+          `<a href="/w/${encodeURIComponent(w.id)}" target="_blank" rel="noopener">${esc(w.title)}</a>`).join('、');
+        const merging = TAG_MERGE === t.key;
+        return `<div class="row" style="background:transparent;border:0;padding:8px 0;border-top:1px dashed #f0d9a8">
+          <div class="row-main">
+            <div class="row-title">${esc(t.name)} <span class="tag">${t.count} 件作品</span>${t.fromScan ? ' <span class="tag">体检捞出</span>' : ''}</div>
+            <div class="hint">${works || '作品已下架或未公开'}</div>
+            ${merging ? `<div class="form-inline" style="margin-top:6px">
+              <input id="tagMergeInput" list="tagMergeList" maxlength="40" placeholder="要合并到的标签名，如：记账" style="min-width:220px" />
+              <datalist id="tagMergeList">${TAG_LIST.slice(0, 300).map(x => `<option value="${esc(x.name)}"></option>`).join('')}</datalist>
+              <button class="btn btn-primary btn-sm" data-pmergeok="${esc(t.key)}">合并</button>
+              <button class="btn btn-ghost btn-sm" data-pcancel="1">取消</button>
+            </div>` : ''}
+          </div>
+          <div class="row-actions">
+            ${ro ? '<span class="hint">名单管理员只读</span>' : merging ? '' : `
+              <button class="btn btn-primary btn-sm" data-papprove="${esc(t.key)}">通过</button>
+              <button class="btn btn-ghost btn-sm" data-pmergeopen="${esc(t.key)}">合并到…</button>
+              <button class="btn btn-ghost btn-sm" data-pignore="${esc(t.key)}">忽略</button>`}
+          </div>
+        </div>`;
+      }).join('');
+      return `<div style="border:1px solid #f0c36d;background:#fffbeb;border-radius:10px;padding:12px 14px;margin-bottom:14px">
+        <div style="font-weight:600;color:#92400e;margin-bottom:4px">${TAG_PENDING.length} 个新词等你确认${fromScan ? `（其中 ${fromScan} 个是体检捞出来的老词）` : ''}</div>
+        <div class="hint" style="margin:0">这些是作者自己写、还不在受控词表里的词。<b>作品照常展示、搜索照常能搜到</b>，只是还没进标签广场。<br>
+          <b>通过</b>＝正式进广场，同写法以后直接算合法；<b>合并到…</b>＝并到已有标签，这几件作品的关键词一起并过去；<b>忽略</b>＝不再提示（广场里也不出现）。<br>
+          不处理就等于一直拦着，不用专门来清。</div>
+        ${TAG_PENDING.length > 8 ? `<div class="form-inline" style="margin-top:8px">
+          <input id="tagPQ" placeholder="在待审里搜词" maxlength="40" value="${esc(TAG_PQ)}" style="min-width:200px" />
+          ${(ro || !fromScan) ? '' : `<button class="btn btn-ghost btn-sm" data-pbulk="scan">一键忽略体检老词（${fromScan} 个）</button>`}
+          <span class="hint" style="margin:0">忽略只是不进广场，作品关键词一个字都不动</span>
+        </div>` : ''}
+        ${pool.length ? rows : '<div class="hint" style="margin-top:8px">没有匹配的待审词</div>'}
+        ${pool.length > shown.length ? `<div style="margin-top:8px"><button class="btn btn-ghost btn-sm" data-pmore="1">再展开 ${Math.min(20, pool.length - shown.length)} 个（还剩 ${pool.length - shown.length}）</button></div>` : ''}
+      </div>`;
+    }
+    // 体检预览卡：先报数量+抽样，点「转待审」才落库（2026-12-09）
+    function scanPreviewHtml() {
+      const s = TAG_SCAN;
+      if (!s) return '';
+      const ro = adminReadOnly();
+      return `<div style="border:1px solid #93c5fd;background:#eff6ff;border-radius:10px;padding:12px 14px;margin-bottom:14px">
+        <div style="font-weight:600;color:#1e40af;margin-bottom:4px">体检结果：发现 ${s.candidates} 个孤儿标签</div>
+        <div class="hint" style="margin:0">只被 1 件作品用到、又不在受控词表里的老词，例如：<b>${s.samples.map(esc).join('、') || '（无）'}</b>。<br>
+          转待审后它们不再出现在标签广场（作品页和搜索结果不受影响），你随时可以在上面单条「通过」捞回来。</div>
+        <div class="form-inline" style="margin-top:8px">
+          ${ro ? '<span class="hint">名单管理员只读</span>' : (s.candidates ? `<button class="btn btn-primary btn-sm" data-pscanapply="1">全部转待审</button>` : '')}
+          <button class="btn btn-ghost btn-sm" data-pscancancel="1">先不动</button>
+        </div>
+      </div>`;
+    }
+    function tagRowsHtml() {
+      const q = TAG_Q.trim().toLowerCase();
+      let rows = TAG_LIST.filter(t => !q || String(t.name).toLowerCase().includes(q) || String(t.key).includes(q));
+      // 审核状态筛选（2026-12-10）：站长最常要的是「只看没审过的」，所以这一档单列成筛选项
+      if (TAG_RF) rows = rows.filter(t => (t.review || 'unreviewed') === TAG_RF);
+      // 按审核状态排：没审过的顶在最上面，其余按「词表内 → 通过 → 用户新建」，
+      // 这样打开列表第一屏就是最该处理的那批，不用一路往下翻
+      const revRank = { unreviewed: 0, canon: 1, approved: 2, created: 3 };
+      rows.sort((a, b) => TAG_SORT === 'name'
+        ? String(a.name).localeCompare(String(b.name), 'zh')
+        : TAG_SORT === 'followers' ? (b.followers || 0) - (a.followers || 0)
+          : TAG_SORT === 'review' ? ((revRank[a.review] || 9) - (revRank[b.review] || 9)) || (b.count || 0) - (a.count || 0)
+            : (b.count || 0) - (a.count || 0));
+      const ro = adminReadOnly();
+      const shown = rows.slice(0, 100);
+      if (!shown.length) return '<div class="empty">' + (q || TAG_RF ? '没有符合条件的标签' : '还没有作品标签') + '</div>';
+      return `<div style="font-size:12px;color:var(--muted);margin:10px 0">匹配 ${rows.length} 个${rows.length > shown.length ? '，只列前 100 个（搜名字或按状态筛能缩小范围）' : ''}</div>` + shown.map(t => {
+        const editing = TAG_EDIT === t.key, deleting = TAG_DEL === t.key;
+        // 状态 pill：服务端没给 review（老后端）时不渲染，别凭空造状态
+        const rv = t.review && TAG_REVIEW[t.review];
+        const rvTip = [t.reviewNote, t.reviewAt ? new Date(t.reviewAt).toLocaleString('zh-CN') : ''].filter(Boolean).join(' · ');
+        const rvPill = rv ? `<span class="tag ${rv[1]}"${rvTip ? ` title="${esc(rvTip)}"` : ''}>${rv[0]}</span>` : '';
+        const actions = ro
+          ? '<span class="hint">名单管理员只读</span>'
+          : editing
+            ? `<button class="btn btn-primary btn-sm" data-tsave="${esc(t.key)}">保存</button>
+               <button class="btn btn-ghost btn-sm" data-tcancel="1">取消</button>`
+            : deleting
+              ? `<button class="btn btn-danger btn-sm" data-tconfirm="${esc(t.key)}">确认删除</button>
+                 <button class="btn btn-ghost btn-sm" data-tcancel="1">取消</button>`
+              : `<button class="btn btn-ghost btn-sm" data-trename="${esc(t.key)}">改名</button>
+                 <button class="btn btn-danger btn-sm" data-tdel="${esc(t.key)}">删除</button>`;
+        return `<div class="row">
+          <div class="row-main">
+            ${editing
+              ? `<input id="tagRenameInput" maxlength="40" value="${esc(t.name)}" style="min-width:240px" />`
+              : `<div class="row-title">${esc(t.name)} <span class="tag">${t.count || 0} 件作品</span><span class="tag">${t.followers || 0} 人关注</span>${rvPill}</div>`}
+            ${deleting ? `<div class="hint" style="color:#c0392b">确认后从 ${t.count || 0} 件作品的关键词里移除，${t.followers || 0} 人的关注关系一并清掉；历史消息不动。</div>` : ''}
+          </div>
+          <div class="row-actions">
+            ${actions}
+            <a class="btn btn-ghost btn-sm" href="/tag/${encodeURIComponent(t.key)}" target="_blank" rel="noopener">看作品</a>
+          </div>
+        </div>`;
+      }).join('');
+    }
+    function renderWorkTags() {
+      panel.innerHTML = `
+        ${reviewBoxHtml()}
+        ${createdBoxHtml()}
+        ${pendingBoxHtml()}
+        <div class="form-inline">
+          <input id="tagSearch" placeholder="搜标签名" maxlength="40" value="${esc(TAG_Q)}" />
+          <select id="tagReviewFilter" title="按审核状态筛：没审过的就是作品关键词直接聚合上来的那批">
+            <option value=""${TAG_RF === '' ? ' selected' : ''}>全部审核状态</option>
+            <option value="unreviewed"${TAG_RF === 'unreviewed' ? ' selected' : ''}>未审核</option>
+            <option value="canon"${TAG_RF === 'canon' ? ' selected' : ''}>词表内</option>
+            <option value="approved"${TAG_RF === 'approved' ? ' selected' : ''}>站长通过</option>
+            <option value="created"${TAG_RF === 'created' ? ' selected' : ''}>用户新建·过审</option>
+          </select>
+          <select id="tagSort">
+            <option value="count"${TAG_SORT === 'count' ? ' selected' : ''}>按作品数</option>
+            <option value="review"${TAG_SORT === 'review' ? ' selected' : ''}>按审核状态</option>
+            <option value="followers"${TAG_SORT === 'followers' ? ' selected' : ''}>按关注数</option>
+            <option value="name"${TAG_SORT === 'name' ? ' selected' : ''}>按名称</option>
+          </select>
+          <span style="font-size:12px;color:var(--muted)">全站共 ${TAG_LIST.length} 个标签</span>
+          <button class="btn btn-ghost btn-sm" id="tagReloadBtn">重新读取</button>
+          <button class="btn btn-ghost btn-sm" id="tagScanBtn" title="先只统计不落库，看清数量后再决定要不要转待审">体检孤儿标签</button>
+        </div>
+        <div class="hint">标签主要来自作品关键词（含老作品自动算出来的词）；用户也能在标签广场申请新建，AI 通过后进广场，记录见上方。改名 / 删除会同步全站作品与关注关系，删掉的名字不能再启用；名单管理员只读。</div>
+        ${scanPreviewHtml()}
+        <div id="tagRows">${tagRowsHtml()}</div>`;
+    }
+    async function loadWorkTags() {
+      panel.innerHTML = '<div class="empty">加载中…</div>';
+      try {
+        // 待审新词、新建申请、审核留痕和标签列表一起拉；老后端没有的接口就退回空值，不影响主列表
+        const [tags, pend, created, log] = await Promise.all([
+          api('/api/admin/tags'),
+          api('/api/admin/tag-pending').catch(() => ({ list: [] })),
+          api('/api/admin/tag-created').catch(() => ({ list: [] })),
+          api('/api/admin/tag-review-log?limit=120').catch(() => null)
+        ]);
+        TAG_LIST = Array.isArray(tags) ? tags : [];
+        TAG_PENDING = (pend && Array.isArray(pend.list)) ? pend.list : [];
+        TAG_CREATED = (created && Array.isArray(created.list)) ? created.list : [];
+        TAG_LOG = (log && Array.isArray(log.items)) ? log.items : [];
+        TAG_STAT = (log && log.stat) ? log.stat : null;
+        TAG_LOG_LIMIT = 8;
+        TAG_EDIT = TAG_DEL = TAG_MERGE = null;
+        renderWorkTags();
+      } catch (e) { panel.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+    }
+    panel.addEventListener('input', e => {
+      if (e.target.id === 'tagSearch') {
+        TAG_Q = e.target.value;
+        const box = $('tagRows');
+        if (box) box.innerHTML = tagRowsHtml();
+        return;
+      }
+      // 待审区搜索：只重绘那块，别整页重渲染（体检后可能几百条）
+      if (e.target.id === 'tagPQ') {
+        TAG_PQ = e.target.value;
+        TAG_PLIMIT = 12;
+        const pos = e.target.selectionStart;
+        renderWorkTags();
+        const box = $('tagPQ');
+        if (box) { box.focus(); try { box.setSelectionRange(pos, pos); } catch (err) { } }
+      }
+      if (e.target.id === 'tcSearch') {
+        TC_Q = e.target.value;
+        TC_LIMIT = 12;
+        const box = $('tagCreatedRows');
+        if (box) box.innerHTML = createdRowsHtml();
+      }
+    });
+    panel.addEventListener('change', e => {
+      if (e.target.id === 'tcFilter') {
+        TC_FILTER = e.target.value;
+        TC_LIMIT = 12;
+        const box = $('tagCreatedRows');
+        if (box) box.innerHTML = createdRowsHtml();
+        return;
+      }
+      // 审核状态筛选：只重绘列表那一段，页头统计和别的卡片都不动（2026-12-10）
+      if (e.target.id === 'tagReviewFilter') {
+        TAG_RF = e.target.value;
+        const box = $('tagRows');
+        if (box) box.innerHTML = tagRowsHtml();
+        return;
+      }
+      if (e.target.id !== 'tagSort') return;
+      TAG_SORT = e.target.value;
+      renderWorkTags();
+    });
+    panel.addEventListener('click', async e => {
+      if (e.target.id === 'tagReloadBtn') { loadWorkTags(); return; }
+      // 审核概览：点数字＝筛到那批标签；「再看 N 条」＝把审核记录往下翻（2026-12-10）
+      if (e.target.dataset.rf !== undefined) {
+        TAG_RF = e.target.dataset.rf;
+        // 筛完顺手把排序切成「按审核状态」，同状态下作品多的在前，不用再手动切
+        TAG_SORT = 'review';
+        renderWorkTags();
+        const box = $('tagRows');
+        if (box && box.scrollIntoView) box.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        return;
+      }
+      if (e.target.dataset.taglogmore) {
+        TAG_LOG_LIMIT += 30;
+        renderWorkTags();
+        return;
+      }
+      // 用户新建标签：站长通过 / 撤销（2026-12-10）
+      if (e.target.dataset.tcmore) { TC_LIMIT += 20; const box = $('tagCreatedRows'); if (box) box.innerHTML = createdRowsHtml(); return; }
+      if (e.target.dataset.tcapprove || e.target.dataset.tcrevoke) {
+        const key = e.target.dataset.tcapprove || e.target.dataset.tcrevoke;
+        const action = e.target.dataset.tcapprove ? 'approve' : 'revoke';
+        try {
+          const r = await api('/api/admin/tag-created/decision', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ key, action })
+          });
+          toast(action === 'approve'
+            ? `已通过「${r.name}」，标签广场现在能看到它了`
+            : `已撤销「${r.name || ''}」${r.removedWorks ? `，从 ${r.removedWorks} 件作品上摘掉` : ''}${r.removedFollows ? `，清掉 ${r.removedFollows} 个关注` : ''}`);
+          loadWorkTags();
+        } catch (err) { toast(err.message); }
+        return;
+      }
+      // 体检：先预览（不写盘），站长确认后再 apply
+      if (e.target.id === 'tagScanBtn') {
+        try {
+          const r = await api('/api/admin/tag-pending/scan', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
+          });
+          TAG_SCAN = r.preview ? r : null;
+          if (!r.candidates) toast('没有发现新的孤儿标签');
+          renderWorkTags();
+        } catch (err) { toast(err.message); }
+        return;
+      }
+      if (e.target.dataset.pscancancel) { TAG_SCAN = null; renderWorkTags(); return; }
+      if (e.target.dataset.pscanapply) {
+        try {
+          const r = await api('/api/admin/tag-pending/scan', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ apply: true })
+          });
+          TAG_SCAN = null; TAG_PLIMIT = 12;
+          toast(`已把 ${r.added} 个孤儿标签转入待审，广场里不再展示；需要的话可以一键忽略或逐条通过`);
+          loadWorkTags();
+        } catch (err) { toast(err.message); }
+        return;
+      }
+      if (e.target.dataset.pmore) { TAG_PLIMIT += 20; renderWorkTags(); return; }
+      // 批量忽略：只针对体检捞出来的那批（作者真投稿的新词要给人家留个「通过」的机会）
+      if (e.target.dataset.pbulk) {
+        try {
+          const r = await api('/api/admin/tag-pending/ignore-bulk', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ source: 'scan' })
+          });
+          toast(`已忽略 ${r.ignored} 个体检老词，作品关键词一个字没动${r.total ? `，还剩 ${r.total} 个待审` : ''}`);
+          loadWorkTags();
+        } catch (err) { toast(err.message); }
+        return;
+      }
+      // ---- 待审新词：通过 / 合并到… / 忽略（2026-12-09）----
+      if (e.target.dataset.papprove) {
+        try {
+          const r = await api('/api/admin/tag-pending/approve', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ key: e.target.dataset.papprove })
+          });
+          toast(`已通过「${r.name}」${r.works ? `，标签广场现在聚合 ${r.works} 件作品` : ''}${r.movedWorks ? `，同步了 ${r.movedWorks} 件作品的关键词` : ''}`);
+          TAG_MERGE = null; loadWorkTags();
+        } catch (err) { toast(err.message); }
+        return;
+      }
+      if (e.target.dataset.pmergeopen) { TAG_MERGE = e.target.dataset.pmergeopen; TAG_EDIT = TAG_DEL = null; renderWorkTags(); return; }
+      if (e.target.dataset.pcancel) { TAG_MERGE = null; renderWorkTags(); return; }
+      if (e.target.dataset.pignore) {
+        try {
+          await api('/api/admin/tag-pending/ignore', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ key: e.target.dataset.pignore })
+          });
+          toast('已忽略：这个写法不再提示，也不会进标签广场');
+          TAG_MERGE = null; loadWorkTags();
+        } catch (err) { toast(err.message); }
+        return;
+      }
+      if (e.target.dataset.pmergeok) {
+        const target = (($('tagMergeInput') || {}).value || '').trim();
+        if (!target) return toast('请填要合并到的标签名');
+        try {
+          const r = await api('/api/admin/tag-pending/merge', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ key: e.target.dataset.pmergeok, target })
+          });
+          toast(`已合并到「${r.name}」${r.movedWorks ? `，${r.movedWorks} 件作品的关键词一起并过去` : ''}${r.movedFollows ? `，${r.movedFollows} 个关注一并迁移` : ''}`);
+          TAG_MERGE = null; loadWorkTags();
+        } catch (err) { toast(err.message); }
+        return;
+      }
+      if (e.target.dataset.trename) { TAG_EDIT = e.target.dataset.trename; TAG_DEL = null; renderWorkTags(); return; }
+      if (e.target.dataset.tdel) { TAG_DEL = e.target.dataset.tdel; TAG_EDIT = null; renderWorkTags(); return; }
+      if (e.target.dataset.tcancel) { TAG_EDIT = TAG_DEL = null; renderWorkTags(); return; }
+      if (e.target.dataset.tsave) {
+        const from = e.target.dataset.tsave;
+        const name = (($('tagRenameInput') || {}).value || '').trim();
+        if (!name) return toast('标签名不能为空');
+        try {
+          const r = await api('/api/admin/tags/rename', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ from, name })
+          });
+          TAG_EDIT = null;
+          toast(`已改名${r.movedWorks ? `，同步了 ${r.movedWorks} 件作品` : ''}${r.movedFollows ? `，迁移了 ${r.movedFollows} 个关注` : ''}`);
+          loadWorkTags();
+        } catch (err) { toast(err.message); }
+        return;
+      }
+      if (e.target.dataset.tconfirm) {
+        const key = e.target.dataset.tconfirm;
+        try {
+          const r = await api('/api/admin/tags/delete', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ key })
+          });
+          TAG_DEL = null;
+          toast(`已删除${r.removedWorks ? `，从 ${r.removedWorks} 件作品上摘掉` : ''}${r.removedFollows ? `，清掉 ${r.removedFollows} 个关注` : ''}`);
+          loadWorkTags();
+        } catch (err) { toast(err.message); }
+      }
+    });
+    panel.addEventListener('keydown', e => {
+      // 待审「合并到…」输入框：回车直接合并
+      if (e.target.id === 'tagMergeInput') {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          const ok = panel.querySelector('[data-pmergeok]');
+          if (ok) ok.click();
+        } else if (e.key === 'Escape') { TAG_MERGE = null; renderWorkTags(); }
+        return;
+      }
+      if (!TAG_EDIT || e.target.id !== 'tagRenameInput') return;
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const save = panel.querySelector('[data-tsave]');
+        if (save) save.click();
+      } else if (e.key === 'Escape') {
+        TAG_EDIT = null;
+        renderWorkTags();
+      }
+    });
+
     // ---- 场景归类（AI + 人工纠偏）----
     // 优先级：人工纠偏 > AI 归类 > 分类/关键词规则。AI 走智谱 glm-4-flash，服务端 aiSceneKeysOf。
     let SCENE_STATE = { aiReady: false, scenes: [], works: [] };
@@ -10648,7 +11800,7 @@
             <input id="friendName" placeholder="名称，如：某某博客" maxlength="20" style="width:170px" />
             <input id="friendDesc" placeholder="一句话简介（可空），如：专注前端行业精选" maxlength="40" style="width:250px" />
             <input id="friendUrl" placeholder="https:// 链接" maxlength="500" />
-            <label class="friend-pin-label" title="勾选后这条友链永远显示在页脚，即使收录满 10 天且近 30 天没有来量也不隐藏"><input type="checkbox" id="friendPin" /> 始终展示</label>
+            <label class="friend-pin-label" title="勾选后这条友链永远显示在页脚，即使收录满 10 天且近 30 天来量不超过 1 次也不隐藏"><input type="checkbox" id="friendPin" /> 始终展示</label>
             <button class="btn btn-primary" id="addFriendBtn">添加</button>
           </div>
           <div class="hint">展示在网站页脚「友情链接」一行，顺序即展示顺序。名称和简介在页脚是<b>上下两行</b>（名称加粗、简介淡小字），所以<b>别把简介写进名称里</b>——名称超过 20 字会被截，简介超长在页脚会省略号截断（鼠标悬停能看全）。最多 50 条；建议只加正规站点，友链影响站点口碑与 SEO。</div>
@@ -10674,7 +11826,7 @@
                        ? `<span class="tag ok" title="近 30 天带 referrer 从该域名进来 ${f.ref30} 次 / ${f.uv30 || 0} 人（人数跨天去重；近 7 天 ${f.ref7 || 0} 次 / ${f.uv7 || 0} 人）。人数 2026-11-14 起才统计，更早的数据只有次数">来量 ${f.ref30}${f.uv30 > 0 ? ` · ${f.uv30} 人` : ''}</span>`
                        : `<span class="tag warn" title="近 30 天没有带 referrer 的来量：可能没人点，也可能对方页面加了 noreferrer，或访客是在微信 / App 里打开的">暂无来量</span>`
                    }${
-                     f.more ? '<span class="tag" title="收录满 10 天且近 30 天来量为 0，页脚主区收起，点「更多」仍能看到">收进更多</span>' : ''
+                     f.more ? '<span class="tag" title="收录满 10 天且近 30 天来量 0 或 1 次，页脚主区收起，点「更多」仍能看到">收进更多</span>' : ''
                    }${
                      f.pinned ? '<span class="tag ok" title="站长设为始终展示：即使冷门也不会被隐藏，永远在页脚">已常驻</span>' : ''
                    }</div>
@@ -11333,11 +12485,14 @@
 
     // 投放价格后台可配（2026-12-01）：覆盖式——默认价在代码里，这里只显示当前生效值，
     // 改过的字段打「改过」标。数组字段（showPacks/clickPacks）用逗号分隔输入。
+    // 2026-12-09：包段位（页脚徽章 / 站头横幅）多了两条跟曝光档位一一对应的数组——
+    // 各档挂多少天、各档原价（算折扣用）。不放进来的话，后台改完档位价，天数还是代码里的老值。
     const PM_PRICE_LABEL = {
-      showPacks: '曝光档位', clickPacks: '点击档位', showPoints: '曝光单价', clickPoints: '点击单价',
+      showPacks: '曝光档位', packDays: '各档天数', originalPacks: '各档原价', clickPacks: '点击档位', showPoints: '曝光单价', clickPoints: '点击单价',
       extClickPoints: '外链点击价', showMax: '曝光上限', clickMax: '点击上限', maxDays: '投放期限(天)'
     };
-    const PM_PRICE_ARR = ['showPacks', 'clickPacks'];
+    const PM_PRICE_ARR = ['showPacks', 'packDays', 'originalPacks', 'clickPacks'];
+    const PM_PRICE_MIN = { originalPacks: 0 };   // 原价填 0 合法：这一档不打折
     function pmPriceBoxHtml() {
       const fmt = (f, v) => PM_PRICE_ARR.includes(f) ? (Array.isArray(v) ? v.join(',') : '') : (v == null ? '' : String(v));
       const slotCard = s => {
@@ -11368,7 +12523,10 @@
         <div class="ad-group-head"><div class="grow">
           <div class="ad-group-name">投放价格<span class="tag">灯火 · 后台可配</span></div>
           <div class="ad-group-where">作者用灯火买曝光的单价、预设档位和投放期限。改完点「保存这一位」即生效、不用重启；<b>只影响新下单</b>，在投的老单按下单时锁定的价格扣费、不受影响。
-          档位填数字、多个用英文逗号隔开（如 3000,9000）；「恢复默认」把这一位清回代码里的价。删掉 data/promo-price.json 配置则整表回默认。</div>
+          档位填数字、多个用英文逗号隔开（如 3000,9000）；<b>各档天数 / 各档原价</b>跟曝光档位是按下标一一对应的
+          （「1500,6000 + 7,30」＝ 1500 盏挂 7 天、6000 盏挂 30 天），档数改了这里没跟着改个数也能存，
+          多出来的档沿用最后一档的天数、少了的直接截断；原价填 0 = 这一档不打折。
+          「恢复默认」把这一位清回代码里的价。删掉 data/promo-price.json 配置则整表回默认。</div>
         </div></div>
         <div style="padding:6px 12px 4px">${(PM_PRICE.slots || []).map(slotCard).join('') || '<div style="padding:14px 18px;color:#9aa0b8">没有可配置的投放位</div>'}</div>
       </div>`;
@@ -11510,6 +12668,7 @@
         desc: a.desc || '',
         url: a.url || '',
         cta: a.cta || '',
+        badge: a.badge || '',
         image: a.image || '',
         active: a.active === false ? '0' : '1'   // 服务端按字符串 '0' 判停用
       };
@@ -11571,6 +12730,7 @@
       el.desc.value = a ? (a.desc || '') : '';
       el.url.value = a ? (a.url || '') : '';
       el.cta.value = a ? (a.cta || '') : '';
+      el.badge.value = a ? (a.badge || '') : '';
       el.active.value = a && a.active === false ? '0' : '1';
       $('adImageInput').value = '';
       $('adImagePreview').innerHTML = a && a.image
@@ -11805,12 +12965,13 @@
         <div class="row-main">
           <div class="row-title">${esc(b.name || '(未命名)')} <span class="tag">${esc(b.slug)}</span>
             ${on ? '<span class="tag ok">展示中</span>' : '<span class="tag bad">已下线</span>'}
-            ${b.paid ? '<span class="tag">广告 · 收费</span>' : '<span class="tag">企业合作 · 免费</span>'}
+            ${b.paid ? '<span class="tag">广告 · 收费</span>' : (b.source === 'ent-self' ? '<span class="tag" style="background:#edf4fb;color:#2b5b8f">企业入驻 · 自助</span>' : '<span class="tag">企业合作 · 免费</span>')}
             ${b.story ? `<span class="tag">${b.story} 段故事</span>` : ''}
             ${b.hasCover ? '<span class="tag">有封面</span>' : ''}
           </div>
           <div class="row-meta">${esc(b.tagline || '—')} ·
             <a class="row-link" href="/brand/${esc(b.slug)}" target="_blank" rel="noopener">/brand/${esc(b.slug)}</a>
+            ${b.contact ? ' · 联系：' + esc(b.contact) : ''}
             ${b.updatedAt ? ' · 改于 ' + esc(String(b.updatedAt).slice(0, 10)) : ''}</div>
         </div>
         <div class="row-actions">
@@ -12027,15 +13188,20 @@
         <td>${nf(s.d7pv)}</td>
         <td>${nf(s.d7clk)}</td>
       </tr>`).join('')
-        // 站长 12-08：固定徽章的曝光/点击也进这张表，没有投放单/消耗的列留「—」
-        + ((fb.impPv || fb.clkPv) ? `<tr>
-        <td><b>页脚固定徽章（合作方）</b>${sub('新趣集 / Product Hunt / CakeGrowth')}</td>
+        // 站长 12-09：固定徽章拆成三行分别看（之前并成一行看不清谁是谁），没有投放单/消耗的列留「—」
+        + (FB_STATS.badges || []).filter(b => {
+            const t0 = b.total || {}; return (t0.impPv || 0) || (t0.clkPv || 0);
+          }).map(b => {
+            const t0 = b.total || {};
+            return `<tr>
+        <td><b>页脚徽章 · ${esc(b.name)}</b>${sub('页脚固定合作徽章')}</td>
         <td>—</td><td>—</td>
-        <td>${nf(fb.impPv)}</td><td><b>${nf(fb.impUv)}</b></td><td>—</td>
-        <td>${nf(fb.clkPv)}</td><td>${nf(fb.clkUv)}</td>
-        <td>${pct(fb.impPv ? fb.clkPv / fb.impPv * 100 : 0)}</td>
+        <td>${nf(t0.impPv || 0)}</td><td><b>${nf(t0.impUv || 0)}</b></td><td>—</td>
+        <td>${nf(t0.clkPv || 0)}</td><td>${nf(t0.clkUv || 0)}</td>
+        <td>${pct((t0.impPv || 0) ? (t0.clkPv || 0) / t0.impPv * 100 : 0)}</td>
         <td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td>
-      </tr>` : '');
+      </tr>`;
+          }).join('');
       const t = k => pmSlots.reduce((n, s) => n + (Number(s[k]) || 0), 0);
       const pvSum = t('pv') + fb.impPv, uvSum = t('uv') + fb.impUv;
       const clkSum = t('clicks') + fb.clkPv, clkUvSum = t('clickUv') + fb.clkUv;
@@ -12121,7 +13287,8 @@
           <b>平级</b>＝不分买家 / 代投，全池随机；<b>优先站长</b>＝代投先占位，买家单等代投撤下 / 到期。
           单条代投在「＋ 站长代投」弹窗里各自选（让位买家单 / 齐平随机 / 优先这条，默认让位买家单），单条设过就按单条的来；投出去以后在列表里那枚标签上直接点也能改（只在投 / 排队中的单，改完立即生效，不用撤了重挂）。
           只决定「挑哪条」，不动扣费和期限：没被挑中的单不扣额度、投放天数照走。<br />
-          <b>统计口径（12-08 站长）</b>：上面数字与「各推广位数据」已把站长代投单、页脚三枚固定徽章的曝光 / 点击一并算进来，只看效果不区分投放人；徽章没有投放单和灯火消耗，所以不进单数 / 消耗列。<br />
+          <b>统计口径（12-09 站长）</b>：上面数字与「各推广位数据」已把站长代投单、页脚三枚固定徽章的曝光 / 点击一并算进来，只看效果不区分投放人；三枚徽章在表里各占一行，没有投放单和灯火消耗，所以不进单数 / 消耗列。<br />
+          <b>每日之星右栏自荐</b>的曝光按「卡实际展示在这个位置」统计（含随机位落过来的卡，不分站长代投 / 作者投放），从 2026-12-09 版起才有位置埋点、之前的补不回。<br />
           想看走势和点击率排行去「推荐效果」页。
         </div>
         ${adDisplayBoxHtml()}
@@ -12310,7 +13477,8 @@
             if (!raw) return;   // 留空 = 这一项不覆盖，走代码默认
             if (PM_PRICE_ARR.includes(f)) {
               const arr = raw.split(',').map(x => Number(x.trim()));
-              if (!arr.length || arr.some(v => !Number.isInteger(v) || v < 1)) { bad = PM_PRICE_LABEL[f]; return; }
+              const lo = f in PM_PRICE_MIN ? PM_PRICE_MIN[f] : 1;
+              if (!arr.length || arr.some(v => !Number.isInteger(v) || v < lo)) { bad = PM_PRICE_LABEL[f]; return; }
               payload[f] = arr;
             } else {
               const v = Number(raw);
@@ -14654,6 +15822,20 @@
           点击单独记账，不改曝光数、不消耗名额。<br />
           取卡口径（2026-11-15 修订）：在访客没看过的作品里<b>等概率纯随机</b>，不再按曝光人数分桶；
           下面的 k 只作用于「手动加权」档位（修订说明见 docs/discover-spec-v1.md 顶部）。
+        </div>
+        <!-- 坑位规则（2026-12-11 站长定）：写在后台是为了以后改参数/查曝光异常时不用翻代码，
+             也把「在投露出要计费」「普通作品曝光不被挤占」两条承诺落到纸面上。 -->
+        <div class="hint" style="padding:14px 18px;line-height:1.85;border-bottom:1px solid var(--border)">
+          <b style="font-size:14px">逛逛坑位规则（2026-12-11 起生效）</b>
+          <div style="margin-top:8px">
+            <b>① 分组</b>：每 <b>5 行</b>算一组坑位——PC 六列约 <b>30 张</b>一组、手机两列约 <b>10 张</b>一组（按当前网格列数折算，列表视图同样按约 30 张一组）。<br />
+            <b>② 坑位内容</b>：每组最多 <b>3 张在投作品</b>（额外插入的推广卡）+ 最多各 <b>1 件「注册有佣金」</b>（CPA / mixed）与 <b>1 件「下单才有佣金」</b>（纯 CPS）挂「合作」角标。角标只挂在当组已有作品上，<b>不额外插卡、不占位</b>；插入的在投卡在组内均匀分散，不堆在组尾。<br />
+            <b>③ 取卡加权</b>（对访客没看过的作品生效，三类<b>互斥取最高一档、不叠乘</b>）：注册有佣金 <b>×3</b>、在投作品 <b>×2</b>、下单才有佣金 <b>×1</b>；关注标签加权与「口味优先」照旧叠在上游。仍是加权随机，不做硬占位。<br />
+            <b>④ 在投计费</b>：坑位里的在投卡按投放单计费——曝光记进原投放记录并扣展示额度、点击照常计点击，跟作品推广位的账同一套；作者花钱买的曝光不自送。这类卡不进「自然曝光」账，不会双重记账。站长本人预览不计。<br />
+            <b>⑤ 公平兜底</b>：坑位是<b>额外插入</b>，不替换、不挤掉普通作品，每批作品一件不少；素材不足（在投 / 佣金件不够）由普通作品补齐，不留空位、不重复插同一件。「不推荐」清单在取卡源头就剔除，进不了坑位。<br />
+            <b>⑥ 生效范围</b>：只影响首页「随便逛逛」这一个入口；首页列表、榜单、搜索、作品合集、作者主页等入口的取卡与计费不变。<br />
+            <b>⑦ 既有加权照旧</b>：登录用户关注过的标签 ×4（2026-12-09 上线）、「口味优先」按点开详情的兴趣画像加系数（开关在上面），两者与上面的坑位加权同时生效、互不替代。
+          </div>
         </div>
         ${ro ? '' : `
         <div class="form-inline" style="align-items:center;border-bottom:1px solid var(--border)">

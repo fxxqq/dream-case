@@ -106,6 +106,8 @@ GET https://zm94.com/api/publish-meta
 
 - **简介尽量写满**：`prompt` 目标写满（≤3000），按「是什么 / 能干什么 / 亮点 / 适用人群 / 怎么上手」组织成轻量 Markdown；写进去的功能、数据、栏目名都要能在官网找到出处。官网有英文版再补 `introEn` / `titleEn` / `summaryEn`（没有就留空，别自己翻译硬填）；官网有据可查就填 `positioning` / `problem` / `audience` / `diff` / `steps` 五件套和 3–6 个 `keywords`。
 - **图片尽量多收**：别只拿一张 `og:image`。从官网首页、功能页、截图区、logo / favicon、App Store 截图、GitHub README 图里尽量多收，`imageUrls` 上限 9 张，按「封面 + 功能截图 + 界面图」搭配；官网没提供产品截图时，可以截官网真实页面当界面图。
+- **作品图标（favicon）先单独抓**：首页「即将上架」那排只认这个字段，没有就跳过，绝不拿封面截图顶替。优先级：①官网页面里的 `<link rel="icon">` / `apple-touch-icon`，或站点根路径 `/favicon.ico`；②官网拿不到时用 `https://icon.horse/icon/<域名>` 取该站图标；③App Store 链接（`apps.apple.com/<国家>/app/…/id数字`）用 `https://itunes.apple.com/lookup?id=<id>&country=<国家>` 返回的 `artworkUrl512`，只给 `artworkUrl100` 时把 URL 中的 `100x100bb` 换成 `512x512bb`。图标要正方形、短边至少 16px，统一缩成 256×256 PNG；抓不到就如实告诉作者，别编 URL。
+- **图标怎么带进去**：方式 A（JSON）目前不收 `favicon` 字段；要带图标就走方式 B multipart，把图标放在 `favicon` 文件字段，或让作者在网页投稿表单点「抓取图标」。网页图标区支持 Ctrl+V 直接粘贴图片，鼠标停在预览图或让它获得焦点时按 Ctrl+C 可把图标复制进系统剪贴板。
 - **抓不到就如实说**：页面打不开、找不到图就告诉作者，别编图片 URL、别编功能。多抓不等于脑补，第八节「不替作者编造产品功能」仍然优先。
 
 ### 发布时机：问过作者再填（2026-12-07 新增）
@@ -160,7 +162,7 @@ curl -X POST https://zm94.com/api/works \
 
 作者选立即发布就别加这行。别传已经过去的时刻，也别传超过 14 天的时间。
 
-### 方式 B：multipart 直传文件（作者手头有本地图片时）
+### 方式 B：multipart 直传文件（作者手头有本地图片，或你抓到了作品图标时）
 
 ```bash
 curl -X POST https://zm94.com/api/works \
@@ -175,10 +177,11 @@ curl -X POST https://zm94.com/api/works \
   -F "image=@cover.png" \
   -F "images=@shot-1.png" \
   -F "images=@shot-2.png" \
+  -F "favicon=@favicon.png" \
   -F "agreeRules=1"
 ```
 
-multipart 时的多值字段：`types` / `categories` / `keywords` 传逗号分隔字符串或重复字段均可。定时发布同理，在 `-F` 参数里多加 `-F "publishAt=2026-12-08T11:00:00+08:00"`（作者选立即发布则不加）。
+`favicon` 是选填的 256×256 正方形 PNG（抓取口径见第四节）；不传不影响上架，只是首页那排小方块没有这枚图标。multipart 时的多值字段：`types` / `categories` / `keywords` 传逗号分隔字符串或重复字段均可。定时发布同理，在 `-F` 参数里多加 `-F "publishAt=2026-12-08T11:00:00+08:00"`（作者选立即发布则不加）。
 
 ### 图片代抓的规则（方式 A 适用）
 

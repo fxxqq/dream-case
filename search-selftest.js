@@ -27,7 +27,15 @@ const WORKS = [
   W('w8', '数字花园', { keywords: ['笔记'], category: '知识管理', types: ['Web'] }),
   W('w9', '苏州旅游地图', { keywords: ['旅行', '地图'], category: '生活助手', types: ['H5'] }),
   W('w10', '重来一次', { keywords: ['习惯'], category: '效率工具', types: ['App'] }),
-  W('w11', '待办清单', { keywords: ['todo', '清单'], category: '效率工具', types: ['小程序'] })
+  W('w11', '待办清单', { keywords: ['todo', '清单'], category: '效率工具', types: ['小程序'] }),
+  // 2026-12-10：整句问法里切出的口水词只在正文里泛滥，不许把不相干作品蹭进滑窗兜底。
+  W('w12', '随便听听', { keywords: ['音乐'], category: '休闲', types: ['App'], prompt: '我想做一个自己用的听歌工具' }),
+  W('w13', 'AI PPT 生成', { keywords: ['ppt', '演示文稿'], category: '效率工具', types: ['Web'] }),
+  W('w14', '短剧工具箱', { keywords: ['短剧'], category: '创作工具', types: ['Web'] }),
+  // 2026-12-11：整句没原文命中时，标题含实体词的作品要排在泛分类/标签前面。
+  W('w15', '蚂蚁搬家 像素解谜小游戏', { keywords: ['像素游戏', '解谜', '小游戏', '蚂蚁搬家'], category: '娱乐游戏', types: ['H5'] }),
+  W('w16', '西湖飞车', { keywords: ['游戏'], category: '娱乐游戏', types: ['H5'] }),
+  W('w17', '打人小游戏', { keywords: ['游戏'], category: '娱乐游戏', types: ['H5'] })
 ];
 
 const FIELDS = [
@@ -97,6 +105,28 @@ for (const [q, wantTop, wantSg] of FUZZY_CASES) {
   console.log(`  ${pass ? '✓' : '✗'} ${q.padEnd(10)} → ${(top || '（无结果）').padEnd(22)} 提示 ${sg || '—'}`);
   ok(top === wantTop, `「${q}」期望第一名 ${wantTop || '无结果'}，实际 ${top || '无结果'}`);
   ok(sg === wantSg, `「${q}」期望提示 ${wantSg || '无'}，实际 ${sg || '无'}`);
+}
+
+console.log('\n=== A2. 整句兜底：正文里的口水词不许蹭进结果（2026-12-10） ===');
+{
+  const { rows } = sorted('我想制作ppt');
+  const ids = rows.map(r => r.w.id);
+  ok(!ids.includes('w12'), '「我想制作ppt」不该把只在正文写「我想」的随便听听蹭进来');
+  console.log(`  ${ids.includes('w12') ? '✗' : '✓'} 口水词「我想」未蹭进字面兜底（交给「找找」处理）`);
+  // 对照：实义片段正面命中时，滑窗兜底照常工作，不能被这次过滤一起打死
+  const short = sorted('短剧生成').rows.map(r => r.w.id);
+  ok(short.includes('w14'), '「短剧生成」仍应兜底到标题里写「短剧」的作品');
+  console.log(`  ${short.includes('w14') ? '✓' : '✗'} 实义片段「短剧」兜底照常`);
+}
+
+console.log('\n=== A3. 拆词兜底：标题实体词优先于泛分类（2026-12-11） ===');
+{
+  const rows = sorted('娱乐游戏蚂蚁').rows;
+  ok(rows[0] && rows[0].w.id === 'w15', '「娱乐游戏蚂蚁」的第一名应是标题含「蚂蚁」的蚂蚁搬家');
+  ok(rows.findIndex(r => r.w.id === 'w15') < rows.findIndex(r => r.w.id === 'w16'), '标题命中应排在仅分类/关键词命中的作品前');
+  console.log(`  ${rows[0] && rows[0].w.id === 'w15' ? '✓' : '✗'} 蚂蚁搬家优先，当前前三：${rows.slice(0, 3).map(r => r.w.title).join(' / ')}`);
+  const exact = sorted('蚂蚁搬家').rows;
+  ok(exact[0] && exact[0].w.id === 'w15', '短词「蚂蚁搬家」仍走完整匹配并排第一');
 }
 
 console.log('\n=== B. 有结果时与严格匹配完全一致 ===');

@@ -181,7 +181,7 @@
       });
       mo.observe(document.documentElement, { attributes: true, subtree: true, attributeFilter: ['data-ad-status'] });
       document.addEventListener('DOMContentLoaded', function () {
-        var ins = document.querySelectorAll('ins.adsbygoogle');
+        var ins = document.querySelectorAll('ins[data-ad-slot]');
         for (var i = 0; i < ins.length; i++) syncAdSlot(ins[i]);
       });
     })();
@@ -222,8 +222,9 @@
       <form class="search-box" role="search" onsubmit="return false;">
         <span class="search-icon"><i class="ico" data-ico="search"></i></span>
         <!-- 输入框够长，完整提示常驻默认（不再聚焦才换文案）。
-             站长截图红箭头指这里：抽象提示太空，带个真实例子让人一眼知道能搜什么。 -->
-        <input id="searchInput" type="search" name="q" autocomplete="off" placeholder="搜作品、作者、关键词，例如「开源作品」" />
+             站长截图红箭头指这里：抽象提示太空，带个真实例子让人一眼知道能搜什么。
+             2026-12-11 站长要求：再带上「按 / 快捷搜索」提示，让键盘用户知道有这个入口。 -->
+        <input id="searchInput" type="search" name="q" autocomplete="off" placeholder="搜作品、作者、关键词，例如「开源作品」 · 按 / 快捷搜索" />
         <!-- 手机端覆盖层展开时的「取消」按钮（PC 隐藏） -->
         <button type="button" class="search-cancel" id="searchCancel">取消</button>
         <!-- 聚焦时下拉：最近搜索（本地记住）+ 在搜这些（站点真实分类） -->
@@ -446,6 +447,11 @@
         <article class="bp-article" id="bpBody"></article>
         <aside class="bp-aside" id="bpAside"></aside>
       </div>
+      <!-- 谷歌广告位（2026-12-10）：酒馆单帖正文底部横幅，视图可见时由页尾脚本 push -->
+      <div class="adsense-unit view-ad" id="adsBarPostBar">
+        <ins class="adsense-728" style="width:728px;height:90px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="3262454437"></ins>
+        <ins class="adsense-320" style="width:320px;height:100px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="9301249177"></ins>
+      </div>
     </section>
 
     <!-- 首页 -->
@@ -497,14 +503,15 @@
             <i class="hs-sep" aria-hidden="true"></i>
             <span class="hs-cell"><b id="hsCreators">—</b><small>位创作者</small></span>
             <i class="hs-sep" aria-hidden="true"></i>
-            <span class="hs-cell"><b id="hsLikes">—</b><small>次点赞</small></span>
+            <span class="hs-cell"><b id="hsVisitors">—</b><small>位访客</small></span>
             <i class="hs-sep" aria-hidden="true"></i>
-            <span class="hs-cell"><b id="hsFavs">—</b><small>次收藏</small></span>
+            <span class="hs-cell"><b id="hsViews">—</b><small>次作品浏览</small></span>
           </div>
           <span class="hs-queue" id="hsQueue" hidden>
             <i class="hs-queue-dot" aria-hidden="true"></i>
             <span>未来 7 天，还有 <b id="hsQueued">—</b> 件新作排队上架</span>
           </span>
+          <span class="hs-queue-thumbs" id="hsQueueThumbs" hidden aria-label="即将上架的作品"></span>
         </div>
         <!-- 2026-11-24 站长：搜索 / 找找两颗按钮并排同一行（原来各占一行，首屏白扔一行）。
              两颗按钮的 id 和点击行为都没动，只加了个壳子让手机端 CSS 排成一行；桌面两颗都藏掉。 -->
@@ -522,12 +529,12 @@
              下拉建议 / 搜索历史 / 防抖绑定全部沿用，不做第二套。桌面显示这一条、藏掉上面的老胶囊；
              手机端（≤640px）反过来——仍用上面的搜索胶囊 + 头部覆盖层，这一条整个藏掉。 -->
         <div class="hero-search-combo" id="heroSearchCombo">
-          <!-- 2026-11-25 晚：输入框与「搜索」收进同一个外层胶囊，按钮内嵌，不再硬拼出接缝。
-               槽位 id 不变，syncSearchBoxPlacement 仍把同一个 .search-box 搬进来；下拉照旧锚在它上面。 -->
+          <!-- 2026-11-25 晚：输入框收进同一个外层胶囊，不再硬拼出接缝。
+               槽位 id 不变，syncSearchBoxPlacement 仍把同一个 .search-box 搬进来；下拉照旧锚在它上面。
+               2026-12-11 站长：去掉「搜索」按钮——输入本就防抖自动出结果、回车同口径，
+               那颗点了只展开下拉，没用；只留「用 AI 找找」紫色实心。 -->
           <div class="hero-search-field">
             <div class="hero-search-slot" id="heroSearchSlot"></div>
-            <!-- 2026-11-26 站长定：两颗动作都收进同一个框——「搜索」浅色小胶囊在前，「用 AI 找找」紫色实心在后。id 不变，事件照旧。 -->
-            <button type="button" class="hero-search-go" id="heroSearchGo">搜索</button>
             <button type="button" class="hero-find hero-find-go" id="heroFindGo" title="说不清叫什么？用一句话描述你想找的东西，找找去站里翻给你">
               <span class="hf-star" aria-hidden="true">✦</span>用 <b>AI</b> 找找
             </button>
@@ -552,17 +559,18 @@
           <span class="hero-hot-label"><i class="ico" data-ico="search"></i>大家在找</span>
           <div class="hero-hot-list" id="heroHotList"></div>
         </div>
-        <!-- 2026-11-26 首屏右卡：原型那种 5 张叠层轮播（11-27 站长定 4 改 5），接 BOOT.featured 的真实作品。
-             桌面 ≥1024px 显示，手机仍沿用原居中排版、这一块整个藏掉（见 style.css）。
-             卡片由 app.js setupHeroShowcase 在启动时画进 #hsDeck，先按固定高度占位，避免首屏抖动。 -->
+        <!-- 2026-12-11 首屏右卡重设计：原来是 5 张叠成一摞、一次只完整露 1 件，黄金位太浪费。
+             改成 2×2 网格、4 件同屏，4 张全部可见可点；一批 4 件整组定时轮换。
+             桌面 ≥1024px 显示，手机 ≤640 整块藏掉（见 style.css）。
+             卡片由 app.js setupHeroShowcase 画进 #hsDeck，服务端 SSR 直出首批 4 张占位，避免首屏抖动。 -->
         <div class="hero-showcase" id="heroShowcase">
           <div class="hs-halo" aria-hidden="true"></div>
-          <!-- 首屏直出：服务端把混合池的第一批 5 张卡直接写进 #hsDeck（见 server.js 的 ssrHeroCardHtml），
+          <!-- 首屏直出：服务端把混合池的第一批 4 张卡直接写进 #hsDeck（见 server.js 的 ssrHeroCardHtml），
                卡片跟着 HTML 一起到，不必等 /app.js（≈780KB 压缩版）下载解析完才出现；
-               app.js 启动时校验 id 与 BOOT.heroPool 前 5 张一致后原地接管、不重画，换批时才由 JS 继续画。 -->
+               app.js 启动时校验 id 与 BOOT.heroPool 前 4 张一致后原地接管、不重画，换批时才由 JS 继续画。 -->
           <div class="hs-deck" id="hsDeck"><!--SSR_HERO--></div>
-          <!-- 轮播进度条：当前段随自动切换倒计时填满，点段可直接跳到那件作品 -->
-          <div class="hs-dots" id="hsDots" aria-label="精选作品轮播进度" hidden></div>
+          <!-- 底部一条通栏进度条：这批 4 件的整组倒计时，填满即换下一批，点它立即换下一批 -->
+          <div class="hs-dots" id="hsDots" aria-label="下一批作品换批进度" hidden></div>
           <!-- 自动切换前的短促加载圈（参考站长视频里大卡下方的弧线） -->
           <div class="hs-spin" id="hsSpin" aria-hidden="true" hidden></div>
           <!-- 2026-11-26 站长定：两侧圆形箭头撤掉（悬停已有自动暂停，点卡片/进度段都能翻，箭头多余且突兀） -->
@@ -655,6 +663,37 @@
         </div>
         <div class="coll-list" id="homeCollList"></div>
       </section>
+      <!-- 2026-12-11 站长：站点数据卡从右栏顶部挪到最下方（热门合集之后），让本周精选等内容看板不被运营数字压住；
+           数据由 12-main.js loadFooterStats() 复用同一份 /api/site-stats 填充，不额外发请求；
+           拉不到数据整块 hidden，不占位。手机 ≤640 跟右栏其余块一起隐藏（页脚本行仍保留）。 -->
+      <section class="home-ops-card" id="homeOpsCard" hidden>
+        <div class="section-head hbh-head">
+          <h2><i class="ico" data-ico="chart"></i> 站点数据</h2>
+          <a class="hbh-more" href="/chronicle" data-nav title="造梦橱窗大事记：这一路是怎么长起来的">造梦编年史 ›</a>
+        </div>
+        <div class="ops-card-body">
+          <div class="ops-run">已运营 <b id="opsRunDays">—</b> 天<span id="opsLaunchWrap">（<span id="opsLaunch">—</span> 起）</span></div>
+          <div class="ops-total"><span class="ops-total-label">双端累计</span><b id="opsTotalUv">—</b><span class="ops-unit">人</span></div>
+          <div class="ops-grid">
+            <div class="ops-cell">
+              <span class="ops-cell-tag">网页</span>
+              <span class="ops-cell-line">今日 <b id="opsPvToday">—</b> 次 / <b id="opsUvToday">—</b> 人</span>
+              <span class="ops-cell-line">累计 <b id="opsPv">—</b> 次 / <b id="opsUv">—</b> 人</span>
+            </div>
+            <div class="ops-cell">
+              <span class="ops-cell-tag">小程序</span>
+              <span class="ops-cell-line">今日 <b id="opsMiniPvToday">—</b> 次 / <b id="opsMiniUvToday">—</b> 人</span>
+              <span class="ops-cell-line">累计 <b id="opsMiniPv">—</b> 次 / <b id="opsMiniUv">—</b> 人</span>
+            </div>
+          </div>
+        </div>
+      </section>
+      <!-- 2026-12-11 站长：问卷入口固定放首页右栏最下方（站点数据之后）。独立页整页跳转，不走 SPA。 -->
+      <a class="home-survey-card" href="/survey" title="花约 1 分钟告诉我们你的体验，全部题目选填">
+        <span class="home-survey-icon"><i class="ico" data-ico="edit"></i></span>
+        <span class="home-survey-body"><strong>功能体验问卷</strong><small>哪里好用、哪里想改？告诉我们</small></span>
+        <span class="home-survey-go" aria-hidden="true">›</span>
+      </a>
       </aside>
 
       <!-- 左栏：顶部广告位 + 筛选行 + 作品列表（桌面双栏时占 minmax(0,1fr)，宽度跟着视口走；
@@ -669,14 +708,10 @@
            adsense-unit 类是给 app.js renderAdSlot 的排除标记（ins 天然带 data-ad-slot，
            不标记会被自家广告位系统当空位清掉）。 -->
       <div class="adsense-unit" id="adsHomeTop">
-        <ins class="adsbygoogle adsense-728" style="width:728px;height:90px"
+        <ins class="adsense-728" style="width:728px;height:90px"
              data-ad-client="ca-pub-5526491839331555" data-ad-slot="3262454437"></ins>
-        <ins class="adsbygoogle adsense-320" style="width:320px;height:100px"
+        <ins class="adsense-320" style="width:320px;height:100px"
              data-ad-client="ca-pub-5526491839331555" data-ad-slot="9301249177"></ins>
-        <script>
-          (adsbygoogle = window.adsbygoogle || []).push({});
-          (adsbygoogle = window.adsbygoogle || []).push({});
-        </script>
       </div>
 
       <!-- 「即将上线」版块 2026-11-13 撤出首页：还在做 / 等平台上架审核的作者常被这栏劝退
@@ -777,10 +812,25 @@
 
       <!-- 首屏加载：数据没回来前只放一枚「点灯」小动画（造梦橱窗专属，对应站里的灯火），
            不再铺一屏假骨架卡。区域高度先占一小块，真内容回来是往下长，页面不会先塌再撑开 -->
+      <!-- AdSense 固定单元：首页大方形 336×280（slot 1525545988）。
+           2026-12-10 站长口径：原来孤零零压在「加载更多」下面，要融进作品网格、紧跟第一张「自荐」卡。
+           做法是把它摆成 gallery 的一格（.ad-cell，桌面跨两列），JS 每次重绘列表都会
+           把这个节点原地留下（见 app-src/04-home.js 的 clearGalleryForRender），不摘不重建——
+           ins 一旦被冲掉就再也填不满（AdSense 一个单元只 push 一次）。
+           ≤380px 小屏换 320×100 替身（slot 9301249177）：336 在 360px 屏上会横向溢出。
+           adsense-unit 类是给 app.js renderAdSlot 的排除标记（ins 天然带 data-ad-slot，
+           不标记会被自家广告位系统当空位清掉）。 -->
       <section class="gallery" id="gallery">
         <div class="dm-load" role="status" aria-live="polite">
           <div class="dm-load-lantern" aria-hidden="true"></div>
           <p class="dm-load-txt">正在点亮橱窗…</p>
+        </div>
+        <div class="adsense-unit ad-cell" id="adsHomeSquare">
+          <span class="ad-cell-tag" aria-hidden="true">广告</span>
+          <ins class="adsense-336" style="width:336px;height:280px"
+               data-ad-client="ca-pub-5526491839331555" data-ad-slot="1525545988"></ins>
+          <ins class="adsense-320" style="width:320px;height:100px"
+               data-ad-client="ca-pub-5526491839331555" data-ad-slot="9301249177"></ins>
         </div>
       </section>
       <div class="empty" id="empty" style="display:none">
@@ -790,22 +840,6 @@
       <div class="load-more-wrap">
         <div class="ad-slot" data-ad-slot="home-bottom"></div>
         <button class="btn-ghost" id="loadMore" title="再往下翻一批作品" style="display:none">加载更多</button>
-      </div>
-
-      <!-- AdSense 固定单元：首页底部大方形 336×280（slot 1525545988）——列表到底、加载更多之后的
-           自然歇脚点，不进首屏、不打断逛展；自家 home-bottom 位对游客有 3 天门槛，这里正好补位。
-           ≤380px 小屏换 320×100 替身（slot 9301249177）：336 在 360px 屏上会横向溢出。
-           adsense-unit 类是给 app.js renderAdSlot 的排除标记（ins 天然带 data-ad-slot，
-           不标记会被自家广告位系统当空位清掉）。 -->
-      <div class="adsense-unit" id="adsHomeSquare">
-        <ins class="adsbygoogle adsense-336" style="width:336px;height:280px"
-             data-ad-client="ca-pub-5526491839331555" data-ad-slot="1525545988"></ins>
-        <ins class="adsbygoogle adsense-320" style="width:320px;height:100px"
-             data-ad-client="ca-pub-5526491839331555" data-ad-slot="9301249177"></ins>
-        <script>
-          (adsbygoogle = window.adsbygoogle || []).push({});
-          (adsbygoogle = window.adsbygoogle || []).push({});
-        </script>
       </div>
 
       <!-- 站外灵感：链滴 AI 精选（需配置 LD246_TOKEN，未配置时整块 hidden，不占位）。
@@ -888,6 +922,11 @@
             <b>微信扫一扫 · 造梦星选</b>
           </section>
         </aside>
+      </div>
+      <!-- 谷歌广告位（2026-12-10）：造梦者书架内容底部横幅，视图可见时由页尾脚本 push -->
+      <div class="adsense-unit view-ad" id="adsCreatorsBar">
+        <ins class="adsense-728" style="width:728px;height:90px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="3262454437"></ins>
+        <ins class="adsense-320" style="width:320px;height:100px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="9301249177"></ins>
       </div>
     </section>
 
@@ -973,6 +1012,10 @@
           </button>
           <div class="dd-panel" id="rankCatPanel"></div>
         </div>
+        <!-- 2026-12-10 站长要的「记住」：只记上方这排五项筛选，与首页那套 dm_filters 分家，别互相覆盖 -->
+        <label class="rank-remember" title="勾选后记住上方周期/排序/数量/形态/分类，下次打开榜单照旧；取消勾选会清掉已存的选择">
+          <input type="checkbox" id="rankRemember"><i class="ico" data-ico="pin"></i><span>记住</span>
+        </label>
       </div>
       <p class="rank-legend pc-only"><i class="ico" data-ico="bolt"></i> <span id="rankLegendText">综合分 = 获赞×5 + 收藏×8 + 评论×3 + 访客人数×2 + 回访加分（同一人最多再 +2）</span><button type="button" class="rank-rules-btn" id="rankRulesBtn"><i class="ico" data-ico="rules"></i> 榜单规则</button><button type="button" class="rank-rules-btn" id="rankBadgeBtn"><i class="ico" data-ico="medal"></i> 领徽章</button></p>
       <div class="rank-list pc-only" id="rankList"></div>
@@ -1005,6 +1048,11 @@
           <b>微信扫一扫 · 造梦星选</b>
         </section>
       </aside>
+      </div>
+      <!-- 谷歌广告位（2026-12-10）：榜单内容底部横幅（左栏列表之下、右栏期刊外侧），视图可见时由页尾脚本 push -->
+      <div class="adsense-unit view-ad" id="adsRankBar">
+        <ins class="adsense-728" style="width:728px;height:90px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="3262454437"></ins>
+        <ins class="adsense-320" style="width:320px;height:100px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="9301249177"></ins>
       </div>
     </section>
 
@@ -1165,10 +1213,9 @@
           <!-- AdSense 固定单元：右栏方形 300×250（slot 1506519636）。右栏版心就是 300px
                （宽屏档 340px），固定尺寸居中即可；adsense-unit 是 renderAdSlot 的排除标记 -->
           <div class="adsense-unit" id="adsBarSquare">
-            <ins class="adsbygoogle" style="width:300px;height:250px"
+            <ins style="width:300px;height:250px"
                  data-ad-client="ca-pub-5526491839331555" data-ad-slot="1506519636"></ins>
-            <script>(adsbygoogle = window.adsbygoogle || []).push({});</script>
-          </div>
+                      </div>
           <!-- 即将上线（2026-11-13 从首页挪来）：还在做 / 等平台上架审核的作品，右栏卡片形式，
                紧跟推荐位「我也想推荐自己的作品」下面。数据少时自然收缩，一件都没有就整块收起（hidden）不留空框 -->
           <section class="bar-upcoming" id="barUpcoming" hidden>
@@ -1203,10 +1250,9 @@
           <!-- AdSense 固定单元：右栏半页竖幅 300×600（slot 5964639395）。放右栏最底——
                把右栏逛到底的人停留最深，竖幅不抢热门/书架的位置 -->
           <div class="adsense-unit" id="adsBarHalf">
-            <ins class="adsbygoogle" style="width:300px;height:600px"
+            <ins style="width:300px;height:600px"
                  data-ad-client="ca-pub-5526491839331555" data-ad-slot="5964639395"></ins>
-            <script>(adsbygoogle = window.adsbygoogle || []).push({});</script>
-          </div>
+                      </div>
         </aside>
       </div><!-- /.bar-grid -->
     </section>
@@ -1262,6 +1308,11 @@
         </div>
         <button class="btn-primary" id="miniSubmit">提交我的小程序</button>
       </div>
+      <!-- 谷歌广告位（2026-12-10）：小程序专栏内容底部横幅，视图可见时由页尾脚本 push -->
+      <div class="adsense-unit view-ad" id="adsMiniBar">
+        <ins class="adsense-728" style="width:728px;height:90px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="3262454437"></ins>
+        <ins class="adsense-320" style="width:320px;height:100px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="9301249177"></ins>
+      </div>
     </section>
 
     <!-- 外宣指南：适合独立开发者发新品的地方 + 投稿文案模板 -->
@@ -1277,6 +1328,11 @@
       </div>
       <div class="guide-list" id="guideList"></div>
       <p class="guide-note" id="guideNote"></p>
+      <!-- 谷歌广告位（2026-12-10）：外宣指南内容底部横幅，视图可见时由页尾脚本 push -->
+      <div class="adsense-unit view-ad" id="adsGuideBar">
+        <ins class="adsense-728" style="width:728px;height:90px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="3262454437"></ins>
+        <ins class="adsense-320" style="width:320px;height:100px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="9301249177"></ins>
+      </div>
     </section>
 
     <!-- 推荐自己的作品：拿灯火换曝光量，只能推自己的（独立页面 /promote，从个人菜单 / 分享成绩页进来） -->
@@ -1286,6 +1342,16 @@
         <p>选作品 → 挑位置 → 用灯火换；位置和用量都自己定</p>
       </div>
       <div id="redeemBody" class="redeem-body promote-body"></div>
+    </section>
+
+    <!-- 灯火小铺（独立页面 /lamp-shop，2026-12-10 从 /promote 拆出）：只买灯火，复用投放页同一套
+         支付逻辑（openLampScanBuy / 支付宝入口），正文由 loadLampShop 渲染进 lampShopBody。 -->
+    <section id="lampShopView" style="display:none">
+      <div class="page-head wish-page-head">
+        <h2 class="page-title"><i class="ico" data-ico="lamp"></i> 灯火小铺</h2>
+        <p>站内通用 · 投推荐位、送作品、解锁付费内容都能用，挑一包立刻到账</p>
+      </div>
+      <div id="lampShopBody" class="redeem-body"></div>
     </section>
 
     <!-- 作者主页 -->
@@ -1358,8 +1424,12 @@
              12-08 站长拍板：名片工具从常驻卡收进末尾「我的名片」tab，主页首屏只留作品。 -->
         <div class="author-tabs" id="authorTabs" style="display:none">
           <button type="button" class="au-tab is-on" data-autab="works">作品</button>
+          <!-- 帖子（2026-12-09）：作者公开发过的闲聊 / 想法，访客也能看，不加 data-owner-only -->
+          <button type="button" class="au-tab" data-autab="posts">帖子</button>
           <button type="button" class="au-tab" data-autab="favs" data-owner-only="1">收藏</button>
           <button type="button" class="au-tab" data-autab="likes" data-owner-only="1">喜欢</button>
+          <!-- 我的标签（2026-12-09，仅本人）：集中增删 / 静音管理自己关注的标签，入口不再埋在设置页里 -->
+          <button type="button" class="au-tab" data-autab="tags" data-owner-only="1">我的标签</button>
           <button type="button" class="au-tab" data-autab="logs">日志</button>
           <button type="button" class="au-tab" data-autab="embed" data-owner-only="1">我的名片</button>
         </div>
@@ -1404,6 +1474,29 @@
               <a href="/favs?tab=posts" data-nav>去「我的收藏」看全部 ›</a>
             </div>
             <div id="authorFavPostsList" class="fav-posts"></div>
+          </div>
+          <!-- 个人主页「帖子」tab（2026-12-09）：作者公开发过的闲聊 / 想法，本人和访客都能看到。
+               跟收藏的帖子共用一套行卡，点卡片进 /bar/:id 阅读页。 -->
+          <div class="author-fav-posts" id="authorPostsWrap" style="display:none">
+            <div class="author-fav-posts-head">
+              <h3>发布的帖子</h3><span id="authorPostsCount"></span>
+            </div>
+            <div id="authorPostsList" class="fav-posts"></div>
+          </div>
+          <!-- 个人主页「我的标签」tab（2026-12-09，仅本人）：增删 + 静音管理自己关注的标签。
+               数据走标签关注那套现成接口（/api/me/tag-follows、/api/tags/:key/follow、/api/me/tags/prefs），
+               本站不造新接口；新增走 /api/tags 全量里挑，取关/静音就地更新，不整页刷新。 -->
+          <div class="author-tags-view" id="authorTagsView" style="display:none">
+            <div class="atv-head">
+              <div class="atv-title"><b>我关注的标签</b><span>关注的题材上架新作品时会提醒你，随时可增删或关掉提醒</span></div>
+              <a class="atv-all" href="/tags" data-nav>去标签广场发现更多 ›</a>
+            </div>
+            <div class="atv-add">
+              <input type="text" class="atv-input" id="atvInput" maxlength="40" autocomplete="off" placeholder="输入标签名，回车或点添加关注" aria-label="要关注的标签名" />
+              <button type="button" class="btn-primary atv-add-btn" id="atvAddBtn">添加关注</button>
+            </div>
+            <div class="atv-tip" id="atvTip"></div>
+            <div class="atv-list" id="atvList"></div>
           </div>
         </div>
         <aside class="author-side" id="authorSide" style="display:none">
@@ -1572,6 +1665,11 @@
         <button type="button" class="btn-primary" id="howtoCta">＋ 现在就去提交作品</button>
         <a class="btn-ghost" href="/guide">先看看外宣指南 →</a>
       </div>
+      <!-- 谷歌广告位（2026-12-10）：投稿指南 FAQ 底部横幅，视图可见时由页尾脚本 push -->
+      <div class="adsense-unit view-ad" id="adsHowtoBar">
+        <ins class="adsense-728" style="width:728px;height:90px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="3262454437"></ins>
+        <ins class="adsense-320" style="width:320px;height:100px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="9301249177"></ins>
+      </div>
     </section>
 
     <!-- 发现页（/discover，2026-11-18 起双版式）：
@@ -1651,6 +1749,11 @@
         <div class="ad-slot ad-slot-discover-line" data-ad-slot="discover-line"></div>
         <div id="discPanel"></div>
       </div>
+      <!-- 谷歌广告位（2026-12-10）：发现页内容底部横幅，视图可见时由页尾脚本 push -->
+      <div class="adsense-unit view-ad" id="adsDiscoverBar">
+        <ins class="adsense-728" style="width:728px;height:90px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="3262454437"></ins>
+        <ins class="adsense-320" style="width:320px;height:100px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="9301249177"></ins>
+      </div>
     </section>
 
     <!-- 我的（移动端 Tab）：登录/签到/收藏/作品/设置的聚合入口，SPA 自己渲染 -->
@@ -1670,6 +1773,147 @@
         <p>昵称、密码、消息提示和第三方绑定，都集中在这一个页面</p>
       </div>
       <div class="st-list" id="settingsBody"></div>
+    </section>
+
+    <!-- 推广联盟（独立页面 /affiliate）：邀请成员、消费贡献、返现明细与提现进度。
+         数据全部来自 /api/me/affiliate，未登录时由 renderAffiliatePage() 引导登录。 -->
+    <section id="affiliateView" style="display:none">
+      <div class="page-head">
+        <h2 class="page-title"><i class="ico" data-ico="gift"></i> 推广联盟</h2>
+        <p>邀请朋友来造梦，看看谁加入了、谁产生了收益，以及你的返现进度</p>
+      </div>
+      <!-- 2026-12-10 站长反馈「左对齐、右边放谷歌广告」：主列贴版心左侧，不再靠 max-width+auto 居中；
+           右栏沿用酒馆那两枚固定尺寸 AdSense（300×250 / 300×600），窄屏收起整栏不给手机添堵。
+           .view-ad 交给页尾 pushViewAds，等视图真可见才 push，避免隐藏容器 No slot size。 -->
+      <div class="aff-grid">
+        <div id="affiliateBody" class="aff-main"><div class="aff-empty">正在加载推广联盟…</div></div>
+        <aside class="aff-rail" aria-label="推广与合作">
+          <!-- 2026-12-10 站长「先把阿里云和腾讯云挂上，站内广告样式统一，包括每日之星页」：
+               这两张是站长的返佣合作卡，头图用渐变+SVG（不引外链图片，免得图文打架/URL 过期），
+               文案全在下方文字区，和头图各占一块、互不压字。链接逐字沿用线上 /stars 右栏
+               stars-side 位在投的那两条（带 userCode / 短链返佣参数），不许改成裸域。
+               .promo-tile 是可复用类，/stars 右栏商业卡已在 server.js 套同一套（头图 SVG 两处一致，
+               改云朵/渐变时两边一起改）；文案也跟后台 ad 标题对齐，后台换广告记得两边同步。 -->
+          <a class="promo-tile" href="https://www.aliyun.com/minisite/goods?userCode=tw6ffyfu" target="_blank" rel="noopener nofollow sponsored" title="阿里云·云大使：个人实名即可参加，现金返佣 10%–35%">
+            <span class="promo-tile-cover promo-tile-cover-ali" aria-hidden="true">
+              <svg viewBox="0 0 300 108" preserveAspectRatio="xMidYMid slice" focusable="false">
+                <circle cx="238" cy="26" r="66" fill="rgba(255,255,255,.10)" />
+                <circle cx="238" cy="26" r="44" fill="rgba(255,255,255,.08)" />
+                <path d="M196 74c0-11 9-19 20-18 4-12 22-14 29-4 11-3 21 5 20 16 0 9-8 16-18 16h-33c-10 0-18-4-18-10Z" fill="rgba(255,255,255,.90)" />
+                <path d="M40 92h220" stroke="rgba(255,255,255,.22)" stroke-width="1" />
+              </svg>
+              <span class="promo-tile-brand">阿里云</span>
+            </span>
+            <span class="promo-tile-body">
+              <span class="promo-tile-flag">推广合作</span>
+              <b class="promo-tile-title">阿里云99元服务器，续费同价</b>
+              <span class="promo-tile-desc">云大使专属推广页，服务器、域名、对象存储都用得上，个人实名即可参加。</span>
+              <span class="promo-tile-cta">去看看 <i aria-hidden="true">↗</i></span>
+            </span>
+          </a>
+
+          <a class="promo-tile" href="https://curl.qcloud.com/fpwttRgn" target="_blank" rel="noopener nofollow sponsored" title="腾讯云推广者：新客首购返佣，老用户也有优惠">
+            <span class="promo-tile-cover promo-tile-cover-tc" aria-hidden="true">
+              <svg viewBox="0 0 300 108" preserveAspectRatio="xMidYMid slice" focusable="false">
+                <circle cx="60" cy="20" r="58" fill="rgba(255,255,255,.10)" />
+                <circle cx="60" cy="20" r="38" fill="rgba(255,255,255,.07)" />
+                <path d="M74 66c0-9 8-16 17-15 4-10 19-12 25-3 10-3 18 4 17 14 0 8-7 14-15 14H89c-8 0-15-4-15-10Z" fill="rgba(255,255,255,.90)" />
+                <path d="M40 92h220" stroke="rgba(255,255,255,.22)" stroke-width="1" />
+              </svg>
+              <span class="promo-tile-brand">腾讯云</span>
+            </span>
+            <span class="promo-tile-body">
+              <span class="promo-tile-flag">推广合作</span>
+              <b class="promo-tile-title">腾讯云69元新用户，老用户99元15个月</b>
+              <span class="promo-tile-desc">云服务器、数据库、COS 等多款云产品特惠热卖中。</span>
+              <span class="promo-tile-cta">去看看 <i aria-hidden="true">↗</i></span>
+            </span>
+          </a>
+
+          <div class="adsense-unit view-ad" id="adsAffSquare">
+            <ins style="width:300px;height:250px"
+                 data-ad-client="ca-pub-5526491839331555" data-ad-slot="1506519636"></ins>
+          </div>
+          <div class="adsense-unit view-ad" id="adsAffHalf">
+            <ins style="width:300px;height:600px"
+                 data-ad-client="ca-pub-5526491839331555" data-ad-slot="5964639395"></ins>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- 作品数据（独立页面 /works-data，2026-12-10）：从「我的」页/作者页数据卡/下拉菜单点进来。
+         原先是一个弹窗，内容越堆越多（汇总/趋势/来源/五个位置/作品明细/说明），弹窗展示不全，
+         改成整页。渲染逻辑在 app.js 的 renderWorksDataPage()，数据来自 /api/me/stats 与
+         /api/me/work-surface-stats；编辑器/分享卡/star 同步仍复用站内弹窗，不被这页替代。 -->
+    <section id="worksDataView" style="display:none">
+      <div class="page-head">
+        <h2 class="page-title"><i class="ico" data-ico="bars"></i> 作品数据</h2>
+        <p>你的作品被看了多少、从哪来、在五个位置上的曝光与点开，都汇总在这里</p>
+      </div>
+      <!-- 2026-12-11 站长：作品数据改左右分栏，右侧放三枚返佣合作卡。
+           复用 /affiliate 的 promo-tile，链接必须保留 userCode / 短链 / partner 参数，别改成裸域。 -->
+      <div class="wd-layout">
+        <div class="wd-main">
+          <div id="worksDataBody"><div class="stats-loading">加载中…</div></div>
+          <!-- 谷歌广告位（2026-12-10）：作品数据页内容底部横幅，视图可见时由页尾 pushViewAds 统一 push -->
+          <div class="adsense-unit view-ad" id="adsWorksDataBar">
+            <ins class="adsense-728" style="width:728px;height:90px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="3262454437"></ins>
+            <ins class="adsense-320" style="width:320px;height:100px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="9301249177"></ins>
+          </div>
+        </div>
+        <aside class="wd-rail" aria-label="推广与合作">
+          <a class="promo-tile" href="https://www.aliyun.com/minisite/goods?userCode=tw6ffyfu" target="_blank" rel="noopener nofollow sponsored" title="阿里云·云大使：个人实名即可参加">
+            <span class="promo-tile-cover promo-tile-cover-ali" aria-hidden="true">
+              <svg viewBox="0 0 300 108" preserveAspectRatio="xMidYMid slice" focusable="false">
+                <circle cx="238" cy="26" r="66" fill="rgba(255,255,255,.10)" />
+                <circle cx="238" cy="26" r="44" fill="rgba(255,255,255,.08)" />
+                <path d="M196 74c0-11 9-19 20-18 4-12 22-14 29-4 11-3 21 5 20 16 0 9-8 16-18 16h-33c-10 0-18-4-18-10Z" fill="rgba(255,255,255,.90)" />
+                <path d="M40 92h220" stroke="rgba(255,255,255,.22)" stroke-width="1" />
+              </svg>
+              <span class="promo-tile-brand">阿里云</span>
+            </span>
+            <span class="promo-tile-body">
+              <span class="promo-tile-flag">推广合作</span>
+              <b class="promo-tile-title">阿里云99元服务器，续费同价</b>
+              <span class="promo-tile-desc">服务器、域名、对象存储，部署作品都用得上。</span>
+              <span class="promo-tile-cta">去看看 <i aria-hidden="true">↗</i></span>
+            </span>
+          </a>
+
+          <a class="promo-tile" href="https://curl.qcloud.com/fpwttRgn" target="_blank" rel="noopener nofollow sponsored" title="腾讯云推广者：新客首购返佣，老用户也有优惠">
+            <span class="promo-tile-cover promo-tile-cover-tc" aria-hidden="true">
+              <svg viewBox="0 0 300 108" preserveAspectRatio="xMidYMid slice" focusable="false">
+                <circle cx="60" cy="20" r="58" fill="rgba(255,255,255,.10)" />
+                <circle cx="60" cy="20" r="38" fill="rgba(255,255,255,.07)" />
+                <path d="M74 66c0-9 8-16 17-15 4-10 19-12 25-3 10-3 18 4 17 14 0 8-7 14-15 14H89c-8 0-15-4-15-10Z" fill="rgba(255,255,255,.90)" />
+                <path d="M40 92h220" stroke="rgba(255,255,255,.22)" stroke-width="1" />
+              </svg>
+              <span class="promo-tile-brand">腾讯云</span>
+            </span>
+            <span class="promo-tile-body">
+              <span class="promo-tile-flag">推广合作</span>
+              <b class="promo-tile-title">腾讯云69元新用户，老用户99元15个月</b>
+              <span class="promo-tile-desc">云服务器、数据库、COS 等多款云产品特惠。</span>
+              <span class="promo-tile-cta">去看看 <i aria-hidden="true">↗</i></span>
+            </span>
+          </a>
+
+          <a class="promo-tile" href="https://cakegrowth.cn/?partner=A8D0C5ED88F6" target="_blank" rel="noopener nofollow sponsored" title="CakeGrowth：个人小站流量变现">
+            <span class="promo-tile-cover promo-tile-cover-cake" aria-hidden="true">
+              <img src="/cakegrowth.png" alt="" loading="lazy" />
+              <span class="promo-tile-brand">CakeGrowth</span>
+            </span>
+            <span class="promo-tile-body">
+              <span class="promo-tile-flag">推广合作</span>
+              <b class="promo-tile-title">让个人小站也能流量变现</b>
+              <span class="promo-tile-desc">注册选「我是流量主」，挑产品推广拿分成。</span>
+              <span class="promo-tile-cta">了解 CakeGrowth <i aria-hidden="true">↗</i></span>
+            </span>
+          </a>
+          <p class="wd-promo-note">以上为推广合作，通过链接下单或注册，本站可能获得佣金，不影响你的价格。</p>
+        </aside>
+      </div>
     </section>
 
     <!-- 任务中心（独立页面 /tasks）：把「绑账号 / 完善账号」这些一次性奖励集中到一页，
@@ -1734,6 +1978,46 @@
       </div>
     </section>
 
+    <!-- 标签广场 /tags + 单标签独立页 /tag/:key（2026-12-09）：作品上的关键词即标签。
+         汇总页列出全站标签（按作品数排序，可搜、只看我关注），点标签进独立页看该标签的作品。
+         关注按钮落在标签上，和「关注作者」平行；数据由 /api/tags、/api/tags/:key/works 提供。 -->
+    <section id="tagsView" style="display:none">
+      <div class="page-head">
+        <h2 class="page-title"><i class="ico" data-ico="layers"></i> 标签广场</h2>
+        <p>按题材发现作品。关注喜欢的标签，它下面有新作品时站内消息会提醒你</p>
+      </div>
+      <div class="tg-tools">
+        <input type="search" id="tagSearch" class="tg-search" maxlength="40" placeholder="搜标签，比如 AI、效率、记账" />
+        <label class="tg-only"><input type="checkbox" id="tagOnlyFollowed" /> 只看我关注的</label>
+        <button type="button" class="btn-ghost tg-settings" id="tagNotifyEntry">标签通知设置</button>
+        <button type="button" class="btn-primary tg-create" id="tagCreateEntry">+ 新建标签</button>
+      </div>
+      <p class="tg-hint" id="tgHint"></p>
+      <div class="tg-grid" id="tagsGrid"></div>
+      <div class="tg-more-wrap"><button type="button" class="btn-ghost" id="tagsMore" style="display:none">展开更多标签</button></div>
+      <div class="empty" id="tagsEmpty" style="display:none">
+        <div class="empty-icon"><i class="ico" data-ico="layers"></i></div>
+        <p>没找到这个标签——换个词试试，或取消「只看我关注的」</p>
+      </div>
+    </section>
+
+    <section id="tagView" style="display:none">
+      <div class="page-head">
+        <h2 class="page-title"><i class="ico" data-ico="layers"></i> <span id="tagViewName">标签</span></h2>
+        <p id="tagViewSub"></p>
+        <div class="tg-detail-acts">
+          <button type="button" class="btn-primary" id="tagDetailFollow">关注这个标签</button>
+          <button type="button" class="btn-ghost" id="tagDetailMute" title="只调整这个标签的上新提醒，不影响关注">上新提醒设置</button>
+        </div>
+      </div>
+      <section class="gallery" id="tagGallery"></section>
+      <div class="empty" id="tagEmpty" style="display:none">
+        <div class="empty-icon"><i class="ico" data-ico="palette"></i></div>
+        <p>这个标签下暂时没有作品</p>
+      </div>
+      <div class="tg-more-wrap"><button type="button" class="btn-ghost" id="tagWorksMore" style="display:none">加载更多作品</button></div>
+    </section>
+
     <!-- 我关注的创作者（独立页面 /following，2026-11-15）：关注是「人级」的收藏。
          列表按作者最近更新排序，由 app.js 的 loadFollowPage() 渲染。
          这一页不另做「未读小圆点」：那需要给每个人存一份看到哪了的水位，
@@ -1776,6 +2060,11 @@
         <div class="empty-icon"><i class="ico" data-ico="folder"></i></div>
         <p>这份合集还没有可展示的作品</p>
       </div>
+      <!-- 谷歌广告位（2026-12-10）：合集/列表页内容底部横幅，视图可见时由页尾脚本 push -->
+      <div class="adsense-unit view-ad" id="adsListBar">
+        <ins class="adsense-728" style="width:728px;height:90px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="3262454437"></ins>
+        <ins class="adsense-320" style="width:320px;height:100px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="9301249177"></ins>
+      </div>
     </section>
   </main>
 
@@ -1783,19 +2072,17 @@
     <!-- AdSense 固定单元：页脚上方通栏 728×90（slot 3262454437，≥768px 显示，全站各视图都经过这里），
          窄屏换 320×100 替身（slot 9301249177）。排在自家 footer 广告位之前 -->
     <div class="adsense-unit" id="adsFooterBar">
-      <ins class="adsbygoogle adsense-728" style="width:728px;height:90px"
+      <ins class="adsense-728" style="width:728px;height:90px"
            data-ad-client="ca-pub-5526491839331555" data-ad-slot="3262454437"></ins>
-      <ins class="adsbygoogle adsense-320" style="width:320px;height:100px"
+      <ins class="adsense-320" style="width:320px;height:100px"
            data-ad-client="ca-pub-5526491839331555" data-ad-slot="9301249177"></ins>
-      <script>
-        (adsbygoogle = window.adsbygoogle || []).push({});
-        (adsbygoogle = window.adsbygoogle || []).push({});
-      </script>
     </div>
     <div class="ad-slot ad-slot-footer" data-ad-slot="footer"></div>
   </div>
 
-  <!-- 移动端底部 Tab（≤640px 显示，PC 隐藏）：橱窗/榜单/发现/我的，图标直接用小程序 tabbar 的 PNG（gray/purple 两态） -->
+  <!-- 移动端底部 Tab（≤640px 显示，PC 隐藏）：橱窗/榜单/酒馆/我的，图标 gray/purple 两态。
+       2026-12-10 站长定：底栏原来的「发现」换成「酒馆」（跟顶导顺序无关）；图标沿用站内 wish 啤酒杯剪影新画，
+       和其余四格同为单色填充。发现页不再占底栏一格，PC 仍走顶导「发现」进。 -->
   <nav class="tab-bar" id="tabBar" aria-label="底部导航">
     <a class="tab-item" href="/" data-tab="home" data-nav><img class="tab-ico t-off" src="/tabbar/chuchuang-gray.png" alt="" /><img class="tab-ico t-on" src="/tabbar/chuchuang-purple.png" alt="" /><span>橱窗</span></a>
     <a class="tab-item" href="/rank" data-tab="rank" data-nav><img class="tab-ico t-off" src="/tabbar/bangdan-gray.png" alt="" /><img class="tab-ico t-on" src="/tabbar/bangdan-purple.png" alt="" /><span>榜单</span></a>
@@ -1805,7 +2092,7 @@
       <span class="tab-pub-ring"><i class="plus-ico" aria-hidden="true"></i><i class="draft-dot" data-draft-dot hidden></i></span>
       <span>发布</span>
     </button>
-    <a class="tab-item" href="/discover" data-tab="discover" data-nav><img class="tab-ico t-off" src="/tabbar/faxian-gray.png" alt="" /><img class="tab-ico t-on" src="/tabbar/faxian-purple.png" alt="" /><span>发现</span></a>
+    <a class="tab-item" href="/bar" data-tab="bar" data-nav><img class="tab-ico t-off" src="/tabbar/bar-gray.png" alt="" /><img class="tab-ico t-on" src="/tabbar/bar-purple.png" alt="" /><span>酒馆</span></a>
     <a class="tab-item" href="/me" data-tab="me" data-nav><img class="tab-ico t-off" src="/tabbar/wode-gray.png" alt="" /><img class="tab-ico t-on" src="/tabbar/wode-purple.png" alt="" /><span>我的</span></a>
   </nav>
 
@@ -1846,6 +2133,7 @@
         <nav class="footer-links" aria-label="页脚导航">
           <div class="fgroup">
             <span class="fg-label">逛逛</span>
+            <a href="/tags" class="footer-link" data-nav>标签广场</a>
             <!-- 精选专栏 /column：站方编辑挑的软件，不收费上榜；与「推荐」（灯火自荐）、「广告」分开 -->
             <a href="/column" class="footer-link">软件精选</a>
             <a href="/about" class="footer-link">关于本站</a>
@@ -1862,6 +2150,7 @@
           <div class="fgroup">
             <span class="fg-label">合作</span>
             <a href="/ads" class="footer-link">投放合作</a>
+            <a href="/deals" class="footer-link">工具优惠</a>
             <a href="/?feedback=1" class="footer-link">意见建议</a>
             <button type="button" class="footer-link" data-fb="合作洽谈" data-fb-hint="想谈合作、推广、转载？留下你的想法和联系方式，看到就会回复。">合作洽谈</button>
           </div>
@@ -2055,8 +2344,8 @@
         <div class="pub-sec" data-pub-sec="cover">
           <div class="pub-sec-hd"><span class="pub-sec-no">2</span><span class="pub-sec-tt"><b>封面与预览</b><em>第一张图就是封面</em></span></div>
         <div id="authorField" style="display:none">
-          <label>署名（选填）</label>
-          <input type="text" name="author" maxlength="20" placeholder="审核通过后显示的作者名，不填就是「匿名」" />
+          <label>作品署名（必填）</label>
+          <input type="text" name="author" maxlength="20" placeholder="审核通过后显示的作者名，不能填「匿名」" />
         </div>
         <!-- 12-07 换序：图片区跟左栏「封面与预览」一起退到第 2 步，字段本身没改 -->
         <div class="pub-step-anchor" id="pubStepCover"></div>
@@ -2073,6 +2362,26 @@
           </label>
         </div>
         <div class="gallery-previews" id="galleryPreviews"></div>
+
+        <!-- 作品图标（favicon，选填）：2026-12-10 站长要的——首页「即将上架」那排小方块用的就是它。
+             不传也行，没有就跳过、不拿封面凑数。 -->
+        <div id="faviconField" style="margin-top:18px">
+          <label>作品图标（选填）</label>
+          <p class="form-hint">一张正方形小图标（建议 256×256），会出现在首页「即将上架」那排。不传也没关系，不影响投稿。填好上方「网站地址」或「官网」后点「抓取图标」，可自动取网站 favicon 或 App Store 应用图标。图标区支持 Ctrl+V 粘贴图片；鼠标停在预览图上时按 Ctrl+C 可复制图标。</p>
+          <div class="upload-row">
+            <label class="upload-dropzone small" id="faviconDrop" data-paste="favicon">
+              <input type="file" name="favicon" accept="image/*" />
+              <span class="dropzone-icon">✦</span>
+              <span class="dropzone-text">上传作品图标<br /><small>选填，正方形更佳</small></span>
+            </label>
+            <button type="button" class="btn btn-ghost favicon-fetch" id="favFetch" data-paste="favicon" title="从网站或 App Store 链接抓取图标">抓取图标</button>
+          </div>
+          <p class="form-hint fav-fetch-status" id="favFetchStatus" role="status" aria-live="polite"></p>
+          <div class="preview-box" id="favPreviewBox" data-paste="favicon" style="display:none">
+            <img id="favPreviewImg" alt="图标预览" title="鼠标停在这里或让它获得焦点时，按 Ctrl+C 复制图标" width="120" height="120" />
+            <button type="button" class="preview-remove" id="favClear" title="删除图标">✕</button>
+          </div>
+        </div>
 
 
         <!-- 粘贴介绍自动填表：只回填候选值，不自动提交；下面这些控件都不带 name，不会混进 FormData。
@@ -2257,7 +2566,7 @@
         </div>
         <p class="form-hint kw-hint">
           <button type="button" class="kw-regen" id="kwRegen">自动生成</button>
-          按标题和分类自动配几个词；<b>别人搜这个词就能找到你的作品</b>，多写几个别名更容易被搜到
+          按标题和分类自动配几个词；<b>别人搜这个词就能找到你的作品</b>。站里已有的词会沿用，写法相近的帮你归好（如「记账工具」→「记账」）；全新的词会先请站长看一眼，不影响作品展示。
         </p>
         <input type="hidden" name="keywords" id="kwHidden" />
 
@@ -2927,7 +3236,7 @@
   </div>
   </template>
 
-  <!-- 头像：上传 / 用 GitHub / 恢复首字母。三个来源都由服务端裁成 256 见方存站内 -->
+  <!-- 头像：上传 / 用 GitHub。两个来源都由服务端裁成 256 见方存站内 -->
   <template id="dm-tpl-avaModal" data-modal-root>
   <div class="modal-mask" id="avaModal" style="display:none">
     <div class="modal modal-nick">
@@ -2943,12 +3252,10 @@
           <label class="btn-ghost ava-btn" for="avaFile">上传一张图</label>
           <input type="file" id="avaFile" accept="image/*" hidden />
           <button type="button" class="btn-ghost ava-btn" id="avaGh">用 GitHub 头像</button>
+          <button type="button" class="btn-ghost ava-btn" id="avaWx">用微信头像</button>
         </div>
         <!-- 提示紧贴按钮：成功会直接关弹窗 + toast，这里只承载「上传中…」和报错 -->
         <p class="nick-msg" id="avaMsg"></p>
-        <!-- 恢复首字母平时藏着，设过头像才出现；做成文字链接，不跟两个主操作抢注意力 -->
-        <button type="button" class="ava-reset" id="avaReset" style="display:none">恢复首字母</button>
-        <p class="nick-tip ava-wx-tip">微信头像：在小程序「我的」里点「用微信头像」</p>
       </div>
     </div>
   </div>
@@ -3131,12 +3438,12 @@
       <div class="choice-list">
         <p><b>微信扫码</b>投稿：手机确认后自动建号，<b>不用填注册表单</b>，作品立即上线；已填的内容和图片都留在表单里。按法规要求，第二次发布前需核验一次手机号。</p>
         <p><b>注册 / 登录后</b>提交：作品<b>立即上线</b>（免审核），之后还能随时编辑、管理作品。</p>
-        <p><b>不注册</b>也能提交：作品先进入<b>人工审核</b>，通过后才会展示，通常几小时内处理完。</p>
+        <p><b>不注册</b>也能提交：使用你刚填的作品署名，先进入<b>人工审核</b>，通过后才会展示，通常几小时内处理完。</p>
       </div>
       <div class="choice-actions">
         <button type="button" class="btn-primary" id="choiceWxScan">微信扫码一键投稿（免注册）</button>
         <button type="button" class="btn-primary" id="choiceRegister">注册 / 登录，免审直发</button>
-        <button type="button" class="btn-ghost" id="choiceAnon">匿名提交，等审核</button>
+        <button type="button" class="btn-ghost" id="choiceAnon">用该署名提交，等审核</button>
       </div>
       <p class="choice-cancel"><button type="button" class="link-btn" id="choiceCancel">再改改内容</button></p>
     </div>
@@ -3263,8 +3570,12 @@
         <button class="btn-tip" id="detailTip" style="display:none" title="用灯火支持作者或这件作品"><i class="ico b-ico" data-ico="lamp"></i> <span class="tip-word">送灯火</span></button>
         <button class="btn-like btn-auhome" id="detailAuHome" title="看作者的主页"><i class="ico" data-ico="user"></i><span class="sr-label">作者主页</span></button>
         <button class="btn-share" id="shareCardBtn" title="生成一张带二维码的分享图，发朋友圈/小红书都行"><i class="ico b-ico" data-ico="sharecard"></i><span class="sr-label">分享卡片</span></button>
+        <!-- 复制固定链接（2026-12-10）：人人可用，复制的是干净地址（设了 slug 就是 /w/<slug>，
+             不带 ?ref= 分享码）。想带分享码传播请走上面的「分享卡片」。 -->
+        <button class="btn-share btn-linkcopy" id="copyFixLink" title="复制这件作品的固定链接（干净地址，不带分享码）"><i class="ico b-ico" data-ico="link"></i><span class="sr-label">复制链接</span></button>
         <!-- 作品档案（2026-12-04）：公开的证明页，带可复制的嵌入卡代码；所有人可见，浏览者也能拿去贴到自己站上 -->
-        <button class="btn-share btn-pack" id="casePageBtn" title="打开作品档案页：看公开数据、复制可嵌入的展示卡片"><i class="ico b-ico" data-ico="megaphone"></i> <span class="rail-word">作品档案</span></button>
+        <!-- 2026-12-09 改：档案页仅作者可见，初始即隐藏防 SSR 首屏闪给浏览者；JS 按 w.owned 放开 -->
+        <button class="btn-share btn-pack" id="casePageBtn" style="display:none" title="打开作品档案页：看公开数据、复制可嵌入的展示卡片"><i class="ico b-ico" data-ico="megaphone"></i> <span class="rail-word">作品档案</span></button>
         <button class="btn-share btn-pack" id="promoKitBtn" title="按平台生成投稿文案，复制就能去外站投"><i class="ico b-ico" data-ico="megaphone"></i> <span class="rail-word">外宣包</span></button>
         <button class="btn-link btn-code" id="detailRedeem" style="display:none"><i class="ico b-ico" data-ico="gift"></i> <span class="rail-word">兑换码</span></button>
         <button class="btn-like btn-blockwork" id="detailBlock" title="不再看这个作品（只对你生效）" style="display:none"><i class="ico b-ico" data-ico="block"></i><span class="sr-label">屏蔽</span></button>
@@ -3301,6 +3612,22 @@
             <button class="owner-btn is-quiet" id="toggleHide" title="下架后别人看不到，只有你自己能看；数据保留，随时可重新上架"><i class="ico b-ico" data-ico="eye"></i> 下架</button>
             <button class="owner-btn is-quiet is-danger" id="delWork" title="删除这件作品"><i class="ico b-ico" data-ico="trash"></i> 删除</button>
           </div>
+        </div>
+
+        <!-- 固定链接（2026-12-10）：作者本人 / 站长可见。放在管理条下面而不是档案页，
+             因为改完要立刻在地址栏看到结果，来回跳页反而打断。价格文案由 app.js 按「首设 / 改」填，
+             HTML 里不写死数字——服务端才是唯一真源。 -->
+        <div class="slug-card" id="slugCard" style="display:none">
+          <div class="slug-card-head">
+            <span class="ico" data-ico="link"></span><b>固定链接</b>
+            <span class="slug-card-price" id="slugCardPrice"></span>
+          </div>
+          <div class="slug-card-row">
+            <code id="slugCardNow"></code>
+            <button type="button" class="owner-btn" id="slugCardCopy" title="复制这条地址">复制</button>
+          </div>
+          <p class="slug-card-tip" id="slugCardTip"></p>
+          <button type="button" class="owner-btn is-edit" id="slugCardBuy"></button>
         </div>
 
         <!-- 作者名片（2026-11-28）：头像/昵称/作品与粉丝数 + 关注按钮，点名字进主页。
@@ -3366,6 +3693,7 @@
           <!-- 关注作者（2026-11-15）：贴在作者名后面而不是塞进下面那排动作胶囊里——
                那排已经有 7 个按钮，关注是「对人的动作」，跟作者名放一起才读得通 -->
           <button type="button" class="detail-follow" id="detailFollow" style="display:none"></button>
+          <button type="button" class="detail-dm" id="detailDm" style="display:none" title="就这件作品联系作者">私信作者</button>
           <div class="detail-cat" id="detailCategory"></div>
           <button class="claim-entry" id="claimEntry" style="display:none"></button>
           <!-- 数据行：只留按钮里没有的数字（浏览 / 时间，灯火数 2026-12-04 起不再显示）。
@@ -3514,7 +3842,39 @@
           <button class="btn-report" id="blockAuthor" style="display:none" title="这个作者的每件作品都不再展示给我（含以后新发的）"><i class="ico b-ico" data-ico="block"></i> 拉黑作者</button>
           <button class="btn-report" id="openReport"><i class="ico b-ico" data-ico="warn"></i> 投诉</button>
           <button class="btn-report" id="openCatFix" title="分类挂错了？告诉我们应该放哪个分类，核实后由我们调整"><i class="ico b-ico" data-ico="folder"></i> 分类有误</button>
-          <button class="btn-report" id="copyLinkBtn"><i class="ico b-ico" data-ico="link"></i> 复制链接</button>
+          <button class="btn-report" id="copyLinkBtn" title="复制带你分享码的链接：好友通过它访问或注册，会算进你的分享成绩"><i class="ico b-ico" data-ico="link"></i> 复制分享链接</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  </template>
+
+  <!-- 作品固定链接（2026-12-10）：作者花灯火把 /w/<随机 ID> 换成好记的词。
+       为什么首设便宜、改起来贵：好词是稀缺资源，免费会被一次性抢注完；改贵一点，压住反复换。
+       版式直接复用「个性地址」那份（.modal-nick / .slug-field），少一套样式要维护。 -->
+  <template id="dm-tpl-workSlugModal" data-modal-root>
+  <div class="modal-mask" id="workSlugModal" style="display:none">
+    <div class="modal modal-nick">
+      <div class="modal-head">
+        <h2>作品的固定链接</h2>
+        <button class="close-btn" id="workSlugClose" title="关闭">✕</button>
+      </div>
+      <div class="nick-body">
+        <label class="nick-label" for="workSlugInput">这件作品的地址</label>
+        <div class="slug-field">
+          <span class="slug-prefix" aria-hidden="true">/w/</span>
+          <input id="workSlugInput" class="nick-input slug-input" maxlength="24" autocomplete="off"
+                 autocapitalize="off" spellcheck="false" placeholder="比如 zaomeng" />
+        </div>
+        <div class="slug-suggest" id="workSlugSuggest" style="display:none">
+          <span class="slug-suggest-label">照你的作品起了几个，点一下就填上：</span>
+          <div class="slug-suggest-list" id="workSlugSuggestList"></div>
+        </div>
+        <p class="nick-tip" id="workSlugTip"></p>
+        <p class="nick-msg" id="workSlugMsg"></p>
+        <div class="nick-actions">
+          <button type="button" class="btn-ghost" id="workSlugCancel">再想想</button>
+          <button type="button" class="btn-primary" id="workSlugSubmit">保存</button>
         </div>
       </div>
     </div>
@@ -3550,6 +3910,50 @@
       </div>
       <p class="blocked-hint">关掉某个板块后，它的消息仍会进铃铛列表（标「已屏蔽」、未读照算），只是不再弹窗打扰，随时可以再打开。也可以在铃铛弹窗里切到某一栏，点底部的「屏蔽本栏提示」。</p>
       <div class="npref-list" id="noticePrefList"></div>
+    </div>
+  </div>
+  </template>
+
+  <!-- 标签通知设置：全关 / 单个标签关（2026-12-09）；行由 app.js 渲染 -->
+  <template id="dm-tpl-tagNotifyMask" data-modal-root>
+  <div class="modal-mask" id="tagNotifyMask" style="display:none">
+    <div class="modal blocked-modal">
+      <div class="modal-head">
+        <h2>标签通知</h2>
+        <button class="close-btn" id="closeTagNotify" title="关闭">✕</button>
+      </div>
+      <p class="blocked-hint">关注的标签上架新作品时会给你发站内消息。这里可以一次关掉全部，也可以只关掉某些标签——不影响关注本身，随时能开回来。</p>
+      <button type="button" class="npref-row" id="tagNotifyAll" role="switch">
+        <span class="npref-ico"><i class="ico" data-ico="bell" data-ico-size="16"></i></span>
+        <span class="npref-main"><b>关闭所有标签通知</b><i>关注的标签上新时不再提醒；关注关系保留</i></span>
+        <span class="npref-state" id="tagNotifyAllState">提示中</span>
+        <span class="ud-switch is-on" id="tagNotifyAllSwitch"><i></i></span>
+      </button>
+      <div class="tn-list-title">按标签单独设置</div>
+      <div class="npref-list" id="tagNotifyList"></div>
+      <p class="tn-empty" id="tagNotifyEmpty" style="display:none">你还没关注任何标签。去「标签广场」关注几个，就能在这里单独设置提醒。</p>
+    </div>
+  </div>
+  </template>
+
+  <!-- 新建标签（2026-12-10）：用户申请词 → AI 审核 → 通过即进广场；每次申请都留后台台账 -->
+  <template id="dm-tpl-tagCreateMask" data-modal-root>
+  <div class="modal-mask" id="tagCreateMask" style="display:none">
+    <div class="modal blocked-modal tag-create-modal">
+      <div class="modal-head">
+        <h2>新建标签</h2>
+        <button class="close-btn" id="closeTagCreate" title="关闭">✕</button>
+      </div>
+      <p class="blocked-hint">站里还没有的题材，可以在这里补一个。提交后 AI 会先审一遍：通过后标签立刻出现在广场，你可以关注它；审核理由会记进后台台账，站长随时能查到。</p>
+      <label class="tc-label" for="tagCreateName">标签名 <span>2-12 字</span></label>
+      <input id="tagCreateName" class="tg-search tc-input" maxlength="12" placeholder="例如：电费查询、听书、手账" autocomplete="off" />
+      <label class="tc-label" for="tagCreateReason">为什么需要这个标签 <span>选填</span></label>
+      <textarea id="tagCreateReason" class="tc-reason" maxlength="120" rows="3" placeholder="简单说说它归哪类作品、和已有标签有什么不同"></textarea>
+      <p class="tc-tip" id="tagCreateTip"></p>
+      <div class="tc-actions">
+        <button type="button" class="btn-ghost" id="tagCreateCancel">取消</button>
+        <button type="button" class="btn-primary" id="tagCreateSubmit">提交审核</button>
+      </div>
     </div>
   </div>
   </template>
@@ -4887,6 +5291,79 @@
   </div>
   </template>
 
+  <!-- 企业自助入驻（2026-12-10）：游客填表 → 直接发布一页 /brand/xxx。
+       与企业合作（后台建页）/ 广告位 / 返佣产品都分开：只写 brands.json、source=ent-self、蓝标「企业入驻」。 -->
+  <template id="dm-tpl-entApplyModal" data-modal-root>
+  <div class="modal-mask" id="entApplyModal" style="display:none">
+    <div class="modal ent-apply-modal">
+      <div class="modal-head">
+        <h2 id="entApplyTitle">企业入驻 · 提交产品</h2>
+        <button class="close-btn" id="entApplyClose" aria-label="关闭">✕</button>
+      </div>
+      <div class="ent-apply-body">
+        <p class="form-hint">填完当场发布成一页 <b>/brand/你的缩写</b>，不用等审核，不收费。网址缩写用小写字母 / 数字 / 连字符；带 <b>*</b> 的必填。联系方式只给站长看，不出现在页面上。</p>
+        <form id="entApplyForm">
+          <label>产品名 *</label>
+          <input name="name" maxlength="40" required placeholder="例如 找Tab" />
+
+          <label>网址缩写 *（小写字母 / 数字 / 连字符）</label>
+          <input name="slug" maxlength="41" required placeholder="例如 zhaotab" />
+          <p class="form-hint">发布后地址是 <b>/brand/这里填的缩写</b>，已占用会提示换一个。</p>
+
+          <label>一句话（跟在名字下面）</label>
+          <input name="tagline" maxlength="80" placeholder="例如 打开就是一块干净的桌面" />
+
+          <label>导语（首屏 2-3 句）</label>
+          <textarea name="lead" rows="3" maxlength="240" placeholder="谁做的、为什么做、现在到哪一步了"></textarea>
+
+          <label>产品故事（空一行分段）</label>
+          <textarea name="story" rows="5" maxlength="8000" placeholder="第一段：为什么会做这个东西…（空一行）第二段：现在什么样…"></textarea>
+
+          <label>卖点（每行一条，写成「标题|说明」，最多 4 条）</label>
+          <textarea name="points" rows="3" maxlength="800" placeholder="不注册也能用|打开网页就能传文件&#10;打开就是桌面|常用的那几个直接摆在眼前"></textarea>
+
+          <label>适合谁用（每行一条）</label>
+          <textarea name="audience" rows="3" maxlength="400"></textarea>
+
+          <label>Logo（选填，方图）</label>
+          <div class="ent-apply-upload">
+            <input name="logo" maxlength="300" placeholder="/uploads/xxx.png 或 https://..." />
+            <label class="ent-apply-file">选图<input type="file" accept="image/*" data-ent-upload="logo" /></label>
+          </div>
+
+          <label>封面图（选填，横图，铺在首屏）</label>
+          <div class="ent-apply-upload">
+            <input name="cover" maxlength="300" placeholder="/uploads/xxx.jpg" />
+            <label class="ent-apply-file">选图<input type="file" accept="image/*" data-ent-upload="cover" /></label>
+          </div>
+
+          <label>截图（每行「图片地址|说明」，最多 6 张）</label>
+          <textarea name="shots" rows="3" maxlength="2000" placeholder="/uploads/xxx.jpg|主界面：一屏看完全部待办"></textarea>
+          <label class="ent-apply-file">上传截图<input type="file" accept="image/*" multiple data-ent-upload="shots" /></label>
+
+          <div class="ent-apply-grid2">
+            <div><label>按钮文字</label><input name="ctaLabel" maxlength="24" placeholder="去官网看看" /></div>
+            <div><label>官网 / 下载地址 *</label><input name="ctaUrl" maxlength="300" required placeholder="https://example.com" /></div>
+          </div>
+
+          <label>联系方式 *（邮箱 / 微信，只给站长看）</label>
+          <input name="contact" maxlength="120" required placeholder="方便站长跟你确认页面内容" />
+
+          <!-- 蜜罐：真人看不到，机器人填了就假装成功不写库 -->
+          <input type="text" name="hp" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px;width:1px;height:1px" aria-hidden="true" />
+
+          <button type="submit" class="btn-primary btn-block" id="entApplySubmit">提交并发布</button>
+        </form>
+        <div id="entApplyDone" hidden>
+          <p class="ent-apply-ok">已发布 ✓ 你的品牌橱窗上线了：</p>
+          <p><a id="entApplyLink" href="#" target="_blank" rel="noopener"></a></p>
+          <p class="form-hint">想改文案、换截图，留言给站长就行，不另收费。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+  </template>
+
   <!-- 兑换码：领取结果 -->
   <template id="dm-tpl-codeModal" data-modal-root>
   <div class="modal-mask" id="codeModal" style="display:none">
@@ -5220,6 +5697,9 @@
        （MiniMd.plain 要在 app.js 启动前就位）。没挪到 head —— 2026-11-15 实测那样会和 style.css
        抢带宽，Fast3G 下 FCP 反而晚 0.4~2.7s。 -->
   <script defer src="/md.js"></script>
+  <!-- 页面 + 广告位统计（2026-12-11）：必须在 app.js 之前就位，才能包住它的
+       history.pushState/replaceState（SPA 切页不走 hashchange，PV 全靠这一层） -->
+  <script defer src="/ad-stats.js"></script>
   <script defer src="/app.js"></script>
   <!-- 回放/热图录制脚本（recorder.js，190KB）：刻意不进 head，等 DOMContentLoaded 且浏览器空闲再注入，
        不跟首屏的 style.css / app.js / 字体抢带宽和主线程。它依赖 script.js 暴露的 window.umami，
@@ -5287,6 +5767,50 @@
     admin.style.cssText = 'color:#5b5bd6;text-decoration:none;font-weight:600;';
     bar.appendChild(admin);
     document.body.appendChild(bar);
+  })();
+  </script>
+  <!-- 2026-12-11 重写（上一版 12-10 的「按可见视图 push」思路对、执行错）：
+       adsbygoogle.push({}) 是「喂文档顺序里下一个还没处理的 ins」，一次只喂一个；而本站 16 个位
+       全在同一个 DOM 里，隐藏视图的 ins 照样排队。实测 /works-data：parse 期 8 处静态 push 在
+       没有任何视图可见时发出，全被酒馆/首页那几个隐藏位吃掉，轮到自己那两次 push 时队列里还有
+       28 个未处理的位在前面 → 这个位永远拿不到创意（发现页/小程序/玩法说明/推广联盟同样中招）。
+       现在改成：ins 初始不带 adsbygoogle 类（AdSense 不认它，不排队），谁可见才给谁加类 + push，
+       所以队列里永远只有「此刻真被看到的位」。静态 push 全部删掉，底部页脚位也走这里。
+       埋点（req/fill/imp）见 /ad-stats.js。 -->
+  <script>
+  (function () {
+    function visible(box) {
+      var el = box;
+      while (el && el !== document.body) {
+        if (getComputedStyle(el).display === 'none') return false;
+        el = el.parentElement;
+      }
+      return true;
+    }
+    function pushViewAds() {
+      var boxes = document.querySelectorAll('.adsense-unit');
+      for (var b = 0; b < boxes.length; b++) {
+        var box = boxes[b];
+        if (!visible(box)) continue;
+        // 还没进过队列的 ins（没类 = 没 push 过；有 status = Google 已处理过，filled/unfilled 都不再重试）
+        var ins = box.querySelectorAll('ins[data-ad-slot]:not(.adsbygoogle)');
+        if (!ins.length) continue;
+        var sent = 0;
+        for (var i = 0; i < ins.length; i++) {
+          if (ins[i].getAttribute('data-ad-status')) continue;
+          ins[i].classList.add('adsbygoogle');
+          (window.adsbygoogle = window.adsbygoogle || []).push({});
+          sent++;
+        }
+        if (sent && window.ZMAdStats) window.ZMAdStats.req(box.id);
+      }
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(pushViewAds, 900); });
+    else setTimeout(pushViewAds, 900);
+    ['hashchange', 'popstate'].forEach(function (e) { window.addEventListener(e, function () { setTimeout(pushViewAds, 500); }); });
+    document.addEventListener('click', function () { setTimeout(pushViewAds, 500); }, true);
+    // 视图是懒挂载 + 广告脚本要等首次交互才下载：头 20 秒每 500ms 扫一次，之后靠点击/切路由兜住
+    var n = 0, t = setInterval(function () { pushViewAds(); if (++n > 40) clearInterval(t); }, 500);
   })();
   </script>
 </body>

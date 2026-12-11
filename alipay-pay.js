@@ -18,19 +18,39 @@ module.exports = { register };
 const SANDBOX_GATEWAY = 'https://openapi-sandbox.dl.alipaydev.com/gateway.do';
 const PROD_GATEWAY = 'https://openapi.alipay.com/gateway.do';
 
-// 付款页 / 回跳页共用一套轻量版式：浅底、白卡、站点紫色主按钮，别再是裸文字贴页头。
+// 付款页 / 回跳页共用一套版式（2026-12-10 改版）：付款页跟小程序「灯火小铺」同款
+// 头图 + 四档对比卡 + 明确付款按钮；回跳页沿用原来的轻量卡，不跟着加戏。
 const ALIPAY_PAGE_CSS = `
 <style>
-.alipay-page,.alipay-return{max-width:760px;margin:0 auto;padding:28px 20px 40px}
+.alipay-page,.alipay-return{max-width:880px;margin:0 auto;padding:28px 20px 40px}
 .alipay-card{background:#fff;border:1px solid var(--tk90,#e8e8f0);border-radius:16px;padding:26px 28px;box-shadow:0 8px 30px rgba(60,50,110,.06)}
-.alipay-page h1,.alipay-return h1{margin:0 0 8px;font-size:24px;line-height:1.35;color:var(--text,#26263a)}
-.alipay-tip{margin:0 0 22px;font-size:13px;line-height:1.7;color:var(--muted,#6b6b80)}
-.alipay-tip.alipay-legal{margin:-14px 0 22px}
-.alipay-goods-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
-.alipay-goods{display:flex;flex-direction:column;align-items:flex-start;gap:6px;width:100%;padding:16px 18px;cursor:pointer;border-radius:14px;border:1.5px solid var(--tk86,#ddd9f0);background:linear-gradient(180deg,#fff,#fbfaff);color:var(--text,#26263a);text-align:left;transition:transform .15s,border-color .15s,box-shadow .15s}
+.alipay-hero{position:relative;overflow:hidden;margin:-6px -8px 16px;padding:20px 22px;border-radius:14px;background:linear-gradient(120deg,#453a96,#6752c7 55%,#b8782d);color:#fff}
+.alipay-kicker{display:block;font-size:11px;letter-spacing:.5px;color:rgba(255,255,255,.78)}
+.alipay-page h1{margin:6px 0 5px;font-size:24px;line-height:1.35;color:#fff}
+.alipay-hero p{margin:0;font-size:13px;line-height:1.6;color:rgba(255,255,255,.85)}
+.alipay-return h1{margin:0 0 8px;font-size:24px;line-height:1.35;color:var(--text,#26263a)}
+.alipay-uses{display:flex;gap:8px;margin:0 0 16px}
+.alipay-use{flex:1;padding:9px 6px;border:1px solid #ebeaf4;border-radius:10px;background:#fafaff;text-align:center;font-size:11.5px;color:#5f6478}
+.alipay-use b{display:block;font-size:14px;color:#d48806}
+.alipay-section-head{display:flex;align-items:baseline;justify-content:space-between;margin:0 2px 9px}
+.alipay-section-head b{font-size:15px;color:var(--text,#26263a)}
+.alipay-section-head span{font-size:11.5px;color:var(--muted,#6b6b80)}
+.alipay-tip{margin:14px 0 0;font-size:12px;line-height:1.7;color:var(--muted,#6b6b80)}
+.alipay-tip.alipay-legal{margin:7px 0 0}
+.alipay-goods-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.alipay-goods{display:flex;flex-direction:column;align-items:stretch;width:100%;padding:0;overflow:hidden;cursor:pointer;border-radius:14px;border:1.5px solid #f0dcb8;background:#fffdf7;color:var(--text,#26263a);text-align:left;transition:transform .15s,border-color .15s,box-shadow .15s}
 .alipay-goods:hover,.alipay-goods.is-preset{transform:translateY(-2px);border-color:var(--primary,#6b5bd2);box-shadow:0 8px 22px rgba(107,91,210,.12)}
-.alipay-goods b{font-size:14px;font-weight:600}
-.alipay-goods span{font-size:20px;font-weight:700;color:var(--primary,#6b5bd2)}
+.alipay-goods-top{display:flex;align-items:center;gap:10px;padding:14px 14px 7px}
+.alipay-goods-icon{width:42px;height:42px;flex:none;object-fit:contain;background:#fff3dc;border-radius:10px;padding:3px;box-sizing:border-box}
+.alipay-goods-name{flex:1;min-width:0;font-size:13px;font-weight:600;line-height:1.45}
+.alipay-goods-num{white-space:nowrap}
+.alipay-goods-badge{display:inline-block;margin-left:5px;padding:1px 7px;border-radius:999px;background:#fff0d4;color:#a06a1e;font-size:10px;font-style:normal;font-weight:600;white-space:nowrap}
+.alipay-goods-price{padding:0 14px 8px;font-size:22px;font-weight:700;color:#b8791f}
+.alipay-goods-meta{display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin:0 10px 10px;padding:7px 9px;border-radius:8px;background:#fff6e5;font-size:11px;font-style:normal}
+.alipay-goods-meta b{color:#7a5218;font-weight:600}
+.alipay-goods-meta i{color:#a68855;font-style:normal}
+.alipay-goods-meta em{margin-left:auto;padding:1px 7px;border-radius:999px;background:#e9f6e6;color:#3c7a3c;font-size:10px;font-style:normal}
+.alipay-goods-cta{display:block;margin:0 10px 10px;height:38px;line-height:38px;text-align:center;border-radius:9px;background:linear-gradient(90deg,#e6a23c,#cf7a13);color:#fff;font-size:13px;font-weight:600}
 .alipay-msg{min-height:22px;margin-top:16px;font-size:13px;line-height:1.6;color:var(--danger,#e5484d)}
 .alipay-state{display:flex;align-items:center;gap:14px;margin:22px 0 4px}
 .alipay-spinner{width:26px;height:26px;flex:none;border-radius:50%;border:3px solid var(--tk90,#e8e8f0);border-top-color:var(--primary,#6b5bd2);animation:alipay-spin .8s linear infinite}
@@ -42,7 +62,7 @@ const ALIPAY_PAGE_CSS = `
 .alipay-done .alipay-spinner{position:relative;border-color:#12a05e;border-top-color:transparent;animation:none}
 .alipay-done .alipay-spinner::after{content:'✓';position:absolute;inset:0;display:grid;place-items:center;color:#12a05e;font-weight:700}
 #alipayFormBox{position:fixed;inset:0;background:#fff;z-index:9999;display:none}
-@media(max-width:560px){.alipay-page,.alipay-return{padding:18px 14px 30px}.alipay-card{padding:20px 18px}.alipay-page h1,.alipay-return h1{font-size:20px}}
+@media(max-width:640px){.alipay-page,.alipay-return{padding:18px 14px 30px}.alipay-card{padding:20px 18px}.alipay-page h1,.alipay-return h1{font-size:20px}.alipay-goods-row{grid-template-columns:1fr}}
 </style>
 `;
 
@@ -51,6 +71,7 @@ function register(deps) {
     app, seo, shell, sendHtml,
     readJSON, writeJSON, currentUser, requireUser, requireOwner, isAdmin,
     rateLimit, clientIp, addPoints, addNotice, users, XPAY_GOODS,
+    onAffiliateRecord, onAffiliateVoid,
   } = deps;
 
   // ---- 配置加载：env > 受保护生产文件 > 本轮沙箱文件（绝对路径，不依赖 cwd） ----
@@ -177,6 +198,10 @@ function register(deps) {
       title: '灯火包已到账',
       text: `你通过支付宝网页支付购买的「${order.subject}」已到账，${lamps} 盏灯火进了你的余额。支付宝订单号 ${order.outTradeNo}。`,
     });
+    // 推广联盟返现：发货成功后记一笔（订单号幂等，现金账不走灯火账本）
+    if (typeof onAffiliateRecord === 'function') {
+      try { onAffiliateRecord(order); } catch (e) { console.error('[affiliate] 记返现失败：' + e.message); }
+    }
     return { ok: true, status: 'delivered', points };
   }
 
@@ -397,6 +422,10 @@ function register(deps) {
           deducted = Math.max(0, Math.floor(Number(order.lamps) || 0));
           if (deducted) addPoints(order.uid, -deducted, 'admin');
         }
+        // 退款成功 → 对应推广返现作废（已打款的打标记供人工追偿）
+        if (typeof onAffiliateVoid === 'function') {
+          try { onAffiliateVoid(order); } catch (e) { console.error('[affiliate] 作废返现失败：' + e.message); }
+        }
         order.status = 'refunded';
         order.refundedAt = Date.now();
         addNotice(order.uid, {
@@ -498,20 +527,59 @@ function register(deps) {
       return sendHtml(res, shell(head, '<div class="seo-wrap"><h1>支付宝网页支付还没开通</h1><p>请稍后再来。</p></div>'));
     }
     const headHtml = seo.head({
-      title: `灯火包 · 支付宝支付 - ${seo.SITE_NAME}`,
+      title: `灯火小铺 · 支付宝付款 - ${seo.SITE_NAME}`,
       description: '用支付宝网页支付购买造梦橱窗灯火包，付款后灯火自动到账。',
       canonical: base + '/alipay/pay', noindex: true, type: 'website',
     });
-    const goodsHtml = payGoods().map(g => `
-      <button type="button" class="btn-primary alipay-goods" data-product="${seo.esc(g.id)}" data-name="${seo.esc(g.name)}" data-amount="${g.amountText}">
-        <b>${seo.esc(g.name)}</b><span>¥${g.amountText}</span>
-      </button>`).join('');
+    // 2026-12-10 改版：四档卡片和小程序同口径（单价 / 比首档省 / 真实最低单价徽标），
+    // 只改展示，data-product / data-name / data-amount 与下单脚本一个不动。
+    const list = payGoods().slice().sort((a, b) => (Number(a.priceFen) || 0) - (Number(b.priceFen) || 0));
+    const units = list.map(g => (Number(g.lamps) > 0 ? (Number(g.priceFen) || 0) / Number(g.lamps) : 0));
+    const baseUnit = units.length ? units[0] : 0;
+    const minUnit = Math.min.apply(null, units.filter(n => n > 0).concat([Infinity]));
+    const badgeById = { starter: '先试试', standard: '刚好够', premium: '多囤点', exclusive: '一次备足' };
+    const comma = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    // 「1000 灯火」不能从中间断成「1000 灯 / 火」，数字和单位绑一块整体换行。
+    const nameHtml = (n) => {
+      const s = seo.esc(String(n || ''));
+      const m = s.match(/^(.*?)(\d[\d,]*\s*灯火)$/);
+      return m ? `${m[1]}<b class="alipay-goods-num">${m[2]}</b>` : s;
+    };
+    const goodsHtml = list.map((g, i) => {
+      const unit = units[i];
+      const unitYuan = unit / 100;
+      const savePct = (baseUnit > 0 && unit > 0 && i > 0) ? Math.round((1 - unit / baseUnit) * 100) : 0;
+      const badge = (minUnit !== Infinity && unit > 0 && unit === minUnit && list.length > 1) ? '单盏最低' : (badgeById[g.id] || '');
+      const pid = seo.esc(g.id);
+      return `
+      <button type="button" class="alipay-goods" data-product="${pid}" data-name="${seo.esc(g.name)}" data-amount="${g.amountText}">
+        <span class="alipay-goods-top">
+          <img class="alipay-goods-icon" src="/lamp-packs/${pid}.png" alt="" />
+          <span class="alipay-goods-name">${nameHtml(g.name)}${badge ? `<i class="alipay-goods-badge">${badge}</i>` : ''}</span>
+        </span>
+        <span class="alipay-goods-price">¥${g.amountText}</span>
+        <span class="alipay-goods-meta">
+          <b>${comma(Number(g.lamps) || 0)} 盏灯火</b><i>¥${unitYuan > 0 ? unitYuan.toFixed(3) : '0.000'}/盏</i>${savePct > 0 ? `<em>比首档省 ${savePct}%</em>` : ''}
+        </span>
+        <span class="alipay-goods-cta">用支付宝付款 ›</span>
+      </button>`;
+    }).join('');
     const block = `${ALIPAY_PAGE_CSS}<div id="seoContent" class="seo-wrap alipay-page">
       <div class="alipay-card">
-        <h1>灯火包 · 支付宝支付</h1>
-        <p class="alipay-tip">选择套餐后用支付宝付款，付款后灯火自动到账。</p>
-        <p class="alipay-tip alipay-legal">灯火为站内虚拟道具，不可提现、不可转让；除平台原因外不退款。</p>
+        <div class="alipay-hero">
+          <span class="alipay-kicker">灯火小铺 · 支付宝网页付款</span>
+          <h1>点亮喜欢的作品</h1>
+          <p>投推荐位、送作品、解锁付费内容都能用；付款后灯火立刻进站内余额。</p>
+        </div>
+        <div class="alipay-uses">
+          <div class="alipay-use"><b>⚡</b>付款即到账</div>
+          <div class="alipay-use"><b>✦</b>全站通用</div>
+          <div class="alipay-use"><b>✓</b>官方支付</div>
+        </div>
+        <div class="alipay-section-head"><b>挑一包灯火</b><span>越往后，每盏越划算</span></div>
         <div class="alipay-goods-row">${goodsHtml}</div>
+        <p class="alipay-tip">选择套餐后会直接打开这个档位的支付宝收银台，付款后灯火自动到账；微信扫码与支付宝两边同价。</p>
+        <p class="alipay-tip alipay-legal">灯火为站内虚拟道具，不可提现、不可转让；除平台原因外不退款。</p>
         <div id="alipayMsg" class="alipay-msg" role="status"></div>
       </div>
     </div>

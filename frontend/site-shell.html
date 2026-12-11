@@ -18,6 +18,9 @@
   （放在榜单之后，PC 上榜单因 .nav-rank{order:-1} 仍排第一）；移动底 tab 不动。
   2026-12-07 站长撤下顶导「精选」：/column 只 7 类目 54 款软件、更新停在 11-09，不占一级导航；
   页脚与底部 SEO 索引的「软件精选 → /column」入口保留，/column 页面本身不动。
+  2026-12-10 站长定：App 与 公众号从「更多」里撤下，页脚已有对应入口（客户端组「App 下载」、订阅组
+  「造梦星选公众号」，都是同一目标）。独立页没有同样的页脚，所以 APP_ITEM / GZH_ITEM 只在
+  plain（独立页）形态保留链接，spa（首页）形态输出空字符串。
 -->
 <header class="site-header">
   <div class="sh-inner">
@@ -36,7 +39,10 @@
           <div class="nav-more-menu" id="navMoreMenu" role="menu" aria-label="更多入口" hidden>
             <a class="nav-menu-item" href="/stars" role="menuitem" title="每天 0 点结算的全站冠军，历届档案都在这"><i class="ico" data-ico="rank"></i>每日之星</a>
 <!--MINI_ITEM-->
-            <a class="nav-menu-item" href="/app" role="menuitem"><i class="ico" data-ico="mobile"></i>App</a>
+            <a class="nav-menu-item" href="/tags" role="menuitem"><i class="ico" data-ico="layers"></i>标签广场</a>
+            <a class="nav-menu-item" href="/survey" role="menuitem" title="花 3 分钟告诉我们你的使用体验，无需登录"><i class="ico" data-ico="edit"></i>体验问卷</a>
+            <a class="nav-menu-item" href="/deals" role="menuitem" title="建站、写代码、推产品常用的合作工具，走链接下单站里能拿到一点佣金"><i class="ico" data-ico="gift"></i>工具优惠</a>
+<!--APP_ITEM-->
 <!--GZH_ITEM-->
 <!--GROUP_ITEM-->
           </div>

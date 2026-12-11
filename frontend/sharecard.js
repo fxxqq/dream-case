@@ -375,7 +375,8 @@
 
   // 作品页链接：「复制文案」永远用这个（站内链接，带分享者 ref，注册归因靠它）
   function cardUrl(work) {
-    const base = location.origin + '/w/' + encodeURIComponent(work.id);
+    // 2026-12-10：作者买了固定链接就印 slug——海报上那行网址是人看的，一串随机 ID 没人愿意抄
+    const base = location.origin + '/w/' + encodeURIComponent(work.slug || work.id);
     return typeof withRef === 'function' ? withRef(base) : base;
   }
 
@@ -402,7 +403,7 @@
   // 印在卡片上的地址文案：不印 ref，海报上干净一点；跟着二维码指向换
   function cardUrlText(work) {
     const own = qrMode === 'link' ? firstEntryUrl(work) : '';
-    const u = own || (location.origin + '/w/' + encodeURIComponent(work.id));
+    const u = own || (location.origin + '/w/' + encodeURIComponent(work.slug || work.id));
     return u.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
   }
 

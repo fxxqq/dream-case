@@ -205,7 +205,7 @@ async function setHideWorks(on, btn) {
 // 12-03 起日志是公开的独立 tab：访客看「作品 / 日志」，本人看「作品 / 收藏 / 喜欢 / 日志」。
 // 收藏、点赞、灯火、推荐记录仍是私事，访客不露入口也不露内容。
 // 2026-12-02：收藏 tab 拆成「作品网格 + 帖子行卡」两块，帖子单独缓存一份，切走再回来不重拉
-const authorTabState = { tab: 'works', works: [], favs: null, favPosts: null, likes: null, req: 0, loading: false, owner: false, visitorWorksHtml: null, visitorBlockedAll: false, visitorName: '' };
+const authorTabState = { tab: 'works', works: [], favs: null, favPosts: null, posts: null, ref: '', likes: null, myTags: null, req: 0, loading: false, owner: false, visitorWorksHtml: null, visitorBlockedAll: false, visitorName: '' };
 // 「点亮」是灯火时代的词（12-04 灯火退出计分），点赞就说点赞，别再混一个第三种说法
 const AU_TAB_LOAD = { favs: '正在加载收藏…', likes: '正在加载点赞…' };
 
@@ -287,7 +287,7 @@ function bindAuthorOwnerTools(isMe) {
 function setAuthorTab(tab) {
   // 骨架期锁住：作品流还没回来，切到收藏/喜欢只会看到空列表，等数据到位再放行
   if (authorTabState.loading) return;
-  if (tab === 'embed' && !authorTabState.owner) return;  // 名片是本人私事，访客从脚本调也不放行
+  if ((tab === 'embed' || tab === 'tags') && !authorTabState.owner) return;  // 名片 / 我的标签是本人私事，访客从脚本调也不放行
   authorTabState.tab = tab;
   const bar = $('authorTabs');
   if (bar) bar.querySelectorAll('[data-autab]').forEach(b => b.classList.toggle('is-on', b.dataset.autab === tab));
@@ -363,11 +363,20 @@ async function renderAuthorTab(tab) {
   const token = ++authorTabState.req;   // 连点：只认最后一次的结果
   const isLogs = tab === 'logs';
   const isEmbed = tab === 'embed';
+  const isPosts = tab === 'posts';
+  const isTags = tab === 'tags';
   const logView = $('authorLogsView');
   if (logView) logView.style.display = isLogs ? '' : 'none';
   const embedBox = $('authorEmbedCard');
   if (embedBox) embedBox.style.display = isEmbed ? '' : 'none';
-  box.style.display = (isLogs || isEmbed) ? 'none' : '';
+  // 发布的帖子独占一块（2026-12-09）：换到这个 tab 时作品网格收起，只留行卡列表，
+  // 免得作品和帖子两堆内容叠在一起；本人和访客看到的都是这一份公开列表。
+  const postsWrap = $('authorPostsWrap');
+  if (postsWrap) postsWrap.style.display = isPosts ? '' : 'none';
+  // 我的标签（2026-12-09，仅本人）：独立面板，和作品网格互斥显隐
+  const tagsView = $('authorTagsView');
+  if (tagsView) tagsView.style.display = isTags ? '' : 'none';
+  box.style.display = (isLogs || isEmbed || isPosts || isTags) ? 'none' : '';
   paintAuthorFindStrip();   // 补全条只在作品 tab 出现，切到收藏 / 喜欢 / 日志 / 名片自动收起
   paintAuthorHideStrip();   // 「作品已隐藏」条同理：只在作品 tab 挂着
   // 帖子区块只在本人主页的「收藏」tab 露出，切到作品 / 喜欢立刻收起（2026-12-02）
@@ -375,6 +384,8 @@ async function renderAuthorTab(tab) {
   if (favPostsWrap) favPostsWrap.style.display = tab === 'favs' ? '' : 'none';
   if (isEmbed) return;   // 名片内容 paintAuthorEmbed 已经填好，切 tab 只管显隐，不重拉数据
   if (isLogs) { paintAuthorLogs(); return; }   // 日志随 /api/authors 一起拉好了，不用再发请求
+  if (isPosts) { loadAuthorPosts(token); return; }   // 发布的帖子走单独接口，访客也能看
+  if (isTags) { loadAuthorTags(token); return; }     // 我的标签：只认本人，走 /api/me/tag-follows
   box.classList.remove('list-mode', 'noimg-mode');   // 作者页永远是卡片网格，行式/无图类不跟过来
   if (tab === 'favs') loadAuthorFavPosts(token);
   if (tab === 'works') {
@@ -468,6 +479,242 @@ function paintAuthorFavPosts(items) {
   const cnt = $('authorFavPostsCount');
   if (cnt) cnt.textContent = items.length ? `${items.length} 条` : '';
   bindFavPostsList();
+}
+
+// 个人主页「帖子」tab（2026-12-09）：作者公开发过的闲聊 / 想法，本人和访客都能看。
+// 接口只回公开内容，按创建时间倒序；行卡复用收藏帖子那套（favMode 关掉，让它反映真实收藏态）。
+async function loadAuthorPosts(token) {
+  const list = $('authorPostsList');
+  if (!list) return;
+  if (authorTabState.posts) { paintAuthorPosts(authorTabState.posts); return; }
+  list.innerHTML = '<div class="fav-post-loading">正在翻这位作者发过的帖子…</div>';
+  const cnt = $('authorPostsCount');
+  if (cnt) cnt.textContent = '';
+  try {
+    const ref = encodeURIComponent(authorTabState.ref || '');
+    const d = await (await fetch('/api/authors/' + ref + '/posts', { cache: 'no-store' })).json();
+    if (token !== authorTabState.req) return;   // 连点 tab / 换人：只认最后一次
+    const items = Array.isArray(d.items) ? d.items : [];
+    authorTabState.posts = items;
+    paintAuthorPosts(items);
+  } catch {
+    if (token !== authorTabState.req) return;
+    list.innerHTML = '<div class="fav-post-loading">帖子加载失败，稍后再试</div>';
+  }
+}
+function paintAuthorPosts(items) {
+  const list = $('authorPostsList');
+  if (!list) return;
+  list.innerHTML = items.length ? items.map(it => favPostCard(it, { favMode: false })).join('')
+    : '<div class="fav-post-loading">这位作者还没有在造梦酒馆发过帖子</div>';
+  const cnt = $('authorPostsCount');
+  if (cnt) cnt.textContent = items.length ? `${items.length} 条` : '';
+  bindFavPostsList();
+}
+
+// ---------- 个人主页「我的标签」tab（2026-12-09，仅本人） ----------
+// 关注一个标签 = 关注一个题材：标签下上架新作品时提醒关注者（服务端 tagStore 边表）。
+// 这里只做「增 / 删 / 静音」三件事，全部复用现成接口，不新增数据结构：
+//   GET   /api/me/tag-follows          我关注的（含 muted / allMuted）
+//   GET   /api/tags                    全站标签池（给输入联想用）
+//   POST  /api/tags/:key/follow        关注（服务端校验标签存在）
+//   DELETE/api/tags/:key/follow        取关
+//   POST  /api/me/tags/prefs           静音（{tag,muted} 或 {allMuted}）
+let atvPool = null;          // 全站标签池缓存：输入联想用，切 tab 不重复拉
+let atvPoolLoading = null;   // 并发去重：多处同时要池子只发一次请求
+
+async function ensureAtvPool() {
+  if (atvPool) return atvPool;
+  if (atvPoolLoading) return atvPoolLoading;
+  atvPoolLoading = (async () => {
+    try {
+      const d = await (await fetch('/api/tags', { cache: 'no-store' })).json();
+      atvPool = Array.isArray(d.items) ? d.items : [];
+    } catch { atvPool = []; }
+    atvPoolLoading = null;
+    return atvPool;
+  })();
+  return atvPoolLoading;
+}
+
+async function loadAuthorTags(token) {
+  const list = $('atvList');
+  if (!list) return;
+  const addBtn = $('atvAddBtn'), input = $('atvInput');
+  // 事件只绑一次：切来切去别重复挂监听，否则一次点击会触发多次关注
+  if (addBtn && !addBtn.dataset.bound) {
+    addBtn.dataset.bound = '1';
+    addBtn.onclick = atvAddFromInput;
+  }
+  if (input && !input.dataset.bound) {
+    input.dataset.bound = '1';
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); atvAddFromInput(); } });
+    input.addEventListener('input', atvRenderSuggest);
+  }
+  if (authorTabState.myTags) { paintAuthorTags(); ensureAtvPool(); return; }   // 本次切 tab 前拉过：直接用，不闪
+  list.innerHTML = '<div class="atv-loading">正在加载你关注的标签…</div>';
+  try {
+    const d = await (await fetch('/api/me/tag-follows', { cache: 'no-store' })).json();
+    if (token !== authorTabState.req) return;   // 连点 tab / 换人：只认最后一次
+    authorTabState.myTags = { items: Array.isArray(d.items) ? d.items : [], allMuted: !!d.allMuted };
+    paintAuthorTags();
+  } catch {
+    if (token !== authorTabState.req) return;
+    list.innerHTML = '<div class="atv-loading">标签列表加载失败，稍后再试</div>';
+  }
+  ensureAtvPool();   // 后台悄悄备好联想池，不阻塞首屏
+}
+
+function atvRowHtml(t, allMuted) {
+  const nm = tagEsc(t.name || t.key);
+  const off = allMuted || !!t.muted;
+  return `<div class="atv-row${off ? ' is-muted' : ''}" data-key="${tagEsc(t.key)}">
+    <a class="atv-row-name" href="${tagHref(t.key)}" data-nav>${nm}</a>
+    <span class="atv-row-count">${Number(t.count) || 0} 件</span>
+    <button type="button" class="atv-mute${off ? ' is-off' : ''}" data-atv-mute="${tagEsc(t.key)}" title="${off ? '点开恢复这个标签的上新提醒' : '点一下关掉这个标签的上新提醒'}">${off ? '提醒已关' : '提醒中'}</button>
+    <button type="button" class="atv-del" data-atv-del="${tagEsc(t.key)}" title="取消关注这个标签">取消关注</button>
+  </div>`;
+}
+
+function paintAuthorTags() {
+  const list = $('atvList');
+  if (!list) return;
+  const st = authorTabState.myTags || { items: [], allMuted: false };
+  const items = st.items || [];
+  const allMuted = !!st.allMuted;
+  if (!items.length) {
+    list.innerHTML = '<div class="atv-empty">还没有关注任何标签。在上面的输入框里输入一个标签名，或在<a href="/tags" data-nav>标签广场</a>里逛逛，点「关注」就会出现在这里。</div>';
+    return;
+  }
+  let html = '';
+  if (allMuted) {
+    html += '<div class="atv-banner">你已在设置里关闭了全部标签提醒，下面单个开关暂不生效。<button type="button" class="atv-banner-btn" id="atvOpenAll">恢复全部提醒</button></div>';
+  }
+  html += '<div class="atv-rows">' + items.map(t => atvRowHtml(t, allMuted)).join('') + '</div>';
+  list.innerHTML = html;
+  if (allMuted) {
+    const ob = $('atvOpenAll');
+    if (ob) ob.onclick = async () => {
+      const ok = await postTagPrefs({ allMuted: false });
+      if (ok) { await reloadAuthorTags(); showToast('已恢复全部标签提醒'); }
+    };
+  }
+  list.querySelectorAll('[data-atv-mute]').forEach(b => { b.onclick = () => atvToggleMute(b.dataset.atvMute, b); });
+  list.querySelectorAll('[data-atv-del]').forEach(b => { b.onclick = () => atvRemove(b.dataset.atvDel, b); });
+}
+
+async function reloadAuthorTags() {
+  try {
+    const d = await (await fetch('/api/me/tag-follows', { cache: 'no-store' })).json();
+    authorTabState.myTags = { items: Array.isArray(d.items) ? d.items : [], allMuted: !!d.allMuted };
+    paintAuthorTags();
+  } catch { showToast('刷新标签列表失败，稍后再试', undefined, 'err'); }
+}
+
+function atvRenderSuggest() {
+  const input = $('atvInput'), tip = $('atvTip');
+  if (!input || !tip) return;
+  const q = String(input.value || '').trim().toLowerCase();
+  if (!q) { tip.innerHTML = ''; tip.classList.remove('is-suggest'); return; }
+  const pool = atvPool || [];
+  const mine = authorTabState.myTags && Array.isArray(authorTabState.myTags.items)
+    ? new Set(authorTabState.myTags.items.map(t => t.key)) : new Set();
+  const hits = pool.filter(t => t.name && String(t.name).toLowerCase().indexOf(q) >= 0 && !mine.has(t.key)).slice(0, 8);
+  if (!hits.length) {
+    tip.classList.remove('is-suggest');
+    tip.innerHTML = pool.length ? '没有匹配的标签，去<a href="/tags" data-nav>标签广场</a>看看' : '';
+    return;
+  }
+  tip.classList.add('is-suggest');
+  tip.innerHTML = '<span class="atv-sug-label">你要找的是不是：</span>' +
+    hits.map(t => `<button type="button" class="atv-sug" data-atv-sug="${tagEsc(t.key)}">${tagEsc(t.name)}<i>${Number(t.count) || 0}</i></button>`).join('');
+  tip.querySelectorAll('[data-atv-sug]').forEach(b => {
+    b.onclick = () => { input.value = b.dataset.atvSug; atvAddTag(b.dataset.atvSug); };
+  });
+}
+
+async function atvAddFromInput() {
+  const input = $('atvInput');
+  if (!input) return;
+  const raw = String(input.value || '').trim();
+  if (!raw) { showToast('先输入要关注的标签名'); input.focus(); return; }
+  // 先在标签池里按名称精确命中（大小写无关），命中就用它的 key；没命中就把输入当 key 交给服务端校验（会 404 提示）
+  let key = raw;
+  const pool = atvPool || [];
+  const q = raw.toLowerCase();
+  const hit = pool.find(t => String(t.name || '').toLowerCase() === q) || pool.find(t => t.key === q);
+  if (hit) key = hit.key;
+  await atvAddTag(key);
+}
+
+async function atvAddTag(key) {
+  const addBtn = $('atvAddBtn');
+  if (addBtn && addBtn.disabled) return;
+  if (addBtn) addBtn.disabled = true;
+  try {
+    const r = await fetch('/api/tags/' + encodeURIComponent(key) + '/follow', { method: 'POST' });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || '关注失败');
+    const input = $('atvInput');
+    if (input) input.value = '';
+    const tip = $('atvTip'); if (tip) { tip.innerHTML = ''; tip.classList.remove('is-suggest'); }
+    const hit = (atvPool || []).find(t => t.key === key);
+    await reloadAuthorTags();
+    syncTagFollowEverywhere(key, true, d.followers);
+    showToast(hit ? '已关注「' + hit.name + '」，上新会提醒你' : '已关注这个标签，上新会提醒你');
+  } catch (e) {
+    showToast(e.message || '关注失败', undefined, 'err');
+  } finally {
+    if (addBtn) addBtn.disabled = false;
+  }
+}
+
+async function atvRemove(key, btn) {
+  if (btn.disabled) return;
+  btn.disabled = true;
+  try {
+    const r = await fetch('/api/tags/' + encodeURIComponent(key) + '/follow', { method: 'DELETE' });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || '取关失败');
+    await reloadAuthorTags();
+    syncTagFollowEverywhere(key, false, d.followers);
+    showToast('已取消关注这个标签');
+  } catch (e) {
+    showToast(e.message || '取关失败', undefined, 'err');
+    btn.disabled = false;
+  }
+}
+
+async function atvToggleMute(key, btn) {
+  if (btn.disabled) return;
+  const row = btn.closest ? btn.closest('.atv-row') : null;
+  const muted = !(row && row.classList.contains('is-muted'));   // 当前是否已静音 → 取反
+  btn.disabled = true;
+  const ok = await postTagPrefs({ tag: key, muted });
+  if (ok) {
+    const st = authorTabState.myTags;
+    if (st && Array.isArray(st.items)) { const t = st.items.find(x => x.key === key); if (t) t.muted = muted; }
+    paintAuthorTags();
+    showToast(muted ? '这个标签上新时不再提醒' : '已恢复这个标签的提醒');
+  } else {
+    btn.disabled = false;
+  }
+}
+
+// 关注态同步：首页「按标签逛逛」条（window.__wtagData）和标签广场内存态（tagState.all）跟着变，
+// 别让同一个标签在两处显示相反。tagState 声明在 11-social.js，这里用 typeof 兜一层，加载顺序变了也不炸。
+function syncTagFollowEverywhere(key, on, followers) {
+  if (window.__wtagData) {
+    const t = window.__wtagData.find(x => x.key === key);
+    if (t) t.following = on;
+  }
+  // 2026-12-11：在标签广场点了关注，首页/发现页那条标签导航里对应 chip 也要立刻摘掉
+  // （关注过的标签不再出现在「按标签逛逛」里，见 11-social 的 pickDailyTags）。
+  if (on && typeof wtagDropChip === 'function') wtagDropChip(key);
+  if (typeof tagState !== 'undefined' && tagState && tagState.all) {
+    const t = tagState.all.find(x => x.key === key);
+    if (t) { t.following = on; if (typeof followers === 'number') t.followers = followers; }
+  }
 }
 
 // ---------- 造梦日志（2026-11-27；2026-12-03 体验优化） ----------
@@ -910,8 +1157,8 @@ function openAuthorEditSheet() {
               <label class="btn-ghost ava-btn" for="ehAvaFile">上传图片</label>
               <input type="file" id="ehAvaFile" accept="image/*" hidden />
               <button type="button" class="btn-ghost ava-btn" id="ehAvaGh">用 GitHub 头像</button>
+              <button type="button" class="btn-ghost ava-btn" id="ehAvaWx">用微信头像</button>
             </div>
-            <button type="button" class="ava-reset" id="ehAvaReset" style="display:none">恢复首字母</button>
             <p class="nick-msg" id="ehAvaMsg"></p>
           </div>
         </div>
@@ -970,7 +1217,7 @@ function openAuthorEditSheet() {
   const el = sel => editHomeEl.querySelector(sel);
   editHomeEl.querySelector('.close-btn').onclick = () => hideModal(editHomeEl);
 
-  // 头像：三个来源都当场生效（不等表单保存）
+  // 头像：上传 / GitHub 两个来源都当场生效（不等表单保存）
   ehPaintAva();
   el('#ehAvaFile').onchange = onEhAvaFile;
   el('#ehAvaGh').onclick = () => {
@@ -979,7 +1226,8 @@ function openAuthorEditSheet() {
     }
     ehSaveAvatar('/api/me/avatar/github', { method: 'POST' }, '正在从 GitHub 取头像…', '已换成 GitHub 头像');
   };
-  el('#ehAvaReset').onclick = () => ehSaveAvatar('/api/me/avatar/reset', { method: 'POST' }, '恢复中…', '已恢复名字首字');
+  // 用微信头像：网页取不到微信头像，出小程序码引导去「我的」里设置（见 openWechatAvatarQr）
+  el('#ehAvaWx').onclick = () => { if (!EH_AVA_BUSY) openWechatAvatarQr(); };
 
   // 个性地址：输入即规范化，并防抖查重
   const slugInp = el('#ehSlug');
@@ -1187,8 +1435,9 @@ function ehPaintAva() {
     gh.style.display = (state.providers && state.providers.github) ? '' : 'none';
     gh.textContent = u.avatarSrc === 'github' ? '重新取一次 GitHub 头像' : '用 GitHub 头像';
   }
-  const rs = editHomeEl && editHomeEl.querySelector('#ehAvaReset');
-  if (rs) rs.style.display = u.avatar ? '' : 'none';
+  // 「用微信头像」：站上配了微信登录（有小程序）才露出来
+  const wx = editHomeEl && editHomeEl.querySelector('#ehAvaWx');
+  if (wx) wx.style.display = (state.providers && state.providers.wechat) ? '' : 'none';
 }
 
 function onEhAvaFile(e) {
@@ -1553,6 +1802,7 @@ function openAuthorMoreSheet() {
     { icon: 'gift', label: '兑换码领灯火', sub: '有兑换码就填在这里', on: openGiftCode },
     { icon: 'medal', label: '我的勋章', sub: '看看攒了几枚、还差什么', on: () => { location.href = '/medals'; } },
     { icon: 'share', label: '邀请收录', sub: '拉朋友来投稿，双方都有灯火', on: () => { location.href = '/invite'; } },
+    { icon: 'gift', label: '推广联盟', sub: '看邀请成员、消费贡献和返现', on: () => navigate('/affiliate') },
     { icon: 'chat', label: '造梦酒馆', sub: '闲聊、安利、找工具', on: () => navigate('/bar') },
     { icon: 'block', label: '屏蔽管理', sub: (nb || ub) ? `已隐藏 ${nb} 件作品${ub ? ` · 拉黑 ${ub} 位作者` : ''}` : '还没有屏蔽任何作品', on: () => openBlockedList(nb ? 'works' : (ub ? 'users' : 'works')) },
     { icon: 'palette', label: '外观主题', sub: '只在这台设备上生效，不影响作者主页', on: () => openThemeModal() },
@@ -1609,6 +1859,7 @@ function authorRailHide() {
 async function loadAuthor(name) {
   // URL 现在传的是账号 id 或作者自设的个性地址（老链接是账号名）：三种都认，认出「这是不是我自己的主页」
   const isMine = !!(state.user && (state.user.id === name || state.user.username === name || state.user.slug === name));
+  authorTabState.ref = name;   // 「帖子」tab 拉 /api/authors/:ref/posts 时复用这把钥匙（id / 个性地址 / 老账号名都认）
   // 先渲染再拉数据：自己的页面直接显示昵称；别人的页面借首屏 SSR 里渲染好的 @昵称，
   // /u/<账号id> 直链打开时账号 id 不会再先闪一下才换成昵称
   const ssr = ssrAuthorHero();
@@ -1652,7 +1903,9 @@ async function loadAuthor(name) {
   authorTabState.works = [];
   authorTabState.favs = null;
   authorTabState.favPosts = null;
+  authorTabState.posts = null;
   authorTabState.likes = null;
+  authorTabState.myTags = null;
   authorTabState.visitorWorksHtml = null;
   authorTabState.visitorBlockedAll = false;
   authorTabState.visitorName = '';
@@ -1660,6 +1913,8 @@ async function loadAuthor(name) {
   // 换人 / 换页先把帖子区块收干净，别闪上一位的收藏
   const favPostsWrap = $('authorFavPostsWrap');
   if (favPostsWrap) favPostsWrap.style.display = 'none';
+  const postsWrap = $('authorPostsWrap');
+  if (postsWrap) postsWrap.style.display = 'none';
   // 右栏（作品数据卡 / 勋章墙）要等接口回来才知道有没有。
   // 2026-11-14 修：加载态不能先把右栏摘掉——那样档案卡会按整页宽画一遍，数据回来再收窄成左栏，
   // 整页横向抖一下（站长在 /u/ 主页上看到「勋章没渲染、左边占满」正是这 300 多毫秒）。
@@ -1824,11 +2079,27 @@ async function loadAuthor(name) {
     // 作品数据入口卡（右栏，仅本人的卡）：一键打开「作品数据」面板（浏览/点赞/收藏/评论 + 近 7 天趋势）。
     // 右栏整体显隐与勋章墙一起在上方统一处理，这里只绑事件
     $('ccEnterBtn').onclick = () => openStats('data');
+    // 本人的作品数据卡：先给一句「近 7 天被谁看了多少次」当回访理由（2026-12-10）。
+    // 接口失败或没别人看过就保留原文案，不摆一排 0 打击人。
+    if (isMe) {
+      const ccDesc = document.querySelector('#creatorCard .cc-title span');
+      if (ccDesc) {
+        fetch('/api/me/work-surface-stats?days=7', { cache: 'no-store' })
+          .then(r => r.ok ? r.json() : null)
+          .then(d => {
+            const t = d && d.totals;
+            if (!t || !t.impPv) return;
+            ccDesc.textContent = `近 7 天被看到 ${t.impPv} 次 · 点开 ${t.clkPv} 次，点进来看看`;
+          }).catch(() => {});
+      }
+    }
     // 作品流：三个 tab 共用 #authorGallery，数据先备好（收藏/点赞按需拉，切过去才请求）
     authorTabState.works = Array.isArray(data.works) ? data.works : [];
     authorTabState.favs = null;
     authorTabState.favPosts = null;
+    authorTabState.posts = null;
     authorTabState.likes = null;
+    authorTabState.myTags = null;     // 换人 / 重进作者页：标签关注缓存作废，切到「我的标签」重拉
     authorTabState.loading = false;   // 数据到位，解开 tab 锁，骨架卡由下面的 setAuthorTab / 直绘替换
     if (isMe) {
       // 自己把主页作品收起来了：作品 tab 顶上挂一条「已隐藏」，一键恢复（开关本身在「编辑主页」里）
@@ -2014,7 +2285,7 @@ function rankRowHtml(w, i) {
   const live = w.peakLive && rankH5.period === 'peak' && !w.isNewEntry ? '<span class="rk-new rk-live" title="高光窗口最近还在刷新，分数持续更新中">冲榜中</span>' : '';
   // 总榜新作加成：服务端只给系数 >1 的作品带 newBoost，前端挂角标提醒「排序占了便宜，分数没涨」
   const boost = w.newBoost ? '<span class="rk-new" title="上架 14 天内的新作加成：首 7 天 ×1.3、8–14 天 ×1.15，只影响总榜排序，不改变分数">新作加成</span>' : '';
-  // 日榜实时第一名 = 今日领先
+  // 日榜实时第一名 = 今日领先；2026-12-09 站长反馈角标统一排在标题后，标题左边缘不再被挤动
   const star = w.isStar && rankH5.period === 'day' ? '<span class="rk-star-tag">今日领先</span>' : '';
   const feat = w.featured ? '<span class="rk-tag">精选</span>' : '';
   // 高光榜副行：区间 + 天数分两行（窄屏 10px 下「高光 2026-10-28~11-03 · 7 天」会把标题挤没）
@@ -2026,7 +2297,7 @@ function rankRowHtml(w, i) {
       <span class="rk-num${top}">${i + 1}</span>
       ${cover}
       <div class="rk-main">
-        <div class="rk-title-line">${entry}${live}${star}<span class="rk-title">${escapeHtml(rkName)}</span>${age}${isNew}${boost}</div>
+        <div class="rk-title-line">${entry}${live}<span class="rk-title">${escapeHtml(rkName)}</span>${age}${star}${isNew}${boost}</div>
         ${rkIntro ? `<div class="rk-intro">${escapeHtml(rkIntro)}</div>` : ''}
         <div class="rk-meta-line"><span class="rk-sub">${escapeHtml(w.authorName || '匿名')} · ${escapeHtml(w.type || '')}</span><span class="rk-tags"><span class="rk-tag">${escapeHtml(w.category)}</span>${feat}</span></div>
       </div>
@@ -2060,6 +2331,8 @@ async function loadRankListH5(reset) {
     } else {
       box.innerHTML = list.map((w, i) => rankRowHtml(w, i)).join('');
       bindCards(box);
+      wsObserveRank();
+      bindRankSurfaceClicks();
     }
     const more = $('rankMoreH5');
     if (more) more.style.display = 'none';
@@ -2073,6 +2346,60 @@ async function loadRankListH5(reset) {
 // H5 移动端走上面那套小程序橱窗同款筛选栏（loadRankH5），两套互不影响，共用「今日动态」。
 // 默认周期与 H5 对齐为高光榜（2026-12-04 站长定）；URL ?period= 仍可覆盖。
 const rankState = { period: 'peak', by: 'hot', limit: 30, type: '全部', cat: '全部' };
+
+// ---------- PC 榜单筛选记忆（2026-12-10）----------
+// 这排五项（周期/排序/数量/形态/分类）与首页筛选行口径不同，记忆也分家存，互不覆盖。
+// 只有勾了「记住」才落盘；取消勾选就删掉存档，下次打开是真·默认。
+// 分享链接里的 ?period= / ?by= / ?category= 等优先于本机存档——否则站长发出去的带参链接
+// 会被访客自己的旧选择盖掉；存档只填 URL 没指定的那几项。
+const RANK_MEM_KEY = 'dm_rank_remember';
+const RANK_SEL_KEY = 'dm_rank_sel';
+let rankRememberOn = (() => { try { return localStorage.getItem(RANK_MEM_KEY) === '1'; } catch { return false; } })();
+let rankRestored = false;   // 只在本页首次进榜单时恢复，别把用户本次会话手点的选择又盖回旧值
+function readRankSaved() {
+  if (!rankRememberOn) return null;
+  try {
+    const s = JSON.parse(localStorage.getItem(RANK_SEL_KEY) || 'null');
+    return s && typeof s === 'object' ? s : null;
+  } catch { return null; }
+}
+function restoreRankSaved() {
+  if (rankRestored || isH5View()) return;   // H5 是另一套胶囊筛选，不吃这份存档
+  rankRestored = true;
+  const s = readRankSaved();
+  if (!s) return;
+  const q = new URLSearchParams(location.search);
+  if (!q.has('period') && Object.prototype.hasOwnProperty.call(PERIOD_SHORT, s.period)) rankState.period = s.period;
+  if (!q.has('by') && RANK_BYS.some(b => b.value === s.by)) rankState.by = s.by;
+  if (!q.has('limit') && [30, 100, 200].includes(Number(s.limit))) rankState.limit = Number(s.limit);
+  // 形态/分类是后台下发的候选，跟首页 readSavedFilters 一样只挡脏值；显示时统一走 escapeHtml
+  if (!q.has('type') && typeof s.type === 'string' && s.type.length && s.type.length <= 30 && TYPES.includes(s.type)) rankState.type = s.type;
+  if (!q.has('category') && typeof s.cat === 'string' && s.cat.length && s.cat.length <= 30) rankState.cat = s.cat;
+}
+function saveRankSel() {
+  if (!rankRememberOn) return;
+  try {
+    localStorage.setItem(RANK_MEM_KEY, '1');
+    localStorage.setItem(RANK_SEL_KEY, JSON.stringify({
+      period: rankState.period, by: rankState.by, limit: rankState.limit,
+      type: rankState.type, cat: rankState.cat
+    }));
+  } catch { /* 隐私模式存不了，本次会话内照样按当前选择生效 */ }
+}
+function setRankRemember(on) {
+  rankRememberOn = !!on;
+  try {
+    if (rankRememberOn) localStorage.setItem(RANK_MEM_KEY, '1');
+    else { localStorage.removeItem(RANK_MEM_KEY); localStorage.removeItem(RANK_SEL_KEY); }
+  } catch { /* 隐私模式同上 */ }
+  syncRankRemember();
+  if (rankRememberOn) saveRankSel();   // 勾上就把当前这套一起记下，不用再点一次筛选
+}
+function syncRankRemember() {
+  const el = $('rankRemember');
+  if (el && el.checked !== rankRememberOn) el.checked = rankRememberOn;
+}
+
 // PC 排序下拉按钮上显示的是「排序：xxx」，不再带「按」字，避免「排序 按访问次数」读着别扭
 // tips 映射 2026-12-04 撤（打赏人数维度随送灯火下线一并下掉）；BY_SCORE_LABEL 同理
 const BY_SHORT = { hot: '综合', likes: '点赞', favs: '收藏', pv: '访问次数', uv: '访问人数' };
@@ -2266,12 +2593,14 @@ async function loadRank(period, by, limit, type, cat) {
       // 与 H5 榜单行同口径：第一行名字（后缀上架天数，小字浅色），第二行一句话简介（小一号浅灰），第三行 meta 不动
       const [rkName, rkIntro] = cardTitleLines(w);
       const ageTxt = workAgeText(w);
+      // 2026-12-09：今日领先与今日上新统一缀在标题后，所有行的标题左边缘对齐
+      const starTag = w.isStar && rankState.period === 'day' ? '<span class="rk-star-tag is-tail">今日领先</span>' : '';
       return `
       <div class="rank-item" data-id="${w.id}">
         <div class="rank-no rank-no-${w.rank <= 3 ? w.rank : 'n'}">${w.rank}</div>
         <img src="${imgUrl(w.thumb, 400)}" alt="" loading="lazy" />
         <div class="rank-main">
-          <div class="rank-title">${w.isNewEntry && rankState.period === 'peak' ? '<span class="rank-fresh" title="首次进入高光榜前 20，7 天内显示">新上榜</span>' : ''}${w.peakLive && rankState.period === 'peak' && !w.isNewEntry ? '<span class="rank-live" title="高光窗口最近还在刷新，分数持续更新中">冲榜中</span>' : ''}${w.isStar && rankState.period === 'day' ? '<span class="rank-fresh">今日领先</span>' : ''}${escapeHtml(rkName)}${ageTxt ? `<span class="rank-age">${ageTxt}</span>` : ''}${w.isNew ? '<span class="rank-fresh is-tail" title="今天刚上架的作品">今日上新</span>' : ''}${w.newBoost ? '<span class="rank-fresh is-tail" title="上架 14 天内的新作加成：首 7 天 ×1.3、8–14 天 ×1.15，只影响总榜排序，不改变这里显示的分数">新作加成中</span>' : ''}${w.recentUpdate ? '<span class="rank-fresh is-tail recent-update" title="作者最近 7 天更新过：总榜综合排序有轻微加权，这里显示的仍是真实分数">刚更新</span>' : ''}</div>
+          <div class="rank-title">${w.isNewEntry && rankState.period === 'peak' ? '<span class="rank-fresh" title="首次进入高光榜前 20，7 天内显示">新上榜</span>' : ''}${w.peakLive && rankState.period === 'peak' && !w.isNewEntry ? '<span class="rank-live" title="高光窗口最近还在刷新，分数持续更新中">冲榜中</span>' : ''}${escapeHtml(rkName)}${ageTxt ? `<span class="rank-age">${ageTxt}</span>` : ''}${starTag}${w.isNew ? '<span class="rank-fresh is-tail is-new" title="今天刚上架的作品">今日上新</span>' : ''}${w.newBoost ? '<span class="rank-fresh is-tail" title="上架 14 天内的新作加成：首 7 天 ×1.3、8–14 天 ×1.15，只影响总榜排序，不改变这里显示的分数">新作加成中</span>' : ''}${w.recentUpdate ? '<span class="rank-fresh is-tail recent-update" title="作者最近 7 天更新过：总榜综合排序有轻微加权，这里显示的仍是真实分数">刚更新</span>' : ''}</div>
           ${rkIntro ? `<div class="rank-intro">${escapeHtml(rkIntro)}</div>` : ''}
           <div class="rank-meta">${rankTypeMeta(w)} · ${escapeHtml(aname(w))} · ${escapeHtml(rankCatsText(w))}${rankState.period === 'peak' && w.peakFrom ? ` · <span title="这件作品最亮的 7 天">高光 ${peakRangeTxt(w.peakFrom, w.peakTo)} · ${w.peakDays} 天</span>` : ''}</div>
         </div>
@@ -2297,6 +2626,8 @@ async function loadRank(period, by, limit, type, cat) {
               : '暂无上榜作品'}</p></div>`;
     // PC 榜单不是走 bindCards 的（每行自己接点击），渐显要在这里单独挂一次
     revealCards($('rankList'));
+    wsObserveRank();              // 榜单：露出过半 + 停留 1.5s 记一次曝光
+    bindRankSurfaceClicks();      // 榜单：点进详情记一次点击
     $('rankList').querySelectorAll('.rank-item').forEach(el =>
       el.addEventListener('click', () => openWork(el.dataset.id)));
     $('rankList').querySelectorAll('[data-share-work]').forEach(btn =>
@@ -2308,9 +2639,26 @@ async function loadRank(period, by, limit, type, cat) {
   } catch { showToast('榜单加载失败', undefined, 'err'); }
 }
 
+// 榜单点击进详情（2026-12-10）：PC/H5 两副榜单共用一个委托监听，挂在 #rankView 上，
+// 换榜/重绘都不会重复绑。分享等按钮不算「点进作品」。
+let wsRankClickBound = false;
+function bindRankSurfaceClicks() {
+  if (wsRankClickBound) return;
+  const view = $('rankView');
+  if (!view) return;
+  wsRankClickBound = true;
+  view.addEventListener('click', e => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (e.target.closest && e.target.closest('button, a, [data-share-work]')) return;
+    const el = e.target.closest && e.target.closest('.rank-item[data-id], .rk-row[data-id]');
+    if (el && el.dataset.id) trackWorkSurface(el.dataset.id, 'rank', 'clk');
+  }, true);
+}
+
 // 分端入口：H5 走橱窗式列表，PC 走综合分排行榜
 function loadRankView() {
   if (isH5View()) return loadRankH5();
+  restoreRankSaved();  // 2026-12-10：先套用记住的筛选，再发榜请求，别先按默认值闪一下
   loadJournalRack();   // 右栏期刊架（PC 两栏才有位置，H5 不请求）
   return loadRank();
 }
