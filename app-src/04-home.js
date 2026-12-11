@@ -626,10 +626,19 @@ function setupHeroShowcase() {
   wrap.hidden = false;   // 搜索页进入时曾隐藏过，有数据后必须恢复（含切回首页重入）
   const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const views = w => (w.uvAll || w.pvAll || 0);
-  // 2026-12-11 扩池：新增 weekhot/all/month/week 四类榜单角标，与服务端 HERO_KIND_LABEL 必须逐字一致
+  // 2026-12-11 扩池：新增 day/weekhot/all/month/week 五类榜单角标，与服务端 HERO_KIND_LABEL 必须逐字一致
   const KIND_LABEL = {
     self: '自荐', rec: '猜你喜欢', cert: '企业认证', peak: '优秀作品',
-    weekhot: '七日飙升', all: '总榜', month: '30日榜', week: '周榜'
+    day: '日榜', weekhot: '七日飙升', all: '总榜', month: '30日榜', week: '周榜'
+  };
+  // 2026-12-11 站长：榜单类角标写出榜内名次（第N），与服务端 heroBadgeText 逐字一致；
+  // 自荐 / 猜你喜欢 / 企业认证 / 优秀作品不是名次榜，保持原文案。
+  const RANKED_KINDS = { day: 1, weekhot: 1, all: 1, month: 1, week: 1 };
+  const badgeText = w => {
+    const base = KIND_LABEL[w.kind] || '';
+    if (!base) return '';
+    const rank = Number(w.rank);
+    return RANKED_KINDS[w.kind] && rank > 0 ? `${base}第${rank}` : base;
   };
 
   // 封面底色：按 id 哈希取色（与服务端 ssrHeroTint 同一套），淡色 / 透明底 PNG 不露怯。
@@ -643,7 +652,7 @@ function setupHeroShowcase() {
     const src = imgUrl(w.thumb, 400);
     // 少数作品没有封面：整段省掉 srcset，交给 CSS 占位底色，别制造 /400w 的 404。
     const attrs = src ? ` src="${src}" srcset="${imgSet(w.thumb)}" sizes="(min-width: 1024px) 420px, 0px" width="800" height="600"` : '';
-    const label = KIND_LABEL[w.kind] || '';
+    const label = badgeText(w);
     const badge = label ? `<span class="hs-kind hs-kind-${escapeHtml(w.kind)}">${label}</span>` : '';
     return `<div class="hs-card" data-id="${escapeHtml(w.id)}" data-ad="${escapeHtml(w.adId || '')}" data-ext="${escapeHtml(w.url || '')}"`
       + ` role="button" tabindex="0" aria-label="打开作品：${escapeHtml(w.title)}${label ? ' · ' + label : ''}">`

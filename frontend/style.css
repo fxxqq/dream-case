@@ -19072,7 +19072,8 @@ html[data-theme="jade"] {
 .hs-kind-cert { background: #0f8a86; color: #fff; }
 .hs-kind-peak { background: #f5b323; color: #4a3200; }
 .hs-kind-rec { background: #e8597a; color: #fff; }
-/* 2026-12-11 首屏扩池：四类榜单角标，冷色系与现有四类区分开 */
+/* 2026-12-11 首屏扩池：五类榜单角标，冷色系与现有四类区分开（12-11 加日榜前三） */
+.hs-kind-day { background: #b5322b; color: #fff; }
 .hs-kind-weekhot { background: #e2571f; color: #fff; }
 .hs-kind-all { background: #4a4fb5; color: #fff; }
 .hs-kind-month { background: #0d7a8c; color: #fff; }

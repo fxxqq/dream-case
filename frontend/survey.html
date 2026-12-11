@@ -59,7 +59,7 @@
 
         <section class="section" id="usage">
           <div class="section-heading"><span class="section-index">02</span><div><h2>你为什么来到造梦橱窗</h2><p>功能使用数据由站内统计，这里只问你的真实目的。</p></div></div>
-          <div class="question"><div class="q-title"><span class="q-num">Q2</span>你打开造梦橱窗时，最想完成什么？</div><div class="choice-grid" data-field="主要使用目的" data-type="select"></div></div>
+          <div class="question"><div class="q-title"><span class="q-num">Q2</span>你打开造梦橱窗时，最想完成什么？<span class="hint">可多选</span></div><div class="choice-grid" data-field="主要使用目的" data-type="multi_select"></div></div>
         </section>
 
         <section class="section" id="rating">
@@ -127,7 +127,7 @@
   var receipt=null;
   var fields=[
     {name:'身份',type:'select',options:['独立开发者 / 创作者','产品经理 / 运营 / 设计等互联网从业者','普通用户，喜欢发现和使用各种产品','其他']},
-    {name:'主要使用目的',type:'select',options:['发现值得使用的新产品','查看自己作品的数据和反馈','推广自己的作品','投稿或认领作品','和其他用户交流','完成任务、领取奖励','随便逛逛','其他']},
+    {name:'主要使用目的',type:'multi_select',options:['发现值得使用的新产品','查看自己作品的数据和反馈','推广自己的作品','投稿或认领作品','和其他用户交流','完成任务、领取奖励','随便逛逛','其他']},
     {name:'遇到的问题',type:'multi_select',options:['不知道有什么功能','功能入口太深，找不到','操作步骤太多','页面加载慢','手机端显示或操作不方便','作品信息不完整','搜索找不到想要的内容','投稿审核慢或结果不清晰','数据统计看不懂','规则说明不清楚','通知太多或打扰','遇到过报错、卡顿或页面异常','暂时没遇到问题','其他']},
     {name:'优先改进方向',type:'multi_select',max:3,options:['提升作品质量与审核效率','优化搜索、分类和标签','提升首页与推荐内容质量','简化投稿和作品管理','完善数据统计与作者工具','优化推广和广告投放效果','改进签到、灯火和奖励玩法','加强社区交流氛围','优化手机端和小程序体验','提升加载速度与稳定性','让新用户更快了解功能和规则','其他']},
     {name:'愿意常来的功能',type:'multi_select',max:3,options:['浏览、搜索作品','点赞、收藏、评论','关注作者、关注标签','查看排行榜、逛逛、最新、最热','查看作品数据 / 作者看板','投稿、提交作品','管理自己的作品','申请作品认领','签到、看广告补签','灯火兑换、自荐位、广告投放','打赏、解锁付费内容','邀请好友、分享作品','参加创作挑战 / 征稿活动','发帖、回帖、私信','订阅期刊','申请徽章、查看成就','意见反馈、申诉','其他']}

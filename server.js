@@ -22050,6 +22050,15 @@ function heroRowOf(w, user, kind, extra) {
 // period: weekhot=七日飙升（全站近 7 日增量）、all=总榜（累计）、month=30日榜（近 30 天上架）、
 //          week=周榜（近 7 天上架）；by 固定 hot（综合），与用户确认的口径一致。
 function heroBoardTop(period, limit, user, blocked, authors) {
+  // 日榜（2026-12-11 站长）：口径与 /api/rank?period=day&by=hot 完全一致——当天有新增数据才上榜，
+  // 取前三混进首屏，角标「日榜第N」。dailyRankRows/bjDay 都是本文件顶层函数声明，这里可直接调。
+  if (period === 'day') {
+    return dailyRankRows(bjDay(), 'hot')
+      .filter(r => r.w && isVisible(r.w) && !r.w.crypto && !expoNoRec(r.w.id)
+        && !blocked.has(r.w.id) && !authors.has(r.w.author)
+        && !(user && user.id && r.w.userId && r.w.userId === user.id))
+      .slice(0, limit).map(r => r.w);
+  }
   const days = period === 'weekhot' || period === 'week' ? 7 : period === 'month' ? 30 : 36500;
   const since = Date.now() - days * 86400000;
   const agg = period === 'weekhot' ? weekAgg() : null;
@@ -22090,30 +22099,37 @@ function heroShowcaseRows(req) {
   // 2) 猜你喜欢：登录用户直接吃服务端画像，SSR 就能直出；未登录这边没有 vid，留给前端接管后
   //    调 /api/hero/recommend 补齐（不在这里拿 IP 兜底，共享出口会把几千人认成一个人）。
   heroRecWorks(user, 5).forEach(w => add(w, 'rec'));
-  // 3) 注册有佣金的作品（CPA / CPA+CPS）：与限时任务、后台「只看注册有佣金」同一个口径。
+  const blocked = blockedIds(user), authors = blockedAuthorSet(user);
+  // 3) 日榜前三（2026-12-11 站长）：角标「日榜第N」，与 /api/rank?period=day&by=hot 同口径。
+  //    刻意排在 cert / peak 之前 add：add 是先到先得，日榜冠军常同时挂企业认证或优秀作品，
+  //    放后面角标就被那两类占了，站长要的「日榜第N」永远显示不出来。仅位于付费自荐 / 猜你喜欢之后，
+  //    守住「付费的别被免费层盖掉、个性化卡别被公共标签吃掉」两条老规矩。
+  //    heroBoardTop 已按榜内顺序返回，索引即名次；extra.rank 落到 row 上给 SSR / 前端画角标。
+  heroBoardTop('day', 3, user, blocked, authors).forEach((w, i) => add(w, 'day', { rank: i + 1 }));
+  // 4) 注册有佣金的作品（CPA / CPA+CPS）：与限时任务、后台「只看注册有佣金」同一个口径。
   //    2026-11-27 补 expoNoRec：站长标了「不推荐」的件不能借企业认证角标绕回首屏——
   //    「不推荐就是全站推荐位里的隐形人」（11-13 口径），rec 那条路已滤，cert 别成后门。
   works.filter(w => (w.commissionType === 'CPA' || w.commissionType === 'mixed') && isVisible(w) && !w.crypto && !expoNoRec(w.id))
     .forEach(w => add(w, 'cert'));
-  // 4) 高光榜前 15：与 /api/rank?period=peak&by=hot 同口径（最佳 7 天窗口、综合分降序）。
+  // 5) 高光榜前 15：与 /api/rank?period=peak&by=hot 同口径（最佳 7 天窗口、综合分降序）。
   //    peakWindowOf 走 60s 缓存的 peakAgg，首页每次重算 15 件的排序可以接受；
   //    涉币作品不进（榜单口径），作者自己屏蔽的人也不推给他。
   //    2026-11-27 补 expoNoRec：同 cert，榜单归榜单，首屏推荐位不收「不推荐」的件；
   //    /api/rank 榜单页本身不动（那是公开成绩单，不是推荐位）。
-  const blocked = blockedIds(user), authors = blockedAuthorSet(user);
   const peak = works.filter(w => isVisible(w) && !w.crypto && !expoNoRec(w.id) && !blocked.has(w.id) && !authors.has(w.author))
     .map(w => ({ w, win: peakWindowOf(w, 'hot') }))
     .filter(x => x.win)
     .sort((a, b) => peakCmpBy(b.win, a.win, 'hot') || new Date(b.w.createdAt) - new Date(a.w.createdAt))
     .slice(0, 15);
   peak.forEach(x => add(x.w, 'peak'));
-  // 5) 榜单头部（2026-12-11 站长）：七日飙升 15 / 总榜前 30 / 30日榜前 20 / 周榜前 10，
-  //    add 按 self > rec > cert > peak > 榜单 的先后去重，先到的角标不被后面的公共榜盖掉。
+  // 6) 榜单头部（2026-12-11 站长）：七日飙升 15 / 总榜前 30 / 30日榜前 20 / 周榜前 10，
+  //    add 按 self > rec > day > cert > peak > 榜单 的先后去重，先到的角标不被后面的公共榜盖掉。
   //    四条共用 heroBoardTop，与 /api/rank 同一套口径；这里传现成的 blocked/authors 免得重复算。
-  heroBoardTop('weekhot', 15, user, blocked, authors).forEach(w => add(w, 'weekhot'));
-  heroBoardTop('all', 30, user, blocked, authors).forEach(w => add(w, 'all'));
-  heroBoardTop('month', 20, user, blocked, authors).forEach(w => add(w, 'month'));
-  heroBoardTop('week', 10, user, blocked, authors).forEach(w => add(w, 'week'));
+  //    2026-12-11 站长追加：榜单角标带上榜内名次（第N）。
+  heroBoardTop('weekhot', 15, user, blocked, authors).forEach((w, i) => add(w, 'weekhot', { rank: i + 1 }));
+  heroBoardTop('all', 30, user, blocked, authors).forEach((w, i) => add(w, 'all', { rank: i + 1 }));
+  heroBoardTop('month', 20, user, blocked, authors).forEach((w, i) => add(w, 'month', { rank: i + 1 }));
+  heroBoardTop('week', 10, user, blocked, authors).forEach((w, i) => add(w, 'week', { rank: i + 1 }));
   const rows = Array.from(seen.values());
   for (let i = rows.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -22151,8 +22167,18 @@ app.get('/api/hero/recommend', (req, res) => {
 // 2026-12-11 扩池：新增 weekhot/all/month/week 四类榜单角标，与前端 KIND_LABEL 必须逐字一致
 const HERO_KIND_LABEL = {
   self: '自荐', rec: '猜你喜欢', cert: '企业认证', peak: '优秀作品',
-  weekhot: '七日飙升', all: '总榜', month: '30日榜', week: '周榜'
+  day: '日榜', weekhot: '七日飙升', all: '总榜', month: '30日榜', week: '周榜'
 };
+// 2026-12-11 站长：榜单类角标写出榜内名次（日榜/总榜/飙升/30日榜/周榜 第N）；
+// 付费自荐 / 猜你喜欢 / 企业认证 / 优秀作品不是「名次榜」，保持原文案不加数字。
+// 服务端与前端 04-home.js 的 badgeText 必须逐字一致，否则 JS 接管首帧会闪。
+const HERO_RANKED_KINDS = { day: 1, weekhot: 1, all: 1, month: 1, week: 1 };
+function heroBadgeText(w) {
+  const base = HERO_KIND_LABEL[w.kind] || '';
+  if (!base) return '';
+  const rank = Number(w.rank);
+  return HERO_RANKED_KINDS[w.kind] && rank > 0 ? `${base}第${rank}` : base;
+}
 const HERO_COVER_TINTS = ['#f6efe3', '#eaf1ec', '#ecebf8', '#fbeef2', '#e9f4f7', '#f2ede6'];
 function ssrHeroTint(id) {
   // 与 app.js setupHeroShowcase 的 tintOf 同一套哈希，同作品每帧底色一致
@@ -22166,7 +22192,7 @@ function ssrHeroCardHtml(w, i) {
   // 首批 4 张都在首屏，全部 eager、头张给 high 优先级；结构与前端 cardHtml 首帧逐字一致，JS 接管不闪。
   const src = ssrImgUrl(w.thumb, 400);
   const attrs = src ? ` src="${esc(src)}" srcset="${esc(ssrImgSet(w.thumb))}" sizes="(min-width: 1024px) 420px, 0px" width="800" height="600"` : '';
-  const label = HERO_KIND_LABEL[w.kind] || '';
+  const label = heroBadgeText(w);
   const badge = label ? `<span class="hs-kind hs-kind-${esc(w.kind)}">${label}</span>` : '';
   const views = (w.uvAll || w.pvAll || 0);
   return '<div class="hs-card"'
@@ -42477,14 +42503,15 @@ app.get('/survey', (req, res) => {
 
 const SURVEY_FILE = fileOf('survey-responses.jsonl');
 const SURVEY_SELECT_FIELDS = [
-  '身份', '主要使用目的',
+  '身份',
   '功能评价：找作品（搜索、分类、标签、排行榜）', '功能评价：看作品（详情介绍、图片、官网跳转）',
   '功能评价：互动（点赞、收藏、评论、关注）', '功能评价：投稿与作品管理', '功能评价：作品数据与作者看板',
   '功能评价：推广与广告投放', '功能评价：灯火、签到与奖励体系', '功能评价：社区交流、帖子与私信',
   '功能评价：期刊、活动与徽章成就', '功能评价：小程序体验', '整体评价：页面美观度', '整体评价：操作流畅度',
   '整体评价：加载速度', '整体评价：手机端体验', '整体评价：内容质量', '整体评价：作品数量与多样性', '整体评价：功能易懂程度'
 ];
-const SURVEY_MULTI_FIELDS = ['遇到的问题', '优先改进方向', '愿意常来的功能'];
+// 2026-12-11：主要使用目的改为多选；兼容线上已提交的旧单选项。
+const SURVEY_MULTI_FIELDS = ['主要使用目的', '遇到的问题', '优先改进方向', '愿意常来的功能'];
 const SURVEY_TEXT_FIELDS = ['重点优化功能', '未提到的功能', '最满意的地方', '最想吐槽的地方', '一个建议', '其他想法', '推荐原因'];
 
 function cleanSurveyPayload(body) {
@@ -42495,8 +42522,11 @@ function cleanSurveyPayload(body) {
     if (value) out[name] = value;
   });
   SURVEY_MULTI_FIELDS.forEach(name => {
-    if (!Array.isArray(src[name])) return;
-    out[name] = src[name].map(value => String(value == null ? '' : value).trim().slice(0, 120)).filter(Boolean).slice(0, 30);
+    const raw = src[name];
+    if (raw === undefined || raw === null || raw === '') return;
+    const list = Array.isArray(raw) ? raw : [raw];
+    const values = list.map(value => String(value == null ? '' : value).trim().slice(0, 120)).filter(Boolean).slice(0, 30);
+    if (values.length) out[name] = values;
   });
   SURVEY_TEXT_FIELDS.forEach(name => {
     const value = String(src[name] == null ? '' : src[name]).trim().slice(0, 1500);
