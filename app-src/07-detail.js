@@ -1279,8 +1279,8 @@ async function openWork(id, push = true, opts = {}) {
     const ownerSep = ownerBar.querySelector('.owner-bar-sep');
     if (ownerSep) ownerSep.style.display = siteEdit ? 'none' : '';
     paintSchedTip(w);   // 定时发布提示：右栏顶部，仅作者本人 + 未到点的定时作品
-    // 固定链接（2026-12-10）：作者本人 / 站长出那张买地址的卡；访客只保留左栏「复制链接」
-    paintWorkSlug(w, canManage || siteEdit);
+    // 复制链接（2026-12-10 加，2026-12-13 站长把收费卡挪去「我的主页」后只剩这一颗）
+    paintWorkSlug(w);
     $('blockWork').style.display = (!canManage && !siteEdit && state.user) ? 'inline-block' : 'none';
     // 竖排胶囊列的「屏蔽」（2026-11-19）：亮出条件和底部那颗完全一致（别人的作品 + 已登录），
     // 旧缓存 HTML 里可能没有这颗按钮，缺失就跳过，别让 TypeError 把 openWork 后面的渲染带崩
@@ -1703,27 +1703,12 @@ async function copyWorkAbsUrl(w, okMsg) {
   }
 }
 
-// 右栏卡片 + 左栏复制按钮：openWork 每次渲染都调一次，内容跟着 currentWork 走
-function paintWorkSlug(w, canEdit) {
+// 左栏复制按钮：openWork 每次渲染都调一次，复制的是 currentWork 的干净地址
+// 2026-12-13 站长：右栏那张「买固定链接」的卡从详情页下掉，入口搬到「我的主页」作品卡操作行；
+// 详情页只留左栏「复制链接」，别人的作品页不出现任何收费/管理入口。
+function paintWorkSlug(w) {
   const fixBtn = $('copyFixLink');
   if (fixBtn) fixBtn.onclick = () => copyWorkAbsUrl(w);
-
-  const card = $('slugCard');
-  if (!card) return;
-  // 站长也照价（2026-12-11 站长要求）：adminEdit 只决定这张卡给不给看，不决定价格。
-  // 真价以接口为准，这里只给个预告；站长要能跟普通作者一样看到价格、走通扣费流程。
-  card.style.display = canEdit ? 'block' : 'none';
-  if (!canEdit) return;
-  const has = !!w.slug;
-  $('slugCardNow').textContent = location.host + workPath(w);
-  $('slugCardNow').title = location.origin + workPath(w);   // 卡片里会被省略号截断，悬停看全
-  $('slugCardPrice').textContent = has ? '换地址按长度计价' : '7 位起 200 盏，越短越贵';
-  $('slugCardTip').textContent = has
-    ? '老地址会自动 301 到这里，印出去的名片、二维码照旧能用。'
-    : '现在这串地址是随机生成的，念着拗口、记着费劲。起个有意义、好记的词（作品名、产品名都行），发出去别人一眼就知道是什么。';
-  $('slugCardBuy').innerHTML = `<i class="ico b-ico">${ic('edit')}</i> ${has ? '换个更好记的' : '买个固定链接'}`;
-  $('slugCardCopy').onclick = () => copyWorkAbsUrl(w, '固定链接已复制');
-  $('slugCardBuy').onclick = () => openWorkSlugModal(w);
 }
 
 function openWorkSlugModal(w) {
@@ -1842,9 +1827,17 @@ async function submitWorkSlug(w) {
     if (state.currentWork && state.currentWork.id === w.id) state.currentWork.slug = w.slug;
     if (state.user && d.points != null) state.user.points = d.points;
     hideModal($('workSlugModal'));
-    // 换地址是「同一页换门牌号」：用 replaceState，别在历史里留一条「按返回回到旧地址」的坑
-    history.replaceState(history.state, '', zmUrl(workPath(w)));
-    paintWorkSlug(w, w.owned || w.adminEdit === true);
+    // 换地址是「同一页换门牌号」：用 replaceState，别在历史里留一条「按返回回到旧地址」的坑。
+    // 2026-12-13：入口搬到「我的主页」后，只有真的站在作品详情页（body.on-work）才换地址栏，
+    // 否则会把作者从主页的 /author/xxx 拽到 /w/<slug>，页面内容却是主页。
+    if (document.body.classList.contains('on-work')) {
+      history.replaceState(history.state, '', zmUrl(workPath(w)));
+    }
+    paintWorkSlug(w);
+    // 从「我的主页」打开的情况：卡片按钮的气泡文案里写着旧地址，就地把 data-cot-tip 换成新的，
+    // 不用等整页重绘（卡片持有的是列表缓存里同一个对象，下次重绘也带新地址）。
+    const slugBtn = document.querySelector(`#authorGallery .card[data-id="${w.id}"] [data-ow-slug]`);
+    if (slugBtn && typeof slugBtnTitle === 'function') slugBtn.dataset.cotTip = slugBtnTitle(w);
     showToast(`固定链接已生效：${location.host}${workPath(w)}`, 6000, 'ok');
   } catch {
     setWorkSlugMsg('网络异常，稍后再试', 'err');

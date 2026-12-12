@@ -121,6 +121,24 @@ function zmUrl(path) {
 // 地址栏、复制链接、分享卡统一走这里——各处自己拼 '/w/' + id 的话，作者花钱买的好看链接等于白买。
 function workPath(w) { return '/w/' + encodeURIComponent((w && (w.slug || w.id)) || ''); }
 
+// ---------- 作品形态判定（2026-12-13 从 10-grow.js 搬来）----------
+// 纯字符串匹配、零依赖，但有两处主包要先用到：我的主页作品卡的「小程序详情页」按钮（03-cards-ads）。
+// 10-grow 在分包里，主包先渲染时那个函数还不存在，作者冷启动直开 /u/<id> 会整卡渲染失败
+// （2026-12-13 本地自测踩到：ReferenceError: workFormFit is not defined，卡片直接不画）。
+const MOBILE_FORM_RE = /小程序|android|安卓|ios|iphone|ipad|^app$|\bapp\b|移动端|手机/i;
+const DESKTOP_FORM_RE = /web|网页|网站|macos|windows|linux|桌面|浏览器插件|浏览器扩展|api|机器人|智能体/i;
+// 形态 → 客群在哪一端：{ family: 'mini'|'web'|'both', types: [...] }，没形态或不认识返回 null（不出建议）
+function workFormFit(w) {
+  const types = (w && (Array.isArray(w.types) && w.types.length ? w.types : (w.type ? [w.type] : []))) || [];
+  const list = types.map(t => String(t || '').trim()).filter(Boolean);
+  if (!list.length) return null;
+  const mobile = list.filter(t => MOBILE_FORM_RE.test(t));
+  const desktop = list.filter(t => DESKTOP_FORM_RE.test(t));
+  if (!mobile.length && !desktop.length) return null;
+  const family = mobile.length && desktop.length ? 'both' : (mobile.length ? 'mini' : 'web');
+  return { family, types: list };
+}
+
 // ---------- 英文模式的海外优先推荐（2026-12-03）----------
 // 站长口径：切到英文后，首页精选与发现页优先给海外作品（纯英文站 / 中外文切换站，
 // 后台勾的 overseas 标记），让海外访客第一眼看到的是自己用得上的东西。

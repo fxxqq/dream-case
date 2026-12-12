@@ -180,21 +180,87 @@ function cryptoChipHtml(cls) {
   return `<span class="crypto-chip${cls ? ' ' + cls : ''}" title="${escapeHtml(CRYPTO_TIP)}">涉币 · 信息参考</span>`;
 }
 
-// 我的主页卡片下的作者操作行（2026-11-14）：编辑 / 上架·下架 / 推荐 / 小程序详情页效果。
+// 固定链接按钮的悬停提示（2026-12-13）：要说清「这件作品现在的地址是什么」，
+// 否则作者点开之前不知道自己买过没有、现在的门牌号长什么样。买/换完由 07-detail 回填 data-cot-tip。
+// 2026-12-13 站长：文案别写成说明书，一句大白话说清是什么就行，价格/301 这些点开弹窗里都有。
+function slugBtnTitle(w) {
+  return w.slug
+    ? `固定链接：现在是 ${location.host}/w/${w.slug}`
+    : '固定链接：换个好记的地址';
+}
+
+// ---------- 图标按钮的悬停气泡（2026-12-13）----------
+// 原生 title 要悬停一秒才冒，作者看一眼就移开了，等于没有；六颗纯图标按钮又必须解释自己是什么。
+// 所以文案放 data-cot-tip，冒泡自己画：停留 120ms 就出，移开立刻收。
+// 气泡挂在 body 上、position:fixed：卡片自己 overflow 裁切，气泡放卡片里会被切掉半截。
+// 定位以按钮为锚：默认在上方居中，贴屏幕边就往里收，上方放不下翻到下方，小箭头始终对准按钮中心。
+let cotTipEl = null;
+let cotTipTimer = 0;
+const COT_TIP_DELAY = 120;
+
+function cotTipNode() {
+  if (cotTipEl && document.body.contains(cotTipEl)) return cotTipEl;
+  cotTipEl = document.createElement('div');
+  cotTipEl.className = 'cot-tip';
+  cotTipEl.setAttribute('role', 'tooltip');
+  document.body.appendChild(cotTipEl);
+  return cotTipEl;
+}
+
+function cotTipHide() {
+  clearTimeout(cotTipTimer);
+  cotTipTimer = 0;
+  if (cotTipEl) cotTipEl.classList.remove('is-on');
+}
+
+function cotTipShow(btn) {
+  const text = btn && btn.dataset ? btn.dataset.cotTip : '';
+  if (!text) { cotTipHide(); return; }
+  clearTimeout(cotTipTimer);
+  const el = cotTipNode();
+  el.textContent = text;
+  el.classList.remove('is-below');
+  // 先量尺寸再摆位置：文案长短不一样，宽度不能猜
+  el.style.visibility = 'hidden';
+  el.classList.add('is-on');
+  const b = btn.getBoundingClientRect();
+  const t = el.getBoundingClientRect();
+  const pad = 8;
+  const left = Math.max(pad, Math.min(b.left + b.width / 2 - t.width / 2, window.innerWidth - t.width - pad));
+  const below = b.top - t.height - 8 < pad;
+  const top = below ? b.top + b.height + 8 : b.top - t.height - 8;
+  el.classList.toggle('is-below', below);
+  el.style.left = Math.round(left) + 'px';
+  el.style.top = Math.round(top) + 'px';
+  el.style.setProperty('--tip-arrow', Math.round(b.left + b.width / 2 - left) + 'px');
+  el.style.visibility = '';
+}
+
+// 页面滚动 / 换页时气泡留在原地会指错地方，统一收掉
+window.addEventListener('scroll', cotTipHide, true);
+window.addEventListener('resize', cotTipHide);
+
+// 我的主页卡片下的作者操作行（2026-11-14）：编辑 / 推荐 / 分享 / 固定链接 / 小程序详情页 / 上架·下架。
 // 只在作者主页的作品 tab 渲染（ownerTools 且 w.owned 双保险），首页/榜单的同款卡片不受影响。
 // 上架·下架是一颗按钮：下架走的是详情弹窗同一条 visibility 接口，数据全保留。
+// 2026-12-13 站长：作者页卡片只有 ~180px 宽，六颗带字按钮会折成两三层、看着堆；
+// 改成「单行图标」：一行等宽小方格，图标 + 悬停提示（title/aria-label）说明是什么，不再写字。
+// 固定链接也从详情页挪到这里：点图标弹原来那个买/换地址的窗口，详情页只留「复制链接」。
 function cardOwnerToolsHtml(w) {
   const hid = !!w.hidden;
   // 手机端作品（小程序 / iOS / 安卓）才有「小程序详情页效果」可看：点了直接打开 /mini/:id 体验页；
   // 纯网页 / 桌面形态在浏览器里看不到这个效果，保留出小程序码的老行为
   const fit = workFormFit(w);
   const canPeekMini = !!(fit && fit.family !== 'web');
+  // 固定链接的提示要说出「现在是什么地址」，否则作者不知道自己买过没有
+  const slugTip = slugBtnTitle(w);
   return `<div class="card-own-tools">
-    <button type="button" class="cot-btn is-edit" data-ow-edit title="修改作品信息、图片和链接">${ic('edit', 13)} 编辑</button>
-    <button type="button" class="cot-btn${hid ? ' is-relist' : ' is-quiet'}" data-ow-toggle="${w.id}" data-ow-hidden="${hid ? 1 : 0}" title="${hid ? '重新上架：作品恢复公开，重新进首页/榜单/搜索' : '下架后别人看不到，只有你自己能看；数据保留，随时可重新上架'}">${ic('eye', 13)} ${hid ? '上架' : '下架'}</button>
-    ${w.crypto ? '' : `<button type="button" class="cot-btn is-promo" data-ow-promo title="用灯火把这件作品换到首页、榜单等推荐位">${ic('promo', 13)} 推荐</button>`}
-    ${hid ? '' : `<button type="button" class="cot-btn is-share" data-ow-share="${w.id}" title="生成带二维码的分享图发朋友圈/群里；好友通过分享来访或注册，你能得灯火">${ic('sharecard', 13)} 分享</button>`}
-    <button type="button" class="cot-btn" data-ow-mini="${w.id}" data-ow-title="${escapeHtml(w.title)}"${canPeekMini ? ' data-ow-peek="1"' : ''} title="${canPeekMini ? '打开手机端体验页：亲眼看看小程序里这件作品的详情页长什么样，首屏就有小程序码，扫码直达' : '出一张小程序码，扫码直达小程序里这件作品的详情页'}">${ic('mini', 13)} ${canPeekMini ? '查看小程序详情页效果' : '小程序详情页'}</button>
+    <button type="button" class="cot-btn is-edit" data-ow-edit data-cot-tip="编辑：改信息、图片和链接" aria-label="编辑作品">${ic('edit', 13)}</button>
+    ${w.crypto ? '' : `<button type="button" class="cot-btn is-promo" data-ow-promo data-cot-tip="推荐：花灯火，换到推荐位" aria-label="推荐作品">${ic('promo', 13)}</button>`}
+    ${hid ? '' : `<button type="button" class="cot-btn is-share" data-ow-share="${w.id}" data-cot-tip="分享：生成分享图，好友来看你也得灯火" aria-label="生成分享卡片">${ic('sharecard', 13)}</button>`}
+    <button type="button" class="cot-btn is-slug" data-ow-slug="${w.id}" data-cot-tip="${escapeHtml(slugTip)}" aria-label="买或换固定链接">${ic('link', 13)}</button>
+    <button type="button" class="cot-btn" data-ow-mini="${w.id}" data-ow-title="${escapeHtml(w.title)}"${canPeekMini ? ' data-ow-peek="1"' : ''} data-cot-tip="${canPeekMini ? '看看小程序里的详情页' : '出小程序码，扫码直达'}" aria-label="${canPeekMini ? '查看小程序详情页效果' : '出小程序码'}">${ic('mini', 13)}</button>
+    <button type="button" class="cot-btn${hid ? ' is-relist' : ' is-quiet'}" data-ow-toggle="${w.id}" data-ow-hidden="${hid ? 1 : 0}" data-cot-tip="${hid ? '重新上架，回到首页和榜单' : '下架：别人看不到，数据都留着'}" aria-label="${hid ? '重新上架' : '下架作品'}">${ic('eye', 13)}</button>
   </div>`;
 }
 
@@ -582,7 +648,27 @@ function bindCardNode(el) {
       openWorkTipPanelHook(btn.dataset.tipwork);
     });
   });
-  // ---------- 我的主页卡片操作行（编辑 / 上架·下架 / 推荐 / 小程序详情页） ----------
+  // ---------- 我的主页卡片操作行（编辑 / 推荐 / 分享 / 固定链接 / 小程序 / 上架·下架） ----------
+  // 悬停气泡（2026-12-13）：只给真能 hover 的设备挂；触屏没有悬停，靠 aria-label 和长按。
+  // 120ms 就露（见 COT_TIP_DELAY），键盘 Tab 进来也露一颗，移开 / 点下去 / 滚走都收掉。
+  if (!window.matchMedia || window.matchMedia('(hover: hover)').matches) {
+    el.querySelectorAll('.cot-btn[data-cot-tip]').forEach(btn => {
+      btn.addEventListener('pointerenter', () => {
+        clearTimeout(cotTipTimer);
+        cotTipTimer = setTimeout(() => cotTipShow(btn), COT_TIP_DELAY);
+      });
+      btn.addEventListener('pointerleave', cotTipHide);
+      btn.addEventListener('pointercancel', cotTipHide);
+      btn.addEventListener('click', cotTipHide);
+      // 只有键盘 Tab 过来才立刻露（:focus-visible）；鼠标点出来的 focus 会跟 click 抢时序，容易闪一下
+      btn.addEventListener('focus', () => {
+        let kb = true;
+        try { kb = btn.matches(':focus-visible'); } catch { kb = true; }
+        if (kb) cotTipShow(btn);
+      });
+      btn.addEventListener('blur', cotTipHide);
+    });
+  }
   // 编辑：拉一份完整作品数据再交给编辑器（和详情弹窗「编辑作品」同一套链路）
   el.querySelectorAll('[data-ow-edit]').forEach(btn => {
     btn.addEventListener('click', async e => {
@@ -641,6 +727,18 @@ function bindCardNode(el) {
       e.stopPropagation();
       e.preventDefault();
       shareWorkDirect(btn.dataset.owShare);
+    });
+  });
+  // 固定链接（2026-12-13）：从详情页右栏搬过来，弹的是同一个窗口（查重 / 报价 / 候选词都在里面）。
+  // 传的是列表缓存的整条 publicWork：买完 submitWorkSlug 会回写 w.slug，再点开的提示才是新地址。
+  el.querySelectorAll('[data-ow-slug]').forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      e.preventDefault();
+      const id = btn.dataset.owSlug;
+      const cached = authorTabState.works.find(x => String(x.id) === String(id));
+      if (!cached) { showToast('作品数据还没加载好，刷新一下再试', undefined, 'err'); return; }
+      openWorkSlugModal(cached);
     });
   });
   // 小程序详情页按钮（2026-11-14 改版）：
@@ -2174,13 +2272,14 @@ function mountListPromo() {
   wrap.innerHTML = promoCardHtml(ad);
   wirePromoClick(wrap.firstElementChild);
   const first = gallery.querySelector('.card, .work-row');
-  // 2026-12-10：首页 gallery 首位常驻一格 AdSense 广告卡（.ad-cell），列表重绘时它原地不动。
-  // 自荐卡要插到它前面，顺序才是「自荐 → 广告 → 作品」；挪 wrap 是新建的 div，不碰广告节点。
+  // 2026-12-13 站长：原来顺序是「自荐 → 广告 → 作品」，看完一张作品模样的自荐卡紧接着一块
+  // 谷歌广告，观感很跳。改成自荐排到广告后面：「广告 → 自荐 → 作品」，广告单独打头，
+  // 自荐跟后面的作品连成一片。广告 <ins> 一秒都不能挪（挪了就重载、填不满），只把新建的 wrap 插到它后面。
   // 置顶作品优先的老规矩不动：真有置顶时仍排在它后面（那一位站长手动顶的，比自荐位硬）。
   const adCell = gallery.firstElementChild && gallery.firstElementChild.classList.contains('ad-cell')
     ? gallery.firstElementChild : null;
   if (first && first.querySelector('.pin-badge') && first.nextSibling) gallery.insertBefore(wrap, first.nextSibling);
-  else if (adCell) gallery.insertBefore(wrap, adCell);
+  else if (adCell) gallery.insertBefore(wrap, adCell.nextSibling);   // nextSibling 为 null 时等同 appendChild，空列表也对
   else if (first) gallery.insertBefore(wrap, first);
   else gallery.appendChild(wrap);
   observeAds(wrap);   // 真正曝光埋点：卡滚进视野才算一次，同一次浏览只报一次
@@ -2222,7 +2321,11 @@ function mountWanderPromo() {
   const node = wrap.firstElementChild;
   if (!node) return;
   wireWanderPromo(node, a);   // 去 data-id、接点击/曝光、记一次看过
-  g.insertBefore(wrap, g.firstChild);
+  // 2026-12-13 站长：跟普通列表同一口径，自荐卡插到首页广告格（.ad-cell）后面；
+  // 广告没拿到创意时 CSS 的 order:99 会把它压到队尾，这张卡照样是视觉第一张，首排不留空洞。
+  const adCell = g.firstElementChild && g.firstElementChild.classList.contains('ad-cell')
+    ? g.firstElementChild : null;
+  g.insertBefore(wrap, adCell ? adCell.nextSibling : g.firstChild);
 }
 
 // 随便逛逛：首屏之外的批次里随机插几张「作者灯火自荐位」卡（= 推荐，绝非后台广告）。

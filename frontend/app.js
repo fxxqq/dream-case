@@ -121,6 +121,24 @@ function zmUrl(path) {
 // 地址栏、复制链接、分享卡统一走这里——各处自己拼 '/w/' + id 的话，作者花钱买的好看链接等于白买。
 function workPath(w) { return '/w/' + encodeURIComponent((w && (w.slug || w.id)) || ''); }
 
+// ---------- 作品形态判定（2026-12-13 从 10-grow.js 搬来）----------
+// 纯字符串匹配、零依赖，但有两处主包要先用到：我的主页作品卡的「小程序详情页」按钮（03-cards-ads）。
+// 10-grow 在分包里，主包先渲染时那个函数还不存在，作者冷启动直开 /u/<id> 会整卡渲染失败
+// （2026-12-13 本地自测踩到：ReferenceError: workFormFit is not defined，卡片直接不画）。
+const MOBILE_FORM_RE = /小程序|android|安卓|ios|iphone|ipad|^app$|\bapp\b|移动端|手机/i;
+const DESKTOP_FORM_RE = /web|网页|网站|macos|windows|linux|桌面|浏览器插件|浏览器扩展|api|机器人|智能体/i;
+// 形态 → 客群在哪一端：{ family: 'mini'|'web'|'both', types: [...] }，没形态或不认识返回 null（不出建议）
+function workFormFit(w) {
+  const types = (w && (Array.isArray(w.types) && w.types.length ? w.types : (w.type ? [w.type] : []))) || [];
+  const list = types.map(t => String(t || '').trim()).filter(Boolean);
+  if (!list.length) return null;
+  const mobile = list.filter(t => MOBILE_FORM_RE.test(t));
+  const desktop = list.filter(t => DESKTOP_FORM_RE.test(t));
+  if (!mobile.length && !desktop.length) return null;
+  const family = mobile.length && desktop.length ? 'both' : (mobile.length ? 'mini' : 'web');
+  return { family, types: list };
+}
+
 // ---------- 英文模式的海外优先推荐（2026-12-03）----------
 // 站长口径：切到英文后，首页精选与发现页优先给海外作品（纯英文站 / 中外文切换站，
 // 后台勾的 overseas 标记），让海外访客第一眼看到的是自己用得上的东西。
@@ -4958,21 +4976,87 @@ function cryptoChipHtml(cls) {
   return `<span class="crypto-chip${cls ? ' ' + cls : ''}" title="${escapeHtml(CRYPTO_TIP)}">涉币 · 信息参考</span>`;
 }
 
-// 我的主页卡片下的作者操作行（2026-11-14）：编辑 / 上架·下架 / 推荐 / 小程序详情页效果。
+// 固定链接按钮的悬停提示（2026-12-13）：要说清「这件作品现在的地址是什么」，
+// 否则作者点开之前不知道自己买过没有、现在的门牌号长什么样。买/换完由 07-detail 回填 data-cot-tip。
+// 2026-12-13 站长：文案别写成说明书，一句大白话说清是什么就行，价格/301 这些点开弹窗里都有。
+function slugBtnTitle(w) {
+  return w.slug
+    ? `固定链接：现在是 ${location.host}/w/${w.slug}`
+    : '固定链接：换个好记的地址';
+}
+
+// ---------- 图标按钮的悬停气泡（2026-12-13）----------
+// 原生 title 要悬停一秒才冒，作者看一眼就移开了，等于没有；六颗纯图标按钮又必须解释自己是什么。
+// 所以文案放 data-cot-tip，冒泡自己画：停留 120ms 就出，移开立刻收。
+// 气泡挂在 body 上、position:fixed：卡片自己 overflow 裁切，气泡放卡片里会被切掉半截。
+// 定位以按钮为锚：默认在上方居中，贴屏幕边就往里收，上方放不下翻到下方，小箭头始终对准按钮中心。
+let cotTipEl = null;
+let cotTipTimer = 0;
+const COT_TIP_DELAY = 120;
+
+function cotTipNode() {
+  if (cotTipEl && document.body.contains(cotTipEl)) return cotTipEl;
+  cotTipEl = document.createElement('div');
+  cotTipEl.className = 'cot-tip';
+  cotTipEl.setAttribute('role', 'tooltip');
+  document.body.appendChild(cotTipEl);
+  return cotTipEl;
+}
+
+function cotTipHide() {
+  clearTimeout(cotTipTimer);
+  cotTipTimer = 0;
+  if (cotTipEl) cotTipEl.classList.remove('is-on');
+}
+
+function cotTipShow(btn) {
+  const text = btn && btn.dataset ? btn.dataset.cotTip : '';
+  if (!text) { cotTipHide(); return; }
+  clearTimeout(cotTipTimer);
+  const el = cotTipNode();
+  el.textContent = text;
+  el.classList.remove('is-below');
+  // 先量尺寸再摆位置：文案长短不一样，宽度不能猜
+  el.style.visibility = 'hidden';
+  el.classList.add('is-on');
+  const b = btn.getBoundingClientRect();
+  const t = el.getBoundingClientRect();
+  const pad = 8;
+  const left = Math.max(pad, Math.min(b.left + b.width / 2 - t.width / 2, window.innerWidth - t.width - pad));
+  const below = b.top - t.height - 8 < pad;
+  const top = below ? b.top + b.height + 8 : b.top - t.height - 8;
+  el.classList.toggle('is-below', below);
+  el.style.left = Math.round(left) + 'px';
+  el.style.top = Math.round(top) + 'px';
+  el.style.setProperty('--tip-arrow', Math.round(b.left + b.width / 2 - left) + 'px');
+  el.style.visibility = '';
+}
+
+// 页面滚动 / 换页时气泡留在原地会指错地方，统一收掉
+window.addEventListener('scroll', cotTipHide, true);
+window.addEventListener('resize', cotTipHide);
+
+// 我的主页卡片下的作者操作行（2026-11-14）：编辑 / 推荐 / 分享 / 固定链接 / 小程序详情页 / 上架·下架。
 // 只在作者主页的作品 tab 渲染（ownerTools 且 w.owned 双保险），首页/榜单的同款卡片不受影响。
 // 上架·下架是一颗按钮：下架走的是详情弹窗同一条 visibility 接口，数据全保留。
+// 2026-12-13 站长：作者页卡片只有 ~180px 宽，六颗带字按钮会折成两三层、看着堆；
+// 改成「单行图标」：一行等宽小方格，图标 + 悬停提示（title/aria-label）说明是什么，不再写字。
+// 固定链接也从详情页挪到这里：点图标弹原来那个买/换地址的窗口，详情页只留「复制链接」。
 function cardOwnerToolsHtml(w) {
   const hid = !!w.hidden;
   // 手机端作品（小程序 / iOS / 安卓）才有「小程序详情页效果」可看：点了直接打开 /mini/:id 体验页；
   // 纯网页 / 桌面形态在浏览器里看不到这个效果，保留出小程序码的老行为
   const fit = workFormFit(w);
   const canPeekMini = !!(fit && fit.family !== 'web');
+  // 固定链接的提示要说出「现在是什么地址」，否则作者不知道自己买过没有
+  const slugTip = slugBtnTitle(w);
   return `<div class="card-own-tools">
-    <button type="button" class="cot-btn is-edit" data-ow-edit title="修改作品信息、图片和链接">${ic('edit', 13)} 编辑</button>
-    <button type="button" class="cot-btn${hid ? ' is-relist' : ' is-quiet'}" data-ow-toggle="${w.id}" data-ow-hidden="${hid ? 1 : 0}" title="${hid ? '重新上架：作品恢复公开，重新进首页/榜单/搜索' : '下架后别人看不到，只有你自己能看；数据保留，随时可重新上架'}">${ic('eye', 13)} ${hid ? '上架' : '下架'}</button>
-    ${w.crypto ? '' : `<button type="button" class="cot-btn is-promo" data-ow-promo title="用灯火把这件作品换到首页、榜单等推荐位">${ic('promo', 13)} 推荐</button>`}
-    ${hid ? '' : `<button type="button" class="cot-btn is-share" data-ow-share="${w.id}" title="生成带二维码的分享图发朋友圈/群里；好友通过分享来访或注册，你能得灯火">${ic('sharecard', 13)} 分享</button>`}
-    <button type="button" class="cot-btn" data-ow-mini="${w.id}" data-ow-title="${escapeHtml(w.title)}"${canPeekMini ? ' data-ow-peek="1"' : ''} title="${canPeekMini ? '打开手机端体验页：亲眼看看小程序里这件作品的详情页长什么样，首屏就有小程序码，扫码直达' : '出一张小程序码，扫码直达小程序里这件作品的详情页'}">${ic('mini', 13)} ${canPeekMini ? '查看小程序详情页效果' : '小程序详情页'}</button>
+    <button type="button" class="cot-btn is-edit" data-ow-edit data-cot-tip="编辑：改信息、图片和链接" aria-label="编辑作品">${ic('edit', 13)}</button>
+    ${w.crypto ? '' : `<button type="button" class="cot-btn is-promo" data-ow-promo data-cot-tip="推荐：花灯火，换到推荐位" aria-label="推荐作品">${ic('promo', 13)}</button>`}
+    ${hid ? '' : `<button type="button" class="cot-btn is-share" data-ow-share="${w.id}" data-cot-tip="分享：生成分享图，好友来看你也得灯火" aria-label="生成分享卡片">${ic('sharecard', 13)}</button>`}
+    <button type="button" class="cot-btn is-slug" data-ow-slug="${w.id}" data-cot-tip="${escapeHtml(slugTip)}" aria-label="买或换固定链接">${ic('link', 13)}</button>
+    <button type="button" class="cot-btn" data-ow-mini="${w.id}" data-ow-title="${escapeHtml(w.title)}"${canPeekMini ? ' data-ow-peek="1"' : ''} data-cot-tip="${canPeekMini ? '看看小程序里的详情页' : '出小程序码，扫码直达'}" aria-label="${canPeekMini ? '查看小程序详情页效果' : '出小程序码'}">${ic('mini', 13)}</button>
+    <button type="button" class="cot-btn${hid ? ' is-relist' : ' is-quiet'}" data-ow-toggle="${w.id}" data-ow-hidden="${hid ? 1 : 0}" data-cot-tip="${hid ? '重新上架，回到首页和榜单' : '下架：别人看不到，数据都留着'}" aria-label="${hid ? '重新上架' : '下架作品'}">${ic('eye', 13)}</button>
   </div>`;
 }
 
@@ -5360,7 +5444,27 @@ function bindCardNode(el) {
       openWorkTipPanelHook(btn.dataset.tipwork);
     });
   });
-  // ---------- 我的主页卡片操作行（编辑 / 上架·下架 / 推荐 / 小程序详情页） ----------
+  // ---------- 我的主页卡片操作行（编辑 / 推荐 / 分享 / 固定链接 / 小程序 / 上架·下架） ----------
+  // 悬停气泡（2026-12-13）：只给真能 hover 的设备挂；触屏没有悬停，靠 aria-label 和长按。
+  // 120ms 就露（见 COT_TIP_DELAY），键盘 Tab 进来也露一颗，移开 / 点下去 / 滚走都收掉。
+  if (!window.matchMedia || window.matchMedia('(hover: hover)').matches) {
+    el.querySelectorAll('.cot-btn[data-cot-tip]').forEach(btn => {
+      btn.addEventListener('pointerenter', () => {
+        clearTimeout(cotTipTimer);
+        cotTipTimer = setTimeout(() => cotTipShow(btn), COT_TIP_DELAY);
+      });
+      btn.addEventListener('pointerleave', cotTipHide);
+      btn.addEventListener('pointercancel', cotTipHide);
+      btn.addEventListener('click', cotTipHide);
+      // 只有键盘 Tab 过来才立刻露（:focus-visible）；鼠标点出来的 focus 会跟 click 抢时序，容易闪一下
+      btn.addEventListener('focus', () => {
+        let kb = true;
+        try { kb = btn.matches(':focus-visible'); } catch { kb = true; }
+        if (kb) cotTipShow(btn);
+      });
+      btn.addEventListener('blur', cotTipHide);
+    });
+  }
   // 编辑：拉一份完整作品数据再交给编辑器（和详情弹窗「编辑作品」同一套链路）
   el.querySelectorAll('[data-ow-edit]').forEach(btn => {
     btn.addEventListener('click', async e => {
@@ -5419,6 +5523,18 @@ function bindCardNode(el) {
       e.stopPropagation();
       e.preventDefault();
       shareWorkDirect(btn.dataset.owShare);
+    });
+  });
+  // 固定链接（2026-12-13）：从详情页右栏搬过来，弹的是同一个窗口（查重 / 报价 / 候选词都在里面）。
+  // 传的是列表缓存的整条 publicWork：买完 submitWorkSlug 会回写 w.slug，再点开的提示才是新地址。
+  el.querySelectorAll('[data-ow-slug]').forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      e.preventDefault();
+      const id = btn.dataset.owSlug;
+      const cached = authorTabState.works.find(x => String(x.id) === String(id));
+      if (!cached) { showToast('作品数据还没加载好，刷新一下再试', undefined, 'err'); return; }
+      openWorkSlugModal(cached);
     });
   });
   // 小程序详情页按钮（2026-11-14 改版）：
@@ -6952,13 +7068,14 @@ function mountListPromo() {
   wrap.innerHTML = promoCardHtml(ad);
   wirePromoClick(wrap.firstElementChild);
   const first = gallery.querySelector('.card, .work-row');
-  // 2026-12-10：首页 gallery 首位常驻一格 AdSense 广告卡（.ad-cell），列表重绘时它原地不动。
-  // 自荐卡要插到它前面，顺序才是「自荐 → 广告 → 作品」；挪 wrap 是新建的 div，不碰广告节点。
+  // 2026-12-13 站长：原来顺序是「自荐 → 广告 → 作品」，看完一张作品模样的自荐卡紧接着一块
+  // 谷歌广告，观感很跳。改成自荐排到广告后面：「广告 → 自荐 → 作品」，广告单独打头，
+  // 自荐跟后面的作品连成一片。广告 <ins> 一秒都不能挪（挪了就重载、填不满），只把新建的 wrap 插到它后面。
   // 置顶作品优先的老规矩不动：真有置顶时仍排在它后面（那一位站长手动顶的，比自荐位硬）。
   const adCell = gallery.firstElementChild && gallery.firstElementChild.classList.contains('ad-cell')
     ? gallery.firstElementChild : null;
   if (first && first.querySelector('.pin-badge') && first.nextSibling) gallery.insertBefore(wrap, first.nextSibling);
-  else if (adCell) gallery.insertBefore(wrap, adCell);
+  else if (adCell) gallery.insertBefore(wrap, adCell.nextSibling);   // nextSibling 为 null 时等同 appendChild，空列表也对
   else if (first) gallery.insertBefore(wrap, first);
   else gallery.appendChild(wrap);
   observeAds(wrap);   // 真正曝光埋点：卡滚进视野才算一次，同一次浏览只报一次
@@ -7000,7 +7117,11 @@ function mountWanderPromo() {
   const node = wrap.firstElementChild;
   if (!node) return;
   wireWanderPromo(node, a);   // 去 data-id、接点击/曝光、记一次看过
-  g.insertBefore(wrap, g.firstChild);
+  // 2026-12-13 站长：跟普通列表同一口径，自荐卡插到首页广告格（.ad-cell）后面；
+  // 广告没拿到创意时 CSS 的 order:99 会把它压到队尾，这张卡照样是视觉第一张，首排不留空洞。
+  const adCell = g.firstElementChild && g.firstElementChild.classList.contains('ad-cell')
+    ? g.firstElementChild : null;
+  g.insertBefore(wrap, adCell ? adCell.nextSibling : g.firstChild);
 }
 
 // 随便逛逛：首屏之外的批次里随机插几张「作者灯火自荐位」卡（= 推荐，绝非后台广告）。
@@ -15876,7 +15997,7 @@ const RANK_PERIODS = [
 // 带「榜」字时多出字宽，最后一个「访客」被挤出屏幕、整行要横滑，行高也被撑起来。
 // hint 是选这个维度后显示在胶囊下方的计分说明（与小程序榜单页同款文案）
 const RANK_BYS = [
-  { value: 'hot', label: '综合', hint: '获赞×5 ＋ 收藏×8 ＋ 评论×3 ＋ 官网点击×6（仅日榜 / 7日飙升 / 30日飙升 / 近7日榜 / 近30日榜计入，按人去重、多形态合并） ＋ 访客×2（超 40 人部分按 0.4 折算） ＋ 回访加分（访客按人去重，一个人只算一次；同一人最多再 +2；2026-12-04 起灯火不计分）' },
+  { value: 'hot', label: '综合', hint: '获赞×5 ＋ 收藏×8 ＋ 评论×3 ＋ 跳转人数×6（仅日榜 / 7日飙升 / 30日飙升 / 近7日榜 / 近30日榜计入，按人去重、多形态合并） ＋ 访客×2（超 40 人部分按 0.4 折算） ＋ 回访加分（访客按人去重，一个人只算一次；同一人最多再 +2；2026-12-04 起灯火不计分）' },
   { value: 'likes', label: '点赞', hint: '按点赞数排序，同一人重复点赞只算一次' },
   { value: 'favs', label: '收藏', hint: '按收藏数排序，收藏需要登录账号' },
   { value: 'uv', label: '访客', hint: '按访客人数排序，一个人只算一位；网页 / 小程序 / App 同一套认人规则' }
@@ -16009,7 +16130,8 @@ function rankRowHtml(w, i) {
       <div class="rk-main">
         <div class="rk-title-line">${entry}${live}<span class="rk-title">${escapeHtml(rkName)}</span>${age}${star}${isNew}${boost}</div>
         ${rkIntro ? `<div class="rk-intro">${escapeHtml(rkIntro)}</div>` : ''}
-        <div class="rk-meta-line"><span class="rk-sub">${escapeHtml(w.authorName || '匿名')} · ${escapeHtml(w.type || '')}</span><span class="rk-tags"><span class="rk-tag">${escapeHtml(w.category)}</span>${feat}${rankH5.period === 'all' && w.outClicks ? `<span class="rk-tag rk-tag-clicks" title="官网/作品链接累计被点开 ${w.outClicks} 次（点一次记一次）；总榜综合分不含这一项">官网点击 ${w.outClicks}</span>` : ''}</span></div>
+        <div class="rk-meta-line"><span class="rk-sub">${escapeHtml(w.authorName || '匿名')} · ${escapeHtml(w.type || '')}</span><span class="rk-tags"><span class="rk-tag">${escapeHtml(w.category)}</span>${feat}</span></div>
+        ${rankH5.period === 'all' && w.outClicks ? `<div class="rk-clicks-line"><span class="rk-tag rk-tag-clicks" title="详情页里点「跳转官网 / 源码 / 下载」这类按钮、真的跳出本站去看了，累计 ${w.outClicks} 次：点一次记一次，同一个人点十次就是十次，同一件作品挂了两个链接各算一次。这一项只做展示，不进总榜综合分——小程序不允许跳到站外，小程序作品天生拿不到这一项，算进总分等于给网页作品白送分">↗ 跳转 ${w.outClicks} 次</span></div>` : ''}
       </div>
       <div class="rk-metric">
         <span class="rk-metric-text">${rankMetricText(rankH5.by, w)}</span>
@@ -16221,8 +16343,8 @@ const BY_LEGEND = {
 const PERIOD_SHORT = { day: '日榜', weekhot: '7日飙升榜', monthhot: '30日飙升榜', week: '近7日榜', month: '近30日榜', all: '总榜', peak: '高光榜' };
 const PERIOD_HINT = {
   day: '日榜 · 全站作品按当日新增数据排名，不限上架日，次日 0 点结算出「昨日之星」',
-  weekhot: '7日飙升榜 · 全站作品按近 7 天新增数据排名（含官网点击），不限上架日，老作品也能上榜',
-  monthhot: '30日飙升榜 · 全站作品按近 30 天新增数据排名（含官网点击），不限上架日；样本比 7 日大 4 倍，噪声更小',
+  weekhot: '7日飙升榜 · 全站作品按近 7 天新增数据排名（含跳转），不限上架日，老作品也能上榜',
+  monthhot: '30日飙升榜 · 全站作品按近 30 天新增数据排名（含跳转），不限上架日；样本比 7 日大 4 倍，噪声更小',
   week: '近7日榜 · 只收近 7 天上架的作品（约 118 件），按日均分排，不足 3 天按 3 天算',
   month: '近30日榜 · 只收近 30 天上架的作品（约占全站六成），按日均分排，不足 7 天按 7 天算',
   all: '总榜 · 全部作品（上架 14 天内的新作有排序加成）',
@@ -16231,7 +16353,7 @@ const PERIOD_HINT = {
 // 图例一句话说明跟着「排序 + 周期」走（weekhot 分支仅剩旧链接会用到）
 function byLegend(by, period) {
   if (period === 'day') {
-    if (by === 'hot') return '每日之星分 = 当天获赞×5 + 收藏×8 + 评论×3 + 官网点击×6 + 当天访客×2（超 40 人部分按 0.4 折算）+ 回访加分；全站公开作品按当日新增分排名（不限上架日），次日 0 点结算出「昨日之星」';
+    if (by === 'hot') return '每日之星分 = 当天获赞×5 + 收藏×8 + 评论×3 + 跳转人数×6 + 当天访客×2（超 40 人部分按 0.4 折算）+ 回访加分；全站公开作品按当日新增分排名（不限上架日），次日 0 点结算出「昨日之星」';
     if (by === 'likes') return '日榜按当天新增获赞排序（点赞时间戳自 2026-11-07 起记录，之前的赞不计）';
     if (by === 'favs') return '日榜按当天新增收藏排序';
     if (by === 'pv' || by === 'uv') return '日榜按当天的访问次数 / 访客人数排序，访客按人去重';
@@ -16240,19 +16362,19 @@ function byLegend(by, period) {
   // 所以天数从变量拼，不复制一段「近 7 天」的旧句子改字。
   if (period === 'weekhot' || period === 'monthhot') {
     const ncn = period === 'monthhot' ? '30' : '7';
-    if (by === 'hot') return `飙升分 = 近 ${ncn} 天获赞×5 + 收藏×8 + 评论×3 + 官网点击×6 + 访客×2（超 40 人部分按 0.4 折算）+ 回访加分；官网点击按人去重，同一件作品有多个形态链接时也只算 1 次；全站作品按近 ${ncn} 天新增数据排名，不限上架日`;
+    if (by === 'hot') return `飙升分 = 近 ${ncn} 天获赞×5 + 收藏×8 + 评论×3 + 跳转人数×6 + 访客×2（超 40 人部分按 0.4 折算）+ 回访加分；跳转按人去重，同一件作品有多个形态链接时也只算 1 次；全站作品按近 ${ncn} 天新增数据排名，不限上架日`;
     if (by === 'likes') return `按近 ${ncn} 天新增获赞排序（点赞时间戳自 2026-11-07 起记录，之前的赞不参与）`;
     if (by === 'favs') return `按近 ${ncn} 天新增被收藏数排序`;
     if (by === 'pv' || by === 'uv') return `按近 ${ncn} 天的访问次数 / 访客人数排序，访客按人去重`;
   }
   if (period === 'week') {
-    if (by === 'hot') return '近7日榜 = 首周日均分：综合分 ÷ 在站天数（不足 3 天按 3 天算），只收近 7 天上架的作品。综合分 = 获赞×5 + 收藏×8 + 评论×3 + 官网点击×6 + 访客×2（超 40 人部分按 0.4 折算）';
+    if (by === 'hot') return '近7日榜 = 首周日均分：综合分 ÷ 在站天数（不足 3 天按 3 天算），只收近 7 天上架的作品。综合分 = 获赞×5 + 收藏×8 + 评论×3 + 跳转人数×6 + 访客×2（超 40 人部分按 0.4 折算）';
     if (by === 'likes') return '按作品上架以来的获赞数排序（本榜只收近 7 天上架的作品）';
     if (by === 'favs') return '按作品上架以来的被收藏数排序（本榜只收近 7 天上架的作品）';
     if (by === 'pv' || by === 'uv') return '按作品上架以来的访问次数 / 访客人数排序，访客按人去重';
   }
   if (period === 'month') {
-    if (by === 'hot') return '近30日榜 = 日均分：综合分 ÷ 在站天数（不足 7 天按 7 天算），只收近 30 天上架的作品。综合分 = 获赞×5 + 收藏×8 + 评论×3 + 官网点击×6 + 访客×2（超 40 人部分按 0.4 折算）';
+    if (by === 'hot') return '近30日榜 = 日均分：综合分 ÷ 在站天数（不足 7 天按 7 天算），只收近 30 天上架的作品。综合分 = 获赞×5 + 收藏×8 + 评论×3 + 跳转人数×6 + 访客×2（超 40 人部分按 0.4 折算）';
     if (by === 'likes') return '按作品上架以来的获赞数排序（本榜只收近 30 天上架的作品）';
     if (by === 'favs') return '按作品上架以来的被收藏数排序（本榜只收近 30 天上架的作品）';
     if (by === 'pv' || by === 'uv') return '按作品上架以来的访问次数 / 访客人数排序，访客按人去重';
@@ -16265,7 +16387,7 @@ function byLegend(by, period) {
     if (by === 'uv') return '按最佳窗口内的独立访客数排序，同一人只算 1 个';
   }
   if (period === 'all') {
-    if (by === 'hot') return '综合分 = 获赞×5 + 收藏×8 + 评论×3 + 访客人数×2 + 回访加分（同一人最多再 +2）。总榜排序对上架 14 天内的新作有加成：首 7 天 ×1.3、8–14 天 ×1.15，只影响排序，行上显示的仍是真实综合分；行尾「日均」= 综合分 ÷ 在站天数（不足 7 天按 7 天算），只做参考，不参与排序；行尾「点击」= 官网/作品链接累计跳出次数（点一次记一次），只做展示，不计入综合分';
+    if (by === 'hot') return '综合分 = 获赞×5 + 收藏×8 + 评论×3 + 访客人数×2 + 回访加分（同一人最多再 +2）。总榜排序对上架 14 天内的新作有加成：首 7 天 ×1.3、8–14 天 ×1.15，只影响排序，行上显示的仍是真实综合分；行尾「日均」= 综合分 ÷ 在站天数（不足 7 天按 7 天算），只做参考，不参与排序；行尾「跳转」= 有人点详情页那颗「跳转官网 / 源码 / 下载」按钮、真的跳出去看了多少次（点一次记一次，同一人点十次也算十次），只做展示、不计入综合分——小程序不能跳到站外，小程序作品天生拿不到这一项，算进总分会给网页作品白送分';
     return BY_LEGEND[by] || BY_LEGEND.hot;
   }
   return BY_LEGEND[by] || BY_LEGEND.hot;
@@ -16415,7 +16537,7 @@ async function loadRank(period, by, limit, type, cat) {
     if (seq !== rankReqSeq) return;   // 期间又切了榜，这次的结果已经过期
     const cur = rankState.by;
     // 综合分 tooltip 跟着周期走（2026-12-12）：日榜 / 飙升榜 / 近7日 / 近30日的分数里含
-    // 官网点击×6；总榜是历史累计、高光榜是逐窗口回放，都没法把点击塞进过去的日子，不含这一项。
+    // 跳转人数×6；总榜是历史累计、高光榜是逐窗口回放，都没法把点击塞进过去的日子，不含这一项。
     // 近7日 / 近30日两榜还要说清「日均」的分母下限，不然用户看到小分数会以为算错。
     const clickInScore = ['day', 'weekhot', 'monthhot', 'week', 'month'].includes(rankState.period);
     const avgClause = rankState.period === 'week'
@@ -16439,6 +16561,16 @@ async function loadRank(period, by, limit, type, cat) {
       const ageTxt = workAgeText(w);
       // 2026-12-09：今日领先与今日上新统一缀在标题后，所有行的标题左边缘对齐
       const starTag = w.isStar && rankState.period === 'day' ? '<span class="rk-star-tag is-tail">今日领先</span>' : '';
+      // 跳转（2026-12-13 站长定，行尾改汉字）：两套数用单位分开，不混着说。
+      //   总榜 → 「N 次」＝累计跳出次数，点一次记一次，纯展示不进分（原因见 title：小程序跳不出去，算分不公平）；
+      //   计分榜 → 「N 人」＝同一人一个窗口只算 1 个、多形态合并，综合分里那一项就是 N×6，行上的数能对得上分数。
+      const clkSpan = rankState.period === 'all'
+        ? (w.outClicks ? `<span class="rank-outclicks" title="详情页里点「跳转官网 / 源码 / 下载」这类按钮、真的跳出本站去看了，累计 ${w.outClicks} 次：点一次记一次，同一个人点十次就是十次，同一件作品挂了两个链接各算一次。这一项只做展示，不进总榜综合分——小程序不允许跳到站外，小程序作品天生拿不到这一项，算进总分等于给网页作品白送分；总榜又是上架以来的累计分，也补不上过去日子的点击。想看得分怎么算，看日榜 / 飙升榜行上的「跳转 N 人」">↗ 跳转 ${w.outClicks} 次</span>` : '')
+        : (w.outClickUv ? `<span class="rank-outclicks" title="本周期有 ${w.outClickUv} 个人点开过这件作品的「跳转官网 / 源码 / 下载」按钮、真的跳出本站去看了：一个人只算 1 个，同一件作品的多个形态链接合并算 1 个。综合分里这一项就是 ${w.outClickUv}×6 = ${w.outClickUv * 6} 分${rankState.period === 'week' || rankState.period === 'month' ? '（本榜显示的是它除以在站天数之后的日均）' : ''}">↗ 跳转 ${w.outClickUv} 人</span>` : '');
+      // 综合分那一格的标签跟着周期走（2026-12-13 改汉字后才需要）：以前只有一个 ⚡ 图标，
+      // 数字是什么分全靠图例解释；现在写成汉字，就得跟小程序一样说实话——
+      // 近7日 / 近30日行上是「日均」，日榜是「今日」，飙升榜是「飙升」，高光是「高光」，总榜才是「综合」。
+      const hotLabel = ({ all: '综合', day: '今日', weekhot: '飙升', monthhot: '飙升', week: '日均', month: '日均', peak: '高光' })[rankState.period] || '综合';
       return `
       <div class="rank-item" data-id="${w.id}">
         <div class="rank-no rank-no-${w.rank <= 3 ? w.rank : 'n'}">${w.rank}</div>
@@ -16449,13 +16581,13 @@ async function loadRank(period, by, limit, type, cat) {
           <div class="rank-meta">${rankTypeMeta(w)} · ${escapeHtml(aname(w))} · ${escapeHtml(rankCatsText(w))}${rankState.period === 'peak' && w.peakFrom ? ` · <span title="这件作品最亮的 7 天">高光 ${peakRangeTxt(w.peakFrom, w.peakTo)} · ${w.peakDays} 天</span>` : ''}${rankState.period === 'all' && cur === 'hot' && w.avgScore != null ? ` · <span class="rank-avg" title="日均 = 累计分 ÷ 在站天数（不足 7 天按 7 天算）；总榜仍按累计分排序，这一项只做参考">日均 ${w.avgScore}</span>` : ''}</div>
         </div>
         <div class="rank-score">
-          <span class="${cur === 'likes' ? 'on' : ''}" title="获赞数">${ic('heart')} ${w.likes || 0}</span>
-          <span class="${cur === 'favs' ? 'on' : ''}" title="被收藏数">${ic('star')} ${w.favs || 0}</span>
-          ${w.commentCount ? `<span title="评论与提问数">${ic('chat')} ${w.commentCount}</span>` : ''}
-          ${rankState.period === 'all' && w.outClicks ? `<span class="rank-outclicks" title="官网/作品链接累计被点开 ${w.outClicks} 次：点一次记一次，同一人多次点击也累加。总榜综合分不含这一项，它只在日榜 / 飙升榜里按「人数×6」计分">${ic('arrowout')} ${w.outClicks}</span>` : ''}
-          ${cur === 'hot' ? `<span class="on" title="综合分 = 获赞×5 + 收藏×8 + 评论×3${clickInScore ? ' + 官网点击×6（按人去重，多形态合并到作品）' : ''} + 访客人数×2（超 40 人部分按 0.4 折算）${avgClause}，另有回访加分（打开次数×0.1＋回访天数×0.1，同一人各最多 10 次 / 10 天，最多再 +2 分）；访客按人去重——登录按账号、小程序按设备、网页和 App 按本机标识，一个人只算 1 个，反复刷新不加分，系数 2 是各项最低的（点开看一眼比点赞、收藏轻得多）；同一身份只能赞一次，匿名评论不计分">${ic('bolt')} ${w.hotScore || 0}</span>` : ''}
-          <span class="${cur === 'pv' ? 'on' : ''}" title="访问次数：本周期详情页被打开的次数，同一个人反复打开也会累加（排序依据）">${ic('bars')} ${w.pv || 0}</span>
-          <span class="${cur === 'uv' ? 'on' : ''}" title="访问人数：本周期有多少人打开过这件作品的详情页，同一个人只算 1 个（排序依据）">${ic('person')} ${w.uv || 0}</span>
+          ${cur === 'hot' ? `<span class="on rank-hot" title="综合分 = 获赞×5 + 收藏×8 + 评论×3${clickInScore ? ' + 跳转人数×6（按人去重，多形态合并到作品）' : ''} + 访客人数×2（超 40 人部分按 0.4 折算）${avgClause}，另有回访加分（打开次数×0.1＋回访天数×0.1，同一人各最多 10 次 / 10 天，最多再 +2 分）；访客按人去重——登录按账号、小程序按设备、网页和 App 按本机标识，一个人只算 1 个，反复刷新不加分，系数 2 是各项最低的（点开看一眼比点赞、收藏轻得多）；同一身份只能赞一次，匿名评论不计分">${hotLabel} ${w.hotScore || 0}</span>` : ''}
+          <span class="${cur === 'likes' ? 'on' : ''}" title="获赞数：被点赞的次数，同一身份对同一件作品只计 1 次，作者给自己点赞不计">赞 ${w.likes || 0}</span>
+          <span class="${cur === 'favs' ? 'on' : ''}" title="被收藏数：收藏需要登录账号">藏 ${w.favs || 0}</span>
+          ${w.commentCount ? `<span title="评论与提问数：只数登录用户发的评论，匿名评论和作者自评不计">评 ${w.commentCount}</span>` : ''}
+          ${clkSpan}
+          <span class="${cur === 'pv' ? 'on' : ''}" title="浏览次数：本周期详情页被打开的次数，同一个人反复打开也会累加（只做展示，不进综合分）">浏览 ${w.pv || 0} 次</span>
+          <span class="${cur === 'uv' ? 'on' : ''}" title="访客人数：本周期有多少人打开过这件作品的详情页，同一个人只算 1 个（综合分里的访客就是它 ×2）">访客 ${w.uv || 0} 人</span>
         </div>
         <div class="rank-score-m" title="${escapeHtml(byLegend(cur, rankState.period))}"><span>${scoreLabel}</span><b>${scoreOf(w)}</b></div>
         <button class="rank-share" data-share-work="${w.id}" title="分享：生成带二维码的分享图，发朋友圈/小红书都行">${ic('sharecard')}<span>分享</span></button>
@@ -18184,8 +18316,8 @@ async function openWork(id, push = true, opts = {}) {
     const ownerSep = ownerBar.querySelector('.owner-bar-sep');
     if (ownerSep) ownerSep.style.display = siteEdit ? 'none' : '';
     paintSchedTip(w);   // 定时发布提示：右栏顶部，仅作者本人 + 未到点的定时作品
-    // 固定链接（2026-12-10）：作者本人 / 站长出那张买地址的卡；访客只保留左栏「复制链接」
-    paintWorkSlug(w, canManage || siteEdit);
+    // 复制链接（2026-12-10 加，2026-12-13 站长把收费卡挪去「我的主页」后只剩这一颗）
+    paintWorkSlug(w);
     $('blockWork').style.display = (!canManage && !siteEdit && state.user) ? 'inline-block' : 'none';
     // 竖排胶囊列的「屏蔽」（2026-11-19）：亮出条件和底部那颗完全一致（别人的作品 + 已登录），
     // 旧缓存 HTML 里可能没有这颗按钮，缺失就跳过，别让 TypeError 把 openWork 后面的渲染带崩
@@ -18608,27 +18740,12 @@ async function copyWorkAbsUrl(w, okMsg) {
   }
 }
 
-// 右栏卡片 + 左栏复制按钮：openWork 每次渲染都调一次，内容跟着 currentWork 走
-function paintWorkSlug(w, canEdit) {
+// 左栏复制按钮：openWork 每次渲染都调一次，复制的是 currentWork 的干净地址
+// 2026-12-13 站长：右栏那张「买固定链接」的卡从详情页下掉，入口搬到「我的主页」作品卡操作行；
+// 详情页只留左栏「复制链接」，别人的作品页不出现任何收费/管理入口。
+function paintWorkSlug(w) {
   const fixBtn = $('copyFixLink');
   if (fixBtn) fixBtn.onclick = () => copyWorkAbsUrl(w);
-
-  const card = $('slugCard');
-  if (!card) return;
-  // 站长也照价（2026-12-11 站长要求）：adminEdit 只决定这张卡给不给看，不决定价格。
-  // 真价以接口为准，这里只给个预告；站长要能跟普通作者一样看到价格、走通扣费流程。
-  card.style.display = canEdit ? 'block' : 'none';
-  if (!canEdit) return;
-  const has = !!w.slug;
-  $('slugCardNow').textContent = location.host + workPath(w);
-  $('slugCardNow').title = location.origin + workPath(w);   // 卡片里会被省略号截断，悬停看全
-  $('slugCardPrice').textContent = has ? '换地址按长度计价' : '7 位起 200 盏，越短越贵';
-  $('slugCardTip').textContent = has
-    ? '老地址会自动 301 到这里，印出去的名片、二维码照旧能用。'
-    : '现在这串地址是随机生成的，念着拗口、记着费劲。起个有意义、好记的词（作品名、产品名都行），发出去别人一眼就知道是什么。';
-  $('slugCardBuy').innerHTML = `<i class="ico b-ico">${ic('edit')}</i> ${has ? '换个更好记的' : '买个固定链接'}`;
-  $('slugCardCopy').onclick = () => copyWorkAbsUrl(w, '固定链接已复制');
-  $('slugCardBuy').onclick = () => openWorkSlugModal(w);
 }
 
 function openWorkSlugModal(w) {
@@ -18747,9 +18864,17 @@ async function submitWorkSlug(w) {
     if (state.currentWork && state.currentWork.id === w.id) state.currentWork.slug = w.slug;
     if (state.user && d.points != null) state.user.points = d.points;
     hideModal($('workSlugModal'));
-    // 换地址是「同一页换门牌号」：用 replaceState，别在历史里留一条「按返回回到旧地址」的坑
-    history.replaceState(history.state, '', zmUrl(workPath(w)));
-    paintWorkSlug(w, w.owned || w.adminEdit === true);
+    // 换地址是「同一页换门牌号」：用 replaceState，别在历史里留一条「按返回回到旧地址」的坑。
+    // 2026-12-13：入口搬到「我的主页」后，只有真的站在作品详情页（body.on-work）才换地址栏，
+    // 否则会把作者从主页的 /author/xxx 拽到 /w/<slug>，页面内容却是主页。
+    if (document.body.classList.contains('on-work')) {
+      history.replaceState(history.state, '', zmUrl(workPath(w)));
+    }
+    paintWorkSlug(w);
+    // 从「我的主页」打开的情况：卡片按钮的气泡文案里写着旧地址，就地把 data-cot-tip 换成新的，
+    // 不用等整页重绘（卡片持有的是列表缓存里同一个对象，下次重绘也带新地址）。
+    const slugBtn = document.querySelector(`#authorGallery .card[data-id="${w.id}"] [data-ow-slug]`);
+    if (slugBtn && typeof slugBtnTitle === 'function') slugBtn.dataset.cotTip = slugBtnTitle(w);
     showToast(`固定链接已生效：${location.host}${workPath(w)}`, 6000, 'ok');
   } catch {
     setWorkSlugMsg('网络异常，稍后再试', 'err');

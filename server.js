@@ -2805,7 +2805,7 @@ function seedChronicleGuestOnce() {
 // 这样版式可控，不会因为运营乱挂把页面撑坏。key 必须和 index.html 里的 data-ad-slot 一致。
 // platform 字段只是给后台展示用的标记（web = 网页端，mini = 小程序端），后端逻辑不区分。
 const AD_SLOTS = [
-  { key: 'home-top', name: '首页顶部横幅', where: '首页筛选条下方、作品列表头上方', size: '建议 1400 × 280' },
+  { key: 'home-top', name: '首页顶部横幅', where: '首页首屏，作品数据条（627 件作品那条）正上方', size: '建议 1400 × 280' },
   { key: 'list-first', name: '首页第一格', where: '首页作品列表第一张卡（置顶作品之后）', size: '卡位 · 用作品封面' },
   // 首屏叠层卡（2026-11-26）：桌面首屏右列那叠作品卡，付费自荐位和免费内容共用同一个展示位。
   // 与 list-first 分开——那边是信息流第一格，这里是首屏右列的叠层轮播，视觉和口径都不一样。
@@ -15439,7 +15439,7 @@ function outClickKindTotals() {
     const key = r.workId + '\u0000' + r.k;
     totals[key] = (totals[key] || 0) + 1;
     // 2026-12-12：同一趟遍历顺手按作品归一份「入口 → 真实跳出次数」。
-    // 详情页靠它按页面上真实存在的按钮逐个列数，不再拿一颗按钮算成「访问 + 跳转官网」两个数。
+    // 详情页靠它按页面上真实存在的按钮逐个列数，不再拿一颗按钮算成「访问 + 跳转」两个数。
     const m = byWork[r.workId] || (byWork[r.workId] = {});
     m[r.k] = (m[r.k] || 0) + 1;
   }
@@ -23787,6 +23787,8 @@ app.get('/api/rank', (req, res) => {
       .map((r, i) => ({
         ...publicWork(r.w, user), rank: i + 1, day,
         hotScore: r.s, likes: r.likes, favs: r.favs, cmts: r.cmts, uv: r.uv, pv: r.pv,
+        // 2026-12-13 站长定：计分榜行上直接显示「跳转 N 人」，就是分数里 ×6 的那个 N（当天按人去重）
+        outClickUv: r.clicks,
         isStar: i === 0 && r.s > 0,
         isNew: dateKey(new Date(r.w.createdAt)) === today
       }));
@@ -23877,8 +23879,16 @@ app.get('/api/rank', (req, res) => {
   }
   // 勋章登记：只有「综合榜 + 没加形态/分类筛选」时，第一名才是那一榜的第一名（切到点赞榜不算）
   if (!filtered && by === 'hot') recordChampion(period, sorted);
-  // 总榜行尾「官网点击」：累计跳出次数，纯展示（综合分不含），只给总榜下发，别让别的榜多出一份对不上的数
+  // 总榜行尾「官网/作品链接」：累计跳出次数，纯展示（综合分不含），只给总榜下发，别让别的榜多出一份对不上的数
   const clickTotalsAll = period === 'all' ? outClickRawTotals() : null;
+  // 计分榜行尾「跳转 N 人」（2026-12-13 站长定）：N 必须就是分数里 ×6 的那个数，作者才能自己对上账。
+  // 三处数据源跟计分完全一致：飙升榜用窗口聚合（outClickAgg，按天数分槽缓存）、
+  // 近7日/近30日榜用累计去重表（outClickTotals，跟索引版本走）、高光榜不计分所以没有。
+  // 表只取一次、循环里只查表——不能在 map 里调 outClickAgg，那是 12-11 CPU 100% 的形状。
+  const clickUvMap = isHotWin
+    ? outClickAgg(hotWinDays)
+    : (period === 'week' || period === 'month') ? outClickTotals() : null;
+  const clickUvOf = clickUvMap ? (w => clickUvMap[w.id] || 0) : null;
   const list = sorted.slice(0, limit)
     .map((w, i) => {
       const best = isPeak ? bestOf(w) : null;
@@ -23896,7 +23906,9 @@ app.get('/api/rank', (req, res) => {
       }
       return {
         ...publicWork(w, user), rank: i + 1, pv: m.pv, uv: m.uv,
-        ...(period === 'all' ? { outClicks: (clickTotalsAll && clickTotalsAll[w.id]) || 0 } : {}),
+        ...(period === 'all'
+          ? { outClicks: (clickTotalsAll && clickTotalsAll[w.id]) || 0 }
+          : (clickUvOf ? { outClickUv: clickUvOf(w) } : {})),
         // 新作7日/30日榜综合维度：行上显示日均（排序依据就是它），保留一位小数；其余周期/维度仍是原值。
         hotScore: isHotWin ? hotOf(w)
           : (period === 'week' && by === 'hot' ? Math.round(weekDaily(w) * 10) / 10
@@ -25863,7 +25875,7 @@ app.get('/api/works/:id', (req, res) => {
   };
   out.siteOutClicks = outClickKindTotals()[w.id + '\u0000site'] || 0;
   // 按入口的真实跳出次数（2026-12-12 站长口径）：前端只按「页面上真实出现的按钮」逐个列数，
-  // 右边没有的入口不会出现在数据行里——一颗按钮只给一个数，不再出现「访问 14 次 + 跳转官网 1 次」这种读不明白的组合。
+  // 右边没有的入口不会出现在数据行里——一颗按钮只给一个数，不再出现「访问 14 次 + 跳转 1 次」这种读不明白的组合。
   out.outClicksByKind = outClickKindsOfWork(w.id);
   // 分享引流：作者分享这件作品后带来的有效访问，未认领作品没有作者账本，按 0 处理。
   out.shareVisits = w.userId ? ((((shareData.users[w.userId] || {}).works || {})[w.id]) || 0) : 0;

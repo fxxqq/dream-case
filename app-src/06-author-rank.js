@@ -2204,7 +2204,7 @@ const RANK_PERIODS = [
 // 带「榜」字时多出字宽，最后一个「访客」被挤出屏幕、整行要横滑，行高也被撑起来。
 // hint 是选这个维度后显示在胶囊下方的计分说明（与小程序榜单页同款文案）
 const RANK_BYS = [
-  { value: 'hot', label: '综合', hint: '获赞×5 ＋ 收藏×8 ＋ 评论×3 ＋ 官网点击×6（仅日榜 / 7日飙升 / 30日飙升 / 近7日榜 / 近30日榜计入，按人去重、多形态合并） ＋ 访客×2（超 40 人部分按 0.4 折算） ＋ 回访加分（访客按人去重，一个人只算一次；同一人最多再 +2；2026-12-04 起灯火不计分）' },
+  { value: 'hot', label: '综合', hint: '获赞×5 ＋ 收藏×8 ＋ 评论×3 ＋ 跳转人数×6（仅日榜 / 7日飙升 / 30日飙升 / 近7日榜 / 近30日榜计入，按人去重、多形态合并） ＋ 访客×2（超 40 人部分按 0.4 折算） ＋ 回访加分（访客按人去重，一个人只算一次；同一人最多再 +2；2026-12-04 起灯火不计分）' },
   { value: 'likes', label: '点赞', hint: '按点赞数排序，同一人重复点赞只算一次' },
   { value: 'favs', label: '收藏', hint: '按收藏数排序，收藏需要登录账号' },
   { value: 'uv', label: '访客', hint: '按访客人数排序，一个人只算一位；网页 / 小程序 / App 同一套认人规则' }
@@ -2337,7 +2337,8 @@ function rankRowHtml(w, i) {
       <div class="rk-main">
         <div class="rk-title-line">${entry}${live}<span class="rk-title">${escapeHtml(rkName)}</span>${age}${star}${isNew}${boost}</div>
         ${rkIntro ? `<div class="rk-intro">${escapeHtml(rkIntro)}</div>` : ''}
-        <div class="rk-meta-line"><span class="rk-sub">${escapeHtml(w.authorName || '匿名')} · ${escapeHtml(w.type || '')}</span><span class="rk-tags"><span class="rk-tag">${escapeHtml(w.category)}</span>${feat}${rankH5.period === 'all' && w.outClicks ? `<span class="rk-tag rk-tag-clicks" title="官网/作品链接累计被点开 ${w.outClicks} 次（点一次记一次）；总榜综合分不含这一项">官网点击 ${w.outClicks}</span>` : ''}</span></div>
+        <div class="rk-meta-line"><span class="rk-sub">${escapeHtml(w.authorName || '匿名')} · ${escapeHtml(w.type || '')}</span><span class="rk-tags"><span class="rk-tag">${escapeHtml(w.category)}</span>${feat}</span></div>
+        ${rankH5.period === 'all' && w.outClicks ? `<div class="rk-clicks-line"><span class="rk-tag rk-tag-clicks" title="详情页里点「跳转官网 / 源码 / 下载」这类按钮、真的跳出本站去看了，累计 ${w.outClicks} 次：点一次记一次，同一个人点十次就是十次，同一件作品挂了两个链接各算一次。这一项只做展示，不进总榜综合分——小程序不允许跳到站外，小程序作品天生拿不到这一项，算进总分等于给网页作品白送分">↗ 跳转 ${w.outClicks} 次</span></div>` : ''}
       </div>
       <div class="rk-metric">
         <span class="rk-metric-text">${rankMetricText(rankH5.by, w)}</span>
@@ -2549,8 +2550,8 @@ const BY_LEGEND = {
 const PERIOD_SHORT = { day: '日榜', weekhot: '7日飙升榜', monthhot: '30日飙升榜', week: '近7日榜', month: '近30日榜', all: '总榜', peak: '高光榜' };
 const PERIOD_HINT = {
   day: '日榜 · 全站作品按当日新增数据排名，不限上架日，次日 0 点结算出「昨日之星」',
-  weekhot: '7日飙升榜 · 全站作品按近 7 天新增数据排名（含官网点击），不限上架日，老作品也能上榜',
-  monthhot: '30日飙升榜 · 全站作品按近 30 天新增数据排名（含官网点击），不限上架日；样本比 7 日大 4 倍，噪声更小',
+  weekhot: '7日飙升榜 · 全站作品按近 7 天新增数据排名（含跳转），不限上架日，老作品也能上榜',
+  monthhot: '30日飙升榜 · 全站作品按近 30 天新增数据排名（含跳转），不限上架日；样本比 7 日大 4 倍，噪声更小',
   week: '近7日榜 · 只收近 7 天上架的作品（约 118 件），按日均分排，不足 3 天按 3 天算',
   month: '近30日榜 · 只收近 30 天上架的作品（约占全站六成），按日均分排，不足 7 天按 7 天算',
   all: '总榜 · 全部作品（上架 14 天内的新作有排序加成）',
@@ -2559,7 +2560,7 @@ const PERIOD_HINT = {
 // 图例一句话说明跟着「排序 + 周期」走（weekhot 分支仅剩旧链接会用到）
 function byLegend(by, period) {
   if (period === 'day') {
-    if (by === 'hot') return '每日之星分 = 当天获赞×5 + 收藏×8 + 评论×3 + 官网点击×6 + 当天访客×2（超 40 人部分按 0.4 折算）+ 回访加分；全站公开作品按当日新增分排名（不限上架日），次日 0 点结算出「昨日之星」';
+    if (by === 'hot') return '每日之星分 = 当天获赞×5 + 收藏×8 + 评论×3 + 跳转人数×6 + 当天访客×2（超 40 人部分按 0.4 折算）+ 回访加分；全站公开作品按当日新增分排名（不限上架日），次日 0 点结算出「昨日之星」';
     if (by === 'likes') return '日榜按当天新增获赞排序（点赞时间戳自 2026-11-07 起记录，之前的赞不计）';
     if (by === 'favs') return '日榜按当天新增收藏排序';
     if (by === 'pv' || by === 'uv') return '日榜按当天的访问次数 / 访客人数排序，访客按人去重';
@@ -2568,19 +2569,19 @@ function byLegend(by, period) {
   // 所以天数从变量拼，不复制一段「近 7 天」的旧句子改字。
   if (period === 'weekhot' || period === 'monthhot') {
     const ncn = period === 'monthhot' ? '30' : '7';
-    if (by === 'hot') return `飙升分 = 近 ${ncn} 天获赞×5 + 收藏×8 + 评论×3 + 官网点击×6 + 访客×2（超 40 人部分按 0.4 折算）+ 回访加分；官网点击按人去重，同一件作品有多个形态链接时也只算 1 次；全站作品按近 ${ncn} 天新增数据排名，不限上架日`;
+    if (by === 'hot') return `飙升分 = 近 ${ncn} 天获赞×5 + 收藏×8 + 评论×3 + 跳转人数×6 + 访客×2（超 40 人部分按 0.4 折算）+ 回访加分；跳转按人去重，同一件作品有多个形态链接时也只算 1 次；全站作品按近 ${ncn} 天新增数据排名，不限上架日`;
     if (by === 'likes') return `按近 ${ncn} 天新增获赞排序（点赞时间戳自 2026-11-07 起记录，之前的赞不参与）`;
     if (by === 'favs') return `按近 ${ncn} 天新增被收藏数排序`;
     if (by === 'pv' || by === 'uv') return `按近 ${ncn} 天的访问次数 / 访客人数排序，访客按人去重`;
   }
   if (period === 'week') {
-    if (by === 'hot') return '近7日榜 = 首周日均分：综合分 ÷ 在站天数（不足 3 天按 3 天算），只收近 7 天上架的作品。综合分 = 获赞×5 + 收藏×8 + 评论×3 + 官网点击×6 + 访客×2（超 40 人部分按 0.4 折算）';
+    if (by === 'hot') return '近7日榜 = 首周日均分：综合分 ÷ 在站天数（不足 3 天按 3 天算），只收近 7 天上架的作品。综合分 = 获赞×5 + 收藏×8 + 评论×3 + 跳转人数×6 + 访客×2（超 40 人部分按 0.4 折算）';
     if (by === 'likes') return '按作品上架以来的获赞数排序（本榜只收近 7 天上架的作品）';
     if (by === 'favs') return '按作品上架以来的被收藏数排序（本榜只收近 7 天上架的作品）';
     if (by === 'pv' || by === 'uv') return '按作品上架以来的访问次数 / 访客人数排序，访客按人去重';
   }
   if (period === 'month') {
-    if (by === 'hot') return '近30日榜 = 日均分：综合分 ÷ 在站天数（不足 7 天按 7 天算），只收近 30 天上架的作品。综合分 = 获赞×5 + 收藏×8 + 评论×3 + 官网点击×6 + 访客×2（超 40 人部分按 0.4 折算）';
+    if (by === 'hot') return '近30日榜 = 日均分：综合分 ÷ 在站天数（不足 7 天按 7 天算），只收近 30 天上架的作品。综合分 = 获赞×5 + 收藏×8 + 评论×3 + 跳转人数×6 + 访客×2（超 40 人部分按 0.4 折算）';
     if (by === 'likes') return '按作品上架以来的获赞数排序（本榜只收近 30 天上架的作品）';
     if (by === 'favs') return '按作品上架以来的被收藏数排序（本榜只收近 30 天上架的作品）';
     if (by === 'pv' || by === 'uv') return '按作品上架以来的访问次数 / 访客人数排序，访客按人去重';
@@ -2593,7 +2594,7 @@ function byLegend(by, period) {
     if (by === 'uv') return '按最佳窗口内的独立访客数排序，同一人只算 1 个';
   }
   if (period === 'all') {
-    if (by === 'hot') return '综合分 = 获赞×5 + 收藏×8 + 评论×3 + 访客人数×2 + 回访加分（同一人最多再 +2）。总榜排序对上架 14 天内的新作有加成：首 7 天 ×1.3、8–14 天 ×1.15，只影响排序，行上显示的仍是真实综合分；行尾「日均」= 综合分 ÷ 在站天数（不足 7 天按 7 天算），只做参考，不参与排序；行尾「点击」= 官网/作品链接累计跳出次数（点一次记一次），只做展示，不计入综合分';
+    if (by === 'hot') return '综合分 = 获赞×5 + 收藏×8 + 评论×3 + 访客人数×2 + 回访加分（同一人最多再 +2）。总榜排序对上架 14 天内的新作有加成：首 7 天 ×1.3、8–14 天 ×1.15，只影响排序，行上显示的仍是真实综合分；行尾「日均」= 综合分 ÷ 在站天数（不足 7 天按 7 天算），只做参考，不参与排序；行尾「跳转」= 有人点详情页那颗「跳转官网 / 源码 / 下载」按钮、真的跳出去看了多少次（点一次记一次，同一人点十次也算十次），只做展示、不计入综合分——小程序不能跳到站外，小程序作品天生拿不到这一项，算进总分会给网页作品白送分';
     return BY_LEGEND[by] || BY_LEGEND.hot;
   }
   return BY_LEGEND[by] || BY_LEGEND.hot;
@@ -2743,7 +2744,7 @@ async function loadRank(period, by, limit, type, cat) {
     if (seq !== rankReqSeq) return;   // 期间又切了榜，这次的结果已经过期
     const cur = rankState.by;
     // 综合分 tooltip 跟着周期走（2026-12-12）：日榜 / 飙升榜 / 近7日 / 近30日的分数里含
-    // 官网点击×6；总榜是历史累计、高光榜是逐窗口回放，都没法把点击塞进过去的日子，不含这一项。
+    // 跳转人数×6；总榜是历史累计、高光榜是逐窗口回放，都没法把点击塞进过去的日子，不含这一项。
     // 近7日 / 近30日两榜还要说清「日均」的分母下限，不然用户看到小分数会以为算错。
     const clickInScore = ['day', 'weekhot', 'monthhot', 'week', 'month'].includes(rankState.period);
     const avgClause = rankState.period === 'week'
@@ -2767,6 +2768,16 @@ async function loadRank(period, by, limit, type, cat) {
       const ageTxt = workAgeText(w);
       // 2026-12-09：今日领先与今日上新统一缀在标题后，所有行的标题左边缘对齐
       const starTag = w.isStar && rankState.period === 'day' ? '<span class="rk-star-tag is-tail">今日领先</span>' : '';
+      // 跳转（2026-12-13 站长定，行尾改汉字）：两套数用单位分开，不混着说。
+      //   总榜 → 「N 次」＝累计跳出次数，点一次记一次，纯展示不进分（原因见 title：小程序跳不出去，算分不公平）；
+      //   计分榜 → 「N 人」＝同一人一个窗口只算 1 个、多形态合并，综合分里那一项就是 N×6，行上的数能对得上分数。
+      const clkSpan = rankState.period === 'all'
+        ? (w.outClicks ? `<span class="rank-outclicks" title="详情页里点「跳转官网 / 源码 / 下载」这类按钮、真的跳出本站去看了，累计 ${w.outClicks} 次：点一次记一次，同一个人点十次就是十次，同一件作品挂了两个链接各算一次。这一项只做展示，不进总榜综合分——小程序不允许跳到站外，小程序作品天生拿不到这一项，算进总分等于给网页作品白送分；总榜又是上架以来的累计分，也补不上过去日子的点击。想看得分怎么算，看日榜 / 飙升榜行上的「跳转 N 人」">↗ 跳转 ${w.outClicks} 次</span>` : '')
+        : (w.outClickUv ? `<span class="rank-outclicks" title="本周期有 ${w.outClickUv} 个人点开过这件作品的「跳转官网 / 源码 / 下载」按钮、真的跳出本站去看了：一个人只算 1 个，同一件作品的多个形态链接合并算 1 个。综合分里这一项就是 ${w.outClickUv}×6 = ${w.outClickUv * 6} 分${rankState.period === 'week' || rankState.period === 'month' ? '（本榜显示的是它除以在站天数之后的日均）' : ''}">↗ 跳转 ${w.outClickUv} 人</span>` : '');
+      // 综合分那一格的标签跟着周期走（2026-12-13 改汉字后才需要）：以前只有一个 ⚡ 图标，
+      // 数字是什么分全靠图例解释；现在写成汉字，就得跟小程序一样说实话——
+      // 近7日 / 近30日行上是「日均」，日榜是「今日」，飙升榜是「飙升」，高光是「高光」，总榜才是「综合」。
+      const hotLabel = ({ all: '综合', day: '今日', weekhot: '飙升', monthhot: '飙升', week: '日均', month: '日均', peak: '高光' })[rankState.period] || '综合';
       return `
       <div class="rank-item" data-id="${w.id}">
         <div class="rank-no rank-no-${w.rank <= 3 ? w.rank : 'n'}">${w.rank}</div>
@@ -2777,13 +2788,13 @@ async function loadRank(period, by, limit, type, cat) {
           <div class="rank-meta">${rankTypeMeta(w)} · ${escapeHtml(aname(w))} · ${escapeHtml(rankCatsText(w))}${rankState.period === 'peak' && w.peakFrom ? ` · <span title="这件作品最亮的 7 天">高光 ${peakRangeTxt(w.peakFrom, w.peakTo)} · ${w.peakDays} 天</span>` : ''}${rankState.period === 'all' && cur === 'hot' && w.avgScore != null ? ` · <span class="rank-avg" title="日均 = 累计分 ÷ 在站天数（不足 7 天按 7 天算）；总榜仍按累计分排序，这一项只做参考">日均 ${w.avgScore}</span>` : ''}</div>
         </div>
         <div class="rank-score">
-          <span class="${cur === 'likes' ? 'on' : ''}" title="获赞数">${ic('heart')} ${w.likes || 0}</span>
-          <span class="${cur === 'favs' ? 'on' : ''}" title="被收藏数">${ic('star')} ${w.favs || 0}</span>
-          ${w.commentCount ? `<span title="评论与提问数">${ic('chat')} ${w.commentCount}</span>` : ''}
-          ${rankState.period === 'all' && w.outClicks ? `<span class="rank-outclicks" title="官网/作品链接累计被点开 ${w.outClicks} 次：点一次记一次，同一人多次点击也累加。总榜综合分不含这一项，它只在日榜 / 飙升榜里按「人数×6」计分">${ic('arrowout')} ${w.outClicks}</span>` : ''}
-          ${cur === 'hot' ? `<span class="on" title="综合分 = 获赞×5 + 收藏×8 + 评论×3${clickInScore ? ' + 官网点击×6（按人去重，多形态合并到作品）' : ''} + 访客人数×2（超 40 人部分按 0.4 折算）${avgClause}，另有回访加分（打开次数×0.1＋回访天数×0.1，同一人各最多 10 次 / 10 天，最多再 +2 分）；访客按人去重——登录按账号、小程序按设备、网页和 App 按本机标识，一个人只算 1 个，反复刷新不加分，系数 2 是各项最低的（点开看一眼比点赞、收藏轻得多）；同一身份只能赞一次，匿名评论不计分">${ic('bolt')} ${w.hotScore || 0}</span>` : ''}
-          <span class="${cur === 'pv' ? 'on' : ''}" title="访问次数：本周期详情页被打开的次数，同一个人反复打开也会累加（排序依据）">${ic('bars')} ${w.pv || 0}</span>
-          <span class="${cur === 'uv' ? 'on' : ''}" title="访问人数：本周期有多少人打开过这件作品的详情页，同一个人只算 1 个（排序依据）">${ic('person')} ${w.uv || 0}</span>
+          ${cur === 'hot' ? `<span class="on rank-hot" title="综合分 = 获赞×5 + 收藏×8 + 评论×3${clickInScore ? ' + 跳转人数×6（按人去重，多形态合并到作品）' : ''} + 访客人数×2（超 40 人部分按 0.4 折算）${avgClause}，另有回访加分（打开次数×0.1＋回访天数×0.1，同一人各最多 10 次 / 10 天，最多再 +2 分）；访客按人去重——登录按账号、小程序按设备、网页和 App 按本机标识，一个人只算 1 个，反复刷新不加分，系数 2 是各项最低的（点开看一眼比点赞、收藏轻得多）；同一身份只能赞一次，匿名评论不计分">${hotLabel} ${w.hotScore || 0}</span>` : ''}
+          <span class="${cur === 'likes' ? 'on' : ''}" title="获赞数：被点赞的次数，同一身份对同一件作品只计 1 次，作者给自己点赞不计">赞 ${w.likes || 0}</span>
+          <span class="${cur === 'favs' ? 'on' : ''}" title="被收藏数：收藏需要登录账号">藏 ${w.favs || 0}</span>
+          ${w.commentCount ? `<span title="评论与提问数：只数登录用户发的评论，匿名评论和作者自评不计">评 ${w.commentCount}</span>` : ''}
+          ${clkSpan}
+          <span class="${cur === 'pv' ? 'on' : ''}" title="浏览次数：本周期详情页被打开的次数，同一个人反复打开也会累加（只做展示，不进综合分）">浏览 ${w.pv || 0} 次</span>
+          <span class="${cur === 'uv' ? 'on' : ''}" title="访客人数：本周期有多少人打开过这件作品的详情页，同一个人只算 1 个（综合分里的访客就是它 ×2）">访客 ${w.uv || 0} 人</span>
         </div>
         <div class="rank-score-m" title="${escapeHtml(byLegend(cur, rankState.period))}"><span>${scoreLabel}</span><b>${scoreOf(w)}</b></div>
         <button class="rank-share" data-share-work="${w.id}" title="分享：生成带二维码的分享图，发朋友圈/小红书都行">${ic('sharecard')}<span>分享</span></button>

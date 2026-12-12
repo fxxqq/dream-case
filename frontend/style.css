@@ -4989,9 +4989,11 @@ body.on-work #detailModal .modal.detail.is-mobile .gal-arrow { top: var(--gal-ar
 .rank-meta .rank-avg { color: var(--muted); opacity: .82; cursor: help; }
 /* 榜单多形态收成「Web 等 6 种」：虚线下划线暗示可悬停看全清单 */
 .rank-meta .rk-types { border-bottom: 1px dashed currentColor; cursor: help; }
-/* PC：五个指标横排一行靠右，行高收紧，避免中间大片留白 */
+/* PC：几个指标横排一行靠右，行高收紧，避免中间大片留白。
+   2026-12-13 指标从图标改成汉字（赞 / 藏 / 评 / 点开链接 / 综合 / 浏览 / 访客）：
+   每项多出 4–6px 字宽，间距从 18px 收到 13px，1220 宽的榜单行里标题才不会被挤成两行。 */
 .rank-score {
-  display: flex; align-items: center; gap: 18px;
+  display: flex; align-items: center; gap: 13px;
   flex-shrink: 0; text-align: right; font-size: 12.5px; color: var(--muted); line-height: 1.45;
 }
 .rank-score span { white-space: nowrap; }
@@ -4999,6 +5001,9 @@ body.on-work #detailModal .modal.detail.is-mobile .gal-arrow { top: var(--gal-ar
 .dd-ico .ico { font-size: 1.1em; }
 /* 当前排序维度的那个数字加重，一眼看出按什么排的 */
 .rank-score span.on { color: var(--text); font-weight: 700; }
+/* 排序指标移到行首（2026-12-13 站长定：日均/综合这种「这一榜按什么排」的数应该第一个看到），
+   只大 1px，避免把整排数据压成两行 */
+.rank-score .rank-hot { font-size: 13.5px; }
 /* 统计迷你线性图标：跟字色走（当前维度 span.on 自动加重变色） */
 .rank-score svg, .row-stat svg { width: 12.5px; height: 12.5px; vertical-align: -1.5px; }
 .rank-legend .ico { font-size: 13px; }
@@ -5908,26 +5913,8 @@ body.on-work #detailModal .modal.detail.is-mobile .gal-arrow { top: var(--gal-ar
 .owner-bar-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 .owner-bar-sep { flex: none; width: 1px; height: 18px; background: var(--tk88); margin: 0 1px; }
 
-/* 固定链接卡（2026-12-10）：右栏管理条下面，只有作者本人 / 站长看得到。
-   版式跟管理条一脉（同底色同圆角），别做成一张跳出来的广告卡。 */
-.slug-card {
-  margin-top: 10px; padding: 10px 12px;
-  background: var(--tk98); border: 1px solid var(--tk90); border-radius: 12px;
-}
-.slug-card-head { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--primary-dark); }
-.slug-card-head .ico, .slug-card-head .ico svg { width: 13px; height: 13px; display: block; }
-.slug-card-price { margin-left: auto; font-size: 11.5px; font-weight: 500; color: var(--muted); white-space: nowrap; }
-.slug-card-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
-.slug-card-row code {
-  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 12px; color: var(--text); background: #fff;
-  border: 1px solid var(--tk90); border-radius: 8px; padding: 5px 8px;
-}
-/* 2026-12-10：「复制」只是顺手操作，别跟地址框等宽铺开，收成小按钮 */
-.slug-card-row #slugCardCopy {
-  flex: none; height: 28px; padding: 0 10px; font-size: 12px; border-radius: 8px;
-}
-.slug-card-tip { margin: 8px 0; font-size: 11.5px; line-height: 1.6; color: var(--muted); }
+/* 固定链接卡（2026-12-10 加，2026-12-13 撤）：右栏那张卡已从详情页下掉，
+   入口搬到「我的主页」作品卡操作行（点图标弹同一个窗口 .slug-field 那套），样式随组件一起删。 */
 .owner-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 5px;
   height: 32px; padding: 0 12px; box-sizing: border-box;
@@ -6010,23 +5997,25 @@ body.on-work #detailModal .modal.detail.is-mobile .gal-arrow { top: var(--gal-ar
   .owner-bar.is-admin .owner-btn.is-edit { width: 100%; height: 33px; }
 }
 
-/* ---------- 我的主页卡片操作行（2026-11-14）：编辑 / 上架·下架 / 推荐 / 小程序详情页 ----------
-   只在作者主页作品 tab 渲染；配色沿用详情弹窗作者条的口径（编辑=紫、推荐=金、次级=灰）。 */
+/* ---------- 我的主页卡片操作行（2026-11-14，2026-12-13 改单行图标）----------
+   只在作者主页作品 tab 渲染；配色沿用详情弹窗作者条的口径（编辑=紫、推荐=金、分享=蓝、地址=浅紫、次级=灰）。
+   作者页卡片只有 ~180px 宽，六颗带字按钮原先会折成两三层；改成等宽小方格单行（grid-auto-flow: column），
+   图标居中、文字全进 title/aria-label。列宽 1fr 保证按钮数变化（涉币缺推荐、下架缺分享）时仍铺满一行不跳。 */
 .card-own-tools {
-  display: flex; flex-wrap: wrap; gap: 6px;
-  margin-top: 8px; padding-top: 8px;
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+  gap: 4px; margin-top: 8px; padding-top: 8px;
   border-top: 1px dashed var(--tk92);
 }
 .cot-btn {
-  display: inline-flex; align-items: center; gap: 4px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
   position: relative; z-index: 3;   /* 压过铺满整卡的 .card-link(2)，否则点了只会打开详情弹窗 */
-  height: 26px; padding: 0 9px; box-sizing: border-box;
+  min-width: 0; width: 100%; height: 26px; padding: 0; box-sizing: border-box;
   background: #fff; border: 1px solid var(--tk90); border-radius: 8px;
   color: var(--text); font-family: inherit; font-size: 11.5px; line-height: 1;
   white-space: nowrap; cursor: pointer;
   transition: border-color .15s ease, background .15s ease, color .15s ease;
 }
-.cot-btn .ico, .cot-btn .ico svg { width: 12px; height: 12px; display: block; }
+.cot-btn .ico, .cot-btn .ico svg { width: 13px; height: 13px; display: block; }
 .cot-btn:hover { border-color: var(--primary); color: var(--primary); }
 .cot-btn:disabled { opacity: .55; cursor: default; }
 .cot-btn.is-edit { background: var(--tk96); border-color: var(--tk88); color: var(--primary-dark); font-weight: 600; }
@@ -6035,11 +6024,36 @@ body.on-work #detailModal .modal.detail.is-mobile .gal-arrow { top: var(--gal-ar
 .cot-btn.is-promo:hover { background: #ffefcf; border-color: #d99a2b; color: #8f5406; }
 .cot-btn.is-share { background: #eef6ff; border-color: #bdd9f2; color: #2b6cb0; font-weight: 600; }
 .cot-btn.is-share:hover { background: #e0efff; border-color: #5a9bd4; color: #2b6cb0; }
+.cot-btn.is-slug { background: #f6f2ff; border-color: #d9cdf2; color: #5b3fa8; }
+.cot-btn.is-slug:hover { background: #efe8ff; border-color: #a98fe0; color: #4a2f96; }
 .cot-btn.is-quiet { color: var(--muted); }
 .cot-btn.is-quiet:hover { border-color: var(--danger); color: var(--danger); }
 /* 下架状态的卡片按钮变「上架」：绿色系，和「下架」的红 hover 区分开 */
 .cot-btn.is-relist { background: #eef7ee; border-color: #bfe0c0; color: #2c7a3d; font-weight: 600; }
 .cot-btn.is-relist:hover { border-color: #2c7a3d; color: #2c7a3d; }
+/* 图标按钮的悬停气泡（2026-12-13）：原生 title 要一秒才冒，作者早就移开了；
+   这颗气泡 120ms 就出（见 03-cards-ads 的 COT_TIP_DELAY）。挂 body + fixed，
+   因为卡片自己 overflow:hidden，气泡放卡里会被切掉半截。箭头用 ::after 叠一个方角，
+   位置由 --tip-arrow 指到按钮中心；上方放不下就 is-below 翻到下面。 */
+.cot-tip {
+  position: fixed; left: 0; top: 0; z-index: 10002;
+  max-width: 260px; padding: 6px 9px; border-radius: 8px;
+  background: rgba(32, 26, 48, .95); color: #fff;
+  font-size: 12px; line-height: 1.55; text-align: left;
+  box-shadow: 0 8px 22px rgba(20, 12, 40, .22);
+  opacity: 0; transform: translateY(2px); pointer-events: none;
+  transition: opacity .12s ease, transform .12s ease;
+}
+.cot-tip.is-on { opacity: 1; transform: translateY(0); }
+.cot-tip::after {
+  content: ''; position: absolute; left: var(--tip-arrow, 50%); bottom: -4px;
+  width: 8px; height: 8px; background: inherit; border-radius: 2px;
+  transform: translateX(-50%) rotate(45deg);
+}
+.cot-tip.is-below::after { bottom: auto; top: -4px; }
+@media (prefers-reduced-motion: reduce) {
+  .cot-tip { transition: none; }
+}
 /* 自主下架的作品（仅作者本人能看到整卡）：标题上方一条琥珀说明，封面轻度压灰 */
 .self-hidden-note {
   font-size: 11px; line-height: 1.4;
@@ -10607,7 +10621,8 @@ button.install-mini b { display: block; margin-top: 2px; color: var(--primary); 
 
 /* ========== 2026-12-10 首页方形 AdSense 做成网格里的一格「作品卡」 ==========
    站长反馈：这块原来孤零零压在「加载更多」下面，和作品列表是断开的；
-   要求做成作品卡的样子融进网格，位置紧跟第一张「自荐」卡。
+   要求做成作品卡的样子融进网格：广告排头、自荐卡紧跟它后面，自荐再跟作品连成一片
+   （2026-12-13 站长调整顺序，此前是「自荐 → 广告 → 作品」）。
    尺寸一个字没动（336×280 是 AdSense 固定单元，改尺寸等于换单元，会掉创意/停投），
    靠跨列解决：桌面作品卡一格约 209px，336 塞不进一格，所以让它横跨两列（≈438px），
    两列合起来的高度和左右作品卡齐平。手机单列/双列时整行铺满，不强开隐式列。 */
@@ -10641,7 +10656,7 @@ button.install-mini b { display: block; margin-top: 2px; color: var(--primary); 
 /* 关键一条：height:0 只是把它压扁，作为网格项它仍占着两格，首排会留一个 438px × 卡片高 的空洞。
    用 order 排到所有作品卡之后——ins 照旧在文档里、照旧是 336×280 可供 AdSense 测量
    （所以这里不能用 display:none，量不到尺寸就永远填不满），只是不在首排挖坑；
-   拿到创意后 head 里的监听会加 .has-ad，order 归 0，它自己回到自荐卡后面那一格。 */
+   拿到创意后 head 里的监听会加 .has-ad，order 归 0，它自己回到自荐卡前面那一格。 */
 .gallery > .ad-cell:not(.has-ad) { order: 99; }
 
 /* 同一位置多条广告时叠加轮播：grid 让容器高度取最高的一条，切换时页面不跳 */
@@ -13342,6 +13357,10 @@ button.me-fav-empty { width: 100%; cursor: pointer; }
 .rk-meta-line .rk-tags { margin-top: 0; flex: 0 0 auto; }
 .rk-tags { display: flex; gap: 5px; margin-top: 5px; }
 .rk-tag { padding: 1px 6px; border-radius: 4px; background: var(--tk96); color: var(--tk60); font-size: 10px; }
+/* 总榜行「↗ 跳转官网 N 次」单独占一行（2026-12-13）：375–390 窄屏里 .rk-main 只有 141px，
+   塞进 .rk-tags 会把作者 / 分类挤没、还会压到右侧的日期上，所以另起一行、10px 小胶囊 */
+.rk-clicks-line { display: flex; margin-top: 4px; }
+.rk-clicks-line .rk-tag-clicks { background: var(--tk96); color: var(--primary); font-weight: 600; }
 .rk-metric { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; margin-left: 8px; }
 .rk-metric-text { color: var(--primary); font-size: 13px; font-weight: 700; white-space: nowrap; }
 .rk-metric-sub { display: flex; flex-direction: column; align-items: flex-end; margin-top: 3px; color: #a2a6b8; font-size: 10px; line-height: 1.35; white-space: nowrap; }
@@ -17297,12 +17316,24 @@ html[data-theme="jade"] {
   padding: 4px 9px; border-radius: 999px;
   font-size: 11px; font-weight: 600; line-height: 1;
   letter-spacing: .02em; white-space: nowrap;
+  /* 2026-12-13 补兜底：12-11 扩池加了 day/weekhot/week/monthhot 四类榜单角标，CSS 只顾上 all/month，
+     这四类落下来只有文字没有底 —— 压在浅色封面（tint 是米/绿/粉）上像「白底黑字」，
+     压深色图上又看不清。基类给一层深色底，以后服务端再加新 kind 也不会裸着出街。 */
+  background: rgba(35, 29, 52, .86); color: #fff;
   box-shadow: 0 2px 8px rgba(30, 30, 70, .14);
 }
 .hs-kind-cert { background: #0f8a86; color: #fff; }
 .hs-kind-peak { background: #f5b323; color: #4a3200; }
+/* 名次榜按「温度」分色：当日橙、飙升玫红/紫、常规榜蓝系（总榜 existing 靛、7日榜正蓝、30日榜青） */
+.hs-kind-day { background: #c25a12; color: #fff; }
+.hs-kind-weekhot { background: #b8346b; color: #fff; }
+.hs-kind-monthhot { background: #8b3ea6; color: #fff; }
+.hs-kind-week { background: #3a6bb8; color: #fff; }
 .hs-kind-all { background: #4a4fb5; color: #fff; }
 .hs-kind-month { background: #0d7a8c; color: #fff; }
+/* 非名次类：自荐是付费位（品牌紫）、猜你喜欢是算法推（胭脂粉），12-12 起猜你喜欢不进首屏池，兜底留着 */
+.hs-kind-self { background: #5b5bd6; color: #fff; }
+.hs-kind-rec { background: #c94f9d; color: #fff; }
 @media (max-width: 1023px) {
   .hs-kind { top: 10px; left: 10px; font-size: 10px; padding: 3px 7px; }
 }
@@ -20646,4 +20677,29 @@ body.rd-immersive.on-bar-post .rd-immersive-tools { display: flex; }
   /* 卡高固定成等高：原来由标题一行/两行决定，换批时整列高度会跳 1~2px，
      hero 的补偿高度就得每批重算。等高之后换批不跳、六张卡节奏也齐（2026-12-12 晚）。 */
   #homeView .hero .hs-card { height: 74px; overflow: hidden; }
+}
+
+/* ============ 2026-12-13 首屏：【造梦】推广联盟横幅搬到统计数字上方 ============
+   站长口径：「把这个造梦推广联盟上线，移到 627 件作品 / 388 位创作者 / 8937 位访客 的上边」。
+   这条不是文案，是后台广告位 home-top；宿主 div 已从「筛选条之后、列表头之前」搬进 .hero，
+   紧贴 .hero-stats。hero 在 ≥1024 是显式网格（title/slogan/sub/search/links/hot/adtop/stats 八行），
+   下面这份 grid-template-areas 必须和 style.css 里 12-12 晚那份保持同样的行序，只多 adtop 一行。
+   手机/平板不进网格，广告条按普通块流排在数据条前面。 */
+#homeView .hero > .ad-slot-hero { margin: 14px 0 0; max-width: 100%; }
+#homeView .hero > .ad-slot-hero .ad-card-wrap { width: 100%; }
+#homeView .hero > .ad-slot-hero .ad-card { text-align: left; }
+@media (min-width: 1024px) {
+  #homeView .hero {
+    grid-template-areas:
+      "title  visual"
+      "slogan visual"
+      "sub    visual"
+      "search visual"
+      "links  visual"
+      "hot    visual"
+      "adtop  visual"
+      "stats  visual";
+    grid-template-rows: repeat(8, max-content);
+  }
+  #homeView .hero > .ad-slot-hero { grid-area: adtop; margin: 14px 0 0; justify-self: stretch; }
 }

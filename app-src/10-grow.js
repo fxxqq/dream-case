@@ -575,19 +575,9 @@ function freshWarnOf(cfg, w) {
 // 手机上的产品（Android / iOS / 小程序）投到小程序端，点开就是能用的东西；投到网页端，
 // 一半以上的访客在电脑前，点进来装不上也没有小程序码可扫，同样的灯火买到的人更少。
 // 反过来 Web / 桌面产品投网页端更顺——两端都只是「建议」，不锁死：面板里所有位置照常可点、可买。
-const MOBILE_FORM_RE = /小程序|android|安卓|ios|iphone|ipad|^app$|\bapp\b|移动端|手机/i;
-const DESKTOP_FORM_RE = /web|网页|网站|macos|windows|linux|桌面|浏览器插件|浏览器扩展|api|机器人|智能体/i;
-// 形态 → 客群在哪一端：{ family: 'mini'|'web'|'both', types: [...] }，没形态或不认识返回 null（不出建议）
-function workFormFit(w) {
-  const types = (w && (Array.isArray(w.types) && w.types.length ? w.types : (w.type ? [w.type] : []))) || [];
-  const list = types.map(t => String(t || '').trim()).filter(Boolean);
-  if (!list.length) return null;
-  const mobile = list.filter(t => MOBILE_FORM_RE.test(t));
-  const desktop = list.filter(t => DESKTOP_FORM_RE.test(t));
-  if (!mobile.length && !desktop.length) return null;
-  const family = mobile.length && desktop.length ? 'both' : (mobile.length ? 'mini' : 'web');
-  return { family, types: list };
-}
+// 2026-12-13：MOBILE_FORM_RE / DESKTOP_FORM_RE / workFormFit 搬到 01-core.js——
+// 我的主页作品卡的「小程序详情页」按钮要在主包里判形态，而本文件在分包里，
+// 主包先渲染时函数还不存在，作者冷启动直开 /u/<id> 会整卡渲染失败。
 // 位置分组的标题（顺着「端」讲，而不是「网页页 / 小程序」这种产品内部叫法）
 const SLOT_GROUPS = {
   web: { title: '网页端位置', hint: '电脑浏览器打开的人（手机浏览器也算网页）' },
