@@ -364,6 +364,7 @@ let crList = [], crPage = 1, crMode = 'uv', crQuery = '';
 // 2026-12-08 书架时间周期：all / month / week，只作用于「总访客 / 单件最佳」两个榜
 let crPeriod = 'all';
 let crStarList = [], crStarAt = '';   // GitHub Star 榜作品池 + 快照时间
+let crSearchTimer = 0, crSearchSeq = 0; // 搜索防抖 + 请求竞态：旧结果不能盖掉新关键词
 let crCertList = [];                  // 企业认证产品池
 let crFollowed = new Set();   // 我已关注的作者 uid（登录才有；游客点按钮走 toggleFollow 的登录弹窗）
 const CR_PAGE = 12;                   // 每页 12 张卡片（PC 四列三行，手机两列六行）
@@ -373,6 +374,8 @@ function crSorted() {
   else list.sort((a, b) => (b.uv || 0) - (a.uv || 0));
   const q = crQuery.trim().toLowerCase();
   if (!q) return list;
+  // 拼音匹配由服务端字典完成；本地先不滤掉，等远程结果回来再画，避免命中项先被中文 includes 吞掉。
+  if (/^[a-z0-9]+$/.test(q)) return list;
   return list.filter(r => String(r.name || '').toLowerCase().includes(q));
 }
 function crStarSorted() {
@@ -568,7 +571,8 @@ function crScrollToGrid() {
 // 回来只重画榜单区，不动 tab / 搜索框。
 async function crReloadBoard() {
   try {
-    const r = await fetch('/api/creators?period=' + encodeURIComponent(crPeriod), {
+    const r = await fetch('/api/creators?period=' + encodeURIComponent(crPeriod) +
+      (crQuery.trim() ? '&q=' + encodeURIComponent(crQuery.trim()) : ''), {
       credentials: 'same-origin', headers: { Accept: 'application/json' }, cache: 'no-store'
     });
     const d = await r.json();
@@ -758,6 +762,21 @@ document.addEventListener('input', e => {
   if (e.target.id !== 'crSearch') return;
   crQuery = e.target.value || '';
   crRepaint();
+  clearTimeout(crSearchTimer);
+  const seq = ++crSearchSeq;
+  // 2026-12-12：普通创作者先本地秒搜；站长等特殊账号由服务端按昵称/登录名补查。
+  crSearchTimer = setTimeout(async () => {
+    try {
+      const r = await fetch('/api/creators?period=' + encodeURIComponent(crPeriod) +
+        (crQuery.trim() ? '&q=' + encodeURIComponent(crQuery.trim()) : ''), {
+        credentials: 'same-origin', headers: { Accept: 'application/json' }, cache: 'no-store'
+      });
+      if (seq !== crSearchSeq) return;
+      const d = await r.json();
+      crList = Array.isArray(d && d.creators) ? d.creators : [];
+      crRepaint();
+    } catch { /* 搜索请求失败时保留本地结果，不清空已输入的关键词 */ }
+  }, 200);
 });
 
 // ---------- 发现页（移动端 Tab）：精选 + 平台专栏 ----------

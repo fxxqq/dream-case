@@ -4791,13 +4791,17 @@ function trendSegHtml(w) {
 function cardStatsHtml(w) {
   const cc = w.commentCount || 0;
   const seg = [];
+  // 2026-12-12 站长反馈：趋势段原来排在收藏数后面，正好紧贴右边的日期——日期是「2026-11-23」
+  // 这种十来位的绝对日期时，看着就像把「🔥+8」压住了。趋势提到最前面：它说的是「本周比上周」，
+  // 先读变化、再读赞藏评这些累计数，语义也更顺；日期旁边只剩一个淡色小数字，不再顶到胶囊。
+  // 位置换了，口径和 title 一个字都没动（涨/跌/持平仍是服务端 weekTrendOf 的结果）。
+  const trend = trendSegHtml(w);
+  if (trend) seg.push(trend);
   // 2026-12-01：审计指出卡片数字段只有图标、没有口径说明（精选卡早已有 title，普通卡这几段漏了）。
   // 图标 + 悬浮解释是对的做法（数字本身不能再展开成「赞 53 · 收藏 3」，卡片空间不够），
   // 这里把缺的 title 补齐；hover / 键盘 focus 都可读到，纯文案不动视觉。
   if (w.likes > 0) seg.push(`<span class="stat-seg" title="被点赞的次数：同一身份对同一作品只计 1 次，作者给自己点赞不计"><span class="ico s-ico">${ic('heart')}</span>${w.likes}</span>`);
   seg.push(`<span class="stat-seg fav-seg${(w.favs || 0) > 0 ? '' : ' is-zero'}" title="被收藏的次数" data-fav-seg="${w.id}"><span class="ico s-ico">${ic('star')}</span><span class="fav-num" data-fav-count="${w.id}" data-count="${w.favs || 0}" data-prefix="">${w.favs || 0}</span></span>`);
-  const trend = trendSegHtml(w);
-  if (trend) seg.push(trend);
   // 评论段常驻 DOM：刚有人评论时要从 0 变 1（paintCommentCount 负责显隐），不能在渲染时就砍掉
   seg.push(`<span class="stat-seg cmt-seg${cc > 0 ? '' : ' is-zero'}" title="收到的评论条数" data-cmt-seg="${w.id}"><span class="ico s-ico">${ic('chat')}</span><span class="cmt-num" data-comment-count="${w.id}" data-count="${cc}" data-prefix="">${cc}</span></span>`);
   return seg.join('');
@@ -4961,6 +4965,26 @@ function cardTagChipsHtml(w) {
   return `<div class="card-kw-row">${out.map(k => `<span class="card-kw">${escapeHtml(k)}</span>`).join('')}</div>`;
 }
 
+// 卡片上的时间（2026-12-12 站长问「多少天前 / 已上架多少天」后定的口径：用相对时间）。
+// 为什么不用「上架 386 天」：①它比「1 年前」长 20px，页脚本来就挤；②读者看卡片只想知道
+// 「新不新」，在架天数要自己在脑子里换算；③「386 天」这种大数念出来不像人话。
+// 榜单行里那句「上架 N 天」不换——那是排行语境（新作加成、日均分都按在站天数算），两处用途不同。
+// 精确日期不丢：挂在 title 上，详情页也本来就有「发布于 2026-11-27」。
+// 分档：<1 小时按分钟、<1 天按小时、<1 个月按天、<1 年按月、再往上按年。
+function cardAgeText(iso) {
+  const t = new Date(iso).getTime();
+  if (!Number.isFinite(t)) return '';
+  const diff = Date.now() - t;
+  if (diff < 60e3) return '刚刚';
+  if (diff < 3600e3) return Math.max(1, Math.round(diff / 60e3)) + ' 分钟前';
+  if (diff < 86400e3) return Math.max(1, Math.round(diff / 3600e3)) + ' 小时前';
+  const days = Math.max(1, Math.round(diff / 86400e3));
+  if (days < 31) return days + ' 天前';
+  const months = Math.round(days / 30.44);
+  if (months < 12) return months + ' 个月前';
+  return Math.max(1, Math.round(days / 365.25)) + ' 年前';
+}
+
 function cardHtml(w, opts = {}) {
   const types = typesOf(w);
   const cc = w.commentCount || 0;
@@ -4970,6 +4994,9 @@ function cardHtml(w, opts = {}) {
   // 只在本人作品格（ownerTools）里收掉名字，头像/勋章/认证胶囊保留，访客主页和首页照旧显示。
   const showCardAuthorName = !ownTools;
   const updAt = recentUpdateAt(w);   // 真有新版本才挂角标（口径见 01-core.js）；发现页复用同一张卡
+  const ageText = cardAgeText(w.createdAt);   // 页脚时间（相对口径，见 cardAgeText）；拿不到时间就不占位
+  // 时间 span 必须常驻：样式靠 .card-foot > span:last-child 定位，缺了它统计行会被当成「时间」染色
+  const ageTitle = ageText ? ` title="上架于 ${escapeHtml(formatDate(w.createdAt))}"` : '';
   // 封面角标配额（2026-11-18 视觉降噪）：一张卡最多两枚——「是什么」（形态或名次）+「一个状态」。
   // 以前置顶/众判中/开发中/付费四枚可以同时叠在封面上，四个人同时喊，谁也不突出。
   // 优先级按「会不会影响你点进去」排：阶段（开发中/等审核，点进去可能没内容）> 灯火解锁价 > 众判中 > 置顶。
@@ -5012,7 +5039,7 @@ function cardHtml(w, opts = {}) {
         ${opts.compare ? `<label class="cmp-pick" title="加入对比（最多 3 件）"><input type="checkbox" data-cmp-pick="${w.id}"${compareIds.has(w.id) ? ' checked' : ''} /><span>加入对比</span></label>` : ''}
         <div class="card-meta card-foot">
           <span class="stat-line">${cardStatsHtml(w)}</span>
-          <span>${formatDate(w.createdAt)}</span>
+          <span${ageTitle}>${escapeHtml(ageText)}</span>
         </div>
         ${opts.collPick ? `<button type="button" class="fav-coll-pick" data-coll-pick="${w.id}" title="把这件作品整理进合集">${ic('folder')} 整理进合集</button>` : ''}
         ${ownTools ? cardOwnerToolsHtml(w) : ''}
@@ -10332,6 +10359,7 @@ let crList = [], crPage = 1, crMode = 'uv', crQuery = '';
 // 2026-12-08 书架时间周期：all / month / week，只作用于「总访客 / 单件最佳」两个榜
 let crPeriod = 'all';
 let crStarList = [], crStarAt = '';   // GitHub Star 榜作品池 + 快照时间
+let crSearchTimer = 0, crSearchSeq = 0; // 搜索防抖 + 请求竞态：旧结果不能盖掉新关键词
 let crCertList = [];                  // 企业认证产品池
 let crFollowed = new Set();   // 我已关注的作者 uid（登录才有；游客点按钮走 toggleFollow 的登录弹窗）
 const CR_PAGE = 12;                   // 每页 12 张卡片（PC 四列三行，手机两列六行）
@@ -10341,6 +10369,8 @@ function crSorted() {
   else list.sort((a, b) => (b.uv || 0) - (a.uv || 0));
   const q = crQuery.trim().toLowerCase();
   if (!q) return list;
+  // 拼音匹配由服务端字典完成；本地先不滤掉，等远程结果回来再画，避免命中项先被中文 includes 吞掉。
+  if (/^[a-z0-9]+$/.test(q)) return list;
   return list.filter(r => String(r.name || '').toLowerCase().includes(q));
 }
 function crStarSorted() {
@@ -10536,7 +10566,8 @@ function crScrollToGrid() {
 // 回来只重画榜单区，不动 tab / 搜索框。
 async function crReloadBoard() {
   try {
-    const r = await fetch('/api/creators?period=' + encodeURIComponent(crPeriod), {
+    const r = await fetch('/api/creators?period=' + encodeURIComponent(crPeriod) +
+      (crQuery.trim() ? '&q=' + encodeURIComponent(crQuery.trim()) : ''), {
       credentials: 'same-origin', headers: { Accept: 'application/json' }, cache: 'no-store'
     });
     const d = await r.json();
@@ -10726,6 +10757,21 @@ document.addEventListener('input', e => {
   if (e.target.id !== 'crSearch') return;
   crQuery = e.target.value || '';
   crRepaint();
+  clearTimeout(crSearchTimer);
+  const seq = ++crSearchSeq;
+  // 2026-12-12：普通创作者先本地秒搜；站长等特殊账号由服务端按昵称/登录名补查。
+  crSearchTimer = setTimeout(async () => {
+    try {
+      const r = await fetch('/api/creators?period=' + encodeURIComponent(crPeriod) +
+        (crQuery.trim() ? '&q=' + encodeURIComponent(crQuery.trim()) : ''), {
+        credentials: 'same-origin', headers: { Accept: 'application/json' }, cache: 'no-store'
+      });
+      if (seq !== crSearchSeq) return;
+      const d = await r.json();
+      crList = Array.isArray(d && d.creators) ? d.creators : [];
+      crRepaint();
+    } catch { /* 搜索请求失败时保留本地结果，不清空已输入的关键词 */ }
+  }, 200);
 });
 
 // ---------- 发现页（移动端 Tab）：精选 + 平台专栏 ----------
@@ -17272,24 +17318,33 @@ async function openWork(id, push = true, opts = {}) {
         ? `<span class="ico">${ic('warn')}</span> ${isPaid ? '这件作品含付费 / 解锁内容，' : ''}访问与交易均在本站之外进行，造梦橱窗只做展示、不担保其安全或可用性；使用前请核对作者说明、权限与隐私要求。`
         : '';
     }
-    // 数据行只留按钮里没有的数字：点赞 / 收藏 / 评论已经在按钮上，
-    // 同一批数字在相邻两行各说一遍，是之前最显眼的一处「乱」（2026-11-13）
-    // 2026-11-30：浏览拆成「多少人看过 · 打开多少次」。人数走详情接口 viewsUv（与榜单同源），
-    // 次数仍是 w.views（与卡片/SEO 同口径，老作品数字不会变）；账本没数据（uv=0）的老作品回落成原来的「N 浏览」，
-    // 免得出现「0 人看过」。title 里写清口径，免得站长以为是数据错了。
-    // 2026-12-09 复原：站长指出「次数」被今天的改动删掉了——两个数字都要显示，一个都不能少。
-    const viewUv = w.viewsUv || 0;
-    const viewText = viewUv > 0
-      ? `<span title="累计 ${viewUv} 人打开过（同一人只算 1 个）；${w.views} 次浏览含同一人反复打开">${viewUv} 人看过 · ${w.views} 次浏览</span>`
-      : `<span title="累计详情页被打开 ${w.views} 次">${w.views} 浏览</span>`;
-    // 2026-12-04 送灯火下线：「N 盏灯火」从统计行摘掉（历史数据保留在接口里，随时可回滚恢复）；
-    // detailTipsNum 节点不再渲染，打赏面板里对它的更新都有判空，不会报错
-    // 活跃度（2026-12-07）：开源件有 pushed_at、或作者更新过，才显示「最近更新」，
-    // 且只在明显晚于发布日期时露（差 >1 天），免得新作品出现「发布于 X · 最近更新 X」的重复噪音。
+    // 数据行只放按钮里没有的数字：点赞 / 收藏 / 评论已在左侧操作条，不重复摆。
+    // 2026-12-12：补上详情页已有的真实体验数据；所有 0 值都不占位置。
+    // 注意「下载」统计的是点击下载入口次数，不是安装成功人数；官网跳转则是 /out 网关确认真跳出去的次数。
+    const num = v => Number(v) || 0;
+    const statSeg = (label, value, title, icon = '', suffix = '次') => {
+      const n = num(value);
+      if (n <= 0) return '';
+      return `<span class="detail-stat-seg" title="${escapeHtml(title)}">${icon ? `<span class="ico s-ico">${ic(icon)}</span>` : ''}${label} <b>${n.toLocaleString('zh-CN')}</b> ${suffix}</span>`;
+    };
+    const viewUv = num(w.viewsUv);
+    const viewCount = num(w.views);
+    const stats = [];
+    if (viewUv > 0) stats.push(statSeg('看过', viewUv, '累计打开过这件作品的不同访客数（同一人只算 1 个）', 'eye', '人'));
+    if (viewCount > 0) stats.push(statSeg('浏览', viewCount, '累计详情页被打开次数，含同一人反复打开', 'eye'));
+    const acts = w.actionStats || {};
+    stats.push(statSeg('跳转官网', w.siteOutClicks, '服务端确认真实跳转到作品官网的次数'));
+    stats.push(statSeg('下载', acts.download, '点击下载 / 应用商店入口的次数，不代表安装成功'));
+    stats.push(statSeg('访问', acts.visit, '点击网站 / 网页版入口的次数，含点了但最终没有跳出去的情况'));
+    stats.push(statSeg('扫码打开', acts.scan, '通过作品短链真实扫码打开的次数'));
+    stats.push(statSeg('查看小程序码', acts.scanIntent, '查看或保存小程序码的次数，是扫码意图，不等于已打开小程序'));
+    stats.push(statSeg('分享带来访问', w.shareVisits, '作者分享这件作品后带来的有效访问次数'));
+    // 活跃度：开源件有 pushed_at、或作者更新过，且明显晚于发布日期时才显示。
     const activity = w.lastActivity || '';
     const activeLater = activity && Date.parse(activity) - Date.parse(w.createdAt || 0) > 86400000;
-    $('detailStats').innerHTML = `<span class="ico s-ico">${ic('eye')}</span>${viewText} · ${formatDate(w.createdAt)}`
-      + (activeLater ? ` <span class="detail-active" title="最近一次代码推送或作者更新，非实时">· 最近更新 ${formatDate(activity)}</span>` : '');
+    if (w.createdAt) stats.push(`<span class="detail-stat-seg">发布于 ${formatDate(w.createdAt)}</span>`);
+    if (activeLater) stats.push(`<span class="detail-stat-seg detail-active" title="最近一次代码推送或作者更新，非实时">最近更新 ${formatDate(activity)}</span>`);
+    $('detailStats').innerHTML = stats.join('');
     // 简介支持 Markdown：接口已把源码渲染成白名单 HTML（introHtml）；
     // 老数据/缓存里没有 introHtml 时退回纯文本，按换行显示
     renderQuickLook(w);   // 「一眼看懂」在简介之前：短句速览比长介绍更适合先看
@@ -17455,7 +17510,7 @@ async function openWork(id, push = true, opts = {}) {
         };
       } else {
         wBtn.className = 'btn-like btn-watch' + (w.watched ? ' is-on' : '');
-        wBtn.innerHTML = `${w.watched ? '✓ 已订阅上线提醒' : `<span class="ico">${ic('bell')}</span> 上线提醒我`} · ${w.watchCount || 0}`;
+        wBtn.innerHTML = `${w.watched ? '✓ 已订阅上线提醒' : `<span class="ico">${ic('bell')}</span> 上线提醒我`}${w.watchCount > 0 ? ` · ${w.watchCount}` : ''}`;
         wBtn.onclick = async () => {
           if (!state.user) { openAuth('login'); return; }
           const on = !wBtn.classList.contains('is-on');
@@ -17467,7 +17522,7 @@ async function openWork(id, push = true, opts = {}) {
             const d = await r.json();
             if (!r.ok) { showToast(d.error || '操作失败', undefined, 'err'); return; }
             wBtn.classList.toggle('is-on', !!d.watched);
-            wBtn.innerHTML = `${d.watched ? '✓ 已订阅上线提醒' : `<span class="ico">${ic('bell')}</span> 上线提醒我`} · ${d.watchCount || 0}`;
+            wBtn.innerHTML = `${d.watched ? '✓ 已订阅上线提醒' : `<span class="ico">${ic('bell')}</span> 上线提醒我`}${d.watchCount > 0 ? ` · ${d.watchCount}` : ''}`;
             w.watched = d.watched;
             w.watchCount = d.watchCount;
             upcomingSig = '';   // 酒馆右栏那块的计数下次刷新跟着变
@@ -29866,7 +29921,7 @@ async function openStats(mode) {
       </div>
       <div class="sw-right">
         ${statsSparkline(w.trend, days)}
-        <span class="sw-7d">7 天 ${w.pv7}</span>
+        ${(Number(w.pv7) || 0) > 0 ? `<span class="sw-7d">7 天 ${Number(w.pv7)}</span>` : ''}
         <div class="sw-btns">
           ${(w.status !== 'rejected' && (w.stage === 'wip' || w.stage === 'reviewing'))
             ? `<button type="button" class="sw-share sw-go" data-go="${escapeHtml(w.id)}" title="确认已经上线：转到正式列表，并通知所有催更的人">我上线了</button>`
@@ -30484,20 +30539,23 @@ async function renderWorksDataPage() {
     `<button type="button" class="stats-range-btn${d === statsChartDays ? ' is-on' : ''}" data-days="${d}"${d === statsChartDays ? ' aria-current="true"' : ''}>${label}</button>`
   ).join('');
 
-  // 体验维度固定露出「访问 / 下载 / 跳转官网」，0 也保留——作者要能一眼分清
-  // 「有人看过」与「有人真的去访问、下载、跳出」，而不是猜空着是不是没统计。
+  // 体验维度只露出有数据的动作：0 值不占位置，避免作品行看起来像没统计。
   // 这些是动作次数，不是去重人数；官网跳转只认 out.kinds 里的 site，仓库/作品链接仍留在下方明细。
   const siteOutCount = w => ((w.out && w.out.kinds) || []).reduce((n, x) => n + (x.k === 'site' ? (Number(x.n) || 0) : 0), 0);
+  const metric = (label, value, suffix = '', icon = '') => {
+    const n = Number(value) || 0;
+    if (n <= 0) return '';
+    return `<span class="sw-metric">${icon ? `<span class="ico">${ic(icon)}</span> ` : ''}${label ? label + ' ' : ''}<b>${n}</b>${suffix}</span>`;
+  };
   const actionLine = w => {
     const a = w.actions || {};
-    const parts = [
-      `访问 <b>${Number(a.visit) || 0}</b> 次`,
-      `下载 <b>${Number(a.download) || 0}</b> 次`,
-      `跳转官网 <b>${siteOutCount(w)}</b> 次`
-    ];
-    if (a.scan) parts.push(`扫码打开 <b>${Number(a.scan) || 0}</b> 次`);
-    if (a.scan_intent) parts.push(`查看小程序码 <b>${Number(a.scan_intent) || 0}</b> 次`);
-    return '<span class="sw-metric">' + parts.join('</span><span class="sw-metric">') + '</span>';
+    return [
+      metric('访问', a.visit, ' 次'),
+      metric('下载', a.download, ' 次'),
+      metric('跳转官网', siteOutCount(w), ' 次'),
+      metric('扫码打开', a.scan, ' 次'),
+      metric('查看小程序码', a.scan_intent, ' 次')
+    ].join('');
   };
 
   // 入口构成：把 byType 拆给作者看——「官网 访问 3 · App Store 扫码打开 2」比光一个总数有用。
@@ -30537,14 +30595,14 @@ async function renderWorksDataPage() {
       <div class="sw-main">
         <div class="sw-title">${escapeHtml(w.title)}${chip}</div>
         ${reason}
-        <div class="sw-meta"><span class="sw-metric">看过 <b>${Number(w.uv) || 0}</b> 人</span><span class="sw-metric">浏览 <b>${Number(w.views) || 0}</b> 次</span>${actionLine(w)}<span class="sw-metric"><span class="ico">${ic('heart')}</span> <b>${Number(w.likes) || 0}</b></span><span class="sw-metric"><span class="ico">${ic('star')}</span> <b>${Number(w.favs) || 0}</b></span><span class="sw-metric"><span class="ico">${ic('chat')}</span> <b>${Number(w.comments) || 0}</b></span><span class="sw-metric"><span class="ico">${ic('link')}</span> 分享 <b>${Number(w.shareVisits) || 0}</b></span>${w.watch ? `<span class="sw-metric"><span class="ico">${ic('bell')}</span> <b>${Number(w.watch) || 0}</b> 人催更</span>` : ''}</div>
+        <div class="sw-meta">${metric('看过', w.uv, ' 人')}${metric('浏览', w.views, ' 次')}${actionLine(w)}${metric('', w.likes, '', 'heart')}${metric('', w.favs, '', 'star')}${metric('', w.comments, '', 'chat')}${metric('分享', w.shareVisits, '', 'link')}${metric('', w.watch, ' 人催更', 'bell')}</div>
         ${typeLine(w)}
         ${outLine(w)}
         <div class="sw-star" data-star-id="${escapeHtml(w.id)}" hidden></div>
       </div>
       <div class="sw-right">
         ${statsSparkline(w.trend, days)}
-        <span class="sw-7d">7 天 ${w.pv7}</span>
+        ${(Number(w.pv7) || 0) > 0 ? `<span class="sw-7d">7 天 ${Number(w.pv7)}</span>` : ''}
         <div class="sw-btns">
           ${(w.status !== 'rejected' && (w.stage === 'wip' || w.stage === 'reviewing'))
             ? `<button type="button" class="sw-share sw-go" data-go="${escapeHtml(w.id)}" title="确认已经上线：转到正式列表，并通知所有催更的人">我上线了</button>`
@@ -30556,9 +30614,12 @@ async function renderWorksDataPage() {
     </div>`;
   }).join('');
 
-  // 顶部汇总：压成一行文字，动作指标保留绿色、意图下限灰色
-  const sumItem = (label, val, cls = '') =>
-    `<span class="ss-item${cls ? ' ' + cls : ''}">${label} <b>${val}</b></span>`;
+  // 顶部汇总：压成一行文字；0 值直接不排入，动作指标保留绿色、意图下限灰色。
+  const sumItem = (label, val, cls = '') => {
+    const n = Number(val) || 0;
+    if (n <= 0) return '';
+    return `<span class="ss-item${cls ? ' ' + cls : ''}">${label} <b>${n}</b></span>`;
+  };
   const summaryLine = [
     // 单件模式拿「只看这一件」顶掉「作品 1」：一眼看出整页换了口径，而不是以为数据掉了
     selWork

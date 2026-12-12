@@ -4230,7 +4230,7 @@ async function openStats(mode) {
       </div>
       <div class="sw-right">
         ${statsSparkline(w.trend, days)}
-        <span class="sw-7d">7 天 ${w.pv7}</span>
+        ${(Number(w.pv7) || 0) > 0 ? `<span class="sw-7d">7 天 ${Number(w.pv7)}</span>` : ''}
         <div class="sw-btns">
           ${(w.status !== 'rejected' && (w.stage === 'wip' || w.stage === 'reviewing'))
             ? `<button type="button" class="sw-share sw-go" data-go="${escapeHtml(w.id)}" title="确认已经上线：转到正式列表，并通知所有催更的人">我上线了</button>`
@@ -4848,20 +4848,23 @@ async function renderWorksDataPage() {
     `<button type="button" class="stats-range-btn${d === statsChartDays ? ' is-on' : ''}" data-days="${d}"${d === statsChartDays ? ' aria-current="true"' : ''}>${label}</button>`
   ).join('');
 
-  // 体验维度固定露出「访问 / 下载 / 跳转官网」，0 也保留——作者要能一眼分清
-  // 「有人看过」与「有人真的去访问、下载、跳出」，而不是猜空着是不是没统计。
+  // 体验维度只露出有数据的动作：0 值不占位置，避免作品行看起来像没统计。
   // 这些是动作次数，不是去重人数；官网跳转只认 out.kinds 里的 site，仓库/作品链接仍留在下方明细。
   const siteOutCount = w => ((w.out && w.out.kinds) || []).reduce((n, x) => n + (x.k === 'site' ? (Number(x.n) || 0) : 0), 0);
+  const metric = (label, value, suffix = '', icon = '') => {
+    const n = Number(value) || 0;
+    if (n <= 0) return '';
+    return `<span class="sw-metric">${icon ? `<span class="ico">${ic(icon)}</span> ` : ''}${label ? label + ' ' : ''}<b>${n}</b>${suffix}</span>`;
+  };
   const actionLine = w => {
     const a = w.actions || {};
-    const parts = [
-      `访问 <b>${Number(a.visit) || 0}</b> 次`,
-      `下载 <b>${Number(a.download) || 0}</b> 次`,
-      `跳转官网 <b>${siteOutCount(w)}</b> 次`
-    ];
-    if (a.scan) parts.push(`扫码打开 <b>${Number(a.scan) || 0}</b> 次`);
-    if (a.scan_intent) parts.push(`查看小程序码 <b>${Number(a.scan_intent) || 0}</b> 次`);
-    return '<span class="sw-metric">' + parts.join('</span><span class="sw-metric">') + '</span>';
+    return [
+      metric('访问', a.visit, ' 次'),
+      metric('下载', a.download, ' 次'),
+      metric('跳转官网', siteOutCount(w), ' 次'),
+      metric('扫码打开', a.scan, ' 次'),
+      metric('查看小程序码', a.scan_intent, ' 次')
+    ].join('');
   };
 
   // 入口构成：把 byType 拆给作者看——「官网 访问 3 · App Store 扫码打开 2」比光一个总数有用。
@@ -4901,14 +4904,14 @@ async function renderWorksDataPage() {
       <div class="sw-main">
         <div class="sw-title">${escapeHtml(w.title)}${chip}</div>
         ${reason}
-        <div class="sw-meta"><span class="sw-metric">看过 <b>${Number(w.uv) || 0}</b> 人</span><span class="sw-metric">浏览 <b>${Number(w.views) || 0}</b> 次</span>${actionLine(w)}<span class="sw-metric"><span class="ico">${ic('heart')}</span> <b>${Number(w.likes) || 0}</b></span><span class="sw-metric"><span class="ico">${ic('star')}</span> <b>${Number(w.favs) || 0}</b></span><span class="sw-metric"><span class="ico">${ic('chat')}</span> <b>${Number(w.comments) || 0}</b></span><span class="sw-metric"><span class="ico">${ic('link')}</span> 分享 <b>${Number(w.shareVisits) || 0}</b></span>${w.watch ? `<span class="sw-metric"><span class="ico">${ic('bell')}</span> <b>${Number(w.watch) || 0}</b> 人催更</span>` : ''}</div>
+        <div class="sw-meta">${metric('看过', w.uv, ' 人')}${metric('浏览', w.views, ' 次')}${actionLine(w)}${metric('', w.likes, '', 'heart')}${metric('', w.favs, '', 'star')}${metric('', w.comments, '', 'chat')}${metric('分享', w.shareVisits, '', 'link')}${metric('', w.watch, ' 人催更', 'bell')}</div>
         ${typeLine(w)}
         ${outLine(w)}
         <div class="sw-star" data-star-id="${escapeHtml(w.id)}" hidden></div>
       </div>
       <div class="sw-right">
         ${statsSparkline(w.trend, days)}
-        <span class="sw-7d">7 天 ${w.pv7}</span>
+        ${(Number(w.pv7) || 0) > 0 ? `<span class="sw-7d">7 天 ${Number(w.pv7)}</span>` : ''}
         <div class="sw-btns">
           ${(w.status !== 'rejected' && (w.stage === 'wip' || w.stage === 'reviewing'))
             ? `<button type="button" class="sw-share sw-go" data-go="${escapeHtml(w.id)}" title="确认已经上线：转到正式列表，并通知所有催更的人">我上线了</button>`
@@ -4920,9 +4923,12 @@ async function renderWorksDataPage() {
     </div>`;
   }).join('');
 
-  // 顶部汇总：压成一行文字，动作指标保留绿色、意图下限灰色
-  const sumItem = (label, val, cls = '') =>
-    `<span class="ss-item${cls ? ' ' + cls : ''}">${label} <b>${val}</b></span>`;
+  // 顶部汇总：压成一行文字；0 值直接不排入，动作指标保留绿色、意图下限灰色。
+  const sumItem = (label, val, cls = '') => {
+    const n = Number(val) || 0;
+    if (n <= 0) return '';
+    return `<span class="ss-item${cls ? ' ' + cls : ''}">${label} <b>${n}</b></span>`;
+  };
   const summaryLine = [
     // 单件模式拿「只看这一件」顶掉「作品 1」：一眼看出整页换了口径，而不是以为数据掉了
     selWork

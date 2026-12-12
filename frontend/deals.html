@@ -10,8 +10,10 @@
 <script defer src="https://v5pc.com/tongji/script.js" data-website-id="c6bedb7a-6b8c-4e0b-b2b2-1c68ca7b78c7"></script>
 <!--
   返利专区（2026-12-10 站长要「能赚钱的改进」后选的落地项）：
-  - 只放 3 条「带真实返佣参数、现在就能产生现金」的合作（CakeGrowth / 阿里云云大使 / 腾讯云 WorkBuddy CPS）。
-    其余调研条目（腾讯云通用 CPS、ElevenLabs、Qoder、mole）要么没注册、要么只给积分不给现金，不放上来——不编造链接、不误导访客。
+  - 只放 4 条「带真实返佣参数、现在就能产生现金」的合作（CakeGrowth / 阿里云云大使 / 腾讯云云服务器 CPS / 腾讯云 WorkBuddy CPS）。
+    其余调研条目（ElevenLabs、Qoder、mole）要么没注册、要么只给积分不给现金，不放上来——不编造链接、不误导访客。
+  - 腾讯云两条共用同一个 cps_key（站长号）：云服务器 redirect=2446（对外短链 curl.qcloud.com/fpwttRgn，站内页脚/作者页/每日之星在投的那条），
+    WorkBuddy redirect=6871。12-12 站长指出只录了 WorkBuddy、漏了云服务器，补录。
   - 全部 rel="noopener nofollow sponsored" + 卡片「推广合作」眉标，页顶写明返佣关系（透明，也是合规要求）。
   - 独立静态页，不接 app.js / SPA 路由、不进 sitemap；站头由服务端从 site-shell.html 注入。
   - 数据集中在下面 DEALS 一段，以后加合作只改这里一处（含文案/链接/标签）。
@@ -124,7 +126,7 @@ a{color:var(--primary);text-decoration:none}
     <span><b>先说清楚：</b>下面这几条都带分成。你从这儿下单或注册，我能拿到一点，<b>但你的价格和自己去官网一模一样</b>。想直接搜过去也行，用不用完全随意。</span>
   </div>
 
-  <!-- DEALS：加合作只改这一段（2026-12-10）。只列带真实返佣参数的 3 条。 -->
+  <!-- DEALS：加合作只改这一段（2026-12-10）。只列带真实返佣参数的 4 条。 -->
   <section class="cards" aria-label="推广合作工具">
     <article class="dcard">
       <div class="dcard-top">
@@ -139,6 +141,22 @@ a{color:var(--primary);text-decoration:none}
       <div class="dfoot">
         <a class="dbtn" href="https://www.aliyun.com/minisite/goods?userCode=tw6ffyfu" target="_blank" rel="noopener nofollow sponsored">去阿里云看看 ↗</a>
         <span class="dnote">优惠和活动以官网为准</span>
+      </div>
+    </article>
+
+    <article class="dcard">
+      <div class="dcard-top">
+        <span class="dlogo" aria-hidden="true">腾</span>
+        <span class="did">
+          <b class="dname">腾讯云 · 云服务器</b>
+          <span class="dmark">推广合作</span><span class="dtag">新客特惠</span>
+        </span>
+      </div>
+      <p class="ddesc">作品写完得有台机器跑起来。云服务器和轻量应用服务器都在这儿，新客常有 69 元起那种活动，老用户也有低价续费。</p>
+      <p class="dfor"><b>适合：</b>要把作品真正跑起来、放数据库的开发者</p>
+      <div class="dfoot">
+        <a class="dbtn" href="https://cloud.tencent.com/act/cps/redirect?redirect=2446&amp;cps_key=3bd05bbfb4f3f97d7bb5964ef12edda9&amp;from=console" target="_blank" rel="noopener nofollow sponsored">看看云服务器 ↗</a>
+        <span class="dnote">价格和活动以官网为准</span>
       </div>
     </article>
 

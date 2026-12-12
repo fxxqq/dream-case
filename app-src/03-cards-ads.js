@@ -98,13 +98,17 @@ function trendSegHtml(w) {
 function cardStatsHtml(w) {
   const cc = w.commentCount || 0;
   const seg = [];
+  // 2026-12-12 站长反馈：趋势段原来排在收藏数后面，正好紧贴右边的日期——日期是「2026-11-23」
+  // 这种十来位的绝对日期时，看着就像把「🔥+8」压住了。趋势提到最前面：它说的是「本周比上周」，
+  // 先读变化、再读赞藏评这些累计数，语义也更顺；日期旁边只剩一个淡色小数字，不再顶到胶囊。
+  // 位置换了，口径和 title 一个字都没动（涨/跌/持平仍是服务端 weekTrendOf 的结果）。
+  const trend = trendSegHtml(w);
+  if (trend) seg.push(trend);
   // 2026-12-01：审计指出卡片数字段只有图标、没有口径说明（精选卡早已有 title，普通卡这几段漏了）。
   // 图标 + 悬浮解释是对的做法（数字本身不能再展开成「赞 53 · 收藏 3」，卡片空间不够），
   // 这里把缺的 title 补齐；hover / 键盘 focus 都可读到，纯文案不动视觉。
   if (w.likes > 0) seg.push(`<span class="stat-seg" title="被点赞的次数：同一身份对同一作品只计 1 次，作者给自己点赞不计"><span class="ico s-ico">${ic('heart')}</span>${w.likes}</span>`);
   seg.push(`<span class="stat-seg fav-seg${(w.favs || 0) > 0 ? '' : ' is-zero'}" title="被收藏的次数" data-fav-seg="${w.id}"><span class="ico s-ico">${ic('star')}</span><span class="fav-num" data-fav-count="${w.id}" data-count="${w.favs || 0}" data-prefix="">${w.favs || 0}</span></span>`);
-  const trend = trendSegHtml(w);
-  if (trend) seg.push(trend);
   // 评论段常驻 DOM：刚有人评论时要从 0 变 1（paintCommentCount 负责显隐），不能在渲染时就砍掉
   seg.push(`<span class="stat-seg cmt-seg${cc > 0 ? '' : ' is-zero'}" title="收到的评论条数" data-cmt-seg="${w.id}"><span class="ico s-ico">${ic('chat')}</span><span class="cmt-num" data-comment-count="${w.id}" data-count="${cc}" data-prefix="">${cc}</span></span>`);
   return seg.join('');
@@ -268,6 +272,26 @@ function cardTagChipsHtml(w) {
   return `<div class="card-kw-row">${out.map(k => `<span class="card-kw">${escapeHtml(k)}</span>`).join('')}</div>`;
 }
 
+// 卡片上的时间（2026-12-12 站长问「多少天前 / 已上架多少天」后定的口径：用相对时间）。
+// 为什么不用「上架 386 天」：①它比「1 年前」长 20px，页脚本来就挤；②读者看卡片只想知道
+// 「新不新」，在架天数要自己在脑子里换算；③「386 天」这种大数念出来不像人话。
+// 榜单行里那句「上架 N 天」不换——那是排行语境（新作加成、日均分都按在站天数算），两处用途不同。
+// 精确日期不丢：挂在 title 上，详情页也本来就有「发布于 2026-11-27」。
+// 分档：<1 小时按分钟、<1 天按小时、<1 个月按天、<1 年按月、再往上按年。
+function cardAgeText(iso) {
+  const t = new Date(iso).getTime();
+  if (!Number.isFinite(t)) return '';
+  const diff = Date.now() - t;
+  if (diff < 60e3) return '刚刚';
+  if (diff < 3600e3) return Math.max(1, Math.round(diff / 60e3)) + ' 分钟前';
+  if (diff < 86400e3) return Math.max(1, Math.round(diff / 3600e3)) + ' 小时前';
+  const days = Math.max(1, Math.round(diff / 86400e3));
+  if (days < 31) return days + ' 天前';
+  const months = Math.round(days / 30.44);
+  if (months < 12) return months + ' 个月前';
+  return Math.max(1, Math.round(days / 365.25)) + ' 年前';
+}
+
 function cardHtml(w, opts = {}) {
   const types = typesOf(w);
   const cc = w.commentCount || 0;
@@ -277,6 +301,9 @@ function cardHtml(w, opts = {}) {
   // 只在本人作品格（ownerTools）里收掉名字，头像/勋章/认证胶囊保留，访客主页和首页照旧显示。
   const showCardAuthorName = !ownTools;
   const updAt = recentUpdateAt(w);   // 真有新版本才挂角标（口径见 01-core.js）；发现页复用同一张卡
+  const ageText = cardAgeText(w.createdAt);   // 页脚时间（相对口径，见 cardAgeText）；拿不到时间就不占位
+  // 时间 span 必须常驻：样式靠 .card-foot > span:last-child 定位，缺了它统计行会被当成「时间」染色
+  const ageTitle = ageText ? ` title="上架于 ${escapeHtml(formatDate(w.createdAt))}"` : '';
   // 封面角标配额（2026-11-18 视觉降噪）：一张卡最多两枚——「是什么」（形态或名次）+「一个状态」。
   // 以前置顶/众判中/开发中/付费四枚可以同时叠在封面上，四个人同时喊，谁也不突出。
   // 优先级按「会不会影响你点进去」排：阶段（开发中/等审核，点进去可能没内容）> 灯火解锁价 > 众判中 > 置顶。
@@ -319,7 +346,7 @@ function cardHtml(w, opts = {}) {
         ${opts.compare ? `<label class="cmp-pick" title="加入对比（最多 3 件）"><input type="checkbox" data-cmp-pick="${w.id}"${compareIds.has(w.id) ? ' checked' : ''} /><span>加入对比</span></label>` : ''}
         <div class="card-meta card-foot">
           <span class="stat-line">${cardStatsHtml(w)}</span>
-          <span>${formatDate(w.createdAt)}</span>
+          <span${ageTitle}>${escapeHtml(ageText)}</span>
         </div>
         ${opts.collPick ? `<button type="button" class="fav-coll-pick" data-coll-pick="${w.id}" title="把这件作品整理进合集">${ic('folder')} 整理进合集</button>` : ''}
         ${ownTools ? cardOwnerToolsHtml(w) : ''}

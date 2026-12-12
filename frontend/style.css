@@ -1060,7 +1060,9 @@ html.dm-quiet .rv { opacity: 1 !important; translate: none !important; transitio
    原来日期前挂一根竖线，趋势段又紧跟在收藏数后面，三个裸数字连成一串，
    「7」到底是评论、浏览还是掉的人数，全得靠 hover 才猜得到。
    现在分两层：左边只放人气象数（赞/藏/评），趋势段单独做成浅底胶囊（见下面 .trend-seg），
-   日期前的竖线取消——一条线上两根竖线太碎，日期靠空白 + 更淡一档做层级。 */
+   日期前的竖线取消——一条线上两根竖线太碎，日期靠空白 + 更淡一档做层级。
+   12-12：站长反馈胶囊贴在日期旁边（日期是 2026-11-27 这种长串时像把胶囊压住了），
+   趋势段改到统计行最前面（见 cardStatsHtml），胶囊不再挨着日期；间距和配色一概没动。 */
 .card-foot > span:last-child {
   margin-left: 10px; color: #a3a8b6; font-size: 12px; font-variant-numeric: tabular-nums;
 }
@@ -20351,12 +20353,18 @@ body.on-work #detailModal .dc-identity .detail-stats {
    只改摆放：#claimEntry / #detailStats 的 id、内容与事件绑定都不动。 */
 #detailModal .dc-identity .detail-stats,
 body.on-work #detailModal .dc-identity .detail-stats {
+  display: flex;
   flex: 0 0 100%;
+  flex-wrap: wrap;
+  gap: 2px 10px;
   margin: 0;
   padding: 0;
   border-top: 0;
   white-space: normal;
 }
+/* 详情指标各自成段：0 值由渲染层直接不输出，换行时不会留下孤立分隔点。 */
+#detailModal .dc-identity .detail-stat-seg { white-space: nowrap; }
+#detailModal .dc-identity .detail-stat-seg b { color: var(--text); font-weight: 600; }
 
 /* 2026-12-03 投放页「投放过的商家」名录：CakeGrowth 先入列，后续往数组里续即可。 */
 .promo-merchants { margin-top: 18px; }
@@ -22348,4 +22356,19 @@ body.rd-immersive.on-bar-post .rd-immersive-tools { display: flex; }
     background: #fff;
     scroll-snap-align: start;
   }
+}
+
+/* ============ 2026-12-12 首屏左栏放宽，跟下方作品列表对齐（站长截图：左边窄、中间空一大块）============
+   原栅格是 1.2fr / .8fr + 36px 间距：1220 内容宽下左文 710、右列 473，
+   叠层卡 12-12 改成固定 300px 贴右后卡列从 1023 起，左文却只到 813 —— 中间白扔 210px，
+   跟下方 .home-main-layout（1fr / 300px + 24px、左栏 896）也不是同一条竖线。
+   改法：直接复用下方那套栅格，左文右缘落到 999 与作品列表齐平，卡列 1023 与「本周精选」右栏齐平；
+   左栏右缘与作品列表同线后，右侧不再有 210px 空档，卡列/右栏也成一条直线。
+   只在 ≥1024 生效，平板/手机仍是居中排版，不受影响。 */
+@media (min-width: 1024px) {
+  .hero { grid-template-columns: minmax(0, 1fr) 300px; column-gap: 24px; }
+  /* 站长要「本周精选」贴着上面四张卡往上提：hero 高度由左栏撑，左侧内容到 642 才结束，
+     卡片 578 就到底了，中间那段是纯空档。48→24 收掉一半，右栏整体上提，
+     左边筛选条跟它仍是同一条横线（不各提各的）；原本 12-04g 的「上下两块要分开」仍然成立。 */
+  .home-main-layout { margin-top: 24px; }
 }

@@ -37,7 +37,7 @@ const createDevEnv = require('./dev-env');
 const { autoKeywords, sanitizeKeywords, KW_MAX, KW_LEXICON, KW_CANON, watchHitsOf, canonTag, classifyKeywords } = require('./keywords');
 // 站内搜索打分：拼音（全拼/声母）+ 匹配质量 + 长度惩罚。前台、后台、SEO 页共用这一份，
 // 别再各写一套 includes —— 分开写的结果就是「搜同一个词，搜索结果页和 SEO 页排序不一样」。
-const { createSearcher, norm: normSearchText } = require('./search-rank');
+const { createSearcher, norm: normSearchText, unitsOf, matchFull, matchAbbr } = require('./search-rank');
 // 作品固定链接的候选词：纯函数造词，能不能用仍由下面的 workSlugParse 判（2026-12-10）
 const { workSlugSuggestions } = require('./work-slug-suggest');
 
@@ -15382,6 +15382,22 @@ function outClickTotals() {
 const OUT_KIND_LABEL = { repo: '源码仓库', site: '官网', link: '作品链接' };
 const outKindLabel = k => OUT_KIND_LABEL[k] || (k || '未标注');
 
+// 详情页要按链接类型取真实跳出次数（2026-12-12）。榜单索引只存访客集合、不存 k，
+// 所以单独按日志版本缓存一份「作品 + 链接类型」次数表；30 秒内多次打开详情不再反复扫 20 万行。
+let outClickKindCache = { idxAt: 0, totals: {} };
+function outClickKindTotals() {
+  outClickIndex();   // 先刷新增量日志，版本以索引缓存为准
+  if (outClickKindCache.idxAt === outClickIdxCache.at) return outClickKindCache.totals;
+  const totals = {};
+  for (const r of loadOutClicks()) {
+    if (!r.workId || !r.k) continue;
+    const key = r.workId + '\u0000' + r.k;
+    totals[key] = (totals[key] || 0) + 1;
+  }
+  outClickKindCache = { idxAt: outClickIdxCache.at, totals };
+  return totals;
+}
+
 // 只读聚合，不改任何数据；后台每次切到「外链点击」拉一次
 app.get('/api/admin/outlinks', requireAdmin, (req, res) => {
   const rows = loadOutClicks();
@@ -25695,6 +25711,19 @@ app.get('/api/works/:id', (req, res) => {
   // 这里下发累计去重访客数，与 w.views（累计打开次数）配成「X 人看过 · Y 次浏览」。
   // 只给详情接口：列表 500 张卡不背这个字段；uv 口径与榜单「访问人数」同源（账号/本机/设备去重）。
   out.viewsUv = workPvUv(w.id, 36500).uv;
+  // 详情页体验指标（2026-12-12）：只给单件详情下发，列表不背这些字段。
+  // visit/download 是按钮点击次数，scan 是短链真实扫码，scan_intent 是查看/保存小程序码；
+  // 官网跳出只认 /out 网关 k=site 的真实跳转，和「访问按钮点过」是两本账。
+  const detailActions = workActionStats(w.id);
+  out.actionStats = {
+    visit: detailActions.visit || 0,
+    download: detailActions.download || 0,
+    scan: detailActions.scan || 0,
+    scanIntent: detailActions.scan_intent || 0
+  };
+  out.siteOutClicks = outClickKindTotals()[w.id + '\u0000site'] || 0;
+  // 分享引流：作者分享这件作品后带来的有效访问，未认领作品没有作者账本，按 0 处理。
+  out.shareVisits = w.userId ? ((((shareData.users[w.userId] || {}).works || {})[w.id]) || 0) : 0;
   // 关注作者（2026-11-15）：详情页作者名后面那颗按钮要的两个数。
   // 只在详情接口下发，列表接口不带——500 张卡每人多两个字段，为了一颗按钮不值得。
   out.authorFollowers = w.userId ? followerCount(w.userId) : 0;
@@ -34661,7 +34690,7 @@ app.get('/api/friends', (req, res) => {
 
 // 造梦者书架（公开）：按创作者聚合访客数，纯访客降序。
 // 口径与作者主页「访客」一致（各上线作品去重 UV 相加，人次口径）；
-// 剔除匿名无主作品和站长，保留无站点账号的作者（小程序内建号）。公开数据只吐展示字段。
+// 只剔匿名无主作品，站长与普通用户同口径；保留无站点账号的作者（小程序内建号）。公开数据只吐展示字段。
 const CREATOR_BOARD_TTL = 5 * 60 * 1000;
 // 2026-12-08：书架加时间周期（近 7 天 / 近 30 天 / 全部），三个周期各存一份缓存，
 // 别让切周期时互相把「全部」那份挤掉。周期口径 = 作品在本窗口内上架，UV 也取同一窗口。
@@ -34673,15 +34702,28 @@ function maskNamePhone(s) {
   const t = String(s || '');
   return /^1[3-9]\d{9}$/.test(t) ? t.slice(0, 3) + '****' + t.slice(-4) : t;
 }
-function creatorBoardData(period = 'all') {
+// 2026-12-12：创作者搜索复用全站搜索的拼音字典，中文、全拼、声母都能命中。
+function creatorNameHit(raw, query) {
+  const name = normSearchText(raw), q = normSearchText(query);
+  if (!name || !q) return false;
+  if (name.includes(q)) return true;
+  if (!/^[a-z0-9]+$/.test(q)) return false;
+  const units = unitsOf(name);
+  if (q.length >= 2 && matchAbbr(units, q)) return true;
+  return !!matchFull(units, q);
+}
+function creatorBoardData(period = 'all', query = '') {
   const days = CREATOR_PERIOD_DAYS[period] || 36500;
-  const cache = creatorBoardCache[period] || (creatorBoardCache[period] = { at: 0, data: null });
+  // 2026-12-12：站长也是普通用户，正常参与创作者榜；q 仅用于检索过滤。
+  const q = String(query || '').trim().toLowerCase();
+  const cacheKey = period + '|' + q;
+  const cache = creatorBoardCache[cacheKey] || (creatorBoardCache[cacheKey] = { at: 0, data: null });
   if (cache.data && Date.now() - cache.at < CREATOR_BOARD_TTL) return cache.data;
   // 周 / 月榜按「窗口内的访客」算，不看作品是哪天上的：老作品这周有人看也算这周的活跃作者。
   // （早先按 createdAt 卡窗口，结果窗口内没人上架就是空榜，跟榜单语义也对不上。）
   // 下面的 uv 直接取 workPvUv(w.id, days) 的同窗口值，所以这里不需要再设起点。
-  // 站长 + 名为「匿名」的账号（它名下混着无主作品，出现在书架首屏像是没剔干净）都不进榜
-  const ownerNames = new Set((siteOwners || []).concat(['匿名']));
+  // 只剔「匿名」无主账号；站长是正常用户，不再按身份排除（2026-12-12 站长纠正）。
+  const ownerNames = new Set(['匿名']);
   const usersById = new Map(users.map(u => [u.id, u]));
   const agg = new Map();
   for (const w of works) {
@@ -34692,7 +34734,7 @@ function creatorBoardData(period = 'all') {
     // 有人的账号名干脆就是手机号，之前直接拿 username 上墙，书架首屏就露了号码。
     const name = maskNamePhone((u && (u.nickname || u.username)) || w.author || '');
     const loginName = (u && u.username) || w.author || '';
-    if (!name || ownerNames.has(loginName)) continue;      // 剔除匿名无主 + 站长
+    if (!name || ownerNames.has(loginName)) continue;      // 只剔匿名无主账号
     const uv = workPvUv(w.id, days).uv || 0;
     // 聚合键用 uid：昵称允许重名，按名字聚会把两个同昵称的人并成一行
     const key = w.userId ? 'u:' + w.userId : 'a:' + name;
@@ -34701,7 +34743,7 @@ function creatorBoardData(period = 'all') {
       // cert：企业认证作者（站长人工核验营业执照后贴的 u.cert），书架卡片名字后面挂蓝V；
       // 只吐展示字段，不把整个 u 对象送到公开接口。
       row = {
-        name, uid: w.userId || '', slug: slugOf(u), works: 0, uv: 0, likes: 0, favs: 0,
+        name, loginName, uid: w.userId || '', slug: slugOf(u), works: 0, uv: 0, likes: 0, favs: 0,
         cover: '', topUv: 0, topTitle: '',
         cert: u && u.cert && u.cert.subject
           ? { subject: String(u.cert.subject), at: u.cert.at || '' } : null
@@ -34718,7 +34760,8 @@ function creatorBoardData(period = 'all') {
     if (cover && !row.cover) row.cover = cover;            // 代表作封面：取第一件有图的作品
   }
   const rows = Array.from(agg.values())
-    .filter(r => r.uv > 0)
+    .filter(r => r.uv > 0 &&
+      (!q || creatorNameHit(r.name, q) || creatorNameHit(r.loginName, q)))
     .sort((a, b) => b.uv - a.uv)
     .map(r => ({
       name: r.name,
@@ -34735,12 +34778,12 @@ function creatorBoardData(period = 'all') {
       avatar: r.uid ? avatarUrlOf(usersById.get(r.uid)) : '',
       cert: r.cert
     }));
-  creatorBoardCache[period] = { at: Date.now(), data: rows };
+  creatorBoardCache[cacheKey] = { at: Date.now(), data: rows };
   return rows;
 }
 app.get('/api/creators', (req, res) => {
   const period = Object.prototype.hasOwnProperty.call(CREATOR_PERIOD_DAYS, req.query.period) ? req.query.period : 'all';
-  const rows = creatorBoardData(period);
+  const rows = creatorBoardData(period, req.query.q);
   res.json({ total: rows.length, period, creators: rows });
 });
 
