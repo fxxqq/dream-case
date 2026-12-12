@@ -712,7 +712,11 @@ html.dm-quiet .rv { opacity: 1 !important; translate: none !important; transitio
    加上选项 24px + 面板 12px 内边距，320~340px 会折行；加宽到 400px 并 nowrap。
    同时盖掉 .dd-panel 通用的 max-width:260px（不盖的话仍被截回 260）。
    注意移动端 ≤640 分段条布局里必须重置这两个宽度，否则窄屏会被 400px 撑溢出。 */
-#rankPeriodDD .dd-panel { min-width: 400px; max-width: 400px; }
+/* 2026-12-13 站长验收：周期共 7 条（近30日/近7日/7日飙升/30日飙升/日榜/总榜/高光），
+   每条主词+一行白话约 57px，7 条约 400px；此前只放开了宽度，高度仍吃 .dd-panel 的
+   max-height:320px，于是永远只露 5 条、下面 2 条要滚 —— 站长原话「别人不知道下面还有」。
+   这里把高度一并放到 470px（min 70vh 兜住小屏笔记本），7 条一次全显、不用滚。 */
+#rankPeriodDD .dd-panel { min-width: 400px; max-width: 400px; max-height: min(70vh, 470px); }
 #rankPeriodDD .dd-opt { flex-wrap: wrap; }
 #rankPeriodDD .dd-opt-desc {
   order: 3; flex: 1 1 100%;                  /* 换行铺满第二行，对勾（order:2）留在首行行尾 */
