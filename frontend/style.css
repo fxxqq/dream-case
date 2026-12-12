@@ -6175,8 +6175,20 @@ body.on-work #detailModal .modal.detail.is-mobile .gal-arrow { top: var(--gal-ar
   .auth-box .user-chip .uc-name { max-width: 44px; overflow: hidden; text-overflow: ellipsis; }
 }
 /* 最窄的一档（641–700px）：导航图标和提交作品文字让位，搜索框保住可用宽度 */
-@media (min-width: 641px) and (max-width: 700px) {
+@media (min-width: 641px) and (max-width: 760px) {
+  /* 2026-12-13：这一档后来多了「中/EN」语言开关（65px），把 641–730px 整页顶出横向滚动
+     （641px 实测溢出 78px、721px 溢出 8px）。760px 以下先把它收起，761px 起恢复；
+     手机端（≤640）的「我的」页里语言开关照旧可用，功能不丢。 */
+  #zmLangSwitch { display: none; }
+}
+@media (min-width: 641px) and (max-width: 720px) {
   .main-nav .nav-btn .ico { display: none; }
+  .main-nav .nav-tabs .nav-btn { padding: 0 5px; }
+  .main-nav .nav-btn { padding: 6px 4px; }
+  .header-inner { gap: 6px; }
+  .auth-box { gap: 0; }
+  /* 落笔成画入口（34px）在最窄档让位，和手机端一致——手机本来就走小住客面板 */
+  .decor-wrap { display: none; }
   /* 这一档原来靠 font-size:0 把「＋ 提交作品」压成单个加号；现在按钮本身就是加号，不用再压 */
 }
 
@@ -6732,6 +6744,10 @@ body.scroll-locked {
 .seo-index-links a {
   color: #41485a; text-decoration: none; white-space: nowrap;
   padding: 0 7px; border-radius: 6px; background: rgba(var(--tk58-rgb), .06);
+  /* 2026-12-13：作品标题里偶尔带着整段简介（数据侧问题），nowrap 会把这颗胶囊顶成
+     816px 宽，而 641–1023 又没有 ≤640 那条省略规则，于是首页整页被撑出横向滚动。
+     胶囊本身保持单行，只在超过容器宽度时省略——爬虫读到的 DOM 文本仍完整。 */
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis;
 }
 .seo-index-links a:hover { color: var(--primary); background: rgba(var(--tk58-rgb), .12); text-decoration: none; }
 @media (max-width: 640px) {
