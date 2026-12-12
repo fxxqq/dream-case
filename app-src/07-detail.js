@@ -602,6 +602,46 @@ function paintSchedTip(w) {
   if (nowBtn) nowBtn.onclick = () => openSchedNowConfirm(w);
 }
 
+// 整页详情的面包屑（11-28）：按钮和卡片之间单独一行「橱窗 › 分类 › 作品名」。
+// 只展示位置，不抢返回按钮的活；点「橱窗」显式回首页。
+// 2026-12-12：从 08-upload 挪回主包。拆包后它在 upload 分包里，而 openWork 是裸调用，
+// 冷开 /w/ 直链/分享链接时分包没到就 ReferenceError，被 openWork 的 catch 吞成「作品加载失败」。
+function paintDetailCrumb(w) {
+  const el = $('detailCrumb');
+  if (!el) return;
+  if (!document.body.classList.contains('on-work')) { el.style.display = 'none'; return; }
+  const cat = String((w && w.category) || '').trim();
+  const title = String((detailTitleParts(w)[0]) || (w && w.title) || '').trim();
+  el.innerHTML = '<button type="button" class="crumb-home">橱窗</button>' +
+    (cat ? `<span class="crumb-sep">›</span><span>${escapeHtml(cat)}</span>` : '') +
+    `<span class="crumb-sep">›</span><span class="crumb-cur" title="${escapeHtml(title)}">${escapeHtml(title)}</span>`;
+  const home = el.querySelector('.crumb-home');
+  if (home) home.onclick = goCrumbHome;
+  el.style.display = '';
+}
+// 面包屑「橱窗」回首页：走 route 的 keepList 还原路径，把首页滚动位置带回去。
+// dmDetailFrom 在详情链路里会被每一跳覆盖，所以首页 y 另存 dmHomeScroll；没有就回顶部。
+function goCrumbHome() {
+  let y = 0;
+  let prev = null;
+  try {
+    prev = sessionStorage.getItem('dmDetailFrom');
+    const from = JSON.parse(prev || 'null');
+    if (from && from.path === '/' && typeof from.y === 'number') y = from.y;
+    const home = JSON.parse(sessionStorage.getItem('dmHomeScroll') || 'null');
+    if (home && typeof home.y === 'number') y = home.y;
+    sessionStorage.setItem('dmDetailFrom', JSON.stringify({ path: '/', search: '', y, at: Date.now() }));
+  } catch { /* 隐私模式写不进就按顶部处理 */ }
+  skipNextListReload = true;
+  history.pushState({}, '', zmUrl('/'));
+  route();
+  // route 只读一次 dmDetailFrom 算 keepScrollY，算完就恢复原值，别把详情来源改坏。
+  try {
+    if (prev !== null) sessionStorage.setItem('dmDetailFrom', prev);
+    else sessionStorage.removeItem('dmDetailFrom');
+  } catch { /* 同上 */ }
+}
+
 async function openWork(id, push = true, opts = {}) {
   if (!id) return;   // 没有 id（比如被误绑的工具卡）就别去请求 /api/works/undefined 报「作品不存在」
   ensureInteractiveSetups();
@@ -741,7 +781,9 @@ async function openWork(id, push = true, opts = {}) {
     }
     // 数据行只放按钮里没有的数字：点赞 / 收藏 / 评论已在左侧操作条，不重复摆。
     // 2026-12-12：补上详情页已有的真实体验数据；所有 0 值都不占位置。
-    // 注意「下载」统计的是点击下载入口次数，不是安装成功人数；官网跳转则是 /out 网关确认真跳出去的次数。
+    // 2026-12-12 站长口径：入口跳转数按「页面上真实存在的按钮」逐个列，一颗按钮一个数；
+    // 原来那颗按钮被拆成「访问」+「跳转官网」两项，读起来像两次不同的动作，已取消。
+    // 「下载」统计的是点击下载入口次数，不是安装成功人数。
     const num = v => Number(v) || 0;
     const statSeg = (label, value, title, icon = '', suffix = '次') => {
       const n = num(value);
@@ -753,10 +795,10 @@ async function openWork(id, push = true, opts = {}) {
     const stats = [];
     if (viewUv > 0) stats.push(statSeg('看过', viewUv, '累计打开过这件作品的不同访客数（同一人只算 1 个）', 'eye', '人'));
     if (viewCount > 0) stats.push(statSeg('浏览', viewCount, '累计详情页被打开次数，含同一人反复打开', 'eye'));
+    // 入口跳转数固定排在这里（浏览量之后、下载之前），具体几项要等下面按钮列表算完才知道，先留插入位。
+    const entryAt = stats.length;
     const acts = w.actionStats || {};
-    stats.push(statSeg('跳转官网', w.siteOutClicks, '服务端确认真实跳转到作品官网的次数'));
     stats.push(statSeg('下载', acts.download, '点击下载 / 应用商店入口的次数，不代表安装成功'));
-    stats.push(statSeg('访问', acts.visit, '点击网站 / 网页版入口的次数，含点了但最终没有跳出去的情况'));
     stats.push(statSeg('扫码打开', acts.scan, '通过作品短链真实扫码打开的次数'));
     stats.push(statSeg('查看小程序码', acts.scanIntent, '查看或保存小程序码的次数，是扫码意图，不等于已打开小程序'));
     stats.push(statSeg('分享带来访问', w.shareVisits, '作者分享这件作品后带来的有效访问次数'));
@@ -765,7 +807,7 @@ async function openWork(id, push = true, opts = {}) {
     const activeLater = activity && Date.parse(activity) - Date.parse(w.createdAt || 0) > 86400000;
     if (w.createdAt) stats.push(`<span class="detail-stat-seg">发布于 ${formatDate(w.createdAt)}</span>`);
     if (activeLater) stats.push(`<span class="detail-stat-seg detail-active" title="最近一次代码推送或作者更新，非实时">最近更新 ${formatDate(activity)}</span>`);
-    $('detailStats').innerHTML = stats.join('');
+    // detailStats 的赋值挪到按钮列表之后（入口跳转数要按实际渲染的按钮插进来），见下方 renderDetail 同段。
     // 简介支持 Markdown：接口已把源码渲染成白名单 HTML（introHtml）；
     // 老数据/缓存里没有 introHtml 时退回纯文本，按换行显示
     renderQuickLook(w);   // 「一眼看懂」在简介之前：短句速览比长介绍更适合先看
@@ -873,6 +915,30 @@ async function openWork(id, push = true, opts = {}) {
     $('detailLinks').innerHTML = w.linkLocked
       ? '<span class="link-locked">平台上架审核中，暂时不能打开</span>'
       : linksHtml;
+
+    // 每颗按钮的真实跳出数（2026-12-12 站长口径）：只列页面上真的渲染出来的入口，一颗按钮一个数。
+    // 数字来自 /out 网关按 k 记账，只算真跳出去的（点开新窗口又立刻关掉、被拦的不进这个数）；
+    // 下载类入口不在这里列——它们已经汇总进上面的「下载」，同时列会让同一批点击出现两次。
+    // 链接锁死 / 灯火未解锁时按钮根本没渲染，历史数也不摆出来，免得又出现「看不到按钮却有个数」。
+    const outKinds = w.outClicksByKind || {};
+    const entrySegs = [];
+    if (!w.linkLocked && !w.lampLocked) {
+      const seenKind = new Set();
+      linkEntries.forEach(e => {
+        if (actionOfType(e.t, e.site) === 'download') return;
+        const k = e.k || 'link';
+        if (seenKind.has(k)) return;
+        seenKind.add(k);
+        const n = num(outKinds[k]);
+        if (n <= 0) return;
+        const label = e.site ? '跳转官网'
+          : e.t ? String(LINK_LABEL[e.t] || '访问作品').replace(/^[^A-Za-z\u4e00-\u9fa5]+/, '')
+          : linkLabelOf(tl);
+        entrySegs.push(statSeg(label, n, '从这颗按钮真实跳转出去、由服务端 /out 网关确认的次数'));
+      });
+    }
+    if (entrySegs.length) stats.splice(entryAt, 0, ...entrySegs);
+    $('detailStats').innerHTML = stats.join('');
 
     // 平台入口太多（>3 个按钮）时收起来：只露前 3 个，其余折进「更多平台」，
     // 避免一排实心按钮把详情页头部挤成按钮墙

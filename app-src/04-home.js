@@ -579,10 +579,9 @@ function setupFeatRail() {
   }
 }
 /* ============ 首屏叠层轮播（2026-11-27）============
-   数据取自 #dm-boot 里的 BOOT.heroPool（服务端直出的混合池：付费自荐「自荐」+ 登录用户的
-   「猜你喜欢」+ 注册有佣金「企业认证」+ 高光榜前 20「高光榜前20」+ 12-11 追加的四类榜单
-   「七日飙升 / 总榜 / 30日榜 / 周榜 / 30日飙升」，九类混在一起；未登录访客的「猜你喜欢」拿不到 SSR 的
-   vid，由 loadHeroRecs() 在登录态确认后按本机行为异步补进池子）。
+   数据取自 #dm-boot 里的 BOOT.heroPool（服务端直出的混合池：付费自荐「自荐」+ 注册有佣金
+   「企业认证」+ 高光榜前 20「高光榜前20」+ 12-11 追加的四类榜单「七日飙升 / 总榜 / 30日榜 /
+   周榜 / 30日飙升」，12-12 起「猜你喜欢」整类撤出，挪到随便逛逛最前面几张）。
    池子按「前 1 后 4」（11-27 站长定，原前 1 后 3）叠放：最前一张显示标题与人数（端正），其余按层级错位 / 缩放 / 微斜
    （12-07 收小为 1.5°/-2°/2°/-1.5°、y 步进 22→14：下层卡底边不再把首屏撑高，右栏避让 margin 同步撤销）；
    换一张的间隔默认 20 秒（站长 2026-11-26 定，原来 4.2 秒太赶），11-27 起可在
@@ -590,20 +589,35 @@ function setupFeatRail() {
    整块滚出视口都只是暂停进度，回来接着走（不再从头 0 秒）。手工点指示段则从 0 重新走满。
    点指示段手动翻。付费自荐那几张轮到时走 adTrack 曝光埋点、点击也报一次。
    只在 ≥1024px 显示（窄屏 CSS 藏掉整块）；开了减弱动效就不自动轮播、也不做位移动画。 */
-let heroDeckCtrl = null;   // 未登录访客异步补「猜你喜欢」用；setupHeroShowcase 接管后挂上
+let heroDeckCtrl = null;   // 只在切回首页时 restore / 投放者 peekWork；不再补「猜你喜欢」卡
 // 非首页直达（/?q= 搜索落地页、/w/ 作品页等 SSR 页）服务端不下发 #dm-boot，
-// 启动时拿不到池子。这里留一个异步兜底位：切回首页时拉 /api/featured 现补一批，
+// 启动时拿不到池子。这里留一个异步兜底位：切回首页时现补一批，
 // 不再把整块永久隐藏（2026-11-27 站长反馈「切路由后这块经常丢失」）。
+// 2026-12-12 站长反馈「切页回来日榜第几/周榜第几的角标丢了」：原来兜底拉的是 /api/featured
+// （本周精选），它没有 kind/rank 字段，画出来的卡自然一个角标都没有。
+// 现在先拉 /api/hero/pool（服务端 heroShowcaseRows，跟 SSR 的 BOOT.heroPool 同一份混合池，
+// 带 kind/rank），失败才退回 /api/featured 保证有内容。
 let heroPoolFallback = null;
 let heroFallbackPending = false;
 async function ensureHeroFallback() {
   if (heroFallbackPending || heroPoolFallback || heroDeckCtrl) return;
   heroFallbackPending = true;
   try {
-    const r = await fetch('/api/featured', { cache: 'no-store' });
-    if (!r.ok) return;
-    const d = await r.json();
-    const rows = (Array.isArray(d.list) ? d.list : []).slice(0, 8);
+    let rows = [];
+    try {
+      const r = await fetch('/api/hero/pool', { cache: 'no-store' });
+      if (r.ok) {
+        const d = await r.json();
+        if (Array.isArray(d.list)) rows = d.list.filter(w => w && w.id);
+      }
+    } catch { /* 落到下面的精选兜底 */ }
+    if (rows.length < 2) {
+      const r2 = await fetch('/api/featured', { cache: 'no-store' });
+      if (r2.ok) {
+        const d2 = await r2.json();
+        rows = (Array.isArray(d2.list) ? d2.list : []).slice(0, 8);
+      }
+    }
     if (rows.length >= 2) { heroPoolFallback = rows; setupHeroShowcase(); }
   } catch { /* 接口失败就保持现状，route() 再进首页时会重试 */ }
   finally { heroFallbackPending = false; }
@@ -618,9 +632,11 @@ function setupHeroShowcase() {
       ? BOOT.heroPool
       : ((BOOT && Array.isArray(BOOT.featured) ? BOOT.featured : []) || []).slice(0, 4);
   if (heroDeckCtrl) { wrap.hidden = false; heroDeckCtrl.restore(); return; }  // 已初始化过：只恢复，别重复绑事件/定时器
-  // 2026-12-11 首屏重设计：原来 5 张叠成一摞、一次只完整露 1 件，黄金位太浪费。
-  // 改成 2×2 网格、4 件同屏，4 张全部可见可点；一批 4 件整组轮换，沿用原混合池与暂停/恢复/埋点逻辑。
-  const BATCH = 4;
+  // 2026-12-11 首屏重设计：原来 5 张叠成一摞、一次只完整露 1 件，黄金位太浪费 → 2×2 网格 4 件同屏。
+  // 2026-12-12 站长：2×2 在 300px 宽里每格只剩 136px，16:10 封面被裁成窄条、角标还压住标题；
+  // 改成一列竖排（CSS 侧 .hs-deck 单列），批大小同步降为 3 张 —— 一列 3 张底边正好与左列统计条齐平，
+  // 4 张会把「本周精选」挤出首屏（实测块高 939px）。服务端 ssrHeroCardHtml 的首帧 slice 必须同为 3。
+  const BATCH = 6;   // 2026-12-12 左图右文横排小卡，一批 6 张（站长：一次多展示几件）
   let batchStart = 0;
   if (pool.length < 2) { wrap.hidden = true; ensureHeroFallback(); return; }
   wrap.hidden = false;   // 搜索页进入时曾隐藏过，有数据后必须恢复（含切回首页重入）
@@ -651,7 +667,7 @@ function setupHeroShowcase() {
   const cardHtml = w => {
     const src = imgUrl(w.thumb, 400);
     // 少数作品没有封面：整段省掉 srcset，交给 CSS 占位底色，别制造 /400w 的 404。
-    const attrs = src ? ` src="${src}" srcset="${imgSet(w.thumb)}" sizes="(min-width: 1024px) 420px, 0px" width="800" height="600"` : '';
+    const attrs = src ? ` src="${src}" srcset="${imgSet(w.thumb)}" sizes="(min-width: 1024px) 96px, 0px" width="800" height="600"` : '';
     const label = badgeText(w);
     const badge = label ? `<span class="hs-kind hs-kind-${escapeHtml(w.kind)}">${label}</span>` : '';
     return `<div class="hs-card" data-id="${escapeHtml(w.id)}" data-ad="${escapeHtml(w.adId || '')}" data-ext="${escapeHtml(w.url || '')}"`
@@ -894,7 +910,6 @@ function setupHeroShowcase() {
   renderBatch(adopted);
   paint();
   armTimer();
-  // 未登录访客的「猜你喜欢」拿不到 SSR，登录态回来后再按本机行为取卡。
   let peekResumeTimer = null;
   heroDeckCtrl = {
     // 「我的投放 → 看效果」：把目标作品所在批切到当前并高亮那张卡 20 秒，让投放者亲眼看到自己的作品。
@@ -914,17 +929,9 @@ function setupHeroShowcase() {
       return true;
     },
     addRecs(rows) {
-      if (!Array.isArray(rows) || !rows.length) return;
-      const have = new Set(pool.map(w => String(w.id)));
-      const fresh = rows.filter(w => w && w.id && !have.has(String(w.id))).slice(0, 4);
-      if (!fresh.length) return;
-      fresh.forEach((w, i) => pool.splice(Math.min(batchStart + (i === 0 ? 0 : i + 1), pool.length), 0, w));
-      try {
-        renderBatch();
-        paint();
-      } catch (e) {
-        console.warn('[hero] 补卡失败，保留当前卡片:', e);
-      }
+      // 2026-12-12 起首屏不再收「猜你喜欢」：站长要求撤掉这个位置。方法先留着空壳，
+      // 免得别处（旧分包缓存里的 app-*.js）还调着它时报 is not a function。
+      void rows;
     },
     // 路由切回首页时调用：视图 display:none 期间 IntersectionObserver 会记下 offscreen 暂停，
     // 若回调没赶上就把定时器停死。这里清掉暂停原因、重画并重新排班，卡片原地不动。
@@ -935,41 +942,72 @@ function setupHeroShowcase() {
       phase = 'wait'; remaining = CYCLE;
       paint();
       armTimer();
+      scheduleFeatPull();   // 从别的页切回来重新量接缝（隐藏期间的 rect 都是 0，量不出来）
     }
   };
+  bindFeatPull();
+  scheduleFeatPull();
 }
 
-// 未登录访客的「猜你喜欢」：把浏览器里记的行为送到只读接口换几张卡。
-// 等 loadMe() 回来再跑——登录用户由服务端直出，不能拿本机记录覆盖账号的画像口径。
-// 搜索词会送，但只算弱信号（+0.3），单个词攒不过服务端的过线分，搜一次不会立刻霸屏。
-// 接口挂了 / 没行为 / 没有位都静默退出，首屏原来的三类卡照常轮。
-async function loadHeroRecs() {
-  if (!heroDeckCtrl || $('heroShowcase')?.hidden) return;
-  const idsOf = key => {
-    try { return JSON.parse(localStorage.getItem(key) || '[]'); } catch { return []; }
-  };
-  let like = [];
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (k && k.startsWith('liked:') && localStorage.getItem(k) === '1') like.push(k.slice(6));
+// ---------- 首屏 2×2 卡片 ↔ 下方「本周精选」的接缝（2026-12-12 站长） ----------
+// 站长：四张卡和「本周精选」中间空出一段，不知道为什么。根因是 .hero 两列网格的行高由
+// 左列文案（标题/搜索/热词）撑起，右列卡片只有 400px，卡片底下那截空白照样算进 hero 高度，
+// 下面右栏就被顶下去 70~80px（再叠上 .home-main-layout 的上间距）。
+// 这里按真实位置把右栏整体上提：CSS 变量 --home-feat-pull 记负值，精选标题就紧贴卡片下方
+// FEAT_PULL_GAP（与列间距同值）。左栏不动，两列各接各的，不再横着对齐、竖着断开。
+// 只在 ≥1024 双栏布局生效；手机/平板把变量清掉，维持原来的单列顺序。
+const FEAT_PULL_GAP = 24;   // 跟 .home-main-layout 的 column-gap 同值，改间距时两处一起改
+let featPullRaf = 0;
+function syncFeatPull() {
+  const root = document.documentElement;
+  const wrap = $('heroShowcase'), side = $('homeFeatSide');
+  if (!root || !wrap || !side) return;
+  // 先清掉再量：带着变量量会把自己提上去的位移算进「自然位置」，越量越偏
+  root.style.removeProperty('--home-feat-pull');
+  if (!window.matchMedia('(min-width: 1024px)').matches || wrap.hidden) return;
+  const cardBottom = wrap.getBoundingClientRect().bottom;
+  if (cardBottom < 1) return;   // 切到别的路由时视图 display:none，rect 是 0
+
+  // 2026-12-12 晚：首屏卡片列改成绝对定位（不再参与 .hero 行高，左列文案才回得到设计间距），
+  // 代价是 hero 高度只按左列算，卡片会溢出压住下方筛选条。这里把差额补进 hero 的
+  // padding-bottom（CSS 里 var(--hero-deck-extra)），让卡片底边正好落在 hero 底边上，
+  // 下方筛选条和「本周精选」都在卡片底 + 24，三线对齐。
+  // 公式只读卡片和左列元素的 rect、不读 hero 自身高度 —— ResizeObserver 再触发时算出的值相同，
+  // 不会「改高度 → 再触发 → 再改」地自激。12px 是 hero 原有的底部留白。
+  const hero = wrap.closest('.hero');
+  if (hero) {
+    const bottomOf = (el) => (el && el.getClientRects().length ? el.getBoundingClientRect().bottom : 0);
+    const lastBottom = Math.max(bottomOf($('heroHot')), bottomOf($('heroStats')));
+    if (lastBottom > 0) {   // 左列还没渲染出来时两个 rect 都是 0，这一帧先不算
+      const next = Math.max(0, Math.round(cardBottom - lastBottom) - 12) + 'px';
+      if (hero.style.getPropertyValue('--hero-deck-extra') !== next) hero.style.setProperty('--hero-deck-extra', next);
     }
-  } catch { /* 隐私模式读不到就当没赞过 */ }
-  const fav = idsOf('favWorks').map(x => (typeof x === 'string' ? x : x && x.id)).filter(Boolean);
-  const q = idsOf('dm_search_hist').filter(x => typeof x === 'string');
-  const exclude = (BOOT && Array.isArray(BOOT.heroPool) ? BOOT.heroPool : []).map(w => w.id);
-  const p = new URLSearchParams({
-    size: '5', vid: visitorId(),
-    like: like.slice(0, 40).join(','), fav: fav.slice(0, 40).join(','),
-    q: q.slice(0, 8).join(','), exclude: exclude.join(',')
-  });
-  try {
-    const res = await fetch('/api/hero/recommend?' + p.toString(), { credentials: 'same-origin' });
-    if (!res.ok) return;
-    const d = await res.json();
-    if (d && d.ok && Array.isArray(d.list)) heroDeckCtrl.addRecs(d.list);
-  } catch { /* 推荐是锦上添花，失败不影响首屏 */ }
+  }
+
+  // 侧栏的自然位置必须在上面改完 hero 高度之后再读：先读再改会拿到「hero 还没被撑高」时的位置，
+  // 上提量少算 20px，右栏标题会贴着卡片底（2026-12-12 晚实测 668/688 两种值来回跳就是这个）。
+  const sideTop = side.getBoundingClientRect().top;
+  if (sideTop < 1) return;
+  const pull = Math.round(cardBottom + FEAT_PULL_GAP - sideTop);
+  if (pull < -1) root.style.setProperty('--home-feat-pull', pull + 'px');   // 只往上提，卡片比右栏还低时不硬推
 }
+function scheduleFeatPull() {
+  if (featPullRaf) return;
+  featPullRaf = requestAnimationFrame(() => { featPullRaf = 0; syncFeatPull(); });
+}
+function bindFeatPull() {
+  if (window.__featPullBound) return;
+  window.__featPullBound = true;
+  window.addEventListener('resize', scheduleFeatPull);   // 转屏 / 拉窗口：列宽变了要重算
+  window.addEventListener('load', scheduleFeatPull);     // 字体、封面撑开左列高度之后再量一次
+  // 热词、统计条都是异步填的，会把左列撑高；盯住 .hero 的高度变化。
+  // 这里只改下方右栏的 margin，不动 hero 自己，不会自激循环。
+  const hero = $('heroShowcase') && $('heroShowcase').closest('.hero');
+  if (hero && window.ResizeObserver) new ResizeObserver(scheduleFeatPull).observe(hero);
+}
+
+// 未登录访客的「猜你喜欢」补卡 2026-12-12 删除：站长把猜你喜欢整个从首屏撤了
+// （首屏一张卡都不该是猜的），改放到随便逛逛最前面几张，由服务端 /api/discover 直接给。
 
 function updateFeatNav() {
   const row = $('featRow');
@@ -1203,17 +1241,61 @@ function wanderGoSort(sort) {
 
 // 清空已看名单：两个入口共用——① 池空状态文字链 ② ⓘ 排序气泡里的链接。
 // 清完回池模式重取一屏；浏览/访客统计（/api/track）不动，服务端也只清 users[key].ids
-async function wanderResetSeen() {
-  if (!confirm('清空已看名单？之后全站作品会重新推荐给你（浏览 / 访客统计不受影响）。')) return;
+// 2026-12-12：清空已看改成两选一 —— 「只重置推荐」还是「连看过标记一起清」。
+// 起因：原来一句 confirm() 一把清，推荐池和卡片上的「看过」同时没了；可用户确实看过，
+// 站长要求默认保留标记，把「要不要连标记也清」交给用户自己选。
+// 弹窗第一次打开时才建（不进 index.html，省一个模板），复用 .modal / .claim-* 那套样式。
+function wanderResetSeen() {
+  let mask = $('wanderResetMask');
+  if (!mask) {
+    document.body.insertAdjacentHTML('beforeend', `
+      <div class="modal-mask" id="wanderResetMask" style="display:none">
+        <div class="modal">
+          <div class="modal-head">
+            <h2>清空已看</h2>
+            <button class="close-btn" id="wanderResetClose" type="button" title="关闭">✕</button>
+          </div>
+          <div class="claim-body">
+            <p>清空后全站作品会重新随机推荐一遍。浏览、访客、榜单统计都不受影响。</p>
+            <div class="wander-reset-opts">
+              <button type="button" class="wander-reset-opt is-main" id="wanderResetPool">
+                只重置推荐
+                <small>卡片上的「看过」标记保留 —— 你确实看过</small>
+              </button>
+              <button type="button" class="wander-reset-opt" id="wanderResetAll">
+                连「看过」标记一起清
+                <small>当作没看过，标记全部消失；之后再点开才算又看过</small>
+              </button>
+            </div>
+            <div class="claim-acts">
+              <button type="button" class="claim-skip" id="wanderResetCancel">先不清</button>
+            </div>
+          </div>
+        </div>
+      </div>`);
+    mask = $('wanderResetMask');
+    bindMaskClose(mask, () => hideModal(mask));
+    $('wanderResetClose').onclick = () => hideModal(mask);
+    $('wanderResetCancel').onclick = () => hideModal(mask);
+    $('wanderResetPool').onclick = () => doWanderReset(false);
+    $('wanderResetAll').onclick = () => doWanderReset(true);
+  }
+  showModal(mask);
+}
+
+async function doWanderReset(clearMarks) {
+  const mask = $('wanderResetMask');
+  if (mask) hideModal(mask);
   try {
     const r = await fetch('/api/discover/reset', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ vid: visitorId() })
+      body: JSON.stringify({ vid: visitorId(), clearMarks: !!clearMarks })
     });
     const d = await r.json().catch(() => null);
     if (!d || !d.ok) return showToast((d && d.error) || '没清成，稍后再试', undefined, 'err');
-    showToast(d.cleared ? `已清空 ${d.cleared} 件，重新给你挑` : '已清空，重新给你挑');
+    const what = d.cleared ? `已清空 ${d.cleared} 件，重新给你挑` : '已清空，重新给你挑';
+    showToast(clearMarks ? what + '（看过标记也清了）' : what + '（看过标记保留）');
     if (state.sort === 'wander') {
       wanderClearState();
       wanderMode = 'pool'; wanderPage = 0;
@@ -1268,10 +1350,12 @@ function wanderCardHtml(item) {
 }
 
 function decorateWanderCard(html, w, isRow, revisit = !!(w && w.revisit)) {
+  // 2026-12-12：列表行以前只认「新」，看过的一律没标（手机默认视图根本看不到这个信息）。
+  // 「新」仍优先——一件既新又看过的，先说信息量更大的那个；两者都只占标题前一个 chip 位。
   if (isRow) {
-    return isWanderNew(w)
-      ? html.replace('<div class="row-title">', '<div class="row-title"><span class="row-new">新</span>')
-      : html;
+    if (isWanderNew(w)) return html.replace('<div class="row-title">', '<div class="row-title"><span class="row-new">新</span>');
+    if (revisit) return html.replace('<div class="row-title">', '<div class="row-title"><span class="row-re">看过</span>');
+    return html;
   }
   const isNew = isWanderNew(w);
   if (!isNew && !revisit) return html;
@@ -1279,9 +1363,10 @@ function decorateWanderCard(html, w, isRow, revisit = !!(w && w.revisit)) {
   // 撞了就往下让一行（is-below），别两个胶囊叠成一坨。
   // 两个角标都 pointer-events:none（别挡卡片点击），所以不挂 title——hover 不到等于没有
   const below = isComing(w) ? ' is-below' : '';
+  // 2026-12-12：文案「重温」→「看过」，跟站长要的「曾经看过」对齐，也更少歧义
   const badge = isNew
     ? `<span class="wander-new${below}">新</span>`
-    : `<span class="wander-re${below}">重温</span>`;
+    : `<span class="wander-re${below}">看过</span>`;
   // 同上：封面容器可能带 --lqip 的 style，按开标签整体匹配，别用死字符串（2026-12-11）
   return html.replace(/(<div class="card-img-wrap"[^>]*>)/, m => m + badge);
 }
@@ -1989,12 +2074,25 @@ function homeStarCardHtml(s) {
     runnersHtml +
   `</a>`;
 }
+// 2026-12-12 首屏性能：昨日之星有三处会叫（启动 12-main、右栏静默同步、视图重绘 05-pages），
+// 实测首屏一次加载拉了 3 次 /api/day-stars（15KB + 3 个 RTT）。同一份冠军数据 30s 内复用，
+// 并发调用共用同一个 Promise，别各开一条请求。
+let _homeStarAt = 0, _homeStarData = null, _homeStarInflight = null;
 async function loadHomeStar() {
   const sec = $('homeStar'), list = $('homeStarList');
   if (!sec || !list) return;   // 容器只在首页右栏，别的页面不白拉接口
   // 整卡是原生 a[href=/stars]，点击走浏览器默认跳转；跟版块头「往期」同一去处，不用再绑委托
   try {
-    const d = await (await fetch('/api/day-stars', { cache: 'no-store' })).json();
+    if (!_homeStarData || Date.now() - _homeStarAt > 30000) {
+      if (!_homeStarInflight) {
+        _homeStarInflight = fetch('/api/day-stars', { cache: 'no-store' })
+          .then(r => r.json())
+          .then(d => { _homeStarData = d; _homeStarAt = Date.now(); return d; })
+          .finally(() => { _homeStarInflight = null; });
+      }
+      await _homeStarInflight;
+    }
+    const d = _homeStarData;
     const s = (Array.isArray(d && d.days) && d.days[0]) || null;
     // 没有归档冠军（开站头几天 / 全站当日 0 分）就整块收起，不留空框
     if (!s || !s.id) { sec.hidden = true; list.innerHTML = ''; return; }
@@ -2418,7 +2516,7 @@ async function loadWorks(reset = true) {
 
     const emptyBox = $('empty');
     emptyBox.classList.remove('wander-empty');
-    emptyBox.querySelectorAll('.wander-empty-btns, .wander-empty-sub, .wander-empty-reset, .findbot-inline-btn').forEach(n => n.remove());
+    emptyBox.querySelectorAll('.wander-empty-btns, .wander-empty-sub, .wander-empty-reset, .findbot-inline-btn, .search-fb-inline').forEach(n => n.remove());
     const emptyP = emptyBox.querySelector('p');
     // 搜索 0 结果：字面命中的死胡同，这里接一句「让找找用一句话找」——
     // 用户往往只是说法和作者的用词不一样（搜「录音」而作品写的是「语音转文字」）
@@ -2434,10 +2532,13 @@ async function loadWorks(reset = true) {
       askBtn.textContent = '让「找找」用一句话帮我找';
       askBtn.onclick = () => { openFindBot(state.q); fbAsk(state.q); };
       emptyBox.appendChild(askBtn);
+      // 2026-12-12 站长：搜零结果时除了「换句话找找」，还得有地方直接说「我要的东西网站没有/搜不准」，
+      // 否则用户只能关页走人，站长也收不到缺内容的信号（跟列表头、下拉里的入口同一个工厂）。
+      emptyBox.appendChild(searchFbBtn(state.q, 'search-fb-inline', '搜不到？告诉站长'));
     }
     emptyBox.style.display = galleryCells(gallery).length ? 'none' : 'block';
     $('workCount').textContent = `共 ${data.total} 件`;
-    // 场景和分类会叠加（场景=过日子 + 分类=生活助手），标题把两层都说清楚，别让人以为筛选没生效
+    // 场景和分类会叠加（场景=求职应聘 + 分类=求职应聘），标题把两层都说清楚，别让人以为筛选没生效
     const catLabel = state.category === '全部' ? '全部作品' : state.category;
     $('listTitle').textContent = state.q
       ? `搜索「${state.q}」${data.expanded ? ' · 按同类词为你找到' : ''}`
@@ -2766,8 +2867,8 @@ function renderFiltersH5() {
     // （没有配置/没作品时整项不渲染，别留一个只有「全部场景」的空面板）
     ...(SCENES.length ? [{
       kind: 'scene', current: () => state.scene, active: () => state.scene !== '全部',
-      // 手机上这一格只有 ~54px：选中后改成显示场景名（「上班干活」四个字）必被截成「上班…」，
-      // 所以这里固定写「场景」，靠紫色高亮表示已生效；当前是哪个场景看下面的列表标题（「过日子 · 全部作品」）。
+      // 手机上这一格只有 ~54px：选中后改成显示场景名（「求职应聘」四个字）必被截成「求职…」，
+      // 所以这里固定写「场景」，靠紫色高亮表示已生效；当前是哪个场景看下面的列表标题（「求职应聘 · 全部作品」）。
       text: () => '场景',
       options: () => [{ value: '全部', label: '全部场景' }]
         .concat(SCENES.map(s => ({ value: s.key, label: s.name }))),

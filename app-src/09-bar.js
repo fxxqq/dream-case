@@ -1630,7 +1630,7 @@ let barPostRouteId = '';
 let barPostRouteKind = '';
 let barPostRouteData = null;
 
-function barPostActive() { return document.body.classList.contains('on-bar-post'); }
+// 2026-12-12：barPostActive 已挪到 01-core（route() 无条件要用，分包里会 not defined）
 function chatActiveBox() { return barPostActive() ? $('bpBody') : $('chatModalBody'); }
 
 function bpTitle(kind, item) {

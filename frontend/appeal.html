@@ -155,6 +155,13 @@ body{
 @media(prefers-reduced-motion:reduce){
   .toast{transition:none}
 }
+/* 2026-12-12 站长要「两端留白小一点」：跟主站 style.css 的 --page-max 同步，
+   ≥1400 视口容器放到 1360；1400 以下保持上面的 1260 不变（1366 老本子零变化）。
+   必须跟主站一起改，否则从首页点进这些页会横向跳一下。 */
+@media (min-width: 1400px) {
+  /* 只放宽页脚：这一页的 .wrap 是 760 的窄表单（申诉本来就该窄），别跟着撑宽 */
+  .ft-inner { max-width: 1360px; }
+}
 </style>
 <!-- 站头图标：与主站共用同一份 icons.js（不能加 defer，页面一出来就要把 data-ico 填好） -->
 <script src="/icons.js"></script>

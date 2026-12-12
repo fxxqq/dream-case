@@ -11679,13 +11679,13 @@
       }
     });
 
-    // ---- 场景归类（AI + 人工纠偏）----
-    // 优先级：人工纠偏 > AI 归类 > 分类/关键词规则。AI 走智谱 glm-4-flash，服务端 aiSceneKeysOf。
-    let SCENE_STATE = { aiReady: false, scenes: [], works: [] };
+    // ---- 场景归类（13 场景 + 人工纠偏）----
+    // 2026-12-12：场景与分类统一，人工纠偏优先，否则按分类自动同步；不再用 AI 覆盖分类。
+    let SCENE_STATE = { scenes: [], works: [] };
     const sceneSrcTag = src => src === 'manual'
       ? '<span class="tag" style="background:#e8f5e9;color:#2e7d32">人工</span>'
-      : src === 'ai'
-      ? '<span class="tag" style="background:#e3f2fd;color:#1565c0">AI</span>'
+      : src === 'category'
+      ? '<span class="tag" style="background:#e3f2fd;color:#1565c0">分类</span>'
       : '<span class="tag">规则</span>';
     async function loadScenesAdmin() {
       panel.innerHTML = '<div class="empty">加载中…</div>';
@@ -11693,13 +11693,7 @@
         const data = await api('/api/admin/scenes/audit');
         SCENE_STATE = data;
         panel.innerHTML = `
-          <div class="form-inline">
-            <button class="btn btn-primary" id="sceneRebatchBtn" ${data.aiReady ? '' : 'disabled'}>AI 重新归类全部作品</button>
-            <span class="hint">${data.aiReady
-              ? '把存量作品全部交给 AI 重新归一遍（人工纠偏过和已下架的不动），约每秒 4 件'
-              : '未配置智谱 key（data/zhipu-key.txt），AI 归类不可用，目前全靠规则'}</span>
-          </div>
-          <div class="hint">每件作品可属于多个场景，点场景胶囊即可切换归属（点了立即保存）。优先级：人工纠偏 &gt; AI &gt; 分类/关键词规则。共 ${data.works.length} 件。</div>
+          <div class="hint">场景与 13 场景分类自动同步；只有需要纠偏时才点场景胶囊，点了立即保存并优先于分类。共 ${data.works.length} 件。</div>
           <div id="sceneList">` + data.works.map(w => `
             <div class="row">
               <div class="row-main">
@@ -11715,19 +11709,6 @@
       } catch (e) { panel.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
     }
     panel.addEventListener('click', async e => {
-      if (e.target.id === 'sceneRebatchBtn') {
-        const btn = e.target;
-        btn.disabled = true;
-        toast(`AI 归类中（${SCENE_STATE.works.length} 件），别关页面…`);
-        try {
-          const r = await api('/api/admin/scenes/rebatch', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
-          });
-          toast(`完成：AI 归了 ${r.updated} 件，${r.kept} 件保留原归类`);
-          loadScenesAdmin();
-        } catch (err) { toast(err.message); btn.disabled = false; }
-        return;
-      }
       const sid = e.target.dataset && e.target.dataset.sid;
       const wid = e.target.dataset && e.target.dataset.wid;
       if (!sid || !wid) return;

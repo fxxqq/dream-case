@@ -217,8 +217,7 @@ const KW_SHAPE_LOW = new Set(KW_SHAPE.map(w => w.toLowerCase()));
 // 加进精选表让 tagSquareOk 放行；和形态词一样豁免 KW_GENERIC 过滤（Web/Android 等本身就在泛词表里）。
 // 为什么单列一张表：和 KW_CANON_EXTRA 的「具体功能词」分开维护，避免维度值增减时误伤功能词。
 const KW_DIMENSION = `Web 小程序 macOS Windows Android iOS Linux CLI 命令行 浏览器插件 API 机器人
-职场办公 内容创作 娱乐游戏 编程开发 居家生活 学习充电 休闲放松 发现好站 求职应聘 阅读资讯 兴趣社区 旅行户外 投资理财
-做内容 上班干活 歇一会儿 过日子 陪孩子`.trim().split(/\s+/).filter(Boolean);
+居家生活 职场办公 编程开发 求职应聘 内容创作 娱乐游戏 学习充电 休闲放松 投资理财 旅行户外 阅读资讯 兴趣社区 发现好站`.trim().split(/\s+/).filter(Boolean);
 const KW_DIMENSION_LOW = new Set(KW_DIMENSION.map(w => w.toLowerCase()));
 
 // 主题词（领域 / 人群 / 用途轴）：和「记账 / 字幕」这种具体功能词不同，

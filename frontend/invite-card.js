@@ -140,7 +140,8 @@
   function refName() { return me ? (me.id || me.username || '') : ''; }
   function inviteUrl() {
     var r = refName();
-    return SHARE_BASE + '/' + (r ? '?ref=' + encodeURIComponent(r) : '');
+    // 2026-12-12：邀请链接改路径式 /r/<id>，海报上的二维码和文字链接都不再带 ?ref=
+    return SHARE_BASE + (r ? '/r/' + encodeURIComponent(r) : '/');
   }
   function inviteName() {
     return me ? (me.nickname || me.displayName || me.username || '') : '';

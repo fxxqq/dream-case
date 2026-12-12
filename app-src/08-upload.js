@@ -3701,43 +3701,6 @@ function paintDetailBack() {
     escapeHtml(name ? name : '上一页');
   btn.style.display = '';
 }
-// 整页详情的面包屑（11-28）：按钮和卡片之间单独一行「橱窗 › 分类 › 作品名」。
-// 只展示位置，不抢返回按钮的活；点「橱窗」显式回首页。
-function paintDetailCrumb(w) {
-  const el = $('detailCrumb');
-  if (!el) return;
-  if (!document.body.classList.contains('on-work')) { el.style.display = 'none'; return; }
-  const cat = String((w && w.category) || '').trim();
-  const title = String((detailTitleParts(w)[0]) || (w && w.title) || '').trim();
-  el.innerHTML = '<button type="button" class="crumb-home">橱窗</button>' +
-    (cat ? `<span class="crumb-sep">›</span><span>${escapeHtml(cat)}</span>` : '') +
-    `<span class="crumb-sep">›</span><span class="crumb-cur" title="${escapeHtml(title)}">${escapeHtml(title)}</span>`;
-  const home = el.querySelector('.crumb-home');
-  if (home) home.onclick = goCrumbHome;
-  el.style.display = '';
-}
-// 面包屑「橱窗」回首页：走 route 的 keepList 还原路径，把首页滚动位置带回去。
-// dmDetailFrom 在详情链路里会被每一跳覆盖，所以首页 y 另存 dmHomeScroll；没有就回顶部。
-function goCrumbHome() {
-  let y = 0;
-  let prev = null;
-  try {
-    prev = sessionStorage.getItem('dmDetailFrom');
-    const from = JSON.parse(prev || 'null');
-    if (from && from.path === '/' && typeof from.y === 'number') y = from.y;
-    const home = JSON.parse(sessionStorage.getItem('dmHomeScroll') || 'null');
-    if (home && typeof home.y === 'number') y = home.y;
-    sessionStorage.setItem('dmDetailFrom', JSON.stringify({ path: '/', search: '', y, at: Date.now() }));
-  } catch { /* 隐私模式写不进就按顶部处理 */ }
-  skipNextListReload = true;
-  history.pushState({}, '', zmUrl('/'));
-  route();
-  // route 只读一次 dmDetailFrom 算 keepScrollY，算完就恢复原值，别把详情来源改坏。
-  try {
-    if (prev !== null) sessionStorage.setItem('dmDetailFrom', prev);
-    else sessionStorage.removeItem('dmDetailFrom');
-  } catch { /* 同上 */ }
-}
 function leaveDetailNav(keepList) {
   if (!zmPath().startsWith('/w/')) return;
   if (detailLeaving) return; // 连点 ✕：别把 back() 打两份，多退一页就窜到别的页面了

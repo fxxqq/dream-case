@@ -1,6 +1,82 @@
 // 造梦橱窗 - 前端逻辑
 'use strict';
 
+// ---------- 惰性分包加载器（2026-12-12）----------
+// 背景：/app.js 是 12 个模块拼成的整包（2.0MB 源码 / 351KB gzip），可首页也要把
+// 酒馆、投稿、成长三块（约 710KB 源码）一起下载解析，首屏一个都用不上。
+// 这三块顶层只有函数/常量声明、没有立即执行语句，后置加载不会打乱初始化顺序；
+// 要管的只有「谁先调用」——启动期那几个绑定调用挂到 on() 队列，深链路由用 need() 前置，
+// 其余都是用户点了才走，那时候包基本已经预取回来了（见 init 末尾的 warm）。
+// 版本号沿用主包 <script src="/app.js?v=..."> 的串：宁可多失效一次，也绝不吃旧包。
+const ZMLazy = (function () {
+  const done = {}, loading = {}, waiting = {}, bad = {};
+  function ver() {
+    const s = document.querySelector('script[src*="/app.js"]');
+    const m = s && s.src.match(/[?&]v=([\w.-]+)/);
+    return m ? m[1] : '1';
+  }
+  function load(name) {
+    if (done[name]) return Promise.resolve();
+    if (loading[name]) return loading[name];
+    loading[name] = new Promise(function (resolve, reject) {
+      const s = document.createElement('script');
+      s.src = '/app-' + name + '.js?v=' + ver();
+      // async=false：插入顺序就是执行顺序，三个包之间不抢先后，跟拼包时一致
+      s.async = false;
+      s.onload = function () {
+        done[name] = true;
+        const q = waiting[name] || [];
+        waiting[name] = [];
+        for (const fn of q) { try { fn(); } catch (e) { console.error('[ZMLazy] ' + name, e); } }
+        resolve();
+      };
+      s.onerror = function () { loading[name] = null; bad[name] = true; reject(new Error('分包加载失败：' + name)); };
+      document.head.appendChild(s);
+    });
+    return loading[name];
+  }
+  return {
+    has: function (n) { return !!done[n]; },
+    failed: function (n) { return !!bad[n]; },
+    need: function (n) { return done[n] ? Promise.resolve() : load(n); },
+    // on(包名, 窗口函数名)：包就绪后补跑。启动期那些同步绑定调用都改走这里，
+    // 不能直接写 setupUploadForm()——那个标识符此刻还不存在，会直接 ReferenceError。
+    on: function (n, fnName) {
+      const run = function () { const f = window[fnName]; if (typeof f === 'function') f(); };
+      if (done[n]) run(); else (waiting[n] = waiting[n] || []).push(run);
+    },
+    // call(包名, 窗口函数名, ...参数)：包没到就安静跳过，到了才真调。
+    // 给 route() 里那些「无条件会走一遍、但只有对应视图才有意义」的同步调用用。
+    call: function (n, fnName) {
+      if (!done[n]) return false;
+      const f = window[fnName];
+      if (typeof f !== 'function') return false;
+      f.apply(null, Array.prototype.slice.call(arguments, 2));
+      return true;
+    },
+    // init 之后闲时预取：用户滑到酒馆/我的、点投稿时，包基本已经就位。
+    // 2026-12-12：不能挂 window load——广告 iframe 会把 load 拖到 20 秒后，等于半分钟没预热。
+    // 改成 DOMContentLoaded 后 0.8s 再等空闲（最多 4s），跟首屏图片错开一档又不看别人脸色。
+    warm: function (names) {
+      const go = function () {
+        names.forEach(function (n) { if (!done[n]) load(n).catch(function () { /* 预取失败不影响首屏 */ }); });
+      };
+      const arm = function () {
+        if (window.requestIdleCallback) window.requestIdleCallback(go, { timeout: 4000 });
+        else setTimeout(go, 2000);
+      };
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', function () { setTimeout(arm, 800); }, { once: true });
+      } else setTimeout(arm, 800);
+    }
+  };
+})();
+
+// 2026-12-12 拆包：route() 无条件拿它判断「是不是从帖子页退出来的」，
+// 而它原来住在 09-bar 分包里 → 首页一切路由都 barPostActive is not defined。
+// 它只读一个 body class，没有别的依赖，挪回主包最省事；09 那边删掉同名定义。
+function barPostActive() { return document.body.classList.contains('on-bar-post'); }
+
 // ---------- 客户端形态上报 ----------
 // 后台要看「最后活跃的端」，但服务端从 UA 只能分出微信内/手机/平板/电脑：
 // 装到桌面的 PWA 用的是同一个浏览器 UA，display-mode 只有在页面里才知道。
@@ -222,7 +298,7 @@ const tagBadgeHtml = (t) => {
 };
 
 let CATEGORIES = ['全部'];
-let SCENES = [];   // 场景（上班干活/学习充电/过日子…）：{ key, name, desc, count }，来自 /api/scene-meta，只含已配置且有作品的
+let SCENES = [];   // 13 场景（居家生活/职场办公/求职应聘…）：{ key, name, desc, count }，来自 /api/scene-meta，只含已配置且有作品的
 let typeCounts = {}, catCounts = {}, totalWorks = 0; let osCounts = { open: 0, closed: 0 }; // 筛选下拉选项的计数
 let TYPES = ['全部', 'Web', 'iOS', 'Android', 'macOS', 'Windows', 'Linux', '小程序', '浏览器插件', '机器人', 'API'];
 let renderCatPickerFn = null; // 投稿表单的分类胶囊渲染（loadCategories 后刷新）
@@ -553,13 +629,15 @@ function ensureInteractiveSetups() {
   statsModal = $('statsModal');
   nickModal = $('nickModal');
   slugModal = $('slugModal');
-  setupDetailActions();
+  // 2026-12-12 拆包：这几个绑定函数已挪进分包，不能在启动期直接调（此刻标识符还不存在）。
+  // 走 ZMLazy.on：包到了立刻补绑，用户点开对应弹窗时 UI 已经是绑好的。
+  ZMLazy.on('upload', 'setupDetailActions');
   setupHeader();
   setupNavMore();
-  setupPublishMenu();
-  setupUploadForm();
+  ZMLazy.on('bar', 'setupPublishMenu');
+  ZMLazy.on('upload', 'setupUploadForm');
   refreshDraftHint();
-  setupMdEditor();
+  ZMLazy.on('upload', 'setupMdEditor');
   setupCommentKindTabs();
   setupCommentEmoji();
   setupAuthForms();
@@ -572,8 +650,8 @@ function ensureInteractiveSetups() {
   setupBrandSocial();
   setupCollections();
   setupCompare();
-  setupPromoKit();
-  setupPublishOk();
+  ZMLazy.on('grow', 'setupPromoKit');
+  ZMLazy.on('upload', 'setupPublishOk');
   setupFriendApply();
 }
 
@@ -735,7 +813,9 @@ function showDetailPage() {
   document.body.classList.add('on-work');
   detailModal.style.display = 'flex';
   hideCollPop();
-  paintDetailBack();   // 返回条文案按当前来源页写（榜单/发现/首页…）
+  // 2026-12-12 拆包：paintDetailBack 在 upload 分包（返回条文案按来源页写）；
+  // 包还没到就先忍着，默认文案也不会错——不能直接调，否则点开作品就是 not defined
+  ZMLazy.call('upload', 'paintDetailBack');
   // 2026-12-10 站长截图：短简介作品的正文卡下面空出一大片，页脚广告被顶到很下面。
   // 根因是上面那层 hold——SSR 爬虫正文比真详情高（实测 2547 vs 1824），min-height 一直
   // 撑着 main，多出的高度就变成空白。hold 只是为了防「SSR→详情」换稿那一瞬间整页上跳，

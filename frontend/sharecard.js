@@ -640,6 +640,18 @@
         showToast('复制失败，请手动选择文字');
       }
     };
+    // 2026-12-12：只复制网址。和「复制文案」同一个地址（站内详情页 + 分享者 ref），
+    // 少了 ref 注册就归不到分享人，所以这里不能退化成裸链。
+    $('shareCopyLink').onclick = async () => {
+      if (!current) return;
+      const url = cardUrl(current);
+      try {
+        await navigator.clipboard.writeText(url);
+        showToast('链接已复制，去粘贴吧');
+      } catch {
+        showToast('复制失败，请手动选择文字');
+      }
+    };
   }
 
   window.ShareCard = {

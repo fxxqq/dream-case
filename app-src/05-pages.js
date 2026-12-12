@@ -2295,14 +2295,20 @@ function refStore() {
 function myRefName() {
   return state.user && state.user.id ? String(state.user.id) : '';
 }
-// 给链接挂上分享者身份
+// 给链接挂上分享者身份（2026-12-12：改成路径式 /r/<id><原路径>，不再拼 ?ref=）
+// 好处：发出去像「某个人的页面」，不像带追踪参数的营销链接，也不会被平台当推广链接剥参。
+// 外站链接不加（对方不认这个前缀）；已经是 /r/ 形式的不重复挂；原链接里残留的 ?ref= 先摘掉。
 function withRef(url) {
   const me = myRefName();
   if (!me) return url;
   try {
     const u = new URL(url, location.origin);
-    u.searchParams.set('ref', me);
-    return u.toString();
+    if (u.origin !== location.origin) return url;
+    if (/^\/r\/[^/]+(\/|$)/.test(u.pathname)) return u.toString();
+    u.searchParams.delete('ref');
+    // 首页不带尾斜杠：/r/<id>/ 会被站点的尾斜杠规范先 301 一次，白白多一跳
+    const p = u.pathname === '/' ? '' : u.pathname;
+    return u.origin + '/r/' + encodeURIComponent(me) + p + (u.search || '') + (u.hash || '');
   } catch { return url; }
 }
 let refReported = '';
@@ -2317,10 +2323,22 @@ function reportRefVisit(ref, workId) {
     }).catch(() => {});
   } catch { /* 归因失败不影响访问 */ }
 }
+// 路径式分享 /r/<id> 的落地凭据：服务端 302 时写进 cookie，这里读出来接着走原来那套上报。
+// 读完立刻清掉，免得每次刷新都重复带；真正的兜底存储还是 localStorage 里的 dm_ref。
+function refFromCookie() {
+  try {
+    const m = document.cookie.match(/(?:^|;\s*)dm_ref=([^;]*)/);
+    if (!m) return '';
+    document.cookie = 'dm_ref=; Path=/; Max-Age=0; SameSite=Lax';
+    return decodeURIComponent(m[1] || '');
+  } catch { return ''; }
+}
 function captureRef() {
   let url;
   try { url = new URL(location.href); } catch { return; }
-  const ref = String(url.searchParams.get('ref') || '').trim();
+  const fromQuery = String(url.searchParams.get('ref') || '').trim();
+  // 2026-12-12：新分享链接走 /r/<id> 路径，服务端 302 时把分享者放进 cookie；老 ?ref= 链接照旧认。
+  const ref = fromQuery || refFromCookie();
   if (!ref) return;
   const workId = (zmPath().match(/^\/w\/([A-Za-z0-9_-]+)/) || [])[1] || '';
   // 12-09：账号名放开 emoji 后 ref 也得认 emoji，否则带 emoji 名的分享链接归因会丢
@@ -2332,8 +2350,10 @@ function captureRef() {
     reportRefVisit(ref, workId);
   }
   // 地址栏里的 ref 用完就摘掉：不污染统计路径，也不会被二次转发放大
-  url.searchParams.delete('ref');
-  history.replaceState(null, '', url.pathname + (url.search || '') + (url.hash || ''));
+  if (fromQuery) {
+    url.searchParams.delete('ref');
+    history.replaceState(null, '', url.pathname + (url.search || '') + (url.hash || ''));
+  }
 }
 
 // ---------- 匿名投稿「存到我名下」：?claimToken=xxx ----------
@@ -2699,15 +2719,19 @@ function withFr(url, fr) {
 // 只挂 fr 的话，作者把文案发出去带回来的注册没法归属，等于白发。
 // ref 由调用方传作品作者（w.author），不默认取当前登录者——按钮已经只给作者看，
 // 但归因不能靠「谁在看这条链接」来定，否则一旦露出给访客就会把作者的注册算到别人头上。
+// 2026-12-12：ref 改走路径前缀 /r/<id>，渠道标记 fr 仍留在 query（它只给自己后台看，不需要伪装）。
 function promoUrl(url, fr, ref) {
   if (!url || !fr) return url;
   try {
     const u = new URL(url, location.origin);
     if (u.origin !== location.origin) return url;
+    u.searchParams.delete('ref');
     u.searchParams.set('fr', fr);
     const who = ref || myRefName();
-    if (who) u.searchParams.set('ref', who);
-    return u.toString();
+    if (!who) return u.toString();
+    if (/^\/r\/[^/]+(\/|$)/.test(u.pathname)) return u.toString();
+    const p = u.pathname === '/' ? '' : u.pathname;
+    return u.origin + '/r/' + encodeURIComponent(who) + p + (u.search || '') + (u.hash || '');
   } catch { return url; }
 }
 
@@ -2989,6 +3013,20 @@ function syncSearchBoxPlacement(path) {
 
 let routeStarted = false;
 function route() {
+  // 2026-12-12 拆包：酒馆 / 投稿 / 成长三块的代码在分包里，没到位就进视图会满屏 undefined。
+  // route() 是幂等的（每次都从「藏干净所有视图」重来），所以最省事的做法是：先把分包拉齐，
+  // 到了再重跑一次 route。首页正常访问走不到这里——那时候分包已经在 warm 里预取回来了。
+  const _needBundle = (function (p) {
+    if (p === '/bar' || p === '/bar/new' || /^\/bar\/[^/]+$/.test(p)) return 'bar';
+    if (p === '/publish') return 'upload';
+    if (p === '/lamp-shop' || p === '/promote' || p === '/affiliate' || p === '/works-data') return 'grow';
+    return '';
+  })(zmPath());
+  if (_needBundle && !ZMLazy.has(_needBundle) && !ZMLazy.failed(_needBundle)) {
+    ZMLazy.need(_needBundle).catch(function () { /* 失败标记已在 ZMLazy 里记下，下一轮直接放行 */ })
+      .then(function () { route(); });
+    return;
+  }
   const initialRoute = !routeStarted;
   routeStarted = true;
   const path = zmPath();
@@ -3040,7 +3078,9 @@ function route() {
   // 「首页内容 + 底部挂着 /rank 的 SEO 作品榜单区块」的半路状态（用户真的撞见过）
   closeAllViews(keptEnterViewId);
   // 2026-12-02：唯一一份发布卡跟着路由在右栏 / 写作页之间搬家（leave 时自动回 dock）
-  syncBarComposeCard(path === '/bar/new');
+  // 2026-12-12 拆包：/bar/new 已在上面前置拉齐 bar 包；其余路由进这里只是把发布卡收回 dock，
+  // 包没到就没有卡可收，跳过即可（分包到齐后由 ZMLazy.on 里的绑定接管）
+  ZMLazy.call('bar', 'syncBarComposeCard', path === '/bar/new');
   // 发布产品独立页：切到别的路由就把整页态收干净，别把表单留在下一页底下（11-30）
   if (path !== '/publish') leavePublishPage();
   // 对比只属于发现页：切走后连模式带选择一起作废，别让别处点「对比」弹出上一页挑的作品。
@@ -3424,7 +3464,9 @@ function route() {
   if (heroDeckCtrl) heroDeckCtrl.restore();
   else ensureHeroFallback();
   // 「大家在找」只在首页露面（只拉一次，之后 heroHotLoaded 短路）
-  loadHeroHot();
+  // 2026-12-12 拆包：loadHeroHot 在酒馆分包里，首页首访时包还没到——挂到 on 队列，
+  // 包一到就补拉，不影响首屏（这块本来就在首屏下方）
+  ZMLazy.on('bar', 'loadHeroHot');
   if (!keepList || !document.querySelector('#gallery .card, #gallery .work-row')) {
     // 详情开着时页面若被重载过，#gallery 里只剩骨架屏——这时不能沿用 keepList，得重拉
     loadFeatured();

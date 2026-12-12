@@ -558,9 +558,11 @@ async function afterAuth(data) {
   saveMeSnapshot();
   // 2026-12-02：在 /promote 页点「先登录」成功后，正文还是进页时画的游客引导，
   // 站头变了正文没变；这里按新登录态补画投放面板（函数内部自带游客/登录两种态）。
-  if (zmPath() === '/promote') loadRedeemPanel();
-  if (zmPath() === '/lamp-shop') loadLampShop();   // 灯火小铺：登录态变了要重画（游客引导 ↔ 商品卡）
-  if (zmPath() === '/affiliate') renderAffiliatePage();
+  // 2026-12-12 拆包：这几个重画函数在 grow 分包里，登录态变化时包可能还没到。
+  // call() 在包没到时会返回 false 安静跳过——route() 会等包到了再整页重画一次，不会漏。
+  if (zmPath() === '/promote') ZMLazy.call('grow', 'loadRedeemPanel');
+  if (zmPath() === '/lamp-shop') ZMLazy.call('grow', 'loadLampShop');   // 灯火小铺：登录态变了要重画（游客引导 ↔ 商品卡）
+  if (zmPath() === '/affiliate') ZMLazy.call('grow', 'renderAffiliatePage');
   // 2026-12-11：标签条候选池按账号取（following / dismissed 都在里面），换了身份必须作废重画；
   // 不作废的话游客态那批「+ 关注」会挂到登录后，刚关注完的标签又在条上出现一次。
   try {
@@ -640,9 +642,11 @@ async function doLogout() {
   applySiteWallpaper('');
   renderAuthBox();
   // 2026-12-02：在 /promote 页退出后正文也得退回游客态，别留着上一账号的算价卡和作品列表
-  if (zmPath() === '/promote') loadRedeemPanel();
-  if (zmPath() === '/lamp-shop') loadLampShop();   // 灯火小铺：登录态变了要重画（游客引导 ↔ 商品卡）
-  if (zmPath() === '/affiliate') renderAffiliatePage();
+  // 2026-12-12 拆包：这几个重画函数在 grow 分包里，登录态变化时包可能还没到。
+  // call() 在包没到时会返回 false 安静跳过——route() 会等包到了再整页重画一次，不会漏。
+  if (zmPath() === '/promote') ZMLazy.call('grow', 'loadRedeemPanel');
+  if (zmPath() === '/lamp-shop') ZMLazy.call('grow', 'loadLampShop');   // 灯火小铺：登录态变了要重画（游客引导 ↔ 商品卡）
+  if (zmPath() === '/affiliate') ZMLazy.call('grow', 'renderAffiliatePage');
   // 2026-12-11：退出后标签条要退回游客口径（无关注 / 无 × 记录），同上，作废候选池再重画。
   try {
     if (typeof resetWtagCache === 'function') resetWtagCache();
@@ -743,7 +747,7 @@ async function loadMe() {
   maybeNudgePassSetup();
   // 直接打开 /tasks 时 route() 跑在登录态之前（先画了游客态），接口回来后补画一次
   if (zmPath() === '/tasks') renderTasksPage();
-  if (zmPath() === '/affiliate') renderAffiliatePage();
+  if (zmPath() === '/affiliate') ZMLazy.call('grow', 'renderAffiliatePage');
 }
 
 // 第三方登录入口是否显示：服务端配置了 clientId/secret 才亮出来，
@@ -1082,7 +1086,8 @@ function renderNoticeList() {
       const m = /^\/bar\?p=([^&]+)/.exec(link);
       if (!m) { location.href = link; return; }
       const pid = decodeURIComponent(m[1]);
-      if (zmPath() === '/bar') focusChatPost(pid);
+      // 2026-12-12 拆包：酒馆包没到就别死等，直接整页跳过去（route 会等包再进）
+      if (zmPath() === '/bar' && ZMLazy.call('bar', 'focusChatPost', pid)) { /* 已就地定位楼层 */ }
       else navigate(link);
     };
   });

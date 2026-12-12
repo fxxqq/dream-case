@@ -49,26 +49,29 @@ async function init() {
   // 光靠「调一次」会在账户区后续两次重写（i18n 挂胶囊、renderAuthBox）后失效。
   // 改成 here 装 observer 盯 #authBox，每次重写都立刻归位到中/EN 右边、铃铛左边；
   // 首次也主动调一次（幂等）。关键：装在 init 同步段、不等首次交互——上次挂 wakeInteractive 才导致「点一下跳」。
-  if (typeof mountPubIntoAuth === 'function') {
-    mountPubIntoAuth();
+  // 2026-12-12 拆包：mountPubIntoAuth 已挪进 bar 分包，包到齐再绑；observer 里走 window 引用，
+  // 免得分包还没回来时每次 authBox 重写都抛 ReferenceError（靠 try 吞也照样刷控制台）。
+  const pubGuard = function () { if (typeof window.mountPubIntoAuth === 'function') window.mountPubIntoAuth(); };
+  ZMLazy.on('bar', 'mountPubIntoAuth');
+  {
     const authEl = $('authBox');
     if (authEl && window.MutationObserver && !window.__pubWrapGuard) {
-      window.__pubWrapGuard = new MutationObserver(() => { try { mountPubIntoAuth(); } catch (e) { /* 归位失败不影响页面 */ } });
+      window.__pubWrapGuard = new MutationObserver(() => { try { pubGuard(); } catch (e) { /* 归位失败不影响页面 */ } });
       window.__pubWrapGuard.observe(authEl, { childList: true });
     }
   }
   $('authBox').addEventListener('click', e => {
     if (e.target.closest('.auth-open')) { e.stopPropagation(); openAuth('login'); }
   });
-  captureFr();    // 再处理 ?fr=：只记渠道来源，不加分
-  captureRef();   // 先处理 ?ref=：记下分享者并上报，再把参数从地址栏摘掉
+  captureRef();   // 先处理分享归因：老的 ?ref= 或新 /r/<id> 路径带下来的 cookie，记下分享者并上报
+  captureFr();    // 再处理 ?fr=：从 refStore 拿到分享者，渠道归因才带得上作者
   captureClaimToken();   // 匿名投稿进度页带来的 ?claimToken=：投稿人本人才能认领那个作品
   captureCodeClaim();    // 链接带来的 ?c=<暗号>（主链或详情页都行，兼容 ?claim=）：打开→确认→登录/注册后当场认领
   loadFooterFriends();  // 页脚友情链接（后台可配，空则不展示）
   setupFooterBadgeTracking(); // 三枚固定徽章（含 12-08 补的 Product Hunt）的曝光/点击上报
   loadLd246Ai();        // 站外灵感：链滴 AI 精选（未配 Token 时接口返回 enabled:false，函数直接退出）
   loadFooterStats();    // 页脚站点 PV/UV + 提交作品引导
-  loadPlatforms();      // 外宣指南平台清单：顺手预取，详情页点「外宣包」时不用等
+  ZMLazy.on('grow', 'loadPlatforms');   // 外宣指南平台清单：分包到了顺手预取，详情页点「外宣包」时不用等
   // 支持 /?q=关键词 直接进入搜索结果（与站点搜索结构化数据一致）
   const q = (new URLSearchParams(location.search).get('q') || '').trim();
   if (q) {
@@ -97,15 +100,12 @@ async function init() {
   await meReady;
   // 2026-12-02：直接打开 /promote 时 route() 可能跑在 /api/me 之前（没有本机快照），
   // 正文先画成了游客引导页；站头随后凭真实登录态刷新了，正文却没人重画，就出现「已登录还显示先登录」。
-  if (zmPath() === '/promote' && !!state.user !== hadUser) loadRedeemPanel();
+  if (zmPath() === '/promote' && !!state.user !== hadUser) ZMLazy.on('grow', 'loadRedeemPanel');
   // 2026-12-10 灯火小铺：直进 /lamp-shop 时 route() 可能跑在 /api/me 之前先画了游客引导，
   // 登录态回来后按真实身份补画商品卡（有本机快照且身份没变时不重复拉接口）。
-  if (zmPath() === '/lamp-shop' && !!state.user !== hadUser) loadLampShop();
-  // 「猜你喜欢」：登录用户的卡已由服务端直出混进池；未登录才按本机行为异步补 3~5 张。
-  // 放在 meReady 之后，避免把账号的口味误判成本机口味（快照态可能是上一次登录留下的）。
-  if (!state.user && !(BOOT && Array.isArray(BOOT.heroPool) && BOOT.heroPool.some(w => w && w.kind === 'rec'))) {
-    loadHeroRecs();
-  }
+  if (zmPath() === '/lamp-shop' && !!state.user !== hadUser) ZMLazy.on('grow', 'loadLampShop');
+  // 「猜你喜欢」2026-12-12 从首屏撤掉（站长：这个位放猜的卡，点都不想点），
+  // 挪到随便逛逛最前面几张，由 /api/discover 服务端直给，前端不再补卡。
   if (zmPath().startsWith('/w/') && !!state.user !== hadUser && !document.querySelector('main > #seoContent')) {
     openWork(decodeURIComponent(zmPath().slice(3)), false, { noTrack: true });
   }
@@ -1571,3 +1571,6 @@ function setupCompare() {
 }
 
 init();
+// 2026-12-12 拆包：首屏画完、页面 load 后再闲时预取三块分包（见 ZMLazy.warm）。
+// 放在 init 之后而不是之前，是为了让首屏那波请求和解析先占满管道。
+ZMLazy.warm(['bar', 'upload', 'grow']);

@@ -5450,7 +5450,7 @@ function affKitHtml() {
   if (!ref) return '<div class="aff-empty">正在准备你的专属链接…</div>';
   const cfg = affKitGetCfg();
   const imgUrl = affKitUrl(cfg);
-  const link = (location.origin || '') + '/?ref=' + encodeURIComponent(ref);
+  const link = (location.origin || '') + '/r/' + encodeURIComponent(ref);   // 2026-12-12：路径式分享链接
   const formats = [{ key: 'html', label: 'HTML' }, { key: 'md', label: 'Markdown' }, { key: 'svg', label: 'SVG 源码' }];
   const snippet = affKitSnippet(cfg.preset, affKitFormat, imgUrl, link);
   const val = (v) => escapeHtml(v || '');
@@ -5542,7 +5542,7 @@ function renderAffiliatePanel(body, v) {
   const summary = v.memberSummary || {};
   const canWithdraw = (v.availableFen || 0) >= (v.minWithdrawFen || 3000);
   const tile = (label, value, money) => `<div class="aff-stat${money ? ' is-money' : ''}"><b>${value}</b><span>${label}</span></div>`;
-  const inviteLink = affRef() ? (location.origin || '') + '/?ref=' + encodeURIComponent(affRef()) : '';
+  const inviteLink = affRef() ? (location.origin || '') + '/r/' + encodeURIComponent(affRef()) : '';   // 2026-12-12：路径式邀请链接
   let content = '';
   if (affTab === 'board') {
     content = affBoardHtml(v.leaderboard);
@@ -5601,7 +5601,7 @@ function renderAffiliatePanel(body, v) {
 function affKitRefresh(body) {
   const cfg = affKitGetCfg();
   const imgUrl = affKitUrl(cfg);
-  const link = (location.origin || '') + '/?ref=' + encodeURIComponent(affRef());
+  const link = (location.origin || '') + '/r/' + encodeURIComponent(affRef());   // 2026-12-12：路径式分享链接
   const img = body.querySelector('#affKitPreview');
   if (img) img.src = imgUrl;
   // 版式按钮的选中态跟着 preset 走（自定义尺寸时谁都点不亮）

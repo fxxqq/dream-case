@@ -132,8 +132,12 @@
         s.async = true;
         s.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5526491839331555';
         s.crossOrigin = 'anonymous';
+        // 2026-12-12：脚本到位补一次 push，队列里排着的位立刻有机会填充（见页尾 pushViewAds）
+        s.onload = function () { try { window.pushViewAds && pushViewAds(); } catch (e) {} };
         document.head.appendChild(s);
       }
+      // 页尾 pushViewAds 判断「广告位真的快进视口」时通过它按需拉起脚本
+      window.__zmLoadAds = loadAds;
       var KEY = 'zm_ad_first', WINDOW = 5 * 60 * 1000, first = 0, now = Date.now();
       try { first = parseInt(localStorage.getItem(KEY), 10) || 0; } catch (e) {}
       // 2026-12-03 改：首访也从「立即加载」延到首次交互 / 3 秒兜底。实测首访立即拉
@@ -144,11 +148,18 @@
       ['scroll', 'click', 'keydown', 'touchstart', 'wheel'].forEach(function (e) {
         window.addEventListener(e, loadAds, { once: true, passive: true });
       });
-      if (window.requestIdleCallback) {
-        window.requestIdleCallback(loadAds, { timeout: 3000 });
-      } else {
-        setTimeout(loadAds, 3000);
-      }
+      // 2026-12-12 第二次延后：12-03 的「首次交互 / 3 秒空闲兜底」在 4G 上不够——实测首屏
+      // 和广告脚本挤在同一波，adsbygoogle 8.7s 才开始下载，既没省到带宽又跟图片抢管道。
+      // 现在主路径改成「广告位快进视口才拉」（页尾 pushViewAds 里按 600px 预取距离判断），
+      // 这里的兜底只负责「用户一直不动、也从没滚到广告位」的角落：放到 window load 之后
+      // 8 秒，且用 setTimeout 而不是 requestIdleCallback——空闲回调在 4G 上被长任务一直推后，
+      // 反而比固定延时更不可控。
+      (function () {
+        var t = null;
+        function arm() { t = setTimeout(loadAds, 8000); }
+        if (document.readyState === 'complete') arm();
+        else window.addEventListener('load', arm, { once: true });
+      })();
     })();
   </script>
   <!-- Google 没给创意时（data-ad-status=unfilled）把槽位收起来：ins 自己带着 970×250 / 300×600 的固定尺寸，
@@ -421,9 +432,6 @@
     })();
   </script>
 
-  <!-- 游客公告条：未登录访客可见的全站公告（登录用户走铃铛，不重复打扰；关闭状态记在本机） -->
-  <div id="guestNoticeBar" class="guest-notice-bar" hidden></div>
-
   <main class="container">
     <!--SEO_BODY-->
 
@@ -477,6 +485,9 @@
         <!-- 2026-12-04 送灯火下掉：原来这行「也可以点亮灯火，让好作品在榜单上脱颖而出」去掉，
              免得点了没反应。榜单入口保留（去那儿看综合热度），heroLightLink 的 JS 绑定留着作空转。 -->
         <p class="hero-sub">收录独立开发者与小团队自制的网站、小程序、智能体、软件与游戏。<span class="hero-sub-extra">好作品在<a class="hero-link" href="/rank" data-nav title="去榜单看看热门作品">榜单</a>上脱颖而出。</span></p>
+        <!-- 游客公告条（2026-12-12 站长要求）：从全站页首移到首页数据条上方，
+             只对未登录访客显示；登录用户仍走顶部铃铛，关闭状态继续按 key 记在本机。 -->
+        <div id="guestNoticeBar" class="guest-notice-bar" hidden></div>
         <!-- 手机端常驻搜索胶囊（对齐小程序首页）：点了打开头部搜索覆盖层，不占头部一行 -->
         <!-- 原来的「已收录 X 件作品」统计行已删：与列表头「共 X 件」重复。
              2026-12-08 恢复成多维度数据条：作品 / 创作者 / 点赞 / 收藏，四格分开报，
@@ -687,12 +698,9 @@
       </a>
       </aside>
 
-      <!-- 左栏：顶部广告位 + 筛选行 + 作品列表（桌面双栏时占 minmax(0,1fr)，宽度跟着视口走；
+      <!-- 左栏：筛选行 + 列表头横幅（home-top）+ 作品列表（桌面双栏时占 minmax(0,1fr)，宽度跟着视口走；
            列数断点改为量左栏可用宽，见 app-src/01-core.js maxGalleryCols 的双栏口径） -->
       <div class="home-main-col">
-      <!-- 广告位：首页顶部（位置排在「本周精选」下方；内容在后台「广告位」里挂，没有广告时自动隐藏不占位） -->
-      <div class="ad-slot" data-ad-slot="home-top"></div>
-
       <!-- AdSense 固定单元：首页顶部扁通栏。桌面 ≥768px 出 728×90（slot 3262454437，视觉上就是很矮的一条），
            窄屏换 320×100 替身（slot 9301249177）。站长 11-29 定：原来的 970×250 一大片太离谱、
            320×100 居中又占一整行，最后换成矮通栏横幅。unfilled 时由 head 的监听整块收起。
@@ -750,6 +758,11 @@
         <label class="remember-filters-main"><input type="checkbox" data-remember-filters><span>记住</span></label>
         <span class="remember-hint"></span>
       </div>
+
+      <!-- 首页顶部横幅（home-top）：2026-12-12 站长要求挪到作品卡片上边（原来夹在筛选条上方）。
+           筛选条之后、列表头之前——读起来就是「这批作品前面的一条横幅」，不再和首屏数据条抢位置。
+           slot key 不变，后台已有投放单继续生效；没有广告时整块不占位。 -->
+      <div class="ad-slot" data-ad-slot="home-top"></div>
 
       <!-- worksHead：收藏按钮的滚动锚点——从其他页点收藏会平滑滚到这里，直接看到「我的收藏」列表 -->
       <div class="list-head" id="worksHead">
@@ -909,7 +922,7 @@
           <div class="ad-slot" data-ad-slot="cr-side"></div>
           <!-- 公众号二维码：2026-11-23 补在书架右栏、推广位下面，和榜单右栏同款同码 -->
           <section class="rank-gzh" aria-label="造梦星选公众号二维码">
-            <img src="/promo-icons/gzh-xingxuan-qr.jpg" alt="造梦星选公众号二维码" />
+            <img src="/promo-icons/gzh-xingxuan-qr.jpg" alt="造梦星选公众号二维码" loading="lazy" decoding="async" />
             <b>微信扫一扫 · 造梦星选</b>
           </section>
         </aside>
@@ -1041,7 +1054,7 @@
         <div class="ad-slot" data-ad-slot="rank-side"></div>
         <!-- 公众号二维码：2026-11-22 站长要求直接贴在榜单右栏、期刊架下面 -->
         <section class="rank-gzh" aria-label="造梦星选公众号二维码">
-          <img src="/promo-icons/gzh-xingxuan-qr.jpg" alt="造梦星选公众号二维码" />
+          <img src="/promo-icons/gzh-xingxuan-qr.jpg" alt="造梦星选公众号二维码" loading="lazy" decoding="async" />
           <b>微信扫一扫 · 造梦星选</b>
         </section>
       </aside>
@@ -1438,7 +1451,7 @@
         </div>
       </div>
       <!-- 嵌入我的网站（2026-12-08，仅本人）：把作者名片贴到自己官网 / GitHub README，
-           别人点了带 ?ref= 回主页走分享访问 +1 盏；他注册 +100 盏、累计满 5 人 +2000 盏、
+           别人点了走 /r/<uid>/u/<名> 路径式归因（12-12 前是 ?ref=）回主页，分享访问 +1 盏；他注册 +100 盏、累计满 5 人 +2000 盏、
            此后每满 5 人 +3000 盏、上架首件作品再 +1000 盏（server.js 口径）。
            12-08 站长拍板收进「我的名片」tab，只有切到那个 tab 才显示；三种格式 + 实时预览，见 style.css .embed-card。 -->
       <div class="embed-card" id="authorEmbedCard" style="display:none">
@@ -2186,14 +2199,14 @@
       <!-- 2026-11-30 新趣集收录徽章：固定展示位，不能塞进 #footerFriends（那段由 loadFooterFriends 整块覆盖 innerHTML）。
            紧邻友链区，打开「关于本站」弹窗克隆 .footer-inner 时也会一并带上。 -->
       <div class="footer-featured">
-        <a href="https://xinquji.com" target="_blank" rel="noopener noreferrer" data-badge-track="xinquji"><img src="https://xinquji.com/badge" alt="Featured on 新趣集" style="width:200px;height:54px;" width="200" height="54" /></a>
+        <a href="https://xinquji.com" target="_blank" rel="noopener noreferrer" data-badge-track="xinquji"><img src="https://xinquji.com/badge" alt="Featured on 新趣集" style="width:200px;height:54px;" width="200" height="54" loading="lazy" decoding="async" /></a>
         <!-- 2026-12-07 DreamCase 上架 Product Hunt 的官方 embed 徽章，站长给了现成代码照原样放。
              250×54 比另两枚略宽，徽章行本身 flex-wrap 自动折行，不用改 CSS。 -->
         <!-- 2026-12-08 补徽章埋点：原先这枚没带 data-badge-track，后台徽章统计漏了 Product Hunt；链接/图片按站长给的官方代码原样保留。 -->
-        <a href="https://www.producthunt.com/products/dreamcase?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-dreamcase" target="_blank" rel="noopener noreferrer" data-badge-track="producthunt"><img alt="DreamCase - Discover indie-made websites, apps and AI agents | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1347155&amp;theme=neutral&amp;t=1796631384911" /></a>
+        <a href="https://www.producthunt.com/products/dreamcase?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-dreamcase" target="_blank" rel="noopener noreferrer" data-badge-track="producthunt"><img alt="DreamCase - Discover indie-made websites, apps and AI agents | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1347155&amp;theme=neutral&amp;t=1796631384911" loading="lazy" decoding="async" /></a>
         <!-- 2026-12-03 换成和新趣集同结构的 200x54 徽章（base64 内嵌官方 logo，不依赖远程图片）：两枚并排视觉才齐。点击/曝光统计与 hover 简介仍走这层 a，没动。
              2026-12-04 眉标改「推广合作」：这是返利广告位，不是被 CakeGrowth 收录；新集那枚是友链徽章，保留原文 -->
-        <a class="cf-badge" href="https://cakegrowth.cn/?partner=A8D0C5ED88F6" target="_blank" rel="noopener noreferrer" data-tip="个人小站赚取高额可持续佣金" aria-label="CakeGrowth — 个人小站赚取高额可持续佣金" data-badge-track="cakegrowth"><img src="/cakegrowth-badge.svg" alt="推广合作：CakeGrowth" style="width:200px;height:54px;" width="200" height="54" /></a>
+        <a class="cf-badge" href="https://cakegrowth.cn/?partner=A8D0C5ED88F6" target="_blank" rel="noopener noreferrer" data-tip="个人小站赚取高额可持续佣金" aria-label="CakeGrowth — 个人小站赚取高额可持续佣金" data-badge-track="cakegrowth"><img src="/cakegrowth-badge.svg" alt="推广合作：CakeGrowth" style="width:200px;height:54px;" width="200" height="54" loading="lazy" decoding="async" /></a>
         <!-- 也想展示自己的作品：不是广告，是给作者的邀请函，和推荐位上的「我也想推荐」同一条链路 -->
         <a class="footer-promo-join" href="/promote" data-join-promote title="用灯火给自己的作品换个推荐位"><span class="fpj-mark" aria-hidden="true">✦</span><span class="fpj-text">也想展示自己的作品</span><span class="fpj-arrow" aria-hidden="true">›</span></a>
         <!-- 2026-12-03 站长：徽章行加名录入口，和投放页里的入口指向同一页；不挂 data-join-promote，别被投放弹窗拦走。 -->
@@ -5451,7 +5464,7 @@
         </ol>
       </div>
       <div class="wxmini-gzh">
-        <img class="wxmini-gzh-qr" src="/promo-icons/gzh-xingxuan-qr.jpg" alt="造梦星选公众号二维码" />
+        <img class="wxmini-gzh-qr" src="/promo-icons/gzh-xingxuan-qr.jpg" alt="造梦星选公众号二维码" loading="lazy" decoding="async" />
         <div class="wxmini-gzh-side">
           <b>造梦星选公众号</b>
           <span>每周从新收的作品里挑几个真能用的发一篇。</span>
@@ -5474,7 +5487,7 @@
       </div>
       <p class="wxgzh-lead">每周从新收的作品里挑几个真能用的发一篇，站点更新和活动也在这儿说。</p>
       <div class="wxgzh-body">
-        <img class="wxgzh-qr" src="/promo-icons/gzh-xingxuan-qr.jpg" alt="造梦星选公众号二维码" />
+        <img class="wxgzh-qr" src="/promo-icons/gzh-xingxuan-qr.jpg" alt="造梦星选公众号二维码" loading="lazy" decoding="async" />
         <div class="wxgzh-side">
           <p><b>微信扫一扫</b>，或者长按图片识别。关注以后在微信里搜「造梦星选」也能找到。</p>
         </div>
@@ -5619,6 +5632,8 @@
         <div class="share-head-actions">
           <button class="btn-primary share-head-btn" id="shareDownload"><svg class="btn-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 11l5 5 5-5"/><path d="M4 21h16"/></svg>保存图片</button>
           <button class="btn-report share-head-btn" id="shareCopyText"><svg class="btn-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>复制文案</button>
+          <!-- 2026-12-12：只想甩个链接的人不少，文案里那一堆名次/作者/口号反而要手删，单独给一条只复制网址的 -->
+          <button class="btn-report share-head-btn" id="shareCopyLink"><svg class="btn-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>复制链接</button>
           <button class="close-btn" id="closeShare" aria-label="关闭">✕</button>
         </div>
       </div>
@@ -5786,14 +5801,24 @@
       }
       return true;
     }
+    // 2026-12-12：光判断 display:none 不够——首屏底部那几个位一进页面就算「可见」，
+    // 立刻排队 + 拉起 300KB 广告脚本，等于没延后。这里再加一道「真的快进视口」：
+    // 600px 预取距离，手指滑到跟前时创意已就位，又不在首屏抢图片和列表的带宽。
+    function nearView(box) {
+      var r = box.getBoundingClientRect();
+      if (!r.width && !r.height) return false;
+      var vh = window.innerHeight || document.documentElement.clientHeight;
+      return r.top < vh + 600 && r.bottom > -600;
+    }
     function pushViewAds() {
       var boxes = document.querySelectorAll('.adsense-unit');
       for (var b = 0; b < boxes.length; b++) {
         var box = boxes[b];
-        if (!visible(box)) continue;
+        if (!visible(box) || !nearView(box)) continue;
         // 还没进过队列的 ins（没类 = 没 push 过；有 status = Google 已处理过，filled/unfilled 都不再重试）
         var ins = box.querySelectorAll('ins[data-ad-slot]:not(.adsbygoogle)');
         if (!ins.length) continue;
+        if (window.__zmLoadAds) window.__zmLoadAds();   // 真要给位子排队了才拉脚本（见 head）
         var sent = 0;
         for (var i = 0; i < ins.length; i++) {
           if (ins[i].getAttribute('data-ad-status')) continue;
@@ -5810,6 +5835,13 @@
     document.addEventListener('click', function () { setTimeout(pushViewAds, 500); }, true);
     // 视图是懒挂载 + 广告脚本要等首次交互才下载：头 20 秒每 500ms 扫一次，之后靠点击/切路由兜住
     var n = 0, t = setInterval(function () { pushViewAds(); if (++n > 40) clearInterval(t); }, 500);
+    // 2026-12-12：改成「进视口才 push」之后必须补滚动触发——20 秒轮询结束后，
+    // 慢慢往下滑的用户滚到广告位跟前也得有人给他排队（240ms 防抖，别每帧扫 DOM）
+    var st = null;
+    window.addEventListener('scroll', function () {
+      if (st) return;
+      st = setTimeout(function () { st = null; pushViewAds(); }, 240);
+    }, { passive: true });
   })();
   </script>
 </body>

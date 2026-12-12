@@ -221,7 +221,8 @@ function embedCardUrls(data) {
   const key = u.slug || u.uid || u.name || '';
   const img = location.origin + '/card/' + encodeURIComponent(key) + '.svg';
   const ref = u.uid || '';
-  const home = location.origin + '/u/' + encodeURIComponent(key) + (ref ? '?ref=' + encodeURIComponent(ref) : '');
+  // 2026-12-12：名片上的主页链接改成路径式 /r/<uid>/u/<名>，贴到别人网站上不像带追踪参数的外链
+  const home = location.origin + (ref ? '/r/' + encodeURIComponent(ref) : '') + '/u/' + encodeURIComponent(key);
   return { img, home, name: u.displayName || u.name || '' };
 }
 function embedCodeOf(fmt, u) {
@@ -2336,7 +2337,7 @@ function rankRowHtml(w, i) {
       <div class="rk-main">
         <div class="rk-title-line">${entry}${live}<span class="rk-title">${escapeHtml(rkName)}</span>${age}${star}${isNew}${boost}</div>
         ${rkIntro ? `<div class="rk-intro">${escapeHtml(rkIntro)}</div>` : ''}
-        <div class="rk-meta-line"><span class="rk-sub">${escapeHtml(w.authorName || '匿名')} · ${escapeHtml(w.type || '')}</span><span class="rk-tags"><span class="rk-tag">${escapeHtml(w.category)}</span>${feat}</span></div>
+        <div class="rk-meta-line"><span class="rk-sub">${escapeHtml(w.authorName || '匿名')} · ${escapeHtml(w.type || '')}</span><span class="rk-tags"><span class="rk-tag">${escapeHtml(w.category)}</span>${feat}${rankH5.period === 'all' && w.outClicks ? `<span class="rk-tag rk-tag-clicks" title="官网/作品链接累计被点开 ${w.outClicks} 次（点一次记一次）；总榜综合分不含这一项">官网点击 ${w.outClicks}</span>` : ''}</span></div>
       </div>
       <div class="rk-metric">
         <span class="rk-metric-text">${rankMetricText(rankH5.by, w)}</span>
@@ -2348,6 +2349,72 @@ function rankRowHtml(w, i) {
     </div>`;
 }
 
+// ---------- 切榜过渡（2026-12-12）----------
+// 站长反馈：切榜有时要好几秒，旧榜一动不动，然后整块突然换成另一张榜，还以为点漏了或者崩了。
+// H5（#rankListH5）和 PC（#rankList）共用一套：
+//   1) 切榜瞬间给列表打上 .is-swapping（CSS 里压暗 + 降饱和，旧榜还看得清但不能点）；
+//   2) 列表上方插一行「正在切换到 xx…」+ 转圈（.rk-busy，是列表的兄弟节点，
+//      不在被 innerHTML 整体替换的容器里，换榜时不会被一起刷掉）；
+//   3) 新数据渲染完撤掉压暗、整块淡入 280ms，视觉上「换」这个动作才有着落。
+// 只有真正换了周期/维度才说「正在切换」；同一个选择重新进页面说「正在刷新」；
+// 一条都没渲染过就说「加载中」，别让首屏误以为是从别处切过来的。
+let rankH5ShownSig = '';   // 上一次渲染成功的「周期|维度|形态」签名
+let rankPcShownSig = '';
+const rankBusyTimer = {};   // listId -> 延迟露面定时器（快切时要在结束前掐掉）
+function rankBusyBar(listId) {
+  let bar = document.getElementById(listId + 'Busy');
+  if (bar) return bar;
+  const list = $(listId);
+  if (!list || !list.parentNode) return null;
+  bar = document.createElement('div');
+  bar.id = listId + 'Busy';
+  bar.className = 'rk-busy';
+  bar.hidden = true;
+  // role=status + aria-live：读屏用户也听得到「正在切换」，不用盯着屏幕猜
+  bar.setAttribute('role', 'status');
+  bar.setAttribute('aria-live', 'polite');
+  bar.innerHTML = '<i class="rk-spin" aria-hidden="true"></i><span></span>';
+  list.parentNode.insertBefore(bar, list);
+  return bar;
+}
+function rankSwapStart(listId, label) {
+  const list = $(listId);
+  if (!list) return;
+  // 必须先摘掉 .rk-fade：它的 animation-fill-mode:both 会一直压着 opacity=1，
+  // 不摘的话第二次起「压暗」根本不生效（自测里 opacity 一直是 1 就是栽在这）。
+  list.classList.remove('rk-fade');
+  list.classList.add('rank-swap', 'is-swapping');
+  const bar = rankBusyBar(listId);
+  if (!bar) return;
+  const span = bar.querySelector('span');
+  if (span) span.textContent = label;
+  // 忙碌条延迟 220ms 才露面：榜单几十毫秒就回来时只做「压暗 + 淡入」，
+  // 不插行、不把下面内容顶下去又弹回来；真的慢（站长遇到的几秒）才出现转圈。
+  clearTimeout(rankBusyTimer[listId]);
+  rankBusyTimer[listId] = setTimeout(() => { bar.hidden = false; }, 220);
+}
+function rankSwapEnd(listId) {
+  clearTimeout(rankBusyTimer[listId]);
+  const list = $(listId);
+  if (list) {
+    list.classList.remove('is-swapping');
+    // 先摘类再读一次布局，动画才会重播：否则连续切榜只有第一次有淡入
+    list.classList.remove('rk-fade');
+    void list.offsetWidth;
+    list.classList.add('rk-fade');
+  }
+  const bar = document.getElementById(listId + 'Busy');
+  if (bar) bar.hidden = true;
+}
+// 失败：撤掉压暗和忙碌条，旧榜原样留着（总比一片空好看），错误提示照旧交给 toast
+function rankSwapFail(listId) {
+  clearTimeout(rankBusyTimer[listId]);
+  const list = $(listId);
+  if (list) list.classList.remove('is-swapping');
+  const bar = document.getElementById(listId + 'Busy');
+  if (bar) bar.hidden = true;
+}
+
 // 榜单列表：走专用排名接口 /api/rank（与 PC 排行榜同一套后端），按周期+维度排序
 // 2026-12-12 切榜竞态：按钮挨着点，两个请求同时在飞，旧响应后到会盖掉新榜（标签写着飙升、内容是 7 日榜）。
 // 用自增序号只认最后一次请求的响应，晚回来的旧响应直接丢弃。
@@ -2356,6 +2423,18 @@ async function loadRankListH5(reset) {
   const box = $('rankListH5');
   if (!box) return;
   const seq = ++rankH5ReqSeq;
+  // 切榜过渡：签名跟上次渲染成功的比，区分「切到另一个榜」和「同一个选择重新进页面」
+  const h5Sig = `${rankH5.period}|${rankH5.by}|${rankH5.type}`;
+  let h5Label = '榜单加载中…';
+  if (box.children.length) {
+    if (h5Sig === rankH5ShownSig) h5Label = '正在刷新榜单…';
+    else {
+      const p = (RANK_PERIODS.find(x => x.value === rankH5.period) || {}).label || '';
+      const b = (RANK_BYS.find(x => x.value === rankH5.by) || {}).label || '';
+      h5Label = `正在切换到「${p} · ${b}」…`;
+    }
+  }
+  rankSwapStart('rankListH5', h5Label);
   const tParam = rankH5.type !== '全部' ? `&type=${encodeURIComponent(rankH5.type)}` : '';
   try {
     // /api/rank 不支持翻页（一次性返回 limit 条），榜单取前 100 直接渲染，无「加载更多」
@@ -2381,10 +2460,13 @@ async function loadRankListH5(reset) {
       wsObserveRank();
       bindRankSurfaceClicks();
     }
+    rankH5ShownSig = h5Sig;
+    rankSwapEnd('rankListH5');   // 撤压暗 + 新榜淡入
     const more = $('rankMoreH5');
     if (more) more.style.display = 'none';
   } catch {
     if (seq !== rankH5ReqSeq) return;
+    rankSwapFail('rankListH5');   // 失败保留旧榜，别把人晾在一片压暗的空列表上
     showToast('榜单加载失败', undefined, 'err');
   }
 }
@@ -2511,7 +2593,7 @@ function byLegend(by, period) {
     if (by === 'uv') return '按最佳窗口内的独立访客数排序，同一人只算 1 个';
   }
   if (period === 'all') {
-    if (by === 'hot') return '综合分 = 获赞×5 + 收藏×8 + 评论×3 + 访客人数×2 + 回访加分（同一人最多再 +2）。总榜排序对上架 14 天内的新作有加成：首 7 天 ×1.3、8–14 天 ×1.15，只影响排序，行上显示的仍是真实综合分；行尾「日均」= 综合分 ÷ 在站天数（不足 7 天按 7 天算），只做参考，不参与排序';
+    if (by === 'hot') return '综合分 = 获赞×5 + 收藏×8 + 评论×3 + 访客人数×2 + 回访加分（同一人最多再 +2）。总榜排序对上架 14 天内的新作有加成：首 7 天 ×1.3、8–14 天 ×1.15，只影响排序，行上显示的仍是真实综合分；行尾「日均」= 综合分 ÷ 在站天数（不足 7 天按 7 天算），只做参考，不参与排序；行尾「点击」= 官网/作品链接累计跳出次数（点一次记一次），只做展示，不计入综合分';
     return BY_LEGEND[by] || BY_LEGEND.hot;
   }
   return BY_LEGEND[by] || BY_LEGEND.hot;
@@ -2644,6 +2726,15 @@ async function loadRank(period, by, limit, type, cat) {
   renderRankTypePanel();   // 形态下拉的勾选态与按钮当前值跟着变
   renderRankCatPanel();    // 分类下拉同理
   loadRankTypeCounts();    // 条数按当前周期修正（有缓存，切回来不用再请求）
+  // 切榜过渡（同 H5）：数量档位变了但内容一样也算同一张榜，所以签名只认周期+维度+形态+分类
+  const pcSig = `${rankState.period}|${rankState.by}|${rankState.type}|${rankState.cat}`;
+  const pcBox = $('rankList');
+  let pcLabel = '榜单加载中…';
+  if (pcBox && pcBox.children.length) {
+    if (pcSig === rankPcShownSig) pcLabel = '正在刷新榜单…';
+    else pcLabel = `正在切换到「${PERIOD_SHORT[rankState.period] || rankState.period} · ${BY_SHORT[rankState.by] || rankState.by}」…`;
+  }
+  rankSwapStart('rankList', pcLabel);
   const seq = ++rankReqSeq;
   try {
     const tParam = rankState.type !== '全部' ? `&type=${encodeURIComponent(rankState.type)}` : '';
@@ -2689,6 +2780,7 @@ async function loadRank(period, by, limit, type, cat) {
           <span class="${cur === 'likes' ? 'on' : ''}" title="获赞数">${ic('heart')} ${w.likes || 0}</span>
           <span class="${cur === 'favs' ? 'on' : ''}" title="被收藏数">${ic('star')} ${w.favs || 0}</span>
           ${w.commentCount ? `<span title="评论与提问数">${ic('chat')} ${w.commentCount}</span>` : ''}
+          ${rankState.period === 'all' && w.outClicks ? `<span class="rank-outclicks" title="官网/作品链接累计被点开 ${w.outClicks} 次：点一次记一次，同一人多次点击也累加。总榜综合分不含这一项，它只在日榜 / 飙升榜里按「人数×6」计分">${ic('arrowout')} ${w.outClicks}</span>` : ''}
           ${cur === 'hot' ? `<span class="on" title="综合分 = 获赞×5 + 收藏×8 + 评论×3${clickInScore ? ' + 官网点击×6（按人去重，多形态合并到作品）' : ''} + 访客人数×2（超 40 人部分按 0.4 折算）${avgClause}，另有回访加分（打开次数×0.1＋回访天数×0.1，同一人各最多 10 次 / 10 天，最多再 +2 分）；访客按人去重——登录按账号、小程序按设备、网页和 App 按本机标识，一个人只算 1 个，反复刷新不加分，系数 2 是各项最低的（点开看一眼比点赞、收藏轻得多）；同一身份只能赞一次，匿名评论不计分">${ic('bolt')} ${w.hotScore || 0}</span>` : ''}
           <span class="${cur === 'pv' ? 'on' : ''}" title="访问次数：本周期详情页被打开的次数，同一个人反复打开也会累加（排序依据）">${ic('bars')} ${w.pv || 0}</span>
           <span class="${cur === 'uv' ? 'on' : ''}" title="访问人数：本周期有多少人打开过这件作品的详情页，同一个人只算 1 个（排序依据）">${ic('person')} ${w.uv || 0}</span>
@@ -2708,6 +2800,8 @@ async function loadRank(period, by, limit, type, cat) {
                 ? '近 30 天还没有作品有新增数据，先看近30日榜或总榜'
                 : '暂无上榜作品'}</p></div>`;
     // PC 榜单不是走 bindCards 的（每行自己接点击），渐显要在这里单独挂一次
+    rankPcShownSig = pcSig;
+    rankSwapEnd('rankList');      // 撤压暗 + 新榜淡入（在 revealCards 之前，行进场动画照常）
     revealCards($('rankList'));
     wsObserveRank();              // 榜单：露出过半 + 停留 1.5s 记一次曝光
     bindRankSurfaceClicks();      // 榜单：点进详情记一次点击
@@ -2719,7 +2813,11 @@ async function loadRank(period, by, limit, type, cat) {
         e.preventDefault();
         shareWorkDirect(btn.dataset.shareWork);
       }));
-  } catch { if (seq === rankReqSeq) showToast('榜单加载失败', undefined, 'err'); }
+  } catch {
+    if (seq !== rankReqSeq) return;
+    rankSwapFail('rankList');     // 失败保留旧榜
+    showToast('榜单加载失败', undefined, 'err');
+  }
 }
 
 // 榜单点击进详情（2026-12-10）：PC/H5 两副榜单共用一个委托监听，挂在 #rankView 上，

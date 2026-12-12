@@ -52,7 +52,15 @@ if (!files.length) fail('app-src 里没有 NN-*.js 模块');
 if (!files[0].startsWith('01-')) fail('第一个模块必须是 01-*.js，实际是 ' + files[0]);
 if (!files[files.length - 1].startsWith('12-')) fail('最后一个模块必须是 12-*.js，实际是 ' + files[files.length - 1]);
 
-const parts = files.map(f => fs.readFileSync(path.join(SRC_DIR, f), 'utf-8'));
+// ---- 惰性分包（2026-12-12）----
+// 08/09/10 三块的顶层只有函数/常量声明、没有立即执行语句（扫描脚本 scan-module-top 验过），
+// 所以可以后置加载而不打乱初始化顺序；调用侧靠 ZMLazy 的 need/on 兜住。
+// 拆出去以后主包少约 710KB 源码（gzip 约 -120KB），首屏只解析真正要用的模块。
+const SPLIT = { '08-upload.js': 'upload', '09-bar.js': 'bar', '10-grow.js': 'grow' };
+
+const splitFiles = files.filter(f => SPLIT[f]);
+const mainFiles = files.filter(f => !SPLIT[f]);
+const parts = mainFiles.map(f => fs.readFileSync(path.join(SRC_DIR, f), 'utf-8'));
 const built = parts.join('\n');
 
 // ---- 校验模式：只比差异，不写盘 ----
@@ -60,7 +68,7 @@ if (doCheck) {
   if (!fs.existsSync(OUT_FILE)) fail('frontend/app.js 不存在');
   const cur = fs.readFileSync(OUT_FILE, 'utf-8');
   if (cur === built) {
-    console.log(`✓ app.js 与 app-src 一致（${files.length} 个模块，${built.split('\n').length} 行）`);
+    console.log(`✓ app.js 与 app-src 一致（${mainFiles.length} 个模块 + ${splitFiles.length} 个分包，${built.split('\n').length} 行）`);
     // 顺便提示压缩产物是否过期
     if (fs.existsSync(MIN_FILE)) {
       const srcM = fs.statSync(OUT_FILE).mtimeMs;
@@ -83,10 +91,32 @@ if (doCheck) {
 // ---- 构建模式：写盘 ----
 const prev = fs.existsSync(OUT_FILE) ? fs.readFileSync(OUT_FILE, 'utf-8') : null;
 if (prev === built) {
-  console.log(`= app.js 无变化（${files.length} 个模块，${built.split('\n').length} 行）`);
+  console.log(`= app.js 无变化（${mainFiles.length} 个模块 + ${splitFiles.length} 个分包，${built.split('\n').length} 行）`);
 } else {
   fs.writeFileSync(OUT_FILE, built, 'utf-8');
-  console.log(`✓ 已生成 frontend/app.js（${files.length} 个模块，${built.split('\n').length} 行）`);
+  console.log(`✓ 已生成 frontend/app.js（${mainFiles.length} 个模块 + ${splitFiles.length} 个分包，${built.split('\n').length} 行）`);
+}
+
+// ---- 分包产物：每个模块一个文件，统一走 terser（线上只发压缩版）----
+// 补 'use strict'：主包是严格模式，分包若跑在非严格模式下，未声明变量赋值这类行为会变，
+// 等于给同一份代码换语义——宁可多一行也不能省。
+if (!doCheck) {
+  for (const f of splitFiles) {
+    const name = SPLIT[f];
+    const out = path.join(ROOT, 'frontend', 'app-' + name + '.js');
+    const tmp = path.join(ROOT, '.tmp-split-' + name + '.js');
+    fs.writeFileSync(tmp, "'use strict';\n" + fs.readFileSync(path.join(SRC_DIR, f), 'utf-8'), 'utf-8');
+    try {
+      execFileSync('npx', ['terser', tmp, '-c', 'passes=2', '-o', out], {
+        cwd: ROOT, stdio: 'inherit', shell: process.platform === 'win32'
+      });
+      console.log(`  ✓ frontend/app-${name}.js（${Math.round(fs.statSync(out).size / 1024)}KB）`);
+    } catch (e) {
+      fail('分包 ' + name + ' 压缩失败：' + e.message);
+    } finally {
+      if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
+    }
+  }
 }
 
 // ---- 可选：terser 压缩（参数与项目固定口径一致：passes=2、不改变量名、保留中文）----

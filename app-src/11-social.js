@@ -765,29 +765,49 @@ function applySearch(word) {
   if (zmPath() !== '/') navigate('/'); else loadWorks();
 }
 
+// 2026-12-12 站长：搜了一次「没结果」，页面上找不到能说「搜不准」的地方——
+// 收藏夹式入口原来只在列表标题旁，而站长（和多数人）其实是在搜索框里打字看下拉的，
+// 下拉零命中时那儿一个字都没有。抽成共用工厂，列表头 / 下拉 / 空状态三处都挂同一颗按钮，
+// 类型固定「功能建议」、搜索词预填进内容，走 data-fb 全局委托（openFeedback），不新建数据表。
+function searchFbBtn(q, extraCls, label) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'list-dym' + (extraCls ? ' ' + extraCls : '');   // list-dym 是主题色虚线链样式，不新增皮肤
+  b.dataset.fb = '功能建议';  // FB_TYPES 之一，服务端原样收
+  b.dataset.fbTitle = '搜索结果反馈';
+  b.dataset.fbTabText = '写反馈';
+  b.textContent = label || '搜不准？反馈';
+  b.dataset.fbHint = '没找到想要的作品、或结果不相关？说说你想搜什么、想找哪件，站长据此补录或优化搜索。';
+  b.dataset.fbContent = searchFbContent(q);
+  return b;
+}
+
+// 2026-12-12：正文开头加「【搜不准】」标记——弹窗标题服务端不存，后台「意见反馈」里只看得到
+// 类型=功能建议 + 正文；不带标记的话站长得逐条读才知道哪条是搜索反馈（也方便后台直接搜这个标记）。
+function searchFbContent(q) {
+  return `【搜不准】搜索词：${q}\n\n想找的作品 / 不准的地方：`;
+}
+
 // 列表标题旁的「清空搜索」只在有搜索词时露出；标题在 loadWorks 里改写，那里也各调一次
 function syncSearchClearBtn() {
   const btn = $('listClearSearch');
   if (btn) btn.hidden = !state.q;
   // 2026-12-11 站长：搜索结果旁加「结果不准？反馈」轻入口，复用意见反馈弹窗（见 setupFeedback）。
-  // 动态建节点、走 data-fb 全局委托；搜索词每次同步时带进预填内容，站长后台照常在「意见反馈」里看。
   let fbBtn = $('listSearchFeedback');
   if (btn && !fbBtn) {
-    fbBtn = document.createElement('button');
-    fbBtn.type = 'button';
-    fbBtn.className = 'list-dym';   // 跟「你是不是想搜」同款主题色虚线链样式，不加新 CSS
+    fbBtn = searchFbBtn(state.q || '', '', '结果不准？反馈');
     fbBtn.id = 'listSearchFeedback';
-    fbBtn.dataset.fb = '功能建议';  // FB_TYPES 之一，服务端原样收
-    fbBtn.dataset.fbTitle = '搜索结果反馈';
-    fbBtn.dataset.fbTabText = '写反馈';
     btn.insertAdjacentElement('afterend', fbBtn);
   }
   if (fbBtn) {
-    fbBtn.hidden = !state.q;
+    // 2026-12-12：零命中时空状态里已经有一颗「搜不到？告诉站长」，标题旁就不再重复露——
+    // 同一屏两颗同样功能的链看起来像 bug。空状态跟着 #empty 的显隐走（loadWorks 里管）。
+    const em = $('empty');
+    const zeroHit = !!state.q && !!em && em.style.display !== 'none';   // loadWorks 里按「一格都没有」设的
+    fbBtn.hidden = !state.q || zeroHit;
+    // 搜索词每次同步都要刷新预填内容，不然点开还是上一轮的词
     if (state.q) {
-      fbBtn.textContent = '结果不准？反馈';
-      fbBtn.dataset.fbHint = '没找到想要的作品、或结果不相关？说说你想搜什么、想找哪件，站长据此补录或优化搜索。';
-      fbBtn.dataset.fbContent = `搜索词：${state.q}\n\n想找的作品 / 不准的地方：`;
+      fbBtn.dataset.fbContent = searchFbContent(state.q);
     }
   }
   // 2026-12-07：计数行的「清空已看」只在随便逛逛下露出——最新/最热点了不会重取，
@@ -1254,6 +1274,9 @@ function setupSearchSuggest() {
           em.textContent = findVisible ? '字面没对上，看看下面找找翻到的'
             : '没找到，换个词试试，或让「找找」帮你翻';
           resultsBox.appendChild(em);
+          // 2026-12-12 站长：零命中的下拉最该有一句「搜不准」的出口（多数人就在这看结果），
+          // 词带进预填；点开走全局 data-fb 委托，跟列表标题旁那颗同一套。
+          resultsBox.appendChild(searchFbBtn(q, 'sg-r-fb'));
           paintFind();   // sgSeen 刚清空，按新集合重画，别沿用上一批的去重结果
           return;
         }
@@ -1420,11 +1443,23 @@ function setupSearchSuggest() {
   // 2026-12-10 站长反馈：右键结果行会让输入框失焦，blur 里 150ms 后下拉就被收起，
   // 右键菜单虽然弹出来了，等点「在新标签页打开」时链接已经从页面上消失。
   // 右键按下时拦掉默认聚焦，输入框不失焦，菜单项才有稳定的链接目标。
+  // 2026-12-12 站长反馈「点下拉里的作品完全没反应」，实测是同一个洞漏在左键上：
+  // 左键按住超过 150ms（手慢一点、犹豫一下就会）时，blur 的定时器先把面板 close() 成
+  // display:none，松手时那一行已经不在页面上，浏览器就不派发 click 了——点三次全打空。
+  // 手快的人碰巧能点进去，所以这个 bug 一直没被抓到。左键同样拦掉默认聚焦即可根治：
+  // 输入框不失焦，blur 不触发，行一直留在原地。选中热词/查看全部/找找出口一并覆盖。
   panel.addEventListener('mousedown', e => {
-    if (e.button === 2 && e.target.closest('a.sg-result')) e.preventDefault();
+    if (e.target.closest('a.sg-result, button')) e.preventDefault();
   });
 
   panel.addEventListener('click', e => {
+    // 2026-12-12：下拉里的「搜不准？反馈」。这里只收面板/覆盖层，不 preventDefault——
+    // 真正的弹窗由 document 上的 [data-fb] 委托打开；两者顺序反了会「点了没反应」。
+    if (e.target.closest('.sg-r-fb')) {
+      close();
+      collapseMobile(true);
+      return;
+    }
     const retry = e.target.closest('button[data-sg-retry]');
     if (retry) {
       e.preventDefault();
