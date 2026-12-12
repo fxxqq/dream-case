@@ -296,27 +296,16 @@
        </div>
       </nav>
 
-      <!-- 装扮入口（2026-11-28）：落笔成画 + 整站壁纸合成一颗按钮，跟铃铛同款收在头栏右侧。
-           原先两颗 fixed 胶囊钉在 header 下缘、压着卡片，站长说突兀；现在不再悬浮占位。
-           菜单里「落笔成画」沿用 .paint-open 那套开纸逻辑，壁纸沿用 #siteWallEntry；
-           手机端头部整条隐藏，落笔成画仍走小住客面板，壁纸本来就只有桌面入口。 -->
+      <!-- 装扮入口（2026-11-28）：跟铃铛同款收在头栏右侧，不再悬浮占位。
+           2026-12-11 站长定：「落笔成画」和「整站壁纸」两项先下架——两者都是整站背景大图，
+           首屏 LCP 与解码开销不划算，等壁纸重新设计后再加回。菜单只留纯配色的「外观主题」。 -->
       <div class="decor-wrap" id="decorWrap">
         <button type="button" class="decor-btn" id="decorBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="decorMenu"
-                title="装扮：落笔成画 / 整站壁纸">
+                title="外观主题">
           <i class="ico" data-ico="palette"></i>
         </button>
-        <div class="decor-menu" id="decorMenu" role="menu" aria-label="装扮" hidden>
-          <button type="button" class="decor-item paint-open" role="menuitem">
-            <span class="decor-ico di-paint"><i class="ico" data-ico="edit"></i></span>
-            <span class="decor-txt"><b>落笔成画</b><em>点一个字，现场挥毫成水墨画</em></span>
-          </button>
-          <button type="button" class="decor-item" id="siteWallEntry" role="menuitem"
-                  title="挑一张壁纸铺满整站（只对你自己生效）">
-            <span class="decor-ico di-wall"><i class="ico" data-ico="image"></i></span>
-            <span class="decor-txt"><b id="siteWallEntryText">换壁纸</b><em>挑一张铺在所有页面背后</em></span>
-          </button>
-          <!-- 外观主题（2026-11-28 从头像菜单挪来）：三件美化事都收在这一颗按钮里；
-               id 沿用 themeBtn，app.js 里原有的 openThemeModal 绑定不用动。 -->
+        <div class="decor-menu" id="decorMenu" role="menu" aria-label="外观主题" hidden>
+          <!-- 外观主题（2026-11-28 从头像菜单挪来）：id 沿用 themeBtn，app.js 里原有的 openThemeModal 绑定不用动。 -->
           <button type="button" class="decor-item" id="themeBtn" role="menuitem"
                   title="换一套配色，只在这台设备上生效">
             <span class="decor-ico di-theme"><i class="ico" data-ico="palette"></i></span>
@@ -598,7 +587,7 @@
                 <circle cx="10" cy="14" r="1.05" fill="currentColor"/>
               </svg>
             </button>
-            <span class="feat-info-pop" role="tooltip">按近 14 天数据打分，取分数排名前 <span id="featTopN"><!--FEAT_TOP-->25</span> 的作品入选：获赞 ×5 ＋ 收藏 ×8 ＋ 评论 ×3 ＋ 访客 ×2 ＋ 回访加分（同一人最多再 +2）· 不设互动门槛、不按作者分摊名额 · 同分依次比访客、累计浏览 · 展示位每天随机轮换、当天固定，卡上的序号只是展示位、不代表名次（成绩请看日榜 / 新作7日榜）· 卡上的打开/看过是累计数据</span>
+            <span class="feat-info-pop" role="tooltip">按近 14 天数据打分，取分数排名前 <span id="featTopN"><!--FEAT_TOP-->25</span> 的作品入选：获赞 ×5 ＋ 收藏 ×8 ＋ 评论 ×3 ＋ 访客 ×2 ＋ 回访加分（同一人最多再 +2）· 不设互动门槛、不按作者分摊名额 · 同分依次比访客、累计浏览 · 展示位每天随机轮换、当天固定，卡上的序号只是展示位、不代表名次（成绩请看日榜 / 近7日榜）· 卡上的打开/看过是累计数据</span>
           </span>
           <div class="featured-nav">
             <button class="fn-btn" id="featPrev" aria-label="向左滑动" disabled>‹</button>
@@ -963,15 +952,21 @@
         <div class="dd-filter" id="rankPeriodDD">
           <button type="button" class="dd-btn" id="rankPeriodBtn">
             <span class="dd-ico"><i class="ico" data-ico="calendar"></i></span><span class="dd-label">周期</span>
-            <b class="dd-value" id="rankPeriodValue">高光榜</b><span class="dd-caret">▾</span>
+            <b class="dd-value" id="rankPeriodValue">近30日榜</b><span class="dd-caret">▾</span>
           </button>
           <div class="dd-panel" id="rankPeriodPanel">
-            <button type="button" class="dd-opt active" data-period="peak"><span class="dd-opt-label"><i class="ico" data-ico="bolt"></i> 高光榜</span><small class="dd-opt-desc">每件作品最亮的 7 天，高光时刻永久留档</small></button>
-            <button type="button" class="dd-opt" data-period="day"><span class="dd-opt-label"><i class="ico" data-ico="calendar"></i> 日榜</span><small class="dd-opt-desc">全站作品按当日新增数据排名，次日 0 点结算出「昨日之星」</small></button>
-            <button type="button" class="dd-opt" data-period="week"><span class="dd-opt-label"><i class="ico" data-ico="week"></i> 新作7日榜</span><small class="dd-opt-desc">只排近 7 天上架的新作品</small></button>
+            <!-- 2026-12-12 站长定：默认从高光榜改成近30日榜。理由：高光榜是「历史最佳 7 天」永久留档，
+                 前 20 里 12 件的窗口已过去 14 天以上，靠一次爆发能永远占位；近30日榜池子占全站六成、
+                 按日均排、点击计分，才是同场竞技里最平衡的一张。高光榜退到末位，只当荣誉墙。 -->
+            <button type="button" class="dd-opt active" data-period="month"><span class="dd-opt-label"><i class="ico" data-ico="month"></i> 近30日榜</span><small class="dd-opt-desc">只收近 30 天上架的作品（约占全站六成），按日均分排</small></button>
+            <button type="button" class="dd-opt" data-period="week"><span class="dd-opt-label"><i class="ico" data-ico="week"></i> 近7日榜</span><small class="dd-opt-desc">只收近 7 天上架的作品，按日均分排</small></button>
             <button type="button" class="dd-opt" data-period="weekhot"><span class="dd-opt-label"><i class="ico" data-ico="flame"></i> 7日飙升榜</span><small class="dd-opt-desc">近 7 天新增最多的作品，不限上架日，老作品也能上榜</small></button>
-            <button type="button" class="dd-opt" data-period="month"><span class="dd-opt-label"><i class="ico" data-ico="month"></i> 新作30日榜</span><small class="dd-opt-desc">只排近 30 天上架的新作品</small></button>
-            <button type="button" class="dd-opt" data-period="all"><span class="dd-opt-label"><i class="ico" data-ico="all"></i> 总榜</span><small class="dd-opt-desc">全部作品，按上架以来的累计成绩</small></button>
+            <!-- 2026-12-12 站长定：飙升扩成 7 天 / 30 天两个窗口。30 天样本大 4 倍、噪声小，
+                 给「这个月还在被点、被赞」的老作品一个位置；两榜都是绝对增量，都不按天数归一。 -->
+            <button type="button" class="dd-opt" data-period="monthhot"><span class="dd-opt-label"><i class="ico" data-ico="flame"></i> 30日飙升榜</span><small class="dd-opt-desc">近 30 天新增最多的作品，不限上架日，样本更大、更稳</small></button>
+            <button type="button" class="dd-opt" data-period="day"><span class="dd-opt-label"><i class="ico" data-ico="calendar"></i> 日榜</span><small class="dd-opt-desc">全站作品按当日新增数据排名，次日 0 点结算出「昨日之星」</small></button>
+            <button type="button" class="dd-opt" data-period="all"><span class="dd-opt-label"><i class="ico" data-ico="all"></i> 总榜</span><small class="dd-opt-desc">全部作品，按上架以来的累计成绩；行尾附日均分供参考</small></button>
+            <button type="button" class="dd-opt" data-period="peak"><span class="dd-opt-label"><i class="ico" data-ico="bolt"></i> 高光榜</span><small class="dd-opt-desc">每件作品最亮的 7 天，永久留档，不代表当前</small></button>
           </div>
         </div>
         <div class="dd-filter" id="rankByDD">
@@ -990,10 +985,10 @@
         <div class="dd-filter" id="rankLimitDD">
           <button type="button" class="dd-btn" id="rankLimitBtn">
             <span class="dd-ico"><i class="ico" data-ico="bars"></i></span><span class="dd-label">数量</span>
-            <b class="dd-value" id="rankLimitValue">30 条</b><span class="dd-caret">▾</span>
+            <b class="dd-value" id="rankLimitValue">50 条</b><span class="dd-caret">▾</span>
           </button>
           <div class="dd-panel" id="rankLimitPanel">
-            <button type="button" class="dd-opt active" data-limit="30"><span class="dd-opt-label">30 条</span></button>
+            <button type="button" class="dd-opt active" data-limit="50"><span class="dd-opt-label">50 条</span></button>
             <button type="button" class="dd-opt" data-limit="100"><span class="dd-opt-label">100 条</span></button>
             <button type="button" class="dd-opt" data-limit="200"><span class="dd-opt-label">200 条</span></button>
           </div>
@@ -1019,7 +1014,7 @@
           <input type="checkbox" id="rankRemember"><i class="ico" data-ico="pin"></i><span>记住</span>
         </label>
       </div>
-      <p class="rank-legend pc-only"><i class="ico" data-ico="bolt"></i> <span id="rankLegendText">综合分 = 获赞×5 + 收藏×8 + 评论×3 + 访客人数×2 + 回访加分（同一人最多再 +2）</span><button type="button" class="rank-rules-btn" id="rankRulesBtn"><i class="ico" data-ico="rules"></i> 榜单规则</button><button type="button" class="rank-rules-btn" id="rankBadgeBtn"><i class="ico" data-ico="medal"></i> 领徽章</button></p>
+      <p class="rank-legend pc-only"><i class="ico" data-ico="bolt"></i> <span id="rankLegendText">近30日榜 = 日均分：综合分 ÷ 在站天数（不足 7 天按 7 天算），只收近 30 天上架的作品。综合分 = 获赞×5 + 收藏×8 + 评论×3 + 官网点击×6 + 访客×2（超 40 人部分按 0.4 折算）</span><button type="button" class="rank-rules-btn" id="rankRulesBtn"><i class="ico" data-ico="rules"></i> 榜单规则</button><button type="button" class="rank-rules-btn" id="rankBadgeBtn"><i class="ico" data-ico="medal"></i> 领徽章</button></p>
       <div class="rank-list pc-only" id="rankList"></div>
       </div>
       <!-- 右栏：星梦期刊（周榜/月榜按期存档）+ 投放位 rank-side（星梦榜·右栏，2026-12-01 从旧 rank 合并位拆出）。
@@ -1414,6 +1409,12 @@
           <button type="button" class="au-act" data-auact="follow" title="我关注的创作者：他们发新作品会在站内消息里提醒你">
             <span class="au-act-ico"><i class="ico" data-ico="person"></i></span>我的关注
           </button>
+          <!-- 最近查看（2026-12-12 站长定）：这个功能原来只有手机端「我的」页的宫格能进，
+               PC 上没有「我的」页入口（底栏在 PC 隐藏），等于用不了。站长要求别再加进头像下拉（越拉越长），
+               改放到本人主页这排功能入口里。记录只存本机 localStorage，所以提示里写明「这台设备」 -->
+          <button type="button" class="au-act" data-auact="recent" title="这台设备上看过的作品，换设备就没有；只当找回入口，不同步">
+            <span class="au-act-ico"><i class="ico" data-ico="clock"></i></span>最近查看
+          </button>
           <button type="button" class="au-act" data-auact="mini" title="扫码在微信里打开自己的造梦橱窗小程序">
             <span class="au-act-ico"><i class="ico" data-ico="mobile"></i></span>扫码看我的小程序
           </button>
@@ -1624,8 +1625,8 @@
              · <b>外宣包</b>：按 Product Hunt、V2EX、少数派等 9 个平台生成现成投稿文案，复制就能投（见<a href="/guide">外宣指南</a>）<br />
              · <b>推荐</b>：用灯火给自己的作品换个推荐位，可投到「作品详情页」「榜单页顶部」「首页第一格」；榜单页顶部在榜单列表之外、<b>不占名次编号</b>，带「推荐」角标。曝光包按位置 1-4 灯火/次（首页第一格最贵，一个点击按 30 次曝光折算），点击包只为真点开的人付费、去向可选「作品详情页」或「作品官网 / 下载链接」（跳站外按站内价 2 倍收），具体单价以投放面板的实时价为准；多人投同一位置时每次随机展示一条、各家机会均等；兑换成功后你自己的浏览器会临时优先显示你那条，方便确认投放生效（其他访客仍随机）；同一访客每天最多消耗你 1 次曝光（超出不扣灯火）；随时可撤下，到期没投完也按剩余额度退回；投放只在推荐卡被看到 / 被点开时计数，<b>不改变「最新」「最热」「随便逛逛」的排序</b>，作品在那几处被正常浏览、点开也不扣灯火；一件作品可以同时投几个位置，<b>每个位置单独计</b>，同一个人当天在每个位置最多各扣 1 次<br />
              · <b>赚灯火</b>：上传作品首件 +200（作品上线即到 100 盏，剩下 100 盏 24 小时无投诉到账）、之后每件 +50（上线 48 小时无投诉到账）、每日签到 5→5→10→10→20→20→30 七天一轮、第 7 天全勤共拿 100 盏（数字是每天拿多少，不是第几天；断一天就回到第 1 天的 5 盏重来，已经拿到的不倒扣）、微信小程序看激励视频每次 +30 盏（每天 3 次，与签到互不影响，网页签到卡也能扫码去领）、好友通过你的分享链接访问 +1、好友注册 +100（累计邀请注册满 5 人一次性 +2000、此后每满 5 人再 +3000，不封顶）、标注开源 +50、开源作品的 GitHub star 点「更新 star 奖励」同步后按 1:1 换灯火（100 以内当场到账）<br />
-             · <b>榜单</b>：按访客、点赞、收藏等数据评出各类榜单；日榜让全站作品按当天新增数据同场竞技，每天 0 点结算出一位「昨日之星」、第二天全天展示，新作7日榜给近 7 天上架的新作一个位置，高光榜让每件作品的最好一周永久留档。数据好的作品会被「本周精选」收录，精选只是随机展示位、不参与排名<br />
-             · <b>榜单怎么算</b>：综合分 = 获赞×5 + 收藏×8 + 评论×3 + 访客人数×2 + 回访加分（2026-12-04 起灯火不计分）。点赞同一身份对同一作品只计 1 次（登录按账号、匿名按网络），作者给自己点赞不计；评论只有登录用户发的计入综合分，作者自评不计。<b>访客按人去重，四个入口同一套规则</b>：登录了按账号认（换手机换电脑都是同一个人）、小程序没登录按微信那台设备、网页 / H5 / App 没登录按这台设备的浏览器（本机随机标识，不含个人信息）。所以网页、H5、小程序、App 的访问现在能公平地放在一起比；以前网页端按网络地址认人，手机流量一大片人共用一个出口，几十上百人被算成一个人，那才是不公平。访客系数 2 是各项里最低的，因为「点开看一眼」成本最轻；但一个人只算 1 个、反复刷新不重复计人头。真有人反复回来看的优秀作品另有很轻的<b>回访加分</b>：打开次数×0.1 ＋ 回访天数×0.1——次数含第一次、同一人最多计 10 次；天数一天算 1 天、同一人最多 10 天，所以同一个访客最多再加 2 分，想靠刷次数上榜，效率只有拉一个新访客（2 分）的四分之一。防刷照旧：作者自己打开不计、无浏览器标识的脚本丢弃、同一网络对同一作品限频，同一网络每天最多计 50 台设备访客。高光榜要求窗口内访客 ≥ 10 且至少 1 次真实互动</p>
+             · <b>榜单</b>：按访客、点赞、收藏等数据评出各类榜单；日榜让全站作品按当天新增数据同场竞技，每天 0 点结算出一位「昨日之星」、第二天全天展示，近7日榜给近 7 天上架的新作一个位置，高光榜让每件作品的最好一周永久留档。数据好的作品会被「本周精选」收录，精选只是随机展示位、不参与排名<br />
+             · <b>榜单怎么算</b>：综合分 = 获赞×5 + 收藏×8 + 评论×3 + 官网点击×6 + 访客人数×2 + 回访加分（官网点击只在日榜 / 7日飙升榜 / 30日飙升榜 / 近7日榜 / 近30日榜计入，按人去重、同一件作品的多个形态链接只算 1 次；2026-12-04 起灯火不计分）。点赞同一身份对同一作品只计 1 次（登录按账号、匿名按网络），作者给自己点赞不计；评论只有登录用户发的计入综合分，作者自评不计。<b>访客按人去重，四个入口同一套规则</b>：登录了按账号认（换手机换电脑都是同一个人）、小程序没登录按微信那台设备、网页 / H5 / App 没登录按这台设备的浏览器（本机随机标识，不含个人信息）。所以网页、H5、小程序、App 的访问现在能公平地放在一起比；以前网页端按网络地址认人，手机流量一大片人共用一个出口，几十上百人被算成一个人，那才是不公平。访客系数 2 是各项里最低的，因为「点开看一眼」成本最轻；但一个人只算 1 个、反复刷新不重复计人头。真有人反复回来看的优秀作品另有很轻的<b>回访加分</b>：打开次数×0.1 ＋ 回访天数×0.1——次数含第一次、同一人最多计 10 次；天数一天算 1 天、同一人最多 10 天，所以同一个访客最多再加 2 分，想靠刷次数上榜，效率只有拉一个新访客（2 分）的四分之一。防刷照旧：作者自己打开不计、无浏览器标识的脚本丢弃、同一网络对同一作品限频，同一网络每天最多计 50 台设备访客。高光榜要求窗口内访客 ≥ 10 且至少 1 次真实互动</p>
         </div>
       </div>
 
@@ -3438,9 +3439,9 @@
         <h2>要注册一下吗？</h2>
       </div>
       <div class="choice-list">
-        <p><b>微信扫码</b>投稿：手机确认后自动建号，<b>不用填注册表单</b>，作品立即上线；已填的内容和图片都留在表单里。按法规要求，第二次发布前需核验一次手机号。</p>
+        <p><b>微信扫码</b>投稿：手机确认后自动建号，<b>不用填注册表单</b>，作品立即上线；已填的内容和图片都留在表单里。按法规要求，发布作品前需核验一次手机号。</p>
         <p><b>注册 / 登录后</b>提交：作品<b>立即上线</b>（免审核），之后还能随时编辑、管理作品。</p>
-        <p><b>不注册</b>也能提交：使用你刚填的作品署名，先进入<b>人工审核</b>，通过后才会展示，通常几小时内处理完。</p>
+        <p><b>不注册</b>暂时不能提交：按法规要求，发布作品需核验真实身份，注册并验证手机号后即可发布（核验通过送灯火）。</p>
       </div>
       <div class="choice-actions">
         <button type="button" class="btn-primary" id="choiceWxScan">微信扫码一键投稿（免注册）</button>
@@ -3972,7 +3973,7 @@
         <details class="rr-qa">
           <summary><i class="ico" data-ico="bolt"></i> 新作加成是什么</summary>
           <div class="rr-a">
-            <p>总榜按综合排序时，上架 14 天内的作品会乘一个排序系数：<b>首 7 天 ×1.3、8–14 天 ×1.15，之后恢复 1</b>。老作品攒分的时间天然更长，不加这层，总榜前排只会被最早的作品长期占着，新来的做得再好也得从榜尾爬起。加成<b>只影响排序，不改任何数字</b>：行上显示的综合分永远是真实的累计分，带「新作加成中」角标的行说明它排序时占了这层便宜。系数是乘法不是固定加分——零互动的作品乘完还是排不上去，被放大的是真实互动，认真攒口碑的作品不吃亏。新作7日榜、新作30日榜不需要它：那两榜本身就是同期作品同场竞技。</p>
+            <p>总榜按综合排序时，上架 14 天内的作品会乘一个排序系数：<b>首 7 天 ×1.3、8–14 天 ×1.15，之后恢复 1</b>。老作品攒分的时间天然更长，不加这层，总榜前排只会被最早的作品长期占着，新来的做得再好也得从榜尾爬起。加成<b>只影响排序，不改任何数字</b>：行上显示的综合分永远是真实的累计分，带「新作加成中」角标的行说明它排序时占了这层便宜。系数是乘法不是固定加分——零互动的作品乘完还是排不上去，被放大的是真实互动，认真攒口碑的作品不吃亏。近7日榜、近30日榜不需要它：那两榜本身就是同期作品同场竞技。</p>
           </div>
         </details>
         <details class="rr-qa">
@@ -3999,7 +4000,7 @@
         <details class="rr-qa">
           <summary>综合分怎么算</summary>
           <div class="rr-a">
-            <p><b>综合分 = 获赞×5 + 收藏×8 + 评论×3 + 访客人数×2 ＋ 回访加分</b>（2026-12-04 起灯火不再计入综合分；此前收到的历史灯火也不回改，只从公式里拿掉这一项）。获赞、收藏、评论都是「一个账号一票」：点赞同一身份（登录按账号、匿名按网络）对同一作品只计 1 次，作者给自己点赞不计；评论分只数登录用户发的评论，匿名评论和作者自评不计。访客分按「访客人数」算，一个人只算 1 个，同一个人反复打开不重复计人头；真有人反复回来看的作品另有<b>回访加分</b>：打开次数×0.1 ＋ 回访天数×0.1——次数含第一次、同一人最多计 10 次；天数一天算 1 天、同一人最多 10 天，所以同一个访客最多再加 2 分，想靠刷次数上榜，效率只有拉一个新访客（2 分）的四分之一。访客项的系数 2 是各项里最低的，因为「点开看一眼」是成本最轻的动作，比不过一次点赞（5 分）、一次收藏（8 分）这样的主动表态；但访客基数大，量上仍然能拉开作品之间的差距。</p>
+            <p><b>综合分 = 获赞×5 + 收藏×8 + 评论×3 + 官网点击×6 + 访客人数×2 ＋ 回访加分</b>（官网点击只在日榜 / 7日飙升榜 / 30日飙升榜 / 近7日榜 / 近30日榜计入——总榜是累计分、高光榜是逐窗口回放，塞不进过去的日子；按人去重，同一件作品的多个形态链接只算 1 次；2026-12-04 起灯火不再计入综合分；此前收到的历史灯火也不回改，只从公式里拿掉这一项）。获赞、收藏、评论都是「一个账号一票」：点赞同一身份（登录按账号、匿名按网络）对同一作品只计 1 次，作者给自己点赞不计；评论分只数登录用户发的评论，匿名评论和作者自评不计。访客分按「访客人数」算，一个人只算 1 个，同一个人反复打开不重复计人头；真有人反复回来看的作品另有<b>回访加分</b>：打开次数×0.1 ＋ 回访天数×0.1——次数含第一次、同一人最多计 10 次；天数一天算 1 天、同一人最多 10 天，所以同一个访客最多再加 2 分，想靠刷次数上榜，效率只有拉一个新访客（2 分）的四分之一。访客项的系数 2 是各项里最低的，因为「点开看一眼」是成本最轻的动作，比不过一次点赞（5 分）、一次收藏（8 分）这样的主动表态；但访客基数大，量上仍然能拉开作品之间的差距。</p>
           </div>
         </details>
         <details class="rr-qa">
@@ -4023,7 +4024,7 @@
         <details class="rr-qa">
           <summary>排序与周期怎么定</summary>
           <div class="rr-a">
-            <p>列表按所选维度降序排列，当前维度的数字会加粗显示。周期决定哪些作品能上榜：<b>日榜＝全站所有作品按当天新增数据排名（不限上架日），名次固定、次日 0 点结算出「昨日之星」，当天实时榜首标「今日领先」</b>；新作7日榜＝近 7 天上架、新作30日榜＝近 30 天上架、总榜＝全部作品（「近 7 / 30 天」是滚动窗口，不是自然周 / 自然月；星梦期刊才按自然周 / 月出一期）。日榜的分只算当天的赞、藏、评与访客；其余榜的综合分、点赞、收藏用的是上架以来的累计数，访问次数与访问人数按所选周期统计（访客分也用同一周期的访客人数）。想看全站所有作品的长期热度，选「总榜」。</p>
+            <p>列表按所选维度降序排列，当前维度的数字会加粗显示。周期决定哪些作品能上榜：<b>日榜＝全站所有作品按当天新增数据排名（不限上架日），名次固定、次日 0 点结算出「昨日之星」，当天实时榜首标「今日领先」</b>；<b>7日飙升榜＝全站作品按近 7 天新增数据排名、30日飙升榜＝近 30 天新增（两榜都不限上架日，老作品也能上榜，只是窗口长短不同：7 天灵敏、30 天样本大更稳）</b>；近7日榜＝近 7 天上架、近30日榜＝近 30 天上架、总榜＝全部作品（「近 7 / 30 天」是滚动窗口，不是自然周 / 自然月；星梦期刊才按自然周 / 月出一期）。日榜的分只算当天的赞、藏、评与访客；两个飙升榜只算窗口内的新增；近7日榜、近30日榜和总榜的综合分按上架以来累计——前两榜再除以在站天数得到「日均」（不足 3 天 / 7 天按下限算）。总榜仍按累计分排名，行尾另附「日均」供横向比较，不参与排序。</p>
           </div>
         </details>
       </div>
@@ -4342,7 +4343,7 @@
   </div>
   </template>
 
-  <!-- 绑手机弹窗：第二次发布（作品 / 帖子 / 回应 / 私信 / 想法）前，还没核验过手机号的
+  <!-- 绑手机弹窗：发布作品 / 帖子 / 回应 / 私信 / 想法前，还没核验过手机号的
        用户在这里补一次（核验一次永久有效）。第一次发布、浏览、点赞、收藏一律不拦。 -->
   <template id="dm-tpl-phoneModal" data-modal-root>
   <div class="modal-mask" id="phoneModal" style="display:none">
@@ -4378,7 +4379,7 @@
         <h2>预留手机号</h2>
         <button class="close-btn" id="closePhoneKeep" type="button" title="关闭">✕</button>
       </div>
-      <p class="form-hint" id="phoneKeepHint">按《网络安全法》要求，发布内容需核验真实身份：第一次发布不打扰，第二次发布前验证一次手机号。这里先只登记号码，<b>不发短信、不产生费用</b>，也还不算实名；等核验通道开放，你会收到一条验证短信，验证通过后灯火立刻到账。号码加密保存，只用于身份核验与账号找回，不对外展示、不发营销短信。</p>
+      <p class="form-hint" id="phoneKeepHint">按《网络安全法》要求，发布内容需核验真实身份：发布作品、发私信、发帖前都要验证一次手机号。这里先登记号码，<b>不发短信、不产生费用</b>，也还不算实名；等核验通道开放，你会收到一条验证短信，验证通过后灯火立刻到账。号码加密保存，只用于身份核验与账号找回，不对外展示、不发营销短信。</p>
       <form id="phoneKeepForm" novalidate>
         <label>手机号</label>
         <input type="tel" id="keepPhone" maxlength="11" inputmode="numeric" autocomplete="tel" placeholder="11 位大陆手机号" />
@@ -4430,12 +4431,8 @@
         <em id="botSkinName">机器人</em>
       </a>
       <!-- 落笔成画（2026-11-23）：从独立页链接改成开头部那张纸面（同 header 按钮 .paint-open）。
-           手机端 header 导航整条隐藏，这是手机上唯一的门。 -->
-      <button type="button" class="skin-fab paint-open" title="点一个字，现场挥毫成一幅水墨画">
-        <i class="ico" data-ico="edit"></i>
-        <span>落笔成画</span>
-        <em>点字成画</em>
-      </button>
+           手机端 header 导航整条隐藏，这是手机上唯一的门。
+           2026-12-11 站长定：随头部一起下架，等整站壁纸重做时再一起加回（/paint 页本身没删）。 -->
       <!-- 试用提示（2026-11-18）：当前形象还在 3 天试用里时补一句还剩多久，到期自动换成机器人 -->
       <p class="bot-trial" id="botTrial" hidden></p>
     </div>

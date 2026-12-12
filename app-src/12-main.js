@@ -808,7 +808,7 @@ function tasksGuestHtml() {
       <div class="task-hero-txt">
         <span class="task-kicker">任务中心</span>
         <b class="task-hero-title">登录后开始做任务，账号任务最多 <em>850</em> 盏灯火等你领</b>
-        <p>把 GitHub、微信绑到账号上、把账号设置好，或者去酒馆发第一条帖子，都能一次性领灯火。按法规要求要做的实名核验也在这里：第一次发布不用管，第二次发布前验证一次手机号即可。邀请朋友来投稿还有一份更大的奖励，愿意带人就带，不带也不影响用。</p>
+        <p>把 GitHub、微信绑到账号上、把账号设置好，或者去酒馆发第一条帖子，都能一次性领灯火。按法规要求要做的实名核验也在这里：发布作品、发私信、发帖前都要验证一次手机号，验过永久有效。邀请朋友来投稿还有一份更大的奖励，愿意带人就带，不带也不影响用。</p>
         <div class="task-guest-actions"><button type="button" class="task-btn" data-task-login>登录 / 注册</button></div>
       </div>
       <span class="task-hero-lamp">${ic('lamp')}</span>
@@ -820,7 +820,7 @@ function tasksGuestHtml() {
         ${row('github', '绑定 GitHub', 200, '一键登录；作品填了仓库的，星标奖励能自动同步')}
         ${row('wechat', '绑定微信', 300, '小程序免密登录，手机上看作品、签到都少一步')}
         ${row('chat', '发第一条帖子', 50, '去造梦酒馆说一句话，灯火立刻到账')}
-        ${row('shield', '预留手机号（法规要求）', 300, '按《网络安全法》要求，第二次发布前需核验身份：现在先留号（不发短信、不花钱），通道开放后验证一次即到账')}
+        ${row('shield', '验证手机号（法规要求）', 300, '发布作品、发私信、发帖前需核验身份：验证一次永久有效，通过即到账。号码加密保存，不对外展示')}
       </ul>
     </div>
     ${limitedTaskGuestHtml()}

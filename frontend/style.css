@@ -5074,6 +5074,8 @@ body.on-work #detailModal .modal.detail.is-mobile .gal-arrow { top: var(--gal-ar
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .rank-meta { font-size: 12px; color: var(--muted); }
+/* 总榜 meta 行尾的日均（2026-12-12）：弱化但不隐形，鼠标悬停有完整口径说明 */
+.rank-meta .rank-avg { color: var(--muted); opacity: .82; cursor: help; }
 /* 榜单多形态收成「Web 等 6 种」：虚线下划线暗示可悬停看全清单 */
 .rank-meta .rk-types { border-bottom: 1px dashed currentColor; cursor: help; }
 /* PC：五个指标横排一行靠右，行高收紧，避免中间大片留白 */
@@ -6025,7 +6027,8 @@ body.on-work #detailModal .modal.detail.is-mobile .gal-arrow { top: var(--gal-ar
    纯图标 + 文字，四列均分。宽度跟上面的六格统计行一致（都铺满整张卡）——
    原来收在 760px 居中，六格恢复成全宽之后，这一行会明显往里缩，两条网格线对不上 */
 .author-acts {
-  display: grid; grid-template-columns: repeat(5, 1fr);
+  /* 2026-12-12 加「最近查看」：5 颗变 6 颗，栅格跟着改 6 列，别让第 6 颗单独掉到第二行左边 */
+  display: grid; grid-template-columns: repeat(6, 1fr);
   padding: 10px 6px 8px;
   /* 铺到最下沿：透明 + 抬到背景层之上，皮肤一路盖到卡片底边 */
   position: relative; z-index: 1; background: transparent;
@@ -8121,7 +8124,12 @@ body.on-work .load-more-wrap { display: none !important; }
   margin-left: 6px; font-size: 11px; font-weight: 500; padding: 1px 6px; border-radius: 999px;
   background: #fff3df; color: #a2600a; vertical-align: 1px;
 }
-.sw-meta { margin-top: 3px; font-size: 12px; color: var(--muted); }
+.sw-meta { margin-top: 3px; font-size: 12px; line-height: 1.9; color: var(--muted); }
+/* 作品数据主指标固定成小段：0 也占位，避免「有浏览却没有使用/下载」被误读成没统计。 */
+.sw-meta .sw-metric { display: inline-block; white-space: nowrap; margin-right: 10px; }
+.sw-meta .sw-metric:last-child { margin-right: 0; }
+.sw-meta .sw-metric b { color: var(--text); font-weight: 600; }
+.wd-metric-note { margin: 6px 2px 0; color: var(--muted); font-size: 11px; line-height: 1.6; }
 .sw-types { margin-top: 2px; font-size: 11px; color: var(--tk60); opacity: .9; }
 /* 作品明细里每件开源作品的 star 账 + 列表顶部唯一的同步入口 */
 .sw-star { margin-top: 2px; font-size: 11px; color: #8a5a06; }
@@ -14332,10 +14340,20 @@ button.me-fav-empty { width: 100%; cursor: pointer; }
 }
 /* ===== H5 榜单（参考小程序榜单页样式）：周期分段器 / 维度胶囊 / 计分说明 / 排名列表 ===== */
 .rk-head { background: #fff; padding: 12px 14px 4px; }
-.rk-seg { display: flex; padding: 4px; border-radius: 999px; background: var(--tk96); }
+/* 2026-12-12 周期从六个变七个（加了 30日飙升）：七格平分在 375 宽放不下，
+   改成「够宽就平分（flex-grow:1）、不够宽就横滑」——窄屏不会把「30日飙升」压成省略号。 */
+.rk-seg {
+  display: flex; padding: 4px; border-radius: 999px; background: var(--tk96);
+  overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+}
+.rk-seg::-webkit-scrollbar { display: none; }
+/* 横滑提示：还有内容的那一侧渐隐 20px（滑到头就不再渐隐，避免看起来像被裁坏） */
+.rk-seg.can-scroll { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent); }
+.rk-seg.can-scroll-left { -webkit-mask-image: linear-gradient(to right, transparent 0, #000 20px); mask-image: linear-gradient(to right, transparent 0, #000 20px); }
+.rk-seg.can-scroll.can-scroll-left { -webkit-mask-image: linear-gradient(to right, transparent 0, #000 20px, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(to right, transparent 0, #000 20px, #000 calc(100% - 20px), transparent); }
 .rk-seg-item {
-  flex: 1; padding: 9px 0; border-radius: 999px; border: 0; background: transparent;
-  color: #6c7186; font-size: 14px; text-align: center; cursor: pointer;
+  flex: 1 0 auto; padding: 9px 6px; border-radius: 999px; border: 0; background: transparent;
+  color: #6c7186; font-size: 13px; text-align: center; cursor: pointer; white-space: nowrap;
 }
 .rk-seg-item.on { background: #fff; color: var(--primary); font-weight: 700; box-shadow: 0 2px 7px rgba(var(--tk58-rgb), .16); }
 .rk-dims {
@@ -14386,6 +14404,8 @@ button.me-fav-empty { width: 100%; cursor: pointer; }
 .rk-metric { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; margin-left: 8px; }
 .rk-metric-text { color: var(--primary); font-size: 13px; font-weight: 700; white-space: nowrap; }
 .rk-metric-sub { display: flex; flex-direction: column; align-items: flex-end; margin-top: 3px; color: #a2a6b8; font-size: 10px; line-height: 1.35; white-space: nowrap; }
+/* 总榜行尾的日均（2026-12-12）：比主分数小一号、浅一档，明说「只做参考」不抢累计分的位置 */
+.rk-avg { margin-top: 2px; color: #a2a6b8; font-size: 10.5px; white-space: nowrap; }
 .rk-days { color: #b6bac9; }
 @media (max-width: 640px) {
   .fbar-wrap { margin: 14px 0 2px; }
@@ -22092,7 +22112,9 @@ body.rd-immersive.on-bar-post .rd-immersive-tools { display: flex; }
 @media (min-width: 1024px) {
   .hero-showcase {
     display: flex; flex-direction: column;
-    width: 100%; max-width: 460px; height: 400px; margin: 0 auto;
+    /* 2026-12-12 站长：与下方「本周精选」右栏(300px)同宽、右缘齐平，右侧成一条直线；
+       margin-left:auto 把它推到 hero 右列贴右边，不再居中留白。 */
+    width: 300px; max-width: 100%; height: 400px; margin: 0 0 0 auto;
   }
   .hs-halo { inset: 24px 18px 40px; opacity: .5; }
   .hs-deck {
@@ -22155,10 +22177,14 @@ body.rd-immersive.on-bar-post .rd-immersive-tools { display: flex; }
   #wishView .bar-rail .ad-card-wrap:has(.ad-badge.is-redeem),
   .bp-aside .ad-card-wrap:has(.ad-badge.is-redeem),
   .fav-side .ad-card-wrap:has(.ad-badge.is-redeem) { top: 0; }
-  /* 这几处吸顶没意义或会破版：页脚徽章(太小)、详情弹窗(独立滚动容器)、首屏轮播(本就在顶部) */
+  /* 这几处吸顶没意义或会破版：页脚徽章(太小)、详情弹窗(独立滚动容器)、首屏轮播(本就在顶部)。
+     2026-12-12 修：这里必须写 relative 而不是 static——static 会把基础样式 .ad-card-wrap{position:relative}
+     一起覆盖掉，里面的 ×（.ad-close，position:absolute;top:8px;right:8px）和 .ad-tip 浮层就失去定位锚点，
+     offsetParent 一路退到 div.modal.detail，三张自荐卡的 × 全叠到详情弹窗右上角（站长截图反馈「右上角一个错号」）。
+     relative 不吸顶、不位移（没设 top/left），视觉等同普通流，但保住了定位上下文。 */
   .footer-featured .ad-card-wrap:has(.ad-badge.is-redeem),
   #detailModal .ad-card-wrap:has(.ad-badge.is-redeem),
-  [data-ad-slot="hero"] .ad-card-wrap:has(.ad-badge.is-redeem) { position: static; }
+  [data-ad-slot="hero"] .ad-card-wrap:has(.ad-badge.is-redeem) { position: relative; }
 }
 
 /* ================= 分栏页「整页一起滚」（2026-12-11 站长改回）=================
@@ -22229,4 +22255,97 @@ body.rd-immersive.on-bar-post .rd-immersive-tools { display: flex; }
     font-size: 12px; color: #9aa0b3; opacity: 1;
   }
   .footer-base a, .footer-base .footer-icp { color: #9aa0b3; }
+}
+
+/* ============================================================
+   移动端精简 · 第一批（2026-12-11）
+   为什么做：站长反馈「PC 太重，想要一个简洁移动端」。先看后台真实数据再动手——
+   近七天页面浏览：首页 1932 / 榜单 453 / 详情长尾 445 / 逛逛 163 / 酒馆 152 / 我的 151，
+   设备 PC 68%、移动网页 20%（其中微信内 595）。所以移动端不新建一套站，
+   只在 ≤640 把「PC 信息架构的继承关系」剪断：首屏先给作品，运营块往后放。
+   下面每条都只影响 ≤640，桌面与 641–1023 原样。
+   ============================================================ */
+@media (max-width: 640px) {
+  /* 1) 「昨日之星」原本排在作品列表前面，1999 次首页浏览里有它挡着，第一张作品卡被推到
+        775px——844 高的手机首屏一张作品都看不到。改成列表之后再出现：它是「每天回来看看」
+        的钩子，不是首屏该先说的话。用 order 换位而不是搬 DOM，避免影响 PC 双栏与 SSR 顺序。 */
+  .home-main-layout { display: flex; flex-direction: column; }
+  .home-main-col { order: 1; }
+  .home-feat-side { order: 2; }
+
+  /* 2) hero 数据条里的「未来 7 天排队」预告在手机上会把四格数字顶成两行（77px）。
+        累计数字是「站里已有什么」，仍在；预告让位，首屏高度换给作品。 */
+  .hero-stats .hs-queue { display: none; }
+}
+
+@media (max-width: 640px) {
+  /* 3) 详情页：手机上「← 返回」已经够用，面包屑（榜单 / 编辑推荐 / 工具 / 作品名）
+        挤成一行反而看不懂层级，还占掉首屏 32px。整页详情隐藏面包屑，返回按钮保留；
+        弹窗形态本来就不显示这块。 */
+  body.on-work #detailModal .detail-crumb { display: none; }
+}
+
+/* ============================================================
+   移动端精简 · 第二批（2026-12-11）
+   第一批把首屏救回来了（第一张作品卡 775px → 474px），这批处理「页面很长」的两处尾巴：
+   ① 首页页尾 SEO 索引 1549px，其中「最新收录」1138px——24 条链接每条都带副标题，
+      一列排下来 43 行；② 详情页三组推荐（作者其他作品 / 相关作品 / 同类工具）纵向堆着，
+      每组 4–6 条，加起来四五百像素。
+   两处都不删内容、不改 DOM：索引只是排版成两列，推荐位只是改横向滑。爬虫读到的 HTML 完全一致。
+   ============================================================ */
+@media (max-width: 640px) {
+  /* ① 「最新收录」两列 + 单行省略。链接文本仍完整在 DOM 里（爬虫照读），
+        只是长标题在窄屏折成两行太浪费纵向空间。 */
+  #homeView #seoContent .seo-index-works .seo-index-links {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 10px;
+  }
+  #homeView #seoContent .seo-index-works .seo-index-links a {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* 分类 / 形态两行本来就并排，只把行高和字号收一档，别抢戏 */
+  #homeView #seoContent .seo-index-row { font-size: 13px; line-height: 1.7; }
+  #homeView #seoContent .seo-index-label { font-size: 12px; margin-bottom: 1px; }
+}
+
+@media (max-width: 640px) {
+  /* ② 详情页推荐：三组各 4–6 条竖排，手机上一路滚下去全是推荐。
+        改成横向滑动，一组占一行高度（约 58px），滑一下看剩下的；条目内容一个字没删。 */
+  body.on-work #detailModal .detail-related { margin-top: 14px; padding-top: 10px; }
+  body.on-work #detailModal .related-list {
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+    gap: 8px;
+    padding-bottom: 4px;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+  }
+  body.on-work #detailModal .related-item { flex: 0 0 82%; scroll-snap-align: start; }
+}
+
+@media (max-width: 640px) {
+  /* ③ 「同类工具推荐」跟上面的相关作品同一个毛病：3–4 条竖排，每条带虚线分隔。
+        手机上一并改成横滑小卡，虚线换成描边（横排时虚线会显得像表格残骸）。 */
+  body.on-work #detailModal #detailToolList {
+    display: flex;
+    gap: 10px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-bottom: 4px;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+  }
+  body.on-work #detailModal #detailToolList .tool-item {
+    flex: 0 0 68%;
+    padding: 9px 11px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: #fff;
+    scroll-snap-align: start;
+  }
 }

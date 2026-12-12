@@ -27,7 +27,13 @@ const ic = (name, size) => (window.Icons ? Icons.icon(name, size) : '');
 // 只有真正往地址栏写地址时才用 zmUrl()（英文面把逻辑路径补全 /en 前缀）。
 // 服务端已在入口剥前缀（server.js 的 isEnPath），两端口径一致。
 function zmIsEnPath() { return /^\/en(\/|$)/.test(location.pathname); }
-function zmPathOf(p) { return /^\/en(\/|$)/.test(p) ? (p.replace(/^\/en/, '') || '/') : p; }
+// 2026-12-11 /mobile 移动端入口：服务端给的是和首页同一份 HTML，这里把逻辑路径归一到 '/'，
+// 于是 route()、导航高亮、详情/榜单判断全都不用改第二遍。进站后 pushState 写的是正常路径，
+// 前缀自然脱落——/mobile 只是入口，不是第二套站（两套路由的维护债站长不背）。
+function zmPathOf(p) {
+  if (/^\/mobile(\/|$)/.test(p)) p = p.replace(/^\/mobile/, '') || '/';
+  return /^\/en(\/|$)/.test(p) ? (p.replace(/^\/en/, '') || '/') : p;
+}
 function zmPath() { return zmPathOf(location.pathname); }
 function zmUrl(path) {
   if (!zmIsEnPath()) return path;

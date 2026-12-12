@@ -296,6 +296,8 @@
       'Publish: submit a project / find a tool / post / promote / list a product',
     '挑一张壁纸铺满整站（只对你自己生效）': 'Pick a wallpaper for the whole site (only visible to you)',
     '换一套配色，只在这台设备上生效': 'Change the color theme on this device',
+    // 2026-12-11 落笔成画/整站壁纸下架后，头部只剩这一项，title 换成「外观主题」
+    '外观主题': 'Appearance theme',
     '装扮：落笔成画 / 整站壁纸': 'Decorate: ink painting / site wallpaper',
     '小程序：扫小程序码': 'Mini Program: scan the code',
     '小程序：去小程序介绍页': 'Mini Program: learn more',

@@ -3251,6 +3251,8 @@ function setupInstall() {
   // 落笔成画打开提速（2026-11-28）：鼠标悬停/键盘聚焦入口就先把 /paint 和书法字体
   // 拉进浏览器缓存，点开时 iframe 直接命中，首屏也不会先出楷体再跳成马体。
   // 桌面才做：移动端没有 hover，不做无谓的 3MB 下载。真正没预取到也不影响，照常加载。
+  // 2026-12-11 站长下架落笔成画与整站壁纸：入口已删，预取只认 .paint-open——
+  // 别再挂 .decor-btn，那颗按钮现在只剩「外观主题」，指着它预取 3MB 书法字体纯属浪费。
   let paintPrefetched = false;
   const prefetchPaint = () => {
     if (paintPrefetched) return;
@@ -3265,10 +3267,10 @@ function setupInstall() {
     document.head.appendChild(font);
   };
   document.addEventListener('mouseover', e => {
-    if (e.target.closest && e.target.closest('.paint-open, .decor-btn')) prefetchPaint();
+    if (e.target.closest && e.target.closest('.paint-open')) prefetchPaint();
   });
   document.addEventListener('focusin', e => {
-    if (e.target.closest && e.target.closest('.paint-open, .decor-btn')) prefetchPaint();
+    if (e.target.closest && e.target.closest('.paint-open')) prefetchPaint();
   });
   // 装扮菜单（2026-11-28）：落笔成画 + 整站壁纸合成一颗头栏按钮。
   // 菜单项沿用原来的 .paint-open / #siteWallEntry，开纸和挑壁纸的逻辑都不动。
@@ -3392,11 +3394,10 @@ function setupInstall() {
       applyWp(null);
     };
     try {
+      // 2026-12-11 站长下架整站背景（落笔成画墨层 / 账号壁纸），入口一并撤了。
+      // 老访客 localStorage 里可能还压着几百 KB 的 dataURL 墨层，别再在首屏解码铺出来，直接清掉。
       localStorage.removeItem(WP_KEY_OLD);
-      // 账号壁纸优先：选过整站壁纸就把本机残留的墨层清掉，别两次刷新后在底下叠一张
-      const saved = SITE_WALL_KEY ? null : localStorage.getItem(WP_KEY);
-      if (SITE_WALL_KEY) localStorage.removeItem(WP_KEY);
-      if (saved) applyWp(saved);
+      localStorage.removeItem(WP_KEY);
     } catch { /* 存储被禁就当没壁纸 */ }
     if (paintWall) paintWall.onclick = () => {
       if (!paintLoaded || paintWall.disabled) return;   // 纸还没灌进来，没什么可设

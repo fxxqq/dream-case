@@ -2163,7 +2163,7 @@ function renderMePage() {
     ${!state.user.hasPhone ? `
     <button type="button" class="me-task-bar me-keep-bar" id="mePhoneKeep">
       <span class="me-task-ico">${ic('shield', 18)}</span>
-      <span class="me-task-txt"><b>${state.user.phoneKept ? '手机号已预留' : `预留手机号${state.user.phoneBonus ? `，核验通过送 ${state.user.phoneBonus} 盏` : ''}`}</b><i>${state.user.phoneKept ? '法规要求的实名核验，通道开放后验证一次，灯火立刻到账' : '法规要求第二次发布前核验身份，现在先留号、不发短信'}</i></span>
+      <span class="me-task-txt"><b>${state.user.phoneKept ? '手机号已预留，去核验' : `验证手机号${state.user.phoneBonus ? `，通过送 ${state.user.phoneBonus} 盏` : ''}`}</b><i>${state.user.phoneKept ? '预留的号码验证一次，立刻能发布、灯火同时到账' : '发布作品、发私信、发帖前需核验一次，仅用于身份核验'}</i></span>
       <span class="me-task-go">›</span>
     </button>` : ''}
     <a class="me-task-bar${taskClaimable ? ' has-reward' : ''}" href="/tasks" data-nav>

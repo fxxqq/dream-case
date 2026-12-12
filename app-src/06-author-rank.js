@@ -275,6 +275,9 @@ function bindAuthorOwnerTools(isMe) {
       else if (k === 'wallet') openStats('points');
       // 我的关注（2026-11-18）：不在这里重造列表，直接落 /following「我关注的创作者」页
       else if (k === 'follow') navigate('/following');
+      // 最近查看（2026-12-12）：直接复用「我的」页那颗瓷砖的弹窗，不重造列表。
+      // 记录只在本机 localStorage（readRecentWorks），所以入口文案统一说「这台设备」。
+      else if (k === 'recent') openRecentModal();
       else if (k === 'mini') { const m = $('miniModal'); if (m) showModal(m); }
       else openAuthorMoreSheet();
     };
@@ -1526,6 +1529,10 @@ const SITE_WALLPAPERS = [
   { key: 'vortex', name: '漩涡' }
 ];
 let SITE_WALL_KEY = '';
+// 2026-12-11 站长定：壁纸图还没做，整站壁纸先整体下架（头部入口已撤）。
+// 保留函数与 /api/me/site-wallpaper 接口不动，以后重设计壁纸时把这个开关打开就能回到原样；
+// 现在关掉是为了让账号里存过壁纸的老用户也别再在首屏解码一张背景图。
+const SITE_WALLPAPER_ENABLED = false;
 let paintWpActive = false;      // 落笔成画那张透明墨层是否铺着
 let clearPaintWpFn = null;      // setupInstall 里注册，供整站壁纸互斥调用
 let siteWallModalEl = null;
@@ -1573,7 +1580,7 @@ function syncWallpaperChrome() {
   if (txt) txt.textContent = SITE_WALL_KEY ? '壁纸：' + siteWallNameOf(SITE_WALL_KEY) : '换壁纸';
 }
 function applySiteWallpaper(key) {
-  const k = SITE_WALLPAPERS.some(w => w.key === key) ? key : '';
+  const k = SITE_WALLPAPER_ENABLED && SITE_WALLPAPERS.some(w => w.key === key) ? key : '';
   // 一个槽位只留一张：选了实景图就把落笔成画的墨层卸掉（它只在 localStorage 里）
   if (k && paintWpActive && clearPaintWpFn) clearPaintWpFn();
   SITE_WALL_KEY = k;
@@ -2162,11 +2169,12 @@ async function loadAuthor(name) {
 // H5 榜单页：真正的「榜」——按周期（7日榜/30日榜/总榜）+ 维度（综合/点赞/收藏/灯火/访客）排名，
 // 数据走专用接口 /api/rank（与 PC 排行榜同一套后端），形态作次级筛选。
 // 不再是首页换皮：首页是「浏览」（形态/分类/时间/最新），榜单是「排名」（周期+维度）。
-// 默认高光榜（2026-12-04 站长定）：高光榜记每件作品最亮的 7 天、永久留档，比「新作7日榜」更能当榜单门面。
-// 此前默认新作7日榜（2026-11-20 定，给近 7 天上架、曝光少的新作一个被看见的位置），现退到第二位仍是选项。
-// 30日榜/总榜仍是选项，URL ?period= 照旧可指定；高光榜的「最好一周永久留档」荣誉逻辑不动。
+// 默认近30日榜（2026-12-12 站长定）：高光榜换成默认后被证明不公平——它是「历史最佳 7 天」永久留档，
+// 前 20 里 12 件的高光窗口已过去 14 天以上，一件作品靠一次爆发能永远占位，也不受现在的点赞/点击影响。
+// 近30日榜池子是近 30 天上架的 512 件（占全站 60%），按日均分排、点击计分，是同场竞技里最平衡的一张。
+// 高光榜仍在选项里（排最后），但只当荣誉墙，不再当榜单门面。URL ?period= 照旧可指定。
 // 2026-11-08 起「本周热榜」下线（与新作7日榜高度重叠），后端代码保留、旧链接仍可用。
-const rankH5 = { type: '全部', period: 'peak', by: 'hot' };
+const rankH5 = { type: '全部', period: 'month', by: 'hot' };
 let rankPage = 1;
 let rankHasMore = false;
 // 周期：日榜=全站作品当日新增数据 / 7日榜=近 7 天上架 / 30日榜=近 30 天 / 总榜=全部 / 高光=历史最佳 7 天
@@ -2175,13 +2183,19 @@ let rankHasMore = false;
 // 2026-12-08 站长拍板回退：period=week 恢复「新作7日榜」原口径，撤掉「本周日冠军周榜」入口，日榜保留。
 // 2026-12-08 再加「7日飙升榜」（weekhot）：全站作品按近 7 天新增数据排名（不限上架日），
 // 复用后端现成的 weekhot 口径（赞×5+藏×8+评×3+访客×2+回访加分），11-08 曾下线，这次作为独立榜位恢复入口。
+// 2026-12-12：胶囊顺序跟着默认周期走——近30日榜排第一（默认），高光退到末位（荣誉墙）。
+// 同日再加「30日飙升榜」（monthhot）：飙升从单窗口扩成 7 天 / 30 天两档——7 天看本周谁在动，
+// 30 天样本大 4 倍、噪声小，给老作品一个「这个月还在被点、被赞」也上得了榜的位置。
+// 胶囊只有两个字的位置，全称「近7日榜 / 近30日榜」放不下，这里用「近7日 / 近30日」，规则文案里写全称。
+// 七个格子 375 宽放不下（每格不到 50px），.rk-seg 改成「够宽就平分、不够宽横滑」。
 const RANK_PERIODS = [
+  { value: 'month', label: '近30日' },
+  { value: 'week', label: '近7日' },
+  { value: 'weekhot', label: '7日飙升' },
+  { value: 'monthhot', label: '30日飙升' },
   { value: 'day', label: '日榜' },
-  { value: 'peak', label: '高光' },
-  { value: 'week', label: '7日榜' },
-  { value: 'weekhot', label: '飙升' },
-  { value: 'month', label: '30日榜' },
-  { value: 'all', label: '总榜' }
+  { value: 'all', label: '总榜' },
+  { value: 'peak', label: '高光' }
 ];
 // 排序维度：与 PC 排行榜的 by 一一对应（hot/likes/favs/uv）。
 // 「灯火」维度 2026-12-04 随送灯火下线撤掉；老链接 ?by=tips 在 loadRank 里有白名单兜底回落 hot。
@@ -2189,7 +2203,7 @@ const RANK_PERIODS = [
 // 带「榜」字时多出字宽，最后一个「访客」被挤出屏幕、整行要横滑，行高也被撑起来。
 // hint 是选这个维度后显示在胶囊下方的计分说明（与小程序榜单页同款文案）
 const RANK_BYS = [
-  { value: 'hot', label: '综合', hint: '获赞×5 ＋ 收藏×8 ＋ 评论×3 ＋ 访客×2 ＋ 回访加分（访客按人去重，一个人只算一次；同一人最多再 +2；2026-12-04 起灯火不计分）' },
+  { value: 'hot', label: '综合', hint: '获赞×5 ＋ 收藏×8 ＋ 评论×3 ＋ 官网点击×6（仅日榜 / 7日飙升 / 30日飙升 / 近7日榜 / 近30日榜计入，按人去重、多形态合并） ＋ 访客×2（超 40 人部分按 0.4 折算） ＋ 回访加分（访客按人去重，一个人只算一次；同一人最多再 +2；2026-12-04 起灯火不计分）' },
   { value: 'likes', label: '点赞', hint: '按点赞数排序，同一人重复点赞只算一次' },
   { value: 'favs', label: '收藏', hint: '按收藏数排序，收藏需要登录账号' },
   { value: 'uv', label: '访客', hint: '按访客人数排序，一个人只算一位；网页 / 小程序 / App 同一套认人规则' }
@@ -2201,7 +2215,11 @@ function rankMetricText(by, w) {
   if (by === 'uv') return (w.uv || 0) + ' 人访问';
   if (rankH5.period === 'peak') return '高光 ' + (w.hotScore || 0);
   if (rankH5.period === 'day') return '今日 ' + (w.hotScore || 0);
-  if (rankH5.period === 'weekhot') return '飙升 ' + (w.hotScore || 0);
+  // 两个飙升窗口统一写「飙升」：胶囊上已经写着 7日 / 30日，行尾再带天数会把数字挤出屏幕
+  // （375 实测第 4 行「30日飙升 64」的 64 被裁）——窗口由上面选中的那一格表达。
+  if (rankH5.period === 'weekhot' || rankH5.period === 'monthhot') return '飙升 ' + (w.hotScore || 0);
+  if (rankH5.period === 'week') return '日均 ' + (w.hotScore || 0);
+  if (rankH5.period === 'month') return '日均 ' + (w.hotScore || 0);
   return '热度 ' + (w.hotScore || 0);
 }
 
@@ -2224,6 +2242,25 @@ function renderRankFilterBarH5() {
       renderRankFilterBarH5();
       loadRankListH5(true);
     };
+    // 七个周期在 375 宽放不下（每格 44px，「30日飙升」要 5 个字），.rk-seg 允许横滑。
+    // 重绘会重置 scrollLeft，这里把选中项滚回可视区中间，免得点完「高光」自己跳回开头看不到选中态。
+    // 同时在「还能往哪边滑」时给那一侧加渐隐（.can-scroll / .can-scroll-left），
+    // 否则第七格「高光」被裁掉一半、看不出还有内容。
+    const syncSeg = () => {
+      const canScroll = periodRow.scrollWidth > periodRow.clientWidth + 1;
+      const maxLeft = periodRow.scrollWidth - periodRow.clientWidth;
+      periodRow.classList.toggle('can-scroll', canScroll && periodRow.scrollLeft < maxLeft - 2);
+      periodRow.classList.toggle('can-scroll-left', canScroll && periodRow.scrollLeft > 2);
+    };
+    periodRow.onscroll = syncSeg;
+    requestAnimationFrame(() => {
+      const on = periodRow.querySelector('.rk-seg-item.on');
+      if (on) {
+        const target = on.offsetLeft - (periodRow.clientWidth - on.offsetWidth) / 2;
+        periodRow.scrollLeft = Math.max(0, Math.min(target, periodRow.scrollWidth - periodRow.clientWidth));
+      }
+      syncSeg();
+    });
   }
   // 维度胶囊行（综合/点赞/收藏/灯火/访客），下方一行计分说明跟着选中维度变
   const byRow = $('rankByRow');
@@ -2303,29 +2340,39 @@ function rankRowHtml(w, i) {
       </div>
       <div class="rk-metric">
         <span class="rk-metric-text">${rankMetricText(rankH5.by, w)}</span>
+        ${rankH5.period === 'all' && rankH5.by === 'hot' && w.avgScore != null
+          ? `<span class="rk-avg" title="日均 = 累计分 ÷ 在站天数（不足 7 天按 7 天算），只做参考，不参与总榜排序">日均 ${w.avgScore}</span>`
+          : ''}
         <span class="rk-metric-sub">${sub}</span>
       </div>
     </div>`;
 }
 
 // 榜单列表：走专用排名接口 /api/rank（与 PC 排行榜同一套后端），按周期+维度排序
+// 2026-12-12 切榜竞态：按钮挨着点，两个请求同时在飞，旧响应后到会盖掉新榜（标签写着飙升、内容是 7 日榜）。
+// 用自增序号只认最后一次请求的响应，晚回来的旧响应直接丢弃。
+let rankH5ReqSeq = 0;
 async function loadRankListH5(reset) {
   const box = $('rankListH5');
   if (!box) return;
+  const seq = ++rankH5ReqSeq;
   const tParam = rankH5.type !== '全部' ? `&type=${encodeURIComponent(rankH5.type)}` : '';
   try {
     // /api/rank 不支持翻页（一次性返回 limit 条），榜单取前 100 直接渲染，无「加载更多」
     const url = `/api/rank?period=${rankH5.period}&by=${rankH5.by}&limit=100${tParam}`;
     const list = await (await fetch(url)).json();
+    if (seq !== rankH5ReqSeq) return;   // 期间又切了榜，这次的结果已经过期
     box.innerHTML = '';
     if (!Array.isArray(list) || !list.length) {
       box.innerHTML = '<div class="empty" style="grid-column:1/-1"><p>'
         + (rankH5.period === 'peak'
           ? '高光榜还在攒数据：作品最亮的 7 天里访客满 10 人、有真实互动（赞/藏/评/灯火）才会留档，先看看别的榜？'
           : rankH5.period === 'day'
-            ? '今天还没有作品有当日新增数据，明天的日榜见；可以先看新作7日榜或高光榜'
+            ? '今天还没有作品有当日新增数据，明天的日榜见；可以先看近7日榜或近30日榜'
             : rankH5.period === 'weekhot'
-              ? '近 7 天还没有作品有新增数据，过两天再来看看飙升榜；也可以先看高光榜或新作7日榜'
+              ? '近 7 天还没有作品有新增数据，过两天再来看看飙升榜；也可以先看近30日榜'
+              : rankH5.period === 'monthhot'
+                ? '近 30 天还没有作品有新增数据，先看近30日榜或总榜'
               : '这个榜单还没有作品，换个周期或筛选试试？')
         + '</p></div>';
     } else {
@@ -2337,6 +2384,7 @@ async function loadRankListH5(reset) {
     const more = $('rankMoreH5');
     if (more) more.style.display = 'none';
   } catch {
+    if (seq !== rankH5ReqSeq) return;
     showToast('榜单加载失败', undefined, 'err');
   }
 }
@@ -2345,7 +2393,8 @@ async function loadRankListH5(reset) {
 // PC 保持原来的综合分排行榜：形态 / 周期 / 排序维度 / 数量 四个下拉 + 排行榜行。
 // H5 移动端走上面那套小程序橱窗同款筛选栏（loadRankH5），两套互不影响，共用「今日动态」。
 // 默认周期与 H5 对齐为高光榜（2026-12-04 站长定）；URL ?period= 仍可覆盖。
-const rankState = { period: 'peak', by: 'hot', limit: 30, type: '全部', cat: '全部' };
+// 数量档位 50/100/200，默认 50（2026-12-12 站长定，原默认 30 档太小）
+const rankState = { period: 'month', by: 'hot', limit: 50, type: '全部', cat: '全部' };
 
 // ---------- PC 榜单筛选记忆（2026-12-10）----------
 // 这排五项（周期/排序/数量/形态/分类）与首页筛选行口径不同，记忆也分家存，互不覆盖。
@@ -2371,7 +2420,7 @@ function restoreRankSaved() {
   const q = new URLSearchParams(location.search);
   if (!q.has('period') && Object.prototype.hasOwnProperty.call(PERIOD_SHORT, s.period)) rankState.period = s.period;
   if (!q.has('by') && RANK_BYS.some(b => b.value === s.by)) rankState.by = s.by;
-  if (!q.has('limit') && [30, 100, 200].includes(Number(s.limit))) rankState.limit = Number(s.limit);
+  if (!q.has('limit') && [50, 100, 200].includes(Number(s.limit))) rankState.limit = Number(s.limit);
   // 形态/分类是后台下发的候选，跟首页 readSavedFilters 一样只挡脏值；显示时统一走 escapeHtml
   if (!q.has('type') && typeof s.type === 'string' && s.type.length && s.type.length <= 30 && TYPES.includes(s.type)) rankState.type = s.type;
   if (!q.has('category') && typeof s.cat === 'string' && s.cat.length && s.cat.length <= 30) rankState.cat = s.cat;
@@ -2415,28 +2464,44 @@ const BY_LEGEND = {
 };
 // weekhot 2026-12-08 恢复为正式入口「7日飙升榜」（全站按近 7 天新增排名），
 // SHORT/HINT/byLegend 三处口径跟着一起改，别再留「本周热榜」的旧叫法。
-const PERIOD_SHORT = { day: '日榜', weekhot: '7日飙升榜', week: '新作7日榜', month: '新作30日榜', all: '总榜', peak: '高光榜' };
+const PERIOD_SHORT = { day: '日榜', weekhot: '7日飙升榜', monthhot: '30日飙升榜', week: '近7日榜', month: '近30日榜', all: '总榜', peak: '高光榜' };
 const PERIOD_HINT = {
   day: '日榜 · 全站作品按当日新增数据排名，不限上架日，次日 0 点结算出「昨日之星」',
-  weekhot: '7日飙升榜 · 全站作品按近 7 天新增数据排名，不限上架日，老作品也能上榜',
-  week: '新作7日榜 · 近 7 天上架',
-  month: '新作30日榜 · 近 30 天上架',
+  weekhot: '7日飙升榜 · 全站作品按近 7 天新增数据排名（含官网点击），不限上架日，老作品也能上榜',
+  monthhot: '30日飙升榜 · 全站作品按近 30 天新增数据排名（含官网点击），不限上架日；样本比 7 日大 4 倍，噪声更小',
+  week: '近7日榜 · 只收近 7 天上架的作品（约 118 件），按日均分排，不足 3 天按 3 天算',
+  month: '近30日榜 · 只收近 30 天上架的作品（约占全站六成），按日均分排，不足 7 天按 7 天算',
   all: '总榜 · 全部作品（上架 14 天内的新作有排序加成）',
   peak: '高光榜 · 每件作品最亮的 7 天，高光时刻永久留档'
 };
 // 图例一句话说明跟着「排序 + 周期」走（weekhot 分支仅剩旧链接会用到）
 function byLegend(by, period) {
   if (period === 'day') {
-    if (by === 'hot') return '每日之星分 = 当天获赞×5 + 收藏×8 + 评论×3 + 当天访客×2 + 回访加分；全站公开作品按当日新增分排名（不限上架日），次日 0 点结算出「昨日之星」';
+    if (by === 'hot') return '每日之星分 = 当天获赞×5 + 收藏×8 + 评论×3 + 官网点击×6 + 当天访客×2（超 40 人部分按 0.4 折算）+ 回访加分；全站公开作品按当日新增分排名（不限上架日），次日 0 点结算出「昨日之星」';
     if (by === 'likes') return '日榜按当天新增获赞排序（点赞时间戳自 2026-11-07 起记录，之前的赞不计）';
     if (by === 'favs') return '日榜按当天新增收藏排序';
     if (by === 'pv' || by === 'uv') return '日榜按当天的访问次数 / 访客人数排序，访客按人去重';
   }
-  if (period === 'weekhot') {
-    if (by === 'hot') return '飙升分 = 近 7 天获赞×5 + 收藏×8 + 评论×3 + 访客×2 + 回访加分（同一人最多再 +2）；全站作品按近 7 天新增数据排名，不限上架日';
-    if (by === 'likes') return '按近 7 天新增获赞排序（点赞时间戳自 2026-11-07 起记录，之前的赞不参与）';
-    if (by === 'favs') return '按近 7 天新增被收藏数排序';
-    if (by === 'pv' || by === 'uv') return '按近 7 天的访问次数 / 访客人数排序，访客按人去重';
+  // 飙升榜两个窗口共用一套文案，只换天数（2026-12-12）：数字写错最容易糊弄人，
+  // 所以天数从变量拼，不复制一段「近 7 天」的旧句子改字。
+  if (period === 'weekhot' || period === 'monthhot') {
+    const ncn = period === 'monthhot' ? '30' : '7';
+    if (by === 'hot') return `飙升分 = 近 ${ncn} 天获赞×5 + 收藏×8 + 评论×3 + 官网点击×6 + 访客×2（超 40 人部分按 0.4 折算）+ 回访加分；官网点击按人去重，同一件作品有多个形态链接时也只算 1 次；全站作品按近 ${ncn} 天新增数据排名，不限上架日`;
+    if (by === 'likes') return `按近 ${ncn} 天新增获赞排序（点赞时间戳自 2026-11-07 起记录，之前的赞不参与）`;
+    if (by === 'favs') return `按近 ${ncn} 天新增被收藏数排序`;
+    if (by === 'pv' || by === 'uv') return `按近 ${ncn} 天的访问次数 / 访客人数排序，访客按人去重`;
+  }
+  if (period === 'week') {
+    if (by === 'hot') return '近7日榜 = 首周日均分：综合分 ÷ 在站天数（不足 3 天按 3 天算），只收近 7 天上架的作品。综合分 = 获赞×5 + 收藏×8 + 评论×3 + 官网点击×6 + 访客×2（超 40 人部分按 0.4 折算）';
+    if (by === 'likes') return '按作品上架以来的获赞数排序（本榜只收近 7 天上架的作品）';
+    if (by === 'favs') return '按作品上架以来的被收藏数排序（本榜只收近 7 天上架的作品）';
+    if (by === 'pv' || by === 'uv') return '按作品上架以来的访问次数 / 访客人数排序，访客按人去重';
+  }
+  if (period === 'month') {
+    if (by === 'hot') return '近30日榜 = 日均分：综合分 ÷ 在站天数（不足 7 天按 7 天算），只收近 30 天上架的作品。综合分 = 获赞×5 + 收藏×8 + 评论×3 + 官网点击×6 + 访客×2（超 40 人部分按 0.4 折算）';
+    if (by === 'likes') return '按作品上架以来的获赞数排序（本榜只收近 30 天上架的作品）';
+    if (by === 'favs') return '按作品上架以来的被收藏数排序（本榜只收近 30 天上架的作品）';
+    if (by === 'pv' || by === 'uv') return '按作品上架以来的访问次数 / 访客人数排序，访客按人去重';
   }
   if (period === 'peak') {
     if (by === 'hot') return '高光分 = 窗口获赞×5 + 收藏×8 + 评论×3 + 窗口访客×2 + 回访加分（同一人最多再 +2），取上架以来最亮的连续 7 天';
@@ -2446,7 +2511,7 @@ function byLegend(by, period) {
     if (by === 'uv') return '按最佳窗口内的独立访客数排序，同一人只算 1 个';
   }
   if (period === 'all') {
-    if (by === 'hot') return '综合分 = 获赞×5 + 收藏×8 + 评论×3 + 访客人数×2 + 回访加分（同一人最多再 +2）。总榜排序对上架 14 天内的新作有加成：首 7 天 ×1.3、8–14 天 ×1.15，只影响排序，行上显示的仍是真实综合分';
+    if (by === 'hot') return '综合分 = 获赞×5 + 收藏×8 + 评论×3 + 访客人数×2 + 回访加分（同一人最多再 +2）。总榜排序对上架 14 天内的新作有加成：首 7 天 ×1.3、8–14 天 ×1.15，只影响排序，行上显示的仍是真实综合分；行尾「日均」= 综合分 ÷ 在站天数（不足 7 天按 7 天算），只做参考，不参与排序';
     return BY_LEGEND[by] || BY_LEGEND.hot;
   }
   return BY_LEGEND[by] || BY_LEGEND.hot;
@@ -2551,6 +2616,8 @@ function rankTypeMeta(w) {
   return `<span class="rk-types" title="${full}">${escapeHtml(ts[0])} 等 ${ts.length} 种</span>`;
 }
 
+// 2026-12-12 切榜竞态（同 H5）：PC 靠自增序号只认最后一次请求的响应。
+let rankReqSeq = 0;
 async function loadRank(period, by, limit, type, cat) {
   if (period) rankState.period = period;
   if (by) rankState.by = by;
@@ -2577,17 +2644,31 @@ async function loadRank(period, by, limit, type, cat) {
   renderRankTypePanel();   // 形态下拉的勾选态与按钮当前值跟着变
   renderRankCatPanel();    // 分类下拉同理
   loadRankTypeCounts();    // 条数按当前周期修正（有缓存，切回来不用再请求）
+  const seq = ++rankReqSeq;
   try {
     const tParam = rankState.type !== '全部' ? `&type=${encodeURIComponent(rankState.type)}` : '';
     const cParam = rankState.cat !== '全部' ? `&category=${encodeURIComponent(rankState.cat)}` : '';
     const list = await (await fetch(`/api/rank?period=${rankState.period}&by=${rankState.by}&limit=${rankState.limit}${tParam}${cParam}`)).json();
+    if (seq !== rankReqSeq) return;   // 期间又切了榜，这次的结果已经过期
     const cur = rankState.by;
+    // 综合分 tooltip 跟着周期走（2026-12-12）：日榜 / 飙升榜 / 近7日 / 近30日的分数里含
+    // 官网点击×6；总榜是历史累计、高光榜是逐窗口回放，都没法把点击塞进过去的日子，不含这一项。
+    // 近7日 / 近30日两榜还要说清「日均」的分母下限，不然用户看到小分数会以为算错。
+    const clickInScore = ['day', 'weekhot', 'monthhot', 'week', 'month'].includes(rankState.period);
+    const avgClause = rankState.period === 'week'
+      ? '；本榜显示的是「日均」＝上面这个分数 ÷ 在站天数（不足 3 天按 3 天算）'
+      : rankState.period === 'month'
+        ? '；本榜显示的是「日均」＝上面这个分数 ÷ 在站天数（不足 7 天按 7 天算）'
+        : rankState.period === 'all'
+          // 总榜：分数是累计分（排序依据），日均只是旁边多一行参考，别让人以为排序按日均
+          ? '；总榜按累计分排序，行尾「日均」＝累计分 ÷ 在站天数（不足 7 天按 7 天算），只做参考、不参与排序'
+          : '';
     // 窄屏行尾的大分数：只展示当前排序维度的那一个值（宽屏隐藏，改显示整排指标）
     const scoreOf = w => cur === 'hot' ? (w.hotScore || 0)
       : cur === 'likes' ? (w.likes || 0)
       : cur === 'favs' ? (w.favs || 0)
       : cur === 'pv' ? (w.pv || 0) : (w.uv || 0);
-    const scoreLabel = cur === 'hot' ? ({ peak: '高光', day: '今日', weekhot: '飙升' }[rankState.period] || '热度')
+    const scoreLabel = cur === 'hot' ? ({ peak: '高光', day: '今日', weekhot: '飙升', monthhot: '飙升', week: '日均', month: '日均' }[rankState.period] || '热度')
       : (BY_SCORE_LABEL[cur] || '热度');
     $('rankList').innerHTML = list.length ? list.map(w => {
       // 与 H5 榜单行同口径：第一行名字（后缀上架天数，小字浅色），第二行一句话简介（小一号浅灰），第三行 meta 不动
@@ -2602,13 +2683,13 @@ async function loadRank(period, by, limit, type, cat) {
         <div class="rank-main">
           <div class="rank-title">${w.isNewEntry && rankState.period === 'peak' ? '<span class="rank-fresh" title="首次进入高光榜前 20，7 天内显示">新上榜</span>' : ''}${w.peakLive && rankState.period === 'peak' && !w.isNewEntry ? '<span class="rank-live" title="高光窗口最近还在刷新，分数持续更新中">冲榜中</span>' : ''}${escapeHtml(rkName)}${ageTxt ? `<span class="rank-age">${ageTxt}</span>` : ''}${starTag}${w.isNew ? '<span class="rank-fresh is-tail is-new" title="今天刚上架的作品">今日上新</span>' : ''}${w.newBoost ? '<span class="rank-fresh is-tail" title="上架 14 天内的新作加成：首 7 天 ×1.3、8–14 天 ×1.15，只影响总榜排序，不改变这里显示的分数">新作加成中</span>' : ''}${w.recentUpdate ? '<span class="rank-fresh is-tail recent-update" title="作者最近 7 天更新过：总榜综合排序有轻微加权，这里显示的仍是真实分数">刚更新</span>' : ''}</div>
           ${rkIntro ? `<div class="rank-intro">${escapeHtml(rkIntro)}</div>` : ''}
-          <div class="rank-meta">${rankTypeMeta(w)} · ${escapeHtml(aname(w))} · ${escapeHtml(rankCatsText(w))}${rankState.period === 'peak' && w.peakFrom ? ` · <span title="这件作品最亮的 7 天">高光 ${peakRangeTxt(w.peakFrom, w.peakTo)} · ${w.peakDays} 天</span>` : ''}</div>
+          <div class="rank-meta">${rankTypeMeta(w)} · ${escapeHtml(aname(w))} · ${escapeHtml(rankCatsText(w))}${rankState.period === 'peak' && w.peakFrom ? ` · <span title="这件作品最亮的 7 天">高光 ${peakRangeTxt(w.peakFrom, w.peakTo)} · ${w.peakDays} 天</span>` : ''}${rankState.period === 'all' && cur === 'hot' && w.avgScore != null ? ` · <span class="rank-avg" title="日均 = 累计分 ÷ 在站天数（不足 7 天按 7 天算）；总榜仍按累计分排序，这一项只做参考">日均 ${w.avgScore}</span>` : ''}</div>
         </div>
         <div class="rank-score">
           <span class="${cur === 'likes' ? 'on' : ''}" title="获赞数">${ic('heart')} ${w.likes || 0}</span>
           <span class="${cur === 'favs' ? 'on' : ''}" title="被收藏数">${ic('star')} ${w.favs || 0}</span>
           ${w.commentCount ? `<span title="评论与提问数">${ic('chat')} ${w.commentCount}</span>` : ''}
-          ${cur === 'hot' ? `<span class="on" title="综合分 = 获赞×5 + 收藏×8 + 评论×3 + 访客人数×2，另有回访加分（打开次数×0.1＋回访天数×0.1，同一人各最多 10 次 / 10 天，最多再 +2 分）；访客按人去重——登录按账号、小程序按设备、网页和 App 按本机标识，一个人只算 1 个，反复刷新不加分，系数 2 是各项最低的（点开看一眼比点赞、收藏轻得多）；同一身份只能赞一次，匿名评论不计分">${ic('bolt')} ${w.hotScore || 0}</span>` : ''}
+          ${cur === 'hot' ? `<span class="on" title="综合分 = 获赞×5 + 收藏×8 + 评论×3${clickInScore ? ' + 官网点击×6（按人去重，多形态合并到作品）' : ''} + 访客人数×2（超 40 人部分按 0.4 折算）${avgClause}，另有回访加分（打开次数×0.1＋回访天数×0.1，同一人各最多 10 次 / 10 天，最多再 +2 分）；访客按人去重——登录按账号、小程序按设备、网页和 App 按本机标识，一个人只算 1 个，反复刷新不加分，系数 2 是各项最低的（点开看一眼比点赞、收藏轻得多）；同一身份只能赞一次，匿名评论不计分">${ic('bolt')} ${w.hotScore || 0}</span>` : ''}
           <span class="${cur === 'pv' ? 'on' : ''}" title="访问次数：本周期详情页被打开的次数，同一个人反复打开也会累加（排序依据）">${ic('bars')} ${w.pv || 0}</span>
           <span class="${cur === 'uv' ? 'on' : ''}" title="访问人数：本周期有多少人打开过这件作品的详情页，同一个人只算 1 个（排序依据）">${ic('person')} ${w.uv || 0}</span>
         </div>
@@ -2623,7 +2704,9 @@ async function loadRank(period, by, limit, type, cat) {
             ? '今天还没有作品有当日新增数据，明天的日榜见'
             : rankState.period === 'weekhot'
               ? '近 7 天还没有作品有新增数据，过两天再来看看飙升榜'
-              : '暂无上榜作品'}</p></div>`;
+              : rankState.period === 'monthhot'
+                ? '近 30 天还没有作品有新增数据，先看近30日榜或总榜'
+                : '暂无上榜作品'}</p></div>`;
     // PC 榜单不是走 bindCards 的（每行自己接点击），渐显要在这里单独挂一次
     revealCards($('rankList'));
     wsObserveRank();              // 榜单：露出过半 + 停留 1.5s 记一次曝光
@@ -2636,7 +2719,7 @@ async function loadRank(period, by, limit, type, cat) {
         e.preventDefault();
         shareWorkDirect(btn.dataset.shareWork);
       }));
-  } catch { showToast('榜单加载失败', undefined, 'err'); }
+  } catch { if (seq === rankReqSeq) showToast('榜单加载失败', undefined, 'err'); }
 }
 
 // 榜单点击进详情（2026-12-10）：PC/H5 两副榜单共用一个委托监听，挂在 #rankView 上，

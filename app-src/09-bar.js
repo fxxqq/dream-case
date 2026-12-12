@@ -888,7 +888,7 @@ async function submitChat() {
   if (text.length < 2) return showToast('正文至少写两个字', undefined, 'err');
   if (barAttachments.some(x => x.loading)) return showToast('图片还在传，等一下再发', undefined, 'err');
   if (!state.user) { openAuth('login'); return; }
-  // 实名核验：第二次发布起发帖前要完成一次。绑定成功后重入 submitChat()，正文和话题都还在输入框里
+  // 实名核验：2026-12-12 起每次发帖前都要完成核验。绑定成功后重入 submitChat()，正文和话题都还在输入框里
   {
     const ok = await ensurePhoneVerified(() => submitChat(), '发闲聊');
     if (!ok) return;

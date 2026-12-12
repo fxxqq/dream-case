@@ -580,8 +580,8 @@ function setupFeatRail() {
 }
 /* ============ 首屏叠层轮播（2026-11-27）============
    数据取自 #dm-boot 里的 BOOT.heroPool（服务端直出的混合池：付费自荐「自荐」+ 登录用户的
-   「猜你喜欢」+ 注册有佣金「企业认证」+ 高光榜前 15「优秀作品」+ 12-11 追加的四类榜单
-   「七日飙升 / 总榜 / 30日榜 / 周榜」，八类混在一起；未登录访客的「猜你喜欢」拿不到 SSR 的
+   「猜你喜欢」+ 注册有佣金「企业认证」+ 高光榜前 20「高光榜前20」+ 12-11 追加的四类榜单
+   「七日飙升 / 总榜 / 30日榜 / 周榜 / 30日飙升」，九类混在一起；未登录访客的「猜你喜欢」拿不到 SSR 的
    vid，由 loadHeroRecs() 在登录态确认后按本机行为异步补进池子）。
    池子按「前 1 后 4」（11-27 站长定，原前 1 后 3）叠放：最前一张显示标题与人数（端正），其余按层级错位 / 缩放 / 微斜
    （12-07 收小为 1.5°/-2°/2°/-1.5°、y 步进 22→14：下层卡底边不再把首屏撑高，右栏避让 margin 同步撤销）；
@@ -611,7 +611,7 @@ async function ensureHeroFallback() {
 function setupHeroShowcase() {
   const deck = $('hsDeck'), wrap = $('heroShowcase'), dotsWrap = $('hsDots');
   if (!deck || !wrap) return;
-  // 混合池：服务端现洗好的自荐 / 猜你喜欢 / 企业认证 / 优秀作品；老缓存或直出失败时退回本周精选前 4。
+  // 混合池：服务端现洗好的自荐 / 猜你喜欢 / 企业认证 / 高光榜前20；老缓存或直出失败时退回本周精选前 4。
   const pool = heroPoolFallback && heroPoolFallback.length >= 2
     ? heroPoolFallback
     : (BOOT && Array.isArray(BOOT.heroPool) && BOOT.heroPool.length >= 2)
@@ -626,14 +626,14 @@ function setupHeroShowcase() {
   wrap.hidden = false;   // 搜索页进入时曾隐藏过，有数据后必须恢复（含切回首页重入）
   const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const views = w => (w.uvAll || w.pvAll || 0);
-  // 2026-12-11 扩池：新增 day/weekhot/all/month/week 五类榜单角标，与服务端 HERO_KIND_LABEL 必须逐字一致
+  // 2026-12-11 扩池：新增 day/weekhot/all/month/week 五类榜单角标，12-12 加 monthhot（30日飙升），与服务端 HERO_KIND_LABEL 必须逐字一致
   const KIND_LABEL = {
-    self: '自荐', rec: '猜你喜欢', cert: '企业认证', peak: '优秀作品',
-    day: '日榜', weekhot: '七日飙升', all: '总榜', month: '30日榜', week: '周榜'
+    self: '自荐', rec: '猜你喜欢', cert: '企业认证', peak: '高光榜前20',
+    day: '日榜', weekhot: '七日飙升', all: '总榜', month: '30日榜', week: '7日榜', monthhot: '30日飙升'
   };
   // 2026-12-11 站长：榜单类角标写出榜内名次（第N），与服务端 heroBadgeText 逐字一致；
-  // 自荐 / 猜你喜欢 / 企业认证 / 优秀作品不是名次榜，保持原文案。
-  const RANKED_KINDS = { day: 1, weekhot: 1, all: 1, month: 1, week: 1 };
+  // 自荐 / 猜你喜欢 / 企业认证 / 高光榜前20不是名次榜，保持原文案。
+  const RANKED_KINDS = { day: 1, weekhot: 1, all: 1, month: 1, week: 1, monthhot: 1 };
   const badgeText = w => {
     const base = KIND_LABEL[w.kind] || '';
     if (!base) return '';

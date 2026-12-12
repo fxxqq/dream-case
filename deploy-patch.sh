@@ -489,7 +489,10 @@ cmd_ship() {
   if ((need_restart)); then
     $SSH "pm2 restart $PM2_APP >/dev/null 2>&1" || { c_err "✗ 重启失败，回滚"; do_rollback "$stamp" "${do_files[@]}"; return 1; }
     c_ok "✓ pm2 已重启（不带 --update-env：避免冲掉 SITE_URL / DISCOVER_ENABLED）"
-    sleep 2
+    # 2026-12-11 踩：原来固定 sleep 2，但 server.js 启动要加载全部 data/*.json，实测 5–10 秒才监听。
+    # 探针在 2 秒时拿到 000，把一次成功的发布误判成失败并回滚（/mobile 那次）。
+    # 默认仍是 2 秒（不动老行为），发 server.js 这类重启动时用 RESTART_WAIT=15 显式加长。
+    sleep "${RESTART_WAIT:-2}"
   fi
 
   # 冒烟：站点 200 + 进程 online + 可选的文本断言

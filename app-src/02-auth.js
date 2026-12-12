@@ -1642,7 +1642,7 @@ async function sendDm() {
   const text = (input.value || '').trim();
   if (!text) return;
   if (text.length > 500) { showToast('最多 500 字', undefined, 'err'); return; }
-  // 实名核验：私信属于即时通讯，第二次发布起要先核验一次（核验一次永久有效）。
+  // 实名核验：私信属于即时通讯，2026-12-12 起第一次发也要先核验（验一次永久有效）。
   // 绑定成功后重入 sendDm()，文本还在输入框里；重入时 status.bound 已为 true，直接走到真正的发送
   {
     const ok = await ensurePhoneVerified(() => sendDm(), '发私信');
@@ -2132,7 +2132,7 @@ function showLoginUpgrade(username, password, remember) {
       const fd = new FormData(e.target);
       const payload = Object.fromEntries(fd);
       payload.remember = !!fd.get('remember');
-      // 手机实名两栏：注册已经不收号码（改到第二次发布前），区块常藏 + input 禁用；
+      // 手机实名两栏：注册已经不收号码（改到发布时再收），区块常藏 + input 禁用；
       // 这里再 delete 一次双保险，服务端也不再读这两个字段
       if ($('regSmsRow') && $('regSmsRow').style.display === 'none') { delete payload.phone; delete payload.code; }
       // 带上来路分享者：注册后由服务端判断是否给邀请人加分（同 IP 有严格上限）
@@ -2333,17 +2333,18 @@ function setupEmailAuth() {
 }
 
 // ---------- 手机实名核验（前端侧） ----------
-// 服务端是 sms-auth.js + server.js 的 /api/sms/*。口径（2026-11-28 改）：
-//   注册：不再收手机号，也不发码——第一次发布先让人用起来，不把人挡在门口。
-//   发布：作品 / 酒馆帖 / 回应 / 想法 / 私信合并计数，第二次发布前 ensurePhoneVerified()
-//         弹窗核验一次，之后永久有效；浏览、点赞、收藏一律不拦。
-//   是否需要拦由服务端 /api/sms/status.needPhoneOnPublish 现算（前端不自己数作品/帖子），
+// 服务端是 sms-auth.js + server.js 的 /api/sms/*。口径（2026-12-12 改）：
+//   注册：不收手机号，也不发码——不把人挡在注册门口。
+//   发布：作品 / 酒馆帖 / 回应 / 想法 / 私信，任何一次都在提交前 ensurePhoneVerified()
+//         弹窗核验，验过永久有效；浏览、点赞、收藏一律不拦。
+//         原来的「第一次发布先放行」已取消（站长要尽量把号码收进来）。
+//   是否需要拦由服务端 /api/sms/status.needPhone 现算（前端不自己数作品/帖子），
 //   通道没开通时恒为 false。代码可以比配置先上线，行为不能跑在配置前面。
 let smsStatusCache = null;
 async function smsStatus(force) {
   if (!smsStatusCache || force) {
     try { smsStatusCache = await (await fetch('/api/sms/status', { cache: 'no-store' })).json(); }
-    catch { smsStatusCache = { required: false, enabled: false, bound: false, needPhoneOnPublish: false }; }
+    catch { smsStatusCache = { required: false, enabled: false, bound: false, needPhone: false, needPhoneOnPublish: false }; }
   }
   return smsStatusCache;
 }
@@ -2471,7 +2472,7 @@ async function smsSendCode(phone, btn, retried) {
   } catch { btn.disabled = false; showToast('网络异常，稍后再试', undefined, 'err'); return false; }
 }
 
-// 注册表单那两栏已经不用了：手机号改到第二次发布前再收（见 ensurePhoneVerified）。
+// 注册表单那两栏已经不用了：手机号改到发布/发消息时再收（见 ensurePhoneVerified）。
 // 这里仍然把行藏掉 + 禁用 input，是为了兼容老页面结构，也避免 FormData 带上脏值。
 async function refreshRegSmsRow() {
   const row = $('regSmsRow');
@@ -2485,8 +2486,8 @@ async function refreshRegSmsRow() {
 // **千万别在这里顺手 after()**：现在投稿的 after 是 formEl.requestSubmit()，私信 / 酒馆的
 // after 也是重入自己——无需核验时再调一次就是无限递归，服务端每小时 5 次的投稿限频一拦，
 // 用户就会看到「一次提交多了 5 件作品」（2026-11-20 修）。
-// 判定用 /api/sms/status.needPhoneOnPublish：服务端按当前账号的发布次数现算，
-// 第一次发布不拦、已核验不拦、通道没开不拦。前端不自己数，避免两端口径打架。
+// 判定用 /api/sms/status.needPhone：2026-12-12 起服务端对所有发布/发消息动作都要求核验，
+// 不再「第一次放行」；已核验不拦、通道没开不拦。前端不自己算，避免两端口径打架。
 // 打开核验窗（发码那条路）。文案由调用方给：拦截场景要说明「哪个动作前需要」，
 // 主动去核验的场景要说「验证通过能领多少」，同一句话套两种场景会都不合适。
 function showBindModal(hintText) {
@@ -2498,10 +2499,11 @@ function showBindModal(hintText) {
 let phoneBindAfter = null;
 async function ensurePhoneVerified(after, sceneName) {
   if (!state.user) return true;                        // 未登录不在这里管，调用方自己引导登录
-  const st = await smsStatus(true);                    // 每次现拉：发布次数、后台开关都可能刚变
-  if (!st.needPhoneOnPublish || st.bound) return true; // 第一次发布 / 已核验 / 通道没开：原流程继续
+  const st = await smsStatus(true);                    // 每次现拉：后台开关、是否已核验都可能刚变
+  const need = st.needPhone !== undefined ? st.needPhone : st.needPhoneOnPublish; // 兼容旧响应
+  if (!need || st.bound) return true;                  // 已核验 / 通道没开：原流程继续
   phoneBindAfter = after || null;                      // 只有真正弹窗时存下「核验成功后要做的事」
-  showBindModal(`按《网络安全法》等法规要求，信息发布、即时通讯服务需核验真实身份。你已经完成第一次发布，${sceneName || '继续发布'}前请核验一次手机号：仅用于身份核验、加密保存，之后不再需要验证。`);
+  showBindModal(`按《网络安全法》等法规要求，发布作品、发私信、发帖前需核验真实身份。${sceneName ? `这次${sceneName}` : '继续'}之前请验证一次手机号：仅用于身份核验、加密保存，验证一次永久有效，通过后还有灯火奖励。`);
   return false;
 }
 
@@ -2568,7 +2570,7 @@ async function openPhoneKeep() {
   const bonus = Number(st.bonus || (state.user && state.user.phoneBonus) || 0);
   // 通道已经被拨开了：别再走「不验证的预留」，直接进核验窗——那才是真正能拿到灯火的那条路
   if (st.required) {
-    showBindModal(`实名核验通道已经开放：按法规要求，第二次发布前需要验证一次手机号${bonus ? `，通过后 ${bonus} 盏灯火立刻到账` : ''}。号码加密保存，只用于身份核验与账号找回。`);
+    showBindModal(`手机号核验通道已经开放：按法规要求，发布作品、发私信、发帖前需要验证一次手机号${bonus ? `，通过后 ${bonus} 盏灯火立刻到账` : ''}。号码加密保存，只用于身份核验与账号找回。`);
     return;
   }
   const errEl = $('keepErr');
@@ -2578,7 +2580,7 @@ async function openPhoneKeep() {
     hint.innerHTML = (st.kept
       ? `你已经预留过 <b>${escapeHtml(st.keepMasked || '一个号码')}</b>，可以改成新号码。<br />`
       : '')
-      + `按《网络安全法》要求，发布内容需核验真实身份：第一次发布不打扰，第二次发布前验证一次手机号。现在只登记号码，<b>不发短信、不产生费用</b>，也还不算实名；通道开放后你会收到一条验证短信，验证通过后${bonus ? ` <b>${bonus} 盏灯火</b>立刻到账` : '即可正常发布'}。号码加密保存，只用于身份核验与账号找回，不对外展示、不发营销短信。`;
+      + `按《网络安全法》要求，发布内容需核验真实身份：发布作品、发私信、发帖前都要验证一次手机号。现在只登记号码，<b>不发短信、不产生费用</b>，也还不算实名；通道开放后你会收到一条验证短信，验证通过后${bonus ? ` <b>${bonus} 盏灯火</b>立刻到账` : '即可正常发布'}。号码加密保存，只用于身份核验与账号找回，不对外展示、不发营销短信。`;
   }
   const inp = $('keepPhone');
   if (inp) inp.value = '';

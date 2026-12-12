@@ -27,7 +27,13 @@ const ic = (name, size) => (window.Icons ? Icons.icon(name, size) : '');
 // 只有真正往地址栏写地址时才用 zmUrl()（英文面把逻辑路径补全 /en 前缀）。
 // 服务端已在入口剥前缀（server.js 的 isEnPath），两端口径一致。
 function zmIsEnPath() { return /^\/en(\/|$)/.test(location.pathname); }
-function zmPathOf(p) { return /^\/en(\/|$)/.test(p) ? (p.replace(/^\/en/, '') || '/') : p; }
+// 2026-12-11 /mobile 移动端入口：服务端给的是和首页同一份 HTML，这里把逻辑路径归一到 '/'，
+// 于是 route()、导航高亮、详情/榜单判断全都不用改第二遍。进站后 pushState 写的是正常路径，
+// 前缀自然脱落——/mobile 只是入口，不是第二套站（两套路由的维护债站长不背）。
+function zmPathOf(p) {
+  if (/^\/mobile(\/|$)/.test(p)) p = p.replace(/^\/mobile/, '') || '/';
+  return /^\/en(\/|$)/.test(p) ? (p.replace(/^\/en/, '') || '/') : p;
+}
 function zmPath() { return zmPathOf(location.pathname); }
 function zmUrl(path) {
   if (!zmIsEnPath()) return path;
@@ -3304,7 +3310,7 @@ async function sendDm() {
   const text = (input.value || '').trim();
   if (!text) return;
   if (text.length > 500) { showToast('最多 500 字', undefined, 'err'); return; }
-  // 实名核验：私信属于即时通讯，第二次发布起要先核验一次（核验一次永久有效）。
+  // 实名核验：私信属于即时通讯，2026-12-12 起第一次发也要先核验（验一次永久有效）。
   // 绑定成功后重入 sendDm()，文本还在输入框里；重入时 status.bound 已为 true，直接走到真正的发送
   {
     const ok = await ensurePhoneVerified(() => sendDm(), '发私信');
@@ -3794,7 +3800,7 @@ function showLoginUpgrade(username, password, remember) {
       const fd = new FormData(e.target);
       const payload = Object.fromEntries(fd);
       payload.remember = !!fd.get('remember');
-      // 手机实名两栏：注册已经不收号码（改到第二次发布前），区块常藏 + input 禁用；
+      // 手机实名两栏：注册已经不收号码（改到发布时再收），区块常藏 + input 禁用；
       // 这里再 delete 一次双保险，服务端也不再读这两个字段
       if ($('regSmsRow') && $('regSmsRow').style.display === 'none') { delete payload.phone; delete payload.code; }
       // 带上来路分享者：注册后由服务端判断是否给邀请人加分（同 IP 有严格上限）
@@ -3995,17 +4001,18 @@ function setupEmailAuth() {
 }
 
 // ---------- 手机实名核验（前端侧） ----------
-// 服务端是 sms-auth.js + server.js 的 /api/sms/*。口径（2026-11-28 改）：
-//   注册：不再收手机号，也不发码——第一次发布先让人用起来，不把人挡在门口。
-//   发布：作品 / 酒馆帖 / 回应 / 想法 / 私信合并计数，第二次发布前 ensurePhoneVerified()
-//         弹窗核验一次，之后永久有效；浏览、点赞、收藏一律不拦。
-//   是否需要拦由服务端 /api/sms/status.needPhoneOnPublish 现算（前端不自己数作品/帖子），
+// 服务端是 sms-auth.js + server.js 的 /api/sms/*。口径（2026-12-12 改）：
+//   注册：不收手机号，也不发码——不把人挡在注册门口。
+//   发布：作品 / 酒馆帖 / 回应 / 想法 / 私信，任何一次都在提交前 ensurePhoneVerified()
+//         弹窗核验，验过永久有效；浏览、点赞、收藏一律不拦。
+//         原来的「第一次发布先放行」已取消（站长要尽量把号码收进来）。
+//   是否需要拦由服务端 /api/sms/status.needPhone 现算（前端不自己数作品/帖子），
 //   通道没开通时恒为 false。代码可以比配置先上线，行为不能跑在配置前面。
 let smsStatusCache = null;
 async function smsStatus(force) {
   if (!smsStatusCache || force) {
     try { smsStatusCache = await (await fetch('/api/sms/status', { cache: 'no-store' })).json(); }
-    catch { smsStatusCache = { required: false, enabled: false, bound: false, needPhoneOnPublish: false }; }
+    catch { smsStatusCache = { required: false, enabled: false, bound: false, needPhone: false, needPhoneOnPublish: false }; }
   }
   return smsStatusCache;
 }
@@ -4133,7 +4140,7 @@ async function smsSendCode(phone, btn, retried) {
   } catch { btn.disabled = false; showToast('网络异常，稍后再试', undefined, 'err'); return false; }
 }
 
-// 注册表单那两栏已经不用了：手机号改到第二次发布前再收（见 ensurePhoneVerified）。
+// 注册表单那两栏已经不用了：手机号改到发布/发消息时再收（见 ensurePhoneVerified）。
 // 这里仍然把行藏掉 + 禁用 input，是为了兼容老页面结构，也避免 FormData 带上脏值。
 async function refreshRegSmsRow() {
   const row = $('regSmsRow');
@@ -4147,8 +4154,8 @@ async function refreshRegSmsRow() {
 // **千万别在这里顺手 after()**：现在投稿的 after 是 formEl.requestSubmit()，私信 / 酒馆的
 // after 也是重入自己——无需核验时再调一次就是无限递归，服务端每小时 5 次的投稿限频一拦，
 // 用户就会看到「一次提交多了 5 件作品」（2026-11-20 修）。
-// 判定用 /api/sms/status.needPhoneOnPublish：服务端按当前账号的发布次数现算，
-// 第一次发布不拦、已核验不拦、通道没开不拦。前端不自己数，避免两端口径打架。
+// 判定用 /api/sms/status.needPhone：2026-12-12 起服务端对所有发布/发消息动作都要求核验，
+// 不再「第一次放行」；已核验不拦、通道没开不拦。前端不自己算，避免两端口径打架。
 // 打开核验窗（发码那条路）。文案由调用方给：拦截场景要说明「哪个动作前需要」，
 // 主动去核验的场景要说「验证通过能领多少」，同一句话套两种场景会都不合适。
 function showBindModal(hintText) {
@@ -4160,10 +4167,11 @@ function showBindModal(hintText) {
 let phoneBindAfter = null;
 async function ensurePhoneVerified(after, sceneName) {
   if (!state.user) return true;                        // 未登录不在这里管，调用方自己引导登录
-  const st = await smsStatus(true);                    // 每次现拉：发布次数、后台开关都可能刚变
-  if (!st.needPhoneOnPublish || st.bound) return true; // 第一次发布 / 已核验 / 通道没开：原流程继续
+  const st = await smsStatus(true);                    // 每次现拉：后台开关、是否已核验都可能刚变
+  const need = st.needPhone !== undefined ? st.needPhone : st.needPhoneOnPublish; // 兼容旧响应
+  if (!need || st.bound) return true;                  // 已核验 / 通道没开：原流程继续
   phoneBindAfter = after || null;                      // 只有真正弹窗时存下「核验成功后要做的事」
-  showBindModal(`按《网络安全法》等法规要求，信息发布、即时通讯服务需核验真实身份。你已经完成第一次发布，${sceneName || '继续发布'}前请核验一次手机号：仅用于身份核验、加密保存，之后不再需要验证。`);
+  showBindModal(`按《网络安全法》等法规要求，发布作品、发私信、发帖前需核验真实身份。${sceneName ? `这次${sceneName}` : '继续'}之前请验证一次手机号：仅用于身份核验、加密保存，验证一次永久有效，通过后还有灯火奖励。`);
   return false;
 }
 
@@ -4230,7 +4238,7 @@ async function openPhoneKeep() {
   const bonus = Number(st.bonus || (state.user && state.user.phoneBonus) || 0);
   // 通道已经被拨开了：别再走「不验证的预留」，直接进核验窗——那才是真正能拿到灯火的那条路
   if (st.required) {
-    showBindModal(`实名核验通道已经开放：按法规要求，第二次发布前需要验证一次手机号${bonus ? `，通过后 ${bonus} 盏灯火立刻到账` : ''}。号码加密保存，只用于身份核验与账号找回。`);
+    showBindModal(`手机号核验通道已经开放：按法规要求，发布作品、发私信、发帖前需要验证一次手机号${bonus ? `，通过后 ${bonus} 盏灯火立刻到账` : ''}。号码加密保存，只用于身份核验与账号找回。`);
     return;
   }
   const errEl = $('keepErr');
@@ -4240,7 +4248,7 @@ async function openPhoneKeep() {
     hint.innerHTML = (st.kept
       ? `你已经预留过 <b>${escapeHtml(st.keepMasked || '一个号码')}</b>，可以改成新号码。<br />`
       : '')
-      + `按《网络安全法》要求，发布内容需核验真实身份：第一次发布不打扰，第二次发布前验证一次手机号。现在只登记号码，<b>不发短信、不产生费用</b>，也还不算实名；通道开放后你会收到一条验证短信，验证通过后${bonus ? ` <b>${bonus} 盏灯火</b>立刻到账` : '即可正常发布'}。号码加密保存，只用于身份核验与账号找回，不对外展示、不发营销短信。`;
+      + `按《网络安全法》要求，发布内容需核验真实身份：发布作品、发私信、发帖前都要验证一次手机号。现在只登记号码，<b>不发短信、不产生费用</b>，也还不算实名；通道开放后你会收到一条验证短信，验证通过后${bonus ? ` <b>${bonus} 盏灯火</b>立刻到账` : '即可正常发布'}。号码加密保存，只用于身份核验与账号找回，不对外展示、不发营销短信。`;
   }
   const inp = $('keepPhone');
   if (inp) inp.value = '';
@@ -7680,8 +7688,8 @@ function setupFeatRail() {
 }
 /* ============ 首屏叠层轮播（2026-11-27）============
    数据取自 #dm-boot 里的 BOOT.heroPool（服务端直出的混合池：付费自荐「自荐」+ 登录用户的
-   「猜你喜欢」+ 注册有佣金「企业认证」+ 高光榜前 15「优秀作品」+ 12-11 追加的四类榜单
-   「七日飙升 / 总榜 / 30日榜 / 周榜」，八类混在一起；未登录访客的「猜你喜欢」拿不到 SSR 的
+   「猜你喜欢」+ 注册有佣金「企业认证」+ 高光榜前 20「高光榜前20」+ 12-11 追加的四类榜单
+   「七日飙升 / 总榜 / 30日榜 / 周榜 / 30日飙升」，九类混在一起；未登录访客的「猜你喜欢」拿不到 SSR 的
    vid，由 loadHeroRecs() 在登录态确认后按本机行为异步补进池子）。
    池子按「前 1 后 4」（11-27 站长定，原前 1 后 3）叠放：最前一张显示标题与人数（端正），其余按层级错位 / 缩放 / 微斜
    （12-07 收小为 1.5°/-2°/2°/-1.5°、y 步进 22→14：下层卡底边不再把首屏撑高，右栏避让 margin 同步撤销）；
@@ -7711,7 +7719,7 @@ async function ensureHeroFallback() {
 function setupHeroShowcase() {
   const deck = $('hsDeck'), wrap = $('heroShowcase'), dotsWrap = $('hsDots');
   if (!deck || !wrap) return;
-  // 混合池：服务端现洗好的自荐 / 猜你喜欢 / 企业认证 / 优秀作品；老缓存或直出失败时退回本周精选前 4。
+  // 混合池：服务端现洗好的自荐 / 猜你喜欢 / 企业认证 / 高光榜前20；老缓存或直出失败时退回本周精选前 4。
   const pool = heroPoolFallback && heroPoolFallback.length >= 2
     ? heroPoolFallback
     : (BOOT && Array.isArray(BOOT.heroPool) && BOOT.heroPool.length >= 2)
@@ -7726,14 +7734,14 @@ function setupHeroShowcase() {
   wrap.hidden = false;   // 搜索页进入时曾隐藏过，有数据后必须恢复（含切回首页重入）
   const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const views = w => (w.uvAll || w.pvAll || 0);
-  // 2026-12-11 扩池：新增 day/weekhot/all/month/week 五类榜单角标，与服务端 HERO_KIND_LABEL 必须逐字一致
+  // 2026-12-11 扩池：新增 day/weekhot/all/month/week 五类榜单角标，12-12 加 monthhot（30日飙升），与服务端 HERO_KIND_LABEL 必须逐字一致
   const KIND_LABEL = {
-    self: '自荐', rec: '猜你喜欢', cert: '企业认证', peak: '优秀作品',
-    day: '日榜', weekhot: '七日飙升', all: '总榜', month: '30日榜', week: '周榜'
+    self: '自荐', rec: '猜你喜欢', cert: '企业认证', peak: '高光榜前20',
+    day: '日榜', weekhot: '七日飙升', all: '总榜', month: '30日榜', week: '7日榜', monthhot: '30日飙升'
   };
   // 2026-12-11 站长：榜单类角标写出榜内名次（第N），与服务端 heroBadgeText 逐字一致；
-  // 自荐 / 猜你喜欢 / 企业认证 / 优秀作品不是名次榜，保持原文案。
-  const RANKED_KINDS = { day: 1, weekhot: 1, all: 1, month: 1, week: 1 };
+  // 自荐 / 猜你喜欢 / 企业认证 / 高光榜前20不是名次榜，保持原文案。
+  const RANKED_KINDS = { day: 1, weekhot: 1, all: 1, month: 1, week: 1, monthhot: 1 };
   const badgeText = w => {
     const base = KIND_LABEL[w.kind] || '';
     if (!base) return '';
@@ -12123,7 +12131,7 @@ function renderMePage() {
     ${!state.user.hasPhone ? `
     <button type="button" class="me-task-bar me-keep-bar" id="mePhoneKeep">
       <span class="me-task-ico">${ic('shield', 18)}</span>
-      <span class="me-task-txt"><b>${state.user.phoneKept ? '手机号已预留' : `预留手机号${state.user.phoneBonus ? `，核验通过送 ${state.user.phoneBonus} 盏` : ''}`}</b><i>${state.user.phoneKept ? '法规要求的实名核验，通道开放后验证一次，灯火立刻到账' : '法规要求第二次发布前核验身份，现在先留号、不发短信'}</i></span>
+      <span class="me-task-txt"><b>${state.user.phoneKept ? '手机号已预留，去核验' : `验证手机号${state.user.phoneBonus ? `，通过送 ${state.user.phoneBonus} 盏` : ''}`}</b><i>${state.user.phoneKept ? '预留的号码验证一次，立刻能发布、灯火同时到账' : '发布作品、发私信、发帖前需核验一次，仅用于身份核验'}</i></span>
       <span class="me-task-go">›</span>
     </button>` : ''}
     <a class="me-task-bar${taskClaimable ? ' has-reward' : ''}" href="/tasks" data-nav>
@@ -13665,6 +13673,9 @@ function bindAuthorOwnerTools(isMe) {
       else if (k === 'wallet') openStats('points');
       // 我的关注（2026-11-18）：不在这里重造列表，直接落 /following「我关注的创作者」页
       else if (k === 'follow') navigate('/following');
+      // 最近查看（2026-12-12）：直接复用「我的」页那颗瓷砖的弹窗，不重造列表。
+      // 记录只在本机 localStorage（readRecentWorks），所以入口文案统一说「这台设备」。
+      else if (k === 'recent') openRecentModal();
       else if (k === 'mini') { const m = $('miniModal'); if (m) showModal(m); }
       else openAuthorMoreSheet();
     };
@@ -14916,6 +14927,10 @@ const SITE_WALLPAPERS = [
   { key: 'vortex', name: '漩涡' }
 ];
 let SITE_WALL_KEY = '';
+// 2026-12-11 站长定：壁纸图还没做，整站壁纸先整体下架（头部入口已撤）。
+// 保留函数与 /api/me/site-wallpaper 接口不动，以后重设计壁纸时把这个开关打开就能回到原样；
+// 现在关掉是为了让账号里存过壁纸的老用户也别再在首屏解码一张背景图。
+const SITE_WALLPAPER_ENABLED = false;
 let paintWpActive = false;      // 落笔成画那张透明墨层是否铺着
 let clearPaintWpFn = null;      // setupInstall 里注册，供整站壁纸互斥调用
 let siteWallModalEl = null;
@@ -14963,7 +14978,7 @@ function syncWallpaperChrome() {
   if (txt) txt.textContent = SITE_WALL_KEY ? '壁纸：' + siteWallNameOf(SITE_WALL_KEY) : '换壁纸';
 }
 function applySiteWallpaper(key) {
-  const k = SITE_WALLPAPERS.some(w => w.key === key) ? key : '';
+  const k = SITE_WALLPAPER_ENABLED && SITE_WALLPAPERS.some(w => w.key === key) ? key : '';
   // 一个槽位只留一张：选了实景图就把落笔成画的墨层卸掉（它只在 localStorage 里）
   if (k && paintWpActive && clearPaintWpFn) clearPaintWpFn();
   SITE_WALL_KEY = k;
@@ -15552,11 +15567,12 @@ async function loadAuthor(name) {
 // H5 榜单页：真正的「榜」——按周期（7日榜/30日榜/总榜）+ 维度（综合/点赞/收藏/灯火/访客）排名，
 // 数据走专用接口 /api/rank（与 PC 排行榜同一套后端），形态作次级筛选。
 // 不再是首页换皮：首页是「浏览」（形态/分类/时间/最新），榜单是「排名」（周期+维度）。
-// 默认高光榜（2026-12-04 站长定）：高光榜记每件作品最亮的 7 天、永久留档，比「新作7日榜」更能当榜单门面。
-// 此前默认新作7日榜（2026-11-20 定，给近 7 天上架、曝光少的新作一个被看见的位置），现退到第二位仍是选项。
-// 30日榜/总榜仍是选项，URL ?period= 照旧可指定；高光榜的「最好一周永久留档」荣誉逻辑不动。
+// 默认近30日榜（2026-12-12 站长定）：高光榜换成默认后被证明不公平——它是「历史最佳 7 天」永久留档，
+// 前 20 里 12 件的高光窗口已过去 14 天以上，一件作品靠一次爆发能永远占位，也不受现在的点赞/点击影响。
+// 近30日榜池子是近 30 天上架的 512 件（占全站 60%），按日均分排、点击计分，是同场竞技里最平衡的一张。
+// 高光榜仍在选项里（排最后），但只当荣誉墙，不再当榜单门面。URL ?period= 照旧可指定。
 // 2026-11-08 起「本周热榜」下线（与新作7日榜高度重叠），后端代码保留、旧链接仍可用。
-const rankH5 = { type: '全部', period: 'peak', by: 'hot' };
+const rankH5 = { type: '全部', period: 'month', by: 'hot' };
 let rankPage = 1;
 let rankHasMore = false;
 // 周期：日榜=全站作品当日新增数据 / 7日榜=近 7 天上架 / 30日榜=近 30 天 / 总榜=全部 / 高光=历史最佳 7 天
@@ -15565,13 +15581,19 @@ let rankHasMore = false;
 // 2026-12-08 站长拍板回退：period=week 恢复「新作7日榜」原口径，撤掉「本周日冠军周榜」入口，日榜保留。
 // 2026-12-08 再加「7日飙升榜」（weekhot）：全站作品按近 7 天新增数据排名（不限上架日），
 // 复用后端现成的 weekhot 口径（赞×5+藏×8+评×3+访客×2+回访加分），11-08 曾下线，这次作为独立榜位恢复入口。
+// 2026-12-12：胶囊顺序跟着默认周期走——近30日榜排第一（默认），高光退到末位（荣誉墙）。
+// 同日再加「30日飙升榜」（monthhot）：飙升从单窗口扩成 7 天 / 30 天两档——7 天看本周谁在动，
+// 30 天样本大 4 倍、噪声小，给老作品一个「这个月还在被点、被赞」也上得了榜的位置。
+// 胶囊只有两个字的位置，全称「近7日榜 / 近30日榜」放不下，这里用「近7日 / 近30日」，规则文案里写全称。
+// 七个格子 375 宽放不下（每格不到 50px），.rk-seg 改成「够宽就平分、不够宽横滑」。
 const RANK_PERIODS = [
+  { value: 'month', label: '近30日' },
+  { value: 'week', label: '近7日' },
+  { value: 'weekhot', label: '7日飙升' },
+  { value: 'monthhot', label: '30日飙升' },
   { value: 'day', label: '日榜' },
-  { value: 'peak', label: '高光' },
-  { value: 'week', label: '7日榜' },
-  { value: 'weekhot', label: '飙升' },
-  { value: 'month', label: '30日榜' },
-  { value: 'all', label: '总榜' }
+  { value: 'all', label: '总榜' },
+  { value: 'peak', label: '高光' }
 ];
 // 排序维度：与 PC 排行榜的 by 一一对应（hot/likes/favs/uv）。
 // 「灯火」维度 2026-12-04 随送灯火下线撤掉；老链接 ?by=tips 在 loadRank 里有白名单兜底回落 hot。
@@ -15579,7 +15601,7 @@ const RANK_PERIODS = [
 // 带「榜」字时多出字宽，最后一个「访客」被挤出屏幕、整行要横滑，行高也被撑起来。
 // hint 是选这个维度后显示在胶囊下方的计分说明（与小程序榜单页同款文案）
 const RANK_BYS = [
-  { value: 'hot', label: '综合', hint: '获赞×5 ＋ 收藏×8 ＋ 评论×3 ＋ 访客×2 ＋ 回访加分（访客按人去重，一个人只算一次；同一人最多再 +2；2026-12-04 起灯火不计分）' },
+  { value: 'hot', label: '综合', hint: '获赞×5 ＋ 收藏×8 ＋ 评论×3 ＋ 官网点击×6（仅日榜 / 7日飙升 / 30日飙升 / 近7日榜 / 近30日榜计入，按人去重、多形态合并） ＋ 访客×2（超 40 人部分按 0.4 折算） ＋ 回访加分（访客按人去重，一个人只算一次；同一人最多再 +2；2026-12-04 起灯火不计分）' },
   { value: 'likes', label: '点赞', hint: '按点赞数排序，同一人重复点赞只算一次' },
   { value: 'favs', label: '收藏', hint: '按收藏数排序，收藏需要登录账号' },
   { value: 'uv', label: '访客', hint: '按访客人数排序，一个人只算一位；网页 / 小程序 / App 同一套认人规则' }
@@ -15591,7 +15613,11 @@ function rankMetricText(by, w) {
   if (by === 'uv') return (w.uv || 0) + ' 人访问';
   if (rankH5.period === 'peak') return '高光 ' + (w.hotScore || 0);
   if (rankH5.period === 'day') return '今日 ' + (w.hotScore || 0);
-  if (rankH5.period === 'weekhot') return '飙升 ' + (w.hotScore || 0);
+  // 两个飙升窗口统一写「飙升」：胶囊上已经写着 7日 / 30日，行尾再带天数会把数字挤出屏幕
+  // （375 实测第 4 行「30日飙升 64」的 64 被裁）——窗口由上面选中的那一格表达。
+  if (rankH5.period === 'weekhot' || rankH5.period === 'monthhot') return '飙升 ' + (w.hotScore || 0);
+  if (rankH5.period === 'week') return '日均 ' + (w.hotScore || 0);
+  if (rankH5.period === 'month') return '日均 ' + (w.hotScore || 0);
   return '热度 ' + (w.hotScore || 0);
 }
 
@@ -15614,6 +15640,25 @@ function renderRankFilterBarH5() {
       renderRankFilterBarH5();
       loadRankListH5(true);
     };
+    // 七个周期在 375 宽放不下（每格 44px，「30日飙升」要 5 个字），.rk-seg 允许横滑。
+    // 重绘会重置 scrollLeft，这里把选中项滚回可视区中间，免得点完「高光」自己跳回开头看不到选中态。
+    // 同时在「还能往哪边滑」时给那一侧加渐隐（.can-scroll / .can-scroll-left），
+    // 否则第七格「高光」被裁掉一半、看不出还有内容。
+    const syncSeg = () => {
+      const canScroll = periodRow.scrollWidth > periodRow.clientWidth + 1;
+      const maxLeft = periodRow.scrollWidth - periodRow.clientWidth;
+      periodRow.classList.toggle('can-scroll', canScroll && periodRow.scrollLeft < maxLeft - 2);
+      periodRow.classList.toggle('can-scroll-left', canScroll && periodRow.scrollLeft > 2);
+    };
+    periodRow.onscroll = syncSeg;
+    requestAnimationFrame(() => {
+      const on = periodRow.querySelector('.rk-seg-item.on');
+      if (on) {
+        const target = on.offsetLeft - (periodRow.clientWidth - on.offsetWidth) / 2;
+        periodRow.scrollLeft = Math.max(0, Math.min(target, periodRow.scrollWidth - periodRow.clientWidth));
+      }
+      syncSeg();
+    });
   }
   // 维度胶囊行（综合/点赞/收藏/灯火/访客），下方一行计分说明跟着选中维度变
   const byRow = $('rankByRow');
@@ -15693,29 +15738,39 @@ function rankRowHtml(w, i) {
       </div>
       <div class="rk-metric">
         <span class="rk-metric-text">${rankMetricText(rankH5.by, w)}</span>
+        ${rankH5.period === 'all' && rankH5.by === 'hot' && w.avgScore != null
+          ? `<span class="rk-avg" title="日均 = 累计分 ÷ 在站天数（不足 7 天按 7 天算），只做参考，不参与总榜排序">日均 ${w.avgScore}</span>`
+          : ''}
         <span class="rk-metric-sub">${sub}</span>
       </div>
     </div>`;
 }
 
 // 榜单列表：走专用排名接口 /api/rank（与 PC 排行榜同一套后端），按周期+维度排序
+// 2026-12-12 切榜竞态：按钮挨着点，两个请求同时在飞，旧响应后到会盖掉新榜（标签写着飙升、内容是 7 日榜）。
+// 用自增序号只认最后一次请求的响应，晚回来的旧响应直接丢弃。
+let rankH5ReqSeq = 0;
 async function loadRankListH5(reset) {
   const box = $('rankListH5');
   if (!box) return;
+  const seq = ++rankH5ReqSeq;
   const tParam = rankH5.type !== '全部' ? `&type=${encodeURIComponent(rankH5.type)}` : '';
   try {
     // /api/rank 不支持翻页（一次性返回 limit 条），榜单取前 100 直接渲染，无「加载更多」
     const url = `/api/rank?period=${rankH5.period}&by=${rankH5.by}&limit=100${tParam}`;
     const list = await (await fetch(url)).json();
+    if (seq !== rankH5ReqSeq) return;   // 期间又切了榜，这次的结果已经过期
     box.innerHTML = '';
     if (!Array.isArray(list) || !list.length) {
       box.innerHTML = '<div class="empty" style="grid-column:1/-1"><p>'
         + (rankH5.period === 'peak'
           ? '高光榜还在攒数据：作品最亮的 7 天里访客满 10 人、有真实互动（赞/藏/评/灯火）才会留档，先看看别的榜？'
           : rankH5.period === 'day'
-            ? '今天还没有作品有当日新增数据，明天的日榜见；可以先看新作7日榜或高光榜'
+            ? '今天还没有作品有当日新增数据，明天的日榜见；可以先看近7日榜或近30日榜'
             : rankH5.period === 'weekhot'
-              ? '近 7 天还没有作品有新增数据，过两天再来看看飙升榜；也可以先看高光榜或新作7日榜'
+              ? '近 7 天还没有作品有新增数据，过两天再来看看飙升榜；也可以先看近30日榜'
+              : rankH5.period === 'monthhot'
+                ? '近 30 天还没有作品有新增数据，先看近30日榜或总榜'
               : '这个榜单还没有作品，换个周期或筛选试试？')
         + '</p></div>';
     } else {
@@ -15727,6 +15782,7 @@ async function loadRankListH5(reset) {
     const more = $('rankMoreH5');
     if (more) more.style.display = 'none';
   } catch {
+    if (seq !== rankH5ReqSeq) return;
     showToast('榜单加载失败', undefined, 'err');
   }
 }
@@ -15735,7 +15791,8 @@ async function loadRankListH5(reset) {
 // PC 保持原来的综合分排行榜：形态 / 周期 / 排序维度 / 数量 四个下拉 + 排行榜行。
 // H5 移动端走上面那套小程序橱窗同款筛选栏（loadRankH5），两套互不影响，共用「今日动态」。
 // 默认周期与 H5 对齐为高光榜（2026-12-04 站长定）；URL ?period= 仍可覆盖。
-const rankState = { period: 'peak', by: 'hot', limit: 30, type: '全部', cat: '全部' };
+// 数量档位 50/100/200，默认 50（2026-12-12 站长定，原默认 30 档太小）
+const rankState = { period: 'month', by: 'hot', limit: 50, type: '全部', cat: '全部' };
 
 // ---------- PC 榜单筛选记忆（2026-12-10）----------
 // 这排五项（周期/排序/数量/形态/分类）与首页筛选行口径不同，记忆也分家存，互不覆盖。
@@ -15761,7 +15818,7 @@ function restoreRankSaved() {
   const q = new URLSearchParams(location.search);
   if (!q.has('period') && Object.prototype.hasOwnProperty.call(PERIOD_SHORT, s.period)) rankState.period = s.period;
   if (!q.has('by') && RANK_BYS.some(b => b.value === s.by)) rankState.by = s.by;
-  if (!q.has('limit') && [30, 100, 200].includes(Number(s.limit))) rankState.limit = Number(s.limit);
+  if (!q.has('limit') && [50, 100, 200].includes(Number(s.limit))) rankState.limit = Number(s.limit);
   // 形态/分类是后台下发的候选，跟首页 readSavedFilters 一样只挡脏值；显示时统一走 escapeHtml
   if (!q.has('type') && typeof s.type === 'string' && s.type.length && s.type.length <= 30 && TYPES.includes(s.type)) rankState.type = s.type;
   if (!q.has('category') && typeof s.cat === 'string' && s.cat.length && s.cat.length <= 30) rankState.cat = s.cat;
@@ -15805,28 +15862,44 @@ const BY_LEGEND = {
 };
 // weekhot 2026-12-08 恢复为正式入口「7日飙升榜」（全站按近 7 天新增排名），
 // SHORT/HINT/byLegend 三处口径跟着一起改，别再留「本周热榜」的旧叫法。
-const PERIOD_SHORT = { day: '日榜', weekhot: '7日飙升榜', week: '新作7日榜', month: '新作30日榜', all: '总榜', peak: '高光榜' };
+const PERIOD_SHORT = { day: '日榜', weekhot: '7日飙升榜', monthhot: '30日飙升榜', week: '近7日榜', month: '近30日榜', all: '总榜', peak: '高光榜' };
 const PERIOD_HINT = {
   day: '日榜 · 全站作品按当日新增数据排名，不限上架日，次日 0 点结算出「昨日之星」',
-  weekhot: '7日飙升榜 · 全站作品按近 7 天新增数据排名，不限上架日，老作品也能上榜',
-  week: '新作7日榜 · 近 7 天上架',
-  month: '新作30日榜 · 近 30 天上架',
+  weekhot: '7日飙升榜 · 全站作品按近 7 天新增数据排名（含官网点击），不限上架日，老作品也能上榜',
+  monthhot: '30日飙升榜 · 全站作品按近 30 天新增数据排名（含官网点击），不限上架日；样本比 7 日大 4 倍，噪声更小',
+  week: '近7日榜 · 只收近 7 天上架的作品（约 118 件），按日均分排，不足 3 天按 3 天算',
+  month: '近30日榜 · 只收近 30 天上架的作品（约占全站六成），按日均分排，不足 7 天按 7 天算',
   all: '总榜 · 全部作品（上架 14 天内的新作有排序加成）',
   peak: '高光榜 · 每件作品最亮的 7 天，高光时刻永久留档'
 };
 // 图例一句话说明跟着「排序 + 周期」走（weekhot 分支仅剩旧链接会用到）
 function byLegend(by, period) {
   if (period === 'day') {
-    if (by === 'hot') return '每日之星分 = 当天获赞×5 + 收藏×8 + 评论×3 + 当天访客×2 + 回访加分；全站公开作品按当日新增分排名（不限上架日），次日 0 点结算出「昨日之星」';
+    if (by === 'hot') return '每日之星分 = 当天获赞×5 + 收藏×8 + 评论×3 + 官网点击×6 + 当天访客×2（超 40 人部分按 0.4 折算）+ 回访加分；全站公开作品按当日新增分排名（不限上架日），次日 0 点结算出「昨日之星」';
     if (by === 'likes') return '日榜按当天新增获赞排序（点赞时间戳自 2026-11-07 起记录，之前的赞不计）';
     if (by === 'favs') return '日榜按当天新增收藏排序';
     if (by === 'pv' || by === 'uv') return '日榜按当天的访问次数 / 访客人数排序，访客按人去重';
   }
-  if (period === 'weekhot') {
-    if (by === 'hot') return '飙升分 = 近 7 天获赞×5 + 收藏×8 + 评论×3 + 访客×2 + 回访加分（同一人最多再 +2）；全站作品按近 7 天新增数据排名，不限上架日';
-    if (by === 'likes') return '按近 7 天新增获赞排序（点赞时间戳自 2026-11-07 起记录，之前的赞不参与）';
-    if (by === 'favs') return '按近 7 天新增被收藏数排序';
-    if (by === 'pv' || by === 'uv') return '按近 7 天的访问次数 / 访客人数排序，访客按人去重';
+  // 飙升榜两个窗口共用一套文案，只换天数（2026-12-12）：数字写错最容易糊弄人，
+  // 所以天数从变量拼，不复制一段「近 7 天」的旧句子改字。
+  if (period === 'weekhot' || period === 'monthhot') {
+    const ncn = period === 'monthhot' ? '30' : '7';
+    if (by === 'hot') return `飙升分 = 近 ${ncn} 天获赞×5 + 收藏×8 + 评论×3 + 官网点击×6 + 访客×2（超 40 人部分按 0.4 折算）+ 回访加分；官网点击按人去重，同一件作品有多个形态链接时也只算 1 次；全站作品按近 ${ncn} 天新增数据排名，不限上架日`;
+    if (by === 'likes') return `按近 ${ncn} 天新增获赞排序（点赞时间戳自 2026-11-07 起记录，之前的赞不参与）`;
+    if (by === 'favs') return `按近 ${ncn} 天新增被收藏数排序`;
+    if (by === 'pv' || by === 'uv') return `按近 ${ncn} 天的访问次数 / 访客人数排序，访客按人去重`;
+  }
+  if (period === 'week') {
+    if (by === 'hot') return '近7日榜 = 首周日均分：综合分 ÷ 在站天数（不足 3 天按 3 天算），只收近 7 天上架的作品。综合分 = 获赞×5 + 收藏×8 + 评论×3 + 官网点击×6 + 访客×2（超 40 人部分按 0.4 折算）';
+    if (by === 'likes') return '按作品上架以来的获赞数排序（本榜只收近 7 天上架的作品）';
+    if (by === 'favs') return '按作品上架以来的被收藏数排序（本榜只收近 7 天上架的作品）';
+    if (by === 'pv' || by === 'uv') return '按作品上架以来的访问次数 / 访客人数排序，访客按人去重';
+  }
+  if (period === 'month') {
+    if (by === 'hot') return '近30日榜 = 日均分：综合分 ÷ 在站天数（不足 7 天按 7 天算），只收近 30 天上架的作品。综合分 = 获赞×5 + 收藏×8 + 评论×3 + 官网点击×6 + 访客×2（超 40 人部分按 0.4 折算）';
+    if (by === 'likes') return '按作品上架以来的获赞数排序（本榜只收近 30 天上架的作品）';
+    if (by === 'favs') return '按作品上架以来的被收藏数排序（本榜只收近 30 天上架的作品）';
+    if (by === 'pv' || by === 'uv') return '按作品上架以来的访问次数 / 访客人数排序，访客按人去重';
   }
   if (period === 'peak') {
     if (by === 'hot') return '高光分 = 窗口获赞×5 + 收藏×8 + 评论×3 + 窗口访客×2 + 回访加分（同一人最多再 +2），取上架以来最亮的连续 7 天';
@@ -15836,7 +15909,7 @@ function byLegend(by, period) {
     if (by === 'uv') return '按最佳窗口内的独立访客数排序，同一人只算 1 个';
   }
   if (period === 'all') {
-    if (by === 'hot') return '综合分 = 获赞×5 + 收藏×8 + 评论×3 + 访客人数×2 + 回访加分（同一人最多再 +2）。总榜排序对上架 14 天内的新作有加成：首 7 天 ×1.3、8–14 天 ×1.15，只影响排序，行上显示的仍是真实综合分';
+    if (by === 'hot') return '综合分 = 获赞×5 + 收藏×8 + 评论×3 + 访客人数×2 + 回访加分（同一人最多再 +2）。总榜排序对上架 14 天内的新作有加成：首 7 天 ×1.3、8–14 天 ×1.15，只影响排序，行上显示的仍是真实综合分；行尾「日均」= 综合分 ÷ 在站天数（不足 7 天按 7 天算），只做参考，不参与排序';
     return BY_LEGEND[by] || BY_LEGEND.hot;
   }
   return BY_LEGEND[by] || BY_LEGEND.hot;
@@ -15941,6 +16014,8 @@ function rankTypeMeta(w) {
   return `<span class="rk-types" title="${full}">${escapeHtml(ts[0])} 等 ${ts.length} 种</span>`;
 }
 
+// 2026-12-12 切榜竞态（同 H5）：PC 靠自增序号只认最后一次请求的响应。
+let rankReqSeq = 0;
 async function loadRank(period, by, limit, type, cat) {
   if (period) rankState.period = period;
   if (by) rankState.by = by;
@@ -15967,17 +16042,31 @@ async function loadRank(period, by, limit, type, cat) {
   renderRankTypePanel();   // 形态下拉的勾选态与按钮当前值跟着变
   renderRankCatPanel();    // 分类下拉同理
   loadRankTypeCounts();    // 条数按当前周期修正（有缓存，切回来不用再请求）
+  const seq = ++rankReqSeq;
   try {
     const tParam = rankState.type !== '全部' ? `&type=${encodeURIComponent(rankState.type)}` : '';
     const cParam = rankState.cat !== '全部' ? `&category=${encodeURIComponent(rankState.cat)}` : '';
     const list = await (await fetch(`/api/rank?period=${rankState.period}&by=${rankState.by}&limit=${rankState.limit}${tParam}${cParam}`)).json();
+    if (seq !== rankReqSeq) return;   // 期间又切了榜，这次的结果已经过期
     const cur = rankState.by;
+    // 综合分 tooltip 跟着周期走（2026-12-12）：日榜 / 飙升榜 / 近7日 / 近30日的分数里含
+    // 官网点击×6；总榜是历史累计、高光榜是逐窗口回放，都没法把点击塞进过去的日子，不含这一项。
+    // 近7日 / 近30日两榜还要说清「日均」的分母下限，不然用户看到小分数会以为算错。
+    const clickInScore = ['day', 'weekhot', 'monthhot', 'week', 'month'].includes(rankState.period);
+    const avgClause = rankState.period === 'week'
+      ? '；本榜显示的是「日均」＝上面这个分数 ÷ 在站天数（不足 3 天按 3 天算）'
+      : rankState.period === 'month'
+        ? '；本榜显示的是「日均」＝上面这个分数 ÷ 在站天数（不足 7 天按 7 天算）'
+        : rankState.period === 'all'
+          // 总榜：分数是累计分（排序依据），日均只是旁边多一行参考，别让人以为排序按日均
+          ? '；总榜按累计分排序，行尾「日均」＝累计分 ÷ 在站天数（不足 7 天按 7 天算），只做参考、不参与排序'
+          : '';
     // 窄屏行尾的大分数：只展示当前排序维度的那一个值（宽屏隐藏，改显示整排指标）
     const scoreOf = w => cur === 'hot' ? (w.hotScore || 0)
       : cur === 'likes' ? (w.likes || 0)
       : cur === 'favs' ? (w.favs || 0)
       : cur === 'pv' ? (w.pv || 0) : (w.uv || 0);
-    const scoreLabel = cur === 'hot' ? ({ peak: '高光', day: '今日', weekhot: '飙升' }[rankState.period] || '热度')
+    const scoreLabel = cur === 'hot' ? ({ peak: '高光', day: '今日', weekhot: '飙升', monthhot: '飙升', week: '日均', month: '日均' }[rankState.period] || '热度')
       : (BY_SCORE_LABEL[cur] || '热度');
     $('rankList').innerHTML = list.length ? list.map(w => {
       // 与 H5 榜单行同口径：第一行名字（后缀上架天数，小字浅色），第二行一句话简介（小一号浅灰），第三行 meta 不动
@@ -15992,13 +16081,13 @@ async function loadRank(period, by, limit, type, cat) {
         <div class="rank-main">
           <div class="rank-title">${w.isNewEntry && rankState.period === 'peak' ? '<span class="rank-fresh" title="首次进入高光榜前 20，7 天内显示">新上榜</span>' : ''}${w.peakLive && rankState.period === 'peak' && !w.isNewEntry ? '<span class="rank-live" title="高光窗口最近还在刷新，分数持续更新中">冲榜中</span>' : ''}${escapeHtml(rkName)}${ageTxt ? `<span class="rank-age">${ageTxt}</span>` : ''}${starTag}${w.isNew ? '<span class="rank-fresh is-tail is-new" title="今天刚上架的作品">今日上新</span>' : ''}${w.newBoost ? '<span class="rank-fresh is-tail" title="上架 14 天内的新作加成：首 7 天 ×1.3、8–14 天 ×1.15，只影响总榜排序，不改变这里显示的分数">新作加成中</span>' : ''}${w.recentUpdate ? '<span class="rank-fresh is-tail recent-update" title="作者最近 7 天更新过：总榜综合排序有轻微加权，这里显示的仍是真实分数">刚更新</span>' : ''}</div>
           ${rkIntro ? `<div class="rank-intro">${escapeHtml(rkIntro)}</div>` : ''}
-          <div class="rank-meta">${rankTypeMeta(w)} · ${escapeHtml(aname(w))} · ${escapeHtml(rankCatsText(w))}${rankState.period === 'peak' && w.peakFrom ? ` · <span title="这件作品最亮的 7 天">高光 ${peakRangeTxt(w.peakFrom, w.peakTo)} · ${w.peakDays} 天</span>` : ''}</div>
+          <div class="rank-meta">${rankTypeMeta(w)} · ${escapeHtml(aname(w))} · ${escapeHtml(rankCatsText(w))}${rankState.period === 'peak' && w.peakFrom ? ` · <span title="这件作品最亮的 7 天">高光 ${peakRangeTxt(w.peakFrom, w.peakTo)} · ${w.peakDays} 天</span>` : ''}${rankState.period === 'all' && cur === 'hot' && w.avgScore != null ? ` · <span class="rank-avg" title="日均 = 累计分 ÷ 在站天数（不足 7 天按 7 天算）；总榜仍按累计分排序，这一项只做参考">日均 ${w.avgScore}</span>` : ''}</div>
         </div>
         <div class="rank-score">
           <span class="${cur === 'likes' ? 'on' : ''}" title="获赞数">${ic('heart')} ${w.likes || 0}</span>
           <span class="${cur === 'favs' ? 'on' : ''}" title="被收藏数">${ic('star')} ${w.favs || 0}</span>
           ${w.commentCount ? `<span title="评论与提问数">${ic('chat')} ${w.commentCount}</span>` : ''}
-          ${cur === 'hot' ? `<span class="on" title="综合分 = 获赞×5 + 收藏×8 + 评论×3 + 访客人数×2，另有回访加分（打开次数×0.1＋回访天数×0.1，同一人各最多 10 次 / 10 天，最多再 +2 分）；访客按人去重——登录按账号、小程序按设备、网页和 App 按本机标识，一个人只算 1 个，反复刷新不加分，系数 2 是各项最低的（点开看一眼比点赞、收藏轻得多）；同一身份只能赞一次，匿名评论不计分">${ic('bolt')} ${w.hotScore || 0}</span>` : ''}
+          ${cur === 'hot' ? `<span class="on" title="综合分 = 获赞×5 + 收藏×8 + 评论×3${clickInScore ? ' + 官网点击×6（按人去重，多形态合并到作品）' : ''} + 访客人数×2（超 40 人部分按 0.4 折算）${avgClause}，另有回访加分（打开次数×0.1＋回访天数×0.1，同一人各最多 10 次 / 10 天，最多再 +2 分）；访客按人去重——登录按账号、小程序按设备、网页和 App 按本机标识，一个人只算 1 个，反复刷新不加分，系数 2 是各项最低的（点开看一眼比点赞、收藏轻得多）；同一身份只能赞一次，匿名评论不计分">${ic('bolt')} ${w.hotScore || 0}</span>` : ''}
           <span class="${cur === 'pv' ? 'on' : ''}" title="访问次数：本周期详情页被打开的次数，同一个人反复打开也会累加（排序依据）">${ic('bars')} ${w.pv || 0}</span>
           <span class="${cur === 'uv' ? 'on' : ''}" title="访问人数：本周期有多少人打开过这件作品的详情页，同一个人只算 1 个（排序依据）">${ic('person')} ${w.uv || 0}</span>
         </div>
@@ -16013,7 +16102,9 @@ async function loadRank(period, by, limit, type, cat) {
             ? '今天还没有作品有当日新增数据，明天的日榜见'
             : rankState.period === 'weekhot'
               ? '近 7 天还没有作品有新增数据，过两天再来看看飙升榜'
-              : '暂无上榜作品'}</p></div>`;
+              : rankState.period === 'monthhot'
+                ? '近 30 天还没有作品有新增数据，先看近30日榜或总榜'
+                : '暂无上榜作品'}</p></div>`;
     // PC 榜单不是走 bindCards 的（每行自己接点击），渐显要在这里单独挂一次
     revealCards($('rankList'));
     wsObserveRank();              // 榜单：露出过半 + 停留 1.5s 记一次曝光
@@ -16026,7 +16117,7 @@ async function loadRank(period, by, limit, type, cat) {
         e.preventDefault();
         shareWorkDirect(btn.dataset.shareWork);
       }));
-  } catch { showToast('榜单加载失败', undefined, 'err'); }
+  } catch { if (seq === rankReqSeq) showToast('榜单加载失败', undefined, 'err'); }
 }
 
 // 榜单点击进详情（2026-12-10）：PC/H5 两副榜单共用一个委托监听，挂在 #rankView 上，
@@ -21423,7 +21514,7 @@ function setupUploadForm() {
       if (choice !== 'anon') return; // 取消/关闭：留在表单继续改
     }
 
-    // 实名核验：登录用户第二次发布起才拦（第一次发布照常，核验一次永久有效）。
+    // 实名核验：2026-12-12 起每一次投稿都先核验（取消「第一次放行」，验一次永久有效）。
     // 绑定成功后 requestSubmit 重走一遍提交：表单内容、图片、勾选都还在，
     // 校验会再过一遍；重入时 status.bound 已为 true，不会递归。
     if (state.user) {
@@ -23781,7 +23872,7 @@ async function submitChat() {
   if (text.length < 2) return showToast('正文至少写两个字', undefined, 'err');
   if (barAttachments.some(x => x.loading)) return showToast('图片还在传，等一下再发', undefined, 'err');
   if (!state.user) { openAuth('login'); return; }
-  // 实名核验：第二次发布起发帖前要完成一次。绑定成功后重入 submitChat()，正文和话题都还在输入框里
+  // 实名核验：2026-12-12 起每次发帖前都要完成核验。绑定成功后重入 submitChat()，正文和话题都还在输入框里
   {
     const ok = await ensurePhoneVerified(() => submitChat(), '发闲聊');
     if (!ok) return;
@@ -27909,7 +28000,7 @@ function renderRedeem() {
     'bar-post': `↑ 竖排卡在酒馆帖子详情页右栏，<br />读帖子的人兴趣最集中；PC 宽屏最多 ${rpDisp.barPostSide || 2} 条同屏`,
     // 2026-12-07 由三固定位合成一位、并加入随机位轮换面：展示规则跟榜单右栏同款（在投的一起竖排，同屏条数后台可配）
     'stars-promo': `↑ 你的作品卡出现在<b>每日之星档案页 /stars 右栏</b>，紧挨运营广告下方竖排展示，<br />在投的卡一起摆出，PC 宽屏最多 ${rpDisp.starsSide || 3} 条同屏；<br />它也是「随机位」的落点面之一，看每日冠军日历的人会顺手看到`,
-    'hero': '↑ 作品卡出现在<b>首页首屏右列</b>那叠轮播里，<br />和高光榜优秀作品、企业认证作品一起等概率轮展，<br />20 秒换一张，手机上这一块不显示',
+    'hero': '↑ 作品卡出现在<b>首页首屏右列</b>那叠轮播里，<br />和高光榜前20作品、企业认证作品一起等概率轮展，<br />20 秒换一张，手机上这一块不显示',
     'footer-badge': '↑ 你的作品卡出现在<b>页脚友链区</b>，带「作者自荐」眉标，和新趣集 / CakeGrowth 徽章并排，<br />全站每个页面拉到底都能看到；多位投放每次随机展示一条',
     // 2026-12-09 站头横幅位：和后台公告共用同一条，有人投就显示作品卡，没投放时显示站内公告。
     'top-banner': '↑ 你的作品出现在<b>页面最顶端那条全站通栏</b>（登录/游客都可见），带「作者自荐」眉标，<br />和站内公告共用同一条；顶部只有一条，多人同投每次进页面随机展示一条，<br />没人投时这里显示站内公告'
@@ -29852,7 +29943,7 @@ async function openStats(mode) {
         近 7 天 <b>${uv7}</b> 位访客，点「打开网站 / 下载」<b>${act7}</b> 次（<b>${pct(act7)}%</b>）；
         其中经服务端确认真的跳出 <b>${out7}</b> 次（<b>${pct(out7)}%</b>）。
       </div>` : ''}
-      <p class="ss-note">「点开」是按钮点击次数（含点了没跳出去的），「跳出」是服务端跳转网关亲眼记到的次数，两本账分开看；外链推广带来的来访另见「分享 / 外宣」那一栏。</p>
+      <p class="ss-note">「访问 / 下载」统计按钮点击次数，「跳转外链」统计经服务端确认的实际跳出次数；两者都不是去重人数。外链推广带来的来访另见「分享 / 外宣」那一栏。</p>
     </div>`;
   })();
 
@@ -30260,8 +30351,8 @@ function wdSrcConvHtml(uv7, act7, out7) {
   if (!uv7) return '';
   const pct = n => (n / uv7 * 100).toFixed(1);
   return `<div class="ss-conv">
-        近 7 天 <b>${uv7}</b> 位访客，点「打开网站 / 下载」<b>${act7}</b> 次（<b>${pct(act7)}%</b>）；
-        其中经服务端确认真的跳出 <b>${out7}</b> 次（<b>${pct(out7)}%</b>）。
+        近 7 天共有 <b>${uv7}</b> 位访客；点击「访问 / 下载」<b>${act7}</b> 次（<b>${pct(act7)}%</b>），
+        经服务端确认跳转外链 <b>${out7}</b> 次（<b>${pct(out7)}%</b>）。
       </div>`;
 }
 // 单件作品的来源块：entry 为 null 是「还在拉」，entry.failed 是「没拉到」——
@@ -30276,7 +30367,7 @@ function wdSoloSrcHtml(w, entry) {
   return `${head}
       ${wdSrcRowsHtml(entry.sources) || '<div class="ss-empty">近 7 天还没有可归类的浏览记录</div>'}
       ${wdSrcConvHtml(uv7, Number(entry.actVisit7) || 0, Number(entry.out7) || 0)}
-      <p class="ss-note">「点开」是按钮点击次数（含点了没跳出去的），「跳出」是服务端跳转网关亲眼记到的次数，两本账分开看；外链推广带来的来访另见「分享 / 外宣」那一栏。</p>`;
+      <p class="ss-note">「访问 / 下载」统计按钮点击次数，「跳转外链」统计经服务端确认的实际跳出次数；两者都不是去重人数。外链推广带来的来访另见「分享 / 外宣」那一栏。</p>`;
 }
 
 // 单件作品的来源统计（懒加载）：只换 #wdSoloSrc 那一块，不惊动整页。
@@ -30393,21 +30484,26 @@ async function renderWorksDataPage() {
     `<button type="button" class="stats-range-btn${d === statsChartDays ? ' is-on' : ''}" data-days="${d}"${d === statsChartDays ? ' aria-current="true"' : ''}>${label}</button>`
   ).join('');
 
-  // 体验维度：浏览是「多少人看到」，访问/下载/扫码是「多少人真的去用了」。
+  // 体验维度固定露出「访问 / 下载 / 跳转官网」，0 也保留——作者要能一眼分清
+  // 「有人看过」与「有人真的去访问、下载、跳出」，而不是猜空着是不是没统计。
+  // 这些是动作次数，不是去重人数；官网跳转只认 out.kinds 里的 site，仓库/作品链接仍留在下方明细。
+  const siteOutCount = w => ((w.out && w.out.kinds) || []).reduce((n, x) => n + (x.k === 'site' ? (Number(x.n) || 0) : 0), 0);
   const actionLine = w => {
     const a = w.actions || {};
-    const parts = [];
-    if (a.visit) parts.push(`访问 ${a.visit}`);
-    if (a.download) parts.push(`下载 ${a.download}`);
-    if (a.scan) parts.push(`扫码人数 ${a.scan}`);
-    if (a.scan_intent) parts.push(`小程序码查看 ${a.scan_intent}`);
-    return parts.length ? ' · ' + parts.join(' · ') : '';
+    const parts = [
+      `访问 <b>${Number(a.visit) || 0}</b> 次`,
+      `下载 <b>${Number(a.download) || 0}</b> 次`,
+      `跳转官网 <b>${siteOutCount(w)}</b> 次`
+    ];
+    if (a.scan) parts.push(`扫码打开 <b>${Number(a.scan) || 0}</b> 次`);
+    if (a.scan_intent) parts.push(`查看小程序码 <b>${Number(a.scan_intent) || 0}</b> 次`);
+    return '<span class="sw-metric">' + parts.join('</span><span class="sw-metric">') + '</span>';
   };
 
-  // 入口构成：把 byType 拆给作者看——「官网 访问 3 · App Store 扫码 2」比光一个总数有用。
+  // 入口构成：把 byType 拆给作者看——「官网 访问 3 · App Store 扫码打开 2」比光一个总数有用。
   const typeLine = w => {
     const bt = (w.actions && w.actions.byType) || {};
-    const VERB = { visit: '访问', download: '下载', scan: '扫码人数', scan_intent: '查看' };
+    const VERB = { visit: '访问', download: '下载', scan: '扫码打开', scan_intent: '查看' };
     const entries = Object.keys(bt).map(k => {
       const i = k.indexOf(':');
       return i < 0 ? { act: '', t: k, n: bt[k] } : { act: k.slice(0, i), t: k.slice(i + 1), n: bt[k] };
@@ -30418,13 +30514,13 @@ async function renderWorksDataPage() {
     return `<div class="sw-types">入口构成：${parts.join(' · ')}</div>`;
   };
 
-  // 真实跳出（/out 网关口径）：真的跳到了对方网站的次数，和上面的访问/下载按钮点击两本账。
+  // 真实跳出（/out 网关口径）：经服务端确认跳到官网、下载页或源码仓库的次数，与按钮点击分账。
   const OUT_KIND_LABEL = { repo: '源码仓库', site: '官网', link: '作品链接' };
   const outLine = w => {
     const o = w.out || { total: 0, d7: 0, kinds: [] };
     if (!o.total) return '';
     const parts = o.kinds.map(x => `${escapeHtml(OUT_KIND_LABEL[x.k] || x.k)} ${x.n}`);
-    return `<div class="sw-types sw-out" title="点「访问/下载」后真的跳出到对方网站的次数（服务端网关 2026-11-12 起记录）；上面的访问/下载是按钮点击次数，含点了没跳出去的">真实跳转 ${o.total}${o.d7 ? `（近 7 天 ${o.d7}）` : ''}：${parts.join(' · ')}</div>`;
+    return `<div class="sw-types sw-out" title="经服务端确认跳出到官网、下载页或源码仓库的次数；上面的访问/下载只是按钮点击，含点了没跳出去的">跳转外链 ${o.total}${o.d7 ? `（近 7 天 ${o.d7}）` : ''}：${parts.join(' · ')}</div>`;
   };
 
   const rows = scopeWorks.map(w => {
@@ -30441,8 +30537,7 @@ async function renderWorksDataPage() {
       <div class="sw-main">
         <div class="sw-title">${escapeHtml(w.title)}${chip}</div>
         ${reason}
-        <div class="sw-meta">浏览 ${w.views} · 访客 ${w.uv} · <span class="ico">${ic('heart')}</span> ${w.likes} · <span class="ico">${ic('star')}</span> ${w.favs} · <span class="ico">${ic('chat')}</span> ${w.comments}${
-          actionLine(w)} · <span class="ico">${ic('link')}</span> 分享 ${w.shareVisits || 0}${w.watch ? ` · <span class="ico">${ic('bell')}</span> ${w.watch} 人催更` : ''}</div>
+        <div class="sw-meta"><span class="sw-metric">看过 <b>${Number(w.uv) || 0}</b> 人</span><span class="sw-metric">浏览 <b>${Number(w.views) || 0}</b> 次</span>${actionLine(w)}<span class="sw-metric"><span class="ico">${ic('heart')}</span> <b>${Number(w.likes) || 0}</b></span><span class="sw-metric"><span class="ico">${ic('star')}</span> <b>${Number(w.favs) || 0}</b></span><span class="sw-metric"><span class="ico">${ic('chat')}</span> <b>${Number(w.comments) || 0}</b></span><span class="sw-metric"><span class="ico">${ic('link')}</span> 分享 <b>${Number(w.shareVisits) || 0}</b></span>${w.watch ? `<span class="sw-metric"><span class="ico">${ic('bell')}</span> <b>${Number(w.watch) || 0}</b> 人催更</span>` : ''}</div>
         ${typeLine(w)}
         ${outLine(w)}
         <div class="sw-star" data-star-id="${escapeHtml(w.id)}" hidden></div>
@@ -30469,12 +30564,12 @@ async function renderWorksDataPage() {
     selWork
       ? `<span class="ss-item is-solo"><span class="ico">${ic('funnel', 13)}</span> 只看这一件</span>`
       : sumItem('作品', scopeTotals.works),
-    sumItem('累计浏览', scopeTotals.views),
-    sumItem('点开访问', scopeTotals.visit, 'is-act'),
-    sumItem('下载', scopeTotals.download, 'is-act'),
-    sumItem('扫码人数', scopeTotals.scan, 'is-act'),
-    ...(scopeTotals.scanIntent ? [sumItem('小程序码查看', scopeTotals.scanIntent, 'is-act is-intent')] : []),
-    ...(scopeTotals.out ? [sumItem('真实跳转', scopeTotals.out, 'is-act')] : []),
+    sumItem('浏览次数', scopeTotals.views),
+    sumItem('访问次数', scopeTotals.visit, 'is-act'),
+    sumItem('下载次数', scopeTotals.download, 'is-act'),
+    sumItem('扫码打开', scopeTotals.scan, 'is-act'),
+    ...(scopeTotals.scanIntent ? [sumItem('查看小程序码', scopeTotals.scanIntent, 'is-act is-intent')] : []),
+    sumItem('跳转官网', scopeWorks.reduce((n, w) => n + siteOutCount(w), 0), 'is-act'),
     sumItem('近 7 天', scopeTotals.pv7),
     sumItem('点赞', scopeTotals.likes),
     sumItem('收藏', scopeTotals.favs),
@@ -30528,7 +30623,7 @@ async function renderWorksDataPage() {
       <div class="ss-head"><span>近 7 天 · 访客从哪来</span><span class="ss-hint">只算你自己的作品 · 按点开详情时所在页面归类</span></div>
       ${wdSrcRowsHtml(data.sources) || '<div class="ss-empty">近 7 天还没有可归类的浏览记录</div>'}
       ${wdSrcConvHtml(uv7, Number(scopeTotals.actVisit7) || 0, Number(scopeTotals.out7) || 0)}
-      <p class="ss-note">「点开」是按钮点击次数（含点了没跳出去的），「跳出」是服务端跳转网关亲眼记到的次数，两本账分开看；外链推广带来的来访另见「分享 / 外宣」那一栏。</p>
+      <p class="ss-note">「访问 / 下载」统计按钮点击次数，「跳转外链」统计经服务端确认的实际跳出次数；两者都不是去重人数。外链推广带来的来访另见「分享 / 外宣」那一栏。</p>
     </div>`;
     })();
 
@@ -30576,6 +30671,7 @@ async function renderWorksDataPage() {
   body.innerHTML = `
     ${works.length > 1 ? wdPickerHtml(works, worksDataSel) : ''}
     <div class="stats-summary is-line">${summaryLine}</div>
+    <p class="wd-metric-note">看过人数按访客去重；访问、下载、官网跳转是动作次数，同一个人的多次操作会累计。</p>
     ${weekBill}
     <div class="stats-star-bar" id="dataStarBar" hidden>
       <span>开源作品的 GitHub star 按 1:1 换灯火，点一下同步你名下所有开源作品</span>
@@ -34644,6 +34740,8 @@ function setupInstall() {
   // 落笔成画打开提速（2026-11-28）：鼠标悬停/键盘聚焦入口就先把 /paint 和书法字体
   // 拉进浏览器缓存，点开时 iframe 直接命中，首屏也不会先出楷体再跳成马体。
   // 桌面才做：移动端没有 hover，不做无谓的 3MB 下载。真正没预取到也不影响，照常加载。
+  // 2026-12-11 站长下架落笔成画与整站壁纸：入口已删，预取只认 .paint-open——
+  // 别再挂 .decor-btn，那颗按钮现在只剩「外观主题」，指着它预取 3MB 书法字体纯属浪费。
   let paintPrefetched = false;
   const prefetchPaint = () => {
     if (paintPrefetched) return;
@@ -34658,10 +34756,10 @@ function setupInstall() {
     document.head.appendChild(font);
   };
   document.addEventListener('mouseover', e => {
-    if (e.target.closest && e.target.closest('.paint-open, .decor-btn')) prefetchPaint();
+    if (e.target.closest && e.target.closest('.paint-open')) prefetchPaint();
   });
   document.addEventListener('focusin', e => {
-    if (e.target.closest && e.target.closest('.paint-open, .decor-btn')) prefetchPaint();
+    if (e.target.closest && e.target.closest('.paint-open')) prefetchPaint();
   });
   // 装扮菜单（2026-11-28）：落笔成画 + 整站壁纸合成一颗头栏按钮。
   // 菜单项沿用原来的 .paint-open / #siteWallEntry，开纸和挑壁纸的逻辑都不动。
@@ -34785,11 +34883,10 @@ function setupInstall() {
       applyWp(null);
     };
     try {
+      // 2026-12-11 站长下架整站背景（落笔成画墨层 / 账号壁纸），入口一并撤了。
+      // 老访客 localStorage 里可能还压着几百 KB 的 dataURL 墨层，别再在首屏解码铺出来，直接清掉。
       localStorage.removeItem(WP_KEY_OLD);
-      // 账号壁纸优先：选过整站壁纸就把本机残留的墨层清掉，别两次刷新后在底下叠一张
-      const saved = SITE_WALL_KEY ? null : localStorage.getItem(WP_KEY);
-      if (SITE_WALL_KEY) localStorage.removeItem(WP_KEY);
-      if (saved) applyWp(saved);
+      localStorage.removeItem(WP_KEY);
     } catch { /* 存储被禁就当没壁纸 */ }
     if (paintWall) paintWall.onclick = () => {
       if (!paintLoaded || paintWall.disabled) return;   // 纸还没灌进来，没什么可设
@@ -36220,7 +36317,7 @@ function tasksGuestHtml() {
       <div class="task-hero-txt">
         <span class="task-kicker">任务中心</span>
         <b class="task-hero-title">登录后开始做任务，账号任务最多 <em>850</em> 盏灯火等你领</b>
-        <p>把 GitHub、微信绑到账号上、把账号设置好，或者去酒馆发第一条帖子，都能一次性领灯火。按法规要求要做的实名核验也在这里：第一次发布不用管，第二次发布前验证一次手机号即可。邀请朋友来投稿还有一份更大的奖励，愿意带人就带，不带也不影响用。</p>
+        <p>把 GitHub、微信绑到账号上、把账号设置好，或者去酒馆发第一条帖子，都能一次性领灯火。按法规要求要做的实名核验也在这里：发布作品、发私信、发帖前都要验证一次手机号，验过永久有效。邀请朋友来投稿还有一份更大的奖励，愿意带人就带，不带也不影响用。</p>
         <div class="task-guest-actions"><button type="button" class="task-btn" data-task-login>登录 / 注册</button></div>
       </div>
       <span class="task-hero-lamp">${ic('lamp')}</span>
@@ -36232,7 +36329,7 @@ function tasksGuestHtml() {
         ${row('github', '绑定 GitHub', 200, '一键登录；作品填了仓库的，星标奖励能自动同步')}
         ${row('wechat', '绑定微信', 300, '小程序免密登录，手机上看作品、签到都少一步')}
         ${row('chat', '发第一条帖子', 50, '去造梦酒馆说一句话，灯火立刻到账')}
-        ${row('shield', '预留手机号（法规要求）', 300, '按《网络安全法》要求，第二次发布前需核验身份：现在先留号（不发短信、不花钱），通道开放后验证一次即到账')}
+        ${row('shield', '验证手机号（法规要求）', 300, '发布作品、发私信、发帖前需核验身份：验证一次永久有效，通过即到账。号码加密保存，不对外展示')}
       </ul>
     </div>
     ${limitedTaskGuestHtml()}

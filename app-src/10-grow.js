@@ -2364,7 +2364,7 @@ function renderRedeem() {
     'bar-post': `↑ 竖排卡在酒馆帖子详情页右栏，<br />读帖子的人兴趣最集中；PC 宽屏最多 ${rpDisp.barPostSide || 2} 条同屏`,
     // 2026-12-07 由三固定位合成一位、并加入随机位轮换面：展示规则跟榜单右栏同款（在投的一起竖排，同屏条数后台可配）
     'stars-promo': `↑ 你的作品卡出现在<b>每日之星档案页 /stars 右栏</b>，紧挨运营广告下方竖排展示，<br />在投的卡一起摆出，PC 宽屏最多 ${rpDisp.starsSide || 3} 条同屏；<br />它也是「随机位」的落点面之一，看每日冠军日历的人会顺手看到`,
-    'hero': '↑ 作品卡出现在<b>首页首屏右列</b>那叠轮播里，<br />和高光榜优秀作品、企业认证作品一起等概率轮展，<br />20 秒换一张，手机上这一块不显示',
+    'hero': '↑ 作品卡出现在<b>首页首屏右列</b>那叠轮播里，<br />和高光榜前20作品、企业认证作品一起等概率轮展，<br />20 秒换一张，手机上这一块不显示',
     'footer-badge': '↑ 你的作品卡出现在<b>页脚友链区</b>，带「作者自荐」眉标，和新趣集 / CakeGrowth 徽章并排，<br />全站每个页面拉到底都能看到；多位投放每次随机展示一条',
     // 2026-12-09 站头横幅位：和后台公告共用同一条，有人投就显示作品卡，没投放时显示站内公告。
     'top-banner': '↑ 你的作品出现在<b>页面最顶端那条全站通栏</b>（登录/游客都可见），带「作者自荐」眉标，<br />和站内公告共用同一条；顶部只有一条，多人同投每次进页面随机展示一条，<br />没人投时这里显示站内公告'
@@ -4307,7 +4307,7 @@ async function openStats(mode) {
         近 7 天 <b>${uv7}</b> 位访客，点「打开网站 / 下载」<b>${act7}</b> 次（<b>${pct(act7)}%</b>）；
         其中经服务端确认真的跳出 <b>${out7}</b> 次（<b>${pct(out7)}%</b>）。
       </div>` : ''}
-      <p class="ss-note">「点开」是按钮点击次数（含点了没跳出去的），「跳出」是服务端跳转网关亲眼记到的次数，两本账分开看；外链推广带来的来访另见「分享 / 外宣」那一栏。</p>
+      <p class="ss-note">「访问 / 下载」统计按钮点击次数，「跳转外链」统计经服务端确认的实际跳出次数；两者都不是去重人数。外链推广带来的来访另见「分享 / 外宣」那一栏。</p>
     </div>`;
   })();
 
@@ -4715,8 +4715,8 @@ function wdSrcConvHtml(uv7, act7, out7) {
   if (!uv7) return '';
   const pct = n => (n / uv7 * 100).toFixed(1);
   return `<div class="ss-conv">
-        近 7 天 <b>${uv7}</b> 位访客，点「打开网站 / 下载」<b>${act7}</b> 次（<b>${pct(act7)}%</b>）；
-        其中经服务端确认真的跳出 <b>${out7}</b> 次（<b>${pct(out7)}%</b>）。
+        近 7 天共有 <b>${uv7}</b> 位访客；点击「访问 / 下载」<b>${act7}</b> 次（<b>${pct(act7)}%</b>），
+        经服务端确认跳转外链 <b>${out7}</b> 次（<b>${pct(out7)}%</b>）。
       </div>`;
 }
 // 单件作品的来源块：entry 为 null 是「还在拉」，entry.failed 是「没拉到」——
@@ -4731,7 +4731,7 @@ function wdSoloSrcHtml(w, entry) {
   return `${head}
       ${wdSrcRowsHtml(entry.sources) || '<div class="ss-empty">近 7 天还没有可归类的浏览记录</div>'}
       ${wdSrcConvHtml(uv7, Number(entry.actVisit7) || 0, Number(entry.out7) || 0)}
-      <p class="ss-note">「点开」是按钮点击次数（含点了没跳出去的），「跳出」是服务端跳转网关亲眼记到的次数，两本账分开看；外链推广带来的来访另见「分享 / 外宣」那一栏。</p>`;
+      <p class="ss-note">「访问 / 下载」统计按钮点击次数，「跳转外链」统计经服务端确认的实际跳出次数；两者都不是去重人数。外链推广带来的来访另见「分享 / 外宣」那一栏。</p>`;
 }
 
 // 单件作品的来源统计（懒加载）：只换 #wdSoloSrc 那一块，不惊动整页。
@@ -4848,21 +4848,26 @@ async function renderWorksDataPage() {
     `<button type="button" class="stats-range-btn${d === statsChartDays ? ' is-on' : ''}" data-days="${d}"${d === statsChartDays ? ' aria-current="true"' : ''}>${label}</button>`
   ).join('');
 
-  // 体验维度：浏览是「多少人看到」，访问/下载/扫码是「多少人真的去用了」。
+  // 体验维度固定露出「访问 / 下载 / 跳转官网」，0 也保留——作者要能一眼分清
+  // 「有人看过」与「有人真的去访问、下载、跳出」，而不是猜空着是不是没统计。
+  // 这些是动作次数，不是去重人数；官网跳转只认 out.kinds 里的 site，仓库/作品链接仍留在下方明细。
+  const siteOutCount = w => ((w.out && w.out.kinds) || []).reduce((n, x) => n + (x.k === 'site' ? (Number(x.n) || 0) : 0), 0);
   const actionLine = w => {
     const a = w.actions || {};
-    const parts = [];
-    if (a.visit) parts.push(`访问 ${a.visit}`);
-    if (a.download) parts.push(`下载 ${a.download}`);
-    if (a.scan) parts.push(`扫码人数 ${a.scan}`);
-    if (a.scan_intent) parts.push(`小程序码查看 ${a.scan_intent}`);
-    return parts.length ? ' · ' + parts.join(' · ') : '';
+    const parts = [
+      `访问 <b>${Number(a.visit) || 0}</b> 次`,
+      `下载 <b>${Number(a.download) || 0}</b> 次`,
+      `跳转官网 <b>${siteOutCount(w)}</b> 次`
+    ];
+    if (a.scan) parts.push(`扫码打开 <b>${Number(a.scan) || 0}</b> 次`);
+    if (a.scan_intent) parts.push(`查看小程序码 <b>${Number(a.scan_intent) || 0}</b> 次`);
+    return '<span class="sw-metric">' + parts.join('</span><span class="sw-metric">') + '</span>';
   };
 
-  // 入口构成：把 byType 拆给作者看——「官网 访问 3 · App Store 扫码 2」比光一个总数有用。
+  // 入口构成：把 byType 拆给作者看——「官网 访问 3 · App Store 扫码打开 2」比光一个总数有用。
   const typeLine = w => {
     const bt = (w.actions && w.actions.byType) || {};
-    const VERB = { visit: '访问', download: '下载', scan: '扫码人数', scan_intent: '查看' };
+    const VERB = { visit: '访问', download: '下载', scan: '扫码打开', scan_intent: '查看' };
     const entries = Object.keys(bt).map(k => {
       const i = k.indexOf(':');
       return i < 0 ? { act: '', t: k, n: bt[k] } : { act: k.slice(0, i), t: k.slice(i + 1), n: bt[k] };
@@ -4873,13 +4878,13 @@ async function renderWorksDataPage() {
     return `<div class="sw-types">入口构成：${parts.join(' · ')}</div>`;
   };
 
-  // 真实跳出（/out 网关口径）：真的跳到了对方网站的次数，和上面的访问/下载按钮点击两本账。
+  // 真实跳出（/out 网关口径）：经服务端确认跳到官网、下载页或源码仓库的次数，与按钮点击分账。
   const OUT_KIND_LABEL = { repo: '源码仓库', site: '官网', link: '作品链接' };
   const outLine = w => {
     const o = w.out || { total: 0, d7: 0, kinds: [] };
     if (!o.total) return '';
     const parts = o.kinds.map(x => `${escapeHtml(OUT_KIND_LABEL[x.k] || x.k)} ${x.n}`);
-    return `<div class="sw-types sw-out" title="点「访问/下载」后真的跳出到对方网站的次数（服务端网关 2026-11-12 起记录）；上面的访问/下载是按钮点击次数，含点了没跳出去的">真实跳转 ${o.total}${o.d7 ? `（近 7 天 ${o.d7}）` : ''}：${parts.join(' · ')}</div>`;
+    return `<div class="sw-types sw-out" title="经服务端确认跳出到官网、下载页或源码仓库的次数；上面的访问/下载只是按钮点击，含点了没跳出去的">跳转外链 ${o.total}${o.d7 ? `（近 7 天 ${o.d7}）` : ''}：${parts.join(' · ')}</div>`;
   };
 
   const rows = scopeWorks.map(w => {
@@ -4896,8 +4901,7 @@ async function renderWorksDataPage() {
       <div class="sw-main">
         <div class="sw-title">${escapeHtml(w.title)}${chip}</div>
         ${reason}
-        <div class="sw-meta">浏览 ${w.views} · 访客 ${w.uv} · <span class="ico">${ic('heart')}</span> ${w.likes} · <span class="ico">${ic('star')}</span> ${w.favs} · <span class="ico">${ic('chat')}</span> ${w.comments}${
-          actionLine(w)} · <span class="ico">${ic('link')}</span> 分享 ${w.shareVisits || 0}${w.watch ? ` · <span class="ico">${ic('bell')}</span> ${w.watch} 人催更` : ''}</div>
+        <div class="sw-meta"><span class="sw-metric">看过 <b>${Number(w.uv) || 0}</b> 人</span><span class="sw-metric">浏览 <b>${Number(w.views) || 0}</b> 次</span>${actionLine(w)}<span class="sw-metric"><span class="ico">${ic('heart')}</span> <b>${Number(w.likes) || 0}</b></span><span class="sw-metric"><span class="ico">${ic('star')}</span> <b>${Number(w.favs) || 0}</b></span><span class="sw-metric"><span class="ico">${ic('chat')}</span> <b>${Number(w.comments) || 0}</b></span><span class="sw-metric"><span class="ico">${ic('link')}</span> 分享 <b>${Number(w.shareVisits) || 0}</b></span>${w.watch ? `<span class="sw-metric"><span class="ico">${ic('bell')}</span> <b>${Number(w.watch) || 0}</b> 人催更</span>` : ''}</div>
         ${typeLine(w)}
         ${outLine(w)}
         <div class="sw-star" data-star-id="${escapeHtml(w.id)}" hidden></div>
@@ -4924,12 +4928,12 @@ async function renderWorksDataPage() {
     selWork
       ? `<span class="ss-item is-solo"><span class="ico">${ic('funnel', 13)}</span> 只看这一件</span>`
       : sumItem('作品', scopeTotals.works),
-    sumItem('累计浏览', scopeTotals.views),
-    sumItem('点开访问', scopeTotals.visit, 'is-act'),
-    sumItem('下载', scopeTotals.download, 'is-act'),
-    sumItem('扫码人数', scopeTotals.scan, 'is-act'),
-    ...(scopeTotals.scanIntent ? [sumItem('小程序码查看', scopeTotals.scanIntent, 'is-act is-intent')] : []),
-    ...(scopeTotals.out ? [sumItem('真实跳转', scopeTotals.out, 'is-act')] : []),
+    sumItem('浏览次数', scopeTotals.views),
+    sumItem('访问次数', scopeTotals.visit, 'is-act'),
+    sumItem('下载次数', scopeTotals.download, 'is-act'),
+    sumItem('扫码打开', scopeTotals.scan, 'is-act'),
+    ...(scopeTotals.scanIntent ? [sumItem('查看小程序码', scopeTotals.scanIntent, 'is-act is-intent')] : []),
+    sumItem('跳转官网', scopeWorks.reduce((n, w) => n + siteOutCount(w), 0), 'is-act'),
     sumItem('近 7 天', scopeTotals.pv7),
     sumItem('点赞', scopeTotals.likes),
     sumItem('收藏', scopeTotals.favs),
@@ -4983,7 +4987,7 @@ async function renderWorksDataPage() {
       <div class="ss-head"><span>近 7 天 · 访客从哪来</span><span class="ss-hint">只算你自己的作品 · 按点开详情时所在页面归类</span></div>
       ${wdSrcRowsHtml(data.sources) || '<div class="ss-empty">近 7 天还没有可归类的浏览记录</div>'}
       ${wdSrcConvHtml(uv7, Number(scopeTotals.actVisit7) || 0, Number(scopeTotals.out7) || 0)}
-      <p class="ss-note">「点开」是按钮点击次数（含点了没跳出去的），「跳出」是服务端跳转网关亲眼记到的次数，两本账分开看；外链推广带来的来访另见「分享 / 外宣」那一栏。</p>
+      <p class="ss-note">「访问 / 下载」统计按钮点击次数，「跳转外链」统计经服务端确认的实际跳出次数；两者都不是去重人数。外链推广带来的来访另见「分享 / 外宣」那一栏。</p>
     </div>`;
     })();
 
@@ -5031,6 +5035,7 @@ async function renderWorksDataPage() {
   body.innerHTML = `
     ${works.length > 1 ? wdPickerHtml(works, worksDataSel) : ''}
     <div class="stats-summary is-line">${summaryLine}</div>
+    <p class="wd-metric-note">看过人数按访客去重；访问、下载、官网跳转是动作次数，同一个人的多次操作会累计。</p>
     ${weekBill}
     <div class="stats-star-bar" id="dataStarBar" hidden>
       <span>开源作品的 GitHub star 按 1:1 换灯火，点一下同步你名下所有开源作品</span>
