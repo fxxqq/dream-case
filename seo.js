@@ -344,11 +344,18 @@ function cardHtml(w, suffix = '') {
 </a>`;
 }
 
-// 站内 AdSense 横幅位（2026-12-10）：/c /t 聚合列表页与 /w 详情页复用首页同一组广告单元。
-// 这两类页都引 /style.css，容器 .adsense-unit 与 728/320 响应式规则由 style.css 提供（2026-12-10 加了通用规则）；
+// 站内 AdSense 横幅位（2026-12-10 加，2026-12-12 列表页改自适应）：/c /t 聚合列表页与 /w 详情页复用同一组容器。
+// adsListBar 按 Google 建议改为 data-ad-format="auto" 自适应单元；adsWorkBar 仍用 728/320 固定尺寸二选一。
+// 两类页都引 /style.css，容器 .adsense-unit（含 .adsense-auto-unit）与默认收起规则由 style.css 提供；
 // head 的 AdSense 加载器列表页自带、详情页随 SPA 壳带入，这里只出 ins 槽位 + 入队。
 const AD_CLIENT = 'ca-pub-5526491839331555';
-function adBannerHtml(id) {
+function adBannerHtml(id, auto = false) {
+  if (auto) {
+    return `<div class="adsense-unit adsense-auto-unit" id="${id}">
+  <ins class="adsbygoogle adsense-auto" style="display:block" data-ad-client="${AD_CLIENT}" data-ad-slot="3262454437" data-ad-format="auto" data-full-width-responsive="true"></ins>
+  <script>(adsbygoogle = window.adsbygoogle || []).push({});</script>
+</div>`;
+  }
   return `<div class="adsense-unit" id="${id}">
   <ins class="adsbygoogle adsense-728" style="width:728px;height:90px" data-ad-client="${AD_CLIENT}" data-ad-slot="3262454437"></ins>
   <ins class="adsbygoogle adsense-320" style="width:320px;height:100px" data-ad-client="${AD_CLIENT}" data-ad-slot="9301249177"></ins>
@@ -792,7 +799,7 @@ function listPage(base, { title, description, h1, activeName, kind = 'c', subtit
       <span>按形态浏览：</span>
       ${types.map(t => `<a href="/t/${encodeURIComponent(t)}">${svgIco(TYPE_SVG[t] || 'other')} ${esc(t)}</a>`).join('')}
     </div>
-    ${adBannerHtml('adsListBar')}
+    ${adBannerHtml('adsListBar', true)}
   </main>
   <footer class="site-footer">
     <div class="container footer-inner">

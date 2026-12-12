@@ -10604,13 +10604,11 @@ button.install-mini b { display: block; margin-top: 2px; color: var(--primary); 
   #adsHomeTop ins.adsbygoogle { margin-left: 0; margin-right: 0; }
 }
 
-/* 页脚上方通栏：≥768px 出 728×90，窄屏换 320×100 */
-#adsFooterBar .adsense-320 { display: inline-block; }
-#adsFooterBar .adsense-728 { display: none; }
-@media (min-width: 768px) {
-  #adsFooterBar .adsense-320 { display: none; }
-  #adsFooterBar .adsense-728 { display: inline-block; }
-}
+/* 页脚上方通栏（2026-12-12 起自适应）：由 ins 的 data-ad-format="auto" + data-full-width-responsive
+   按容器宽度出图，不再用 728×90 / 320×100 两个固定尺寸 ins 切换。
+   仍由 .adsense-unit:not(.has-ad) 默认收起、拿到创意再展开（见文件末尾补丁）。 */
+.adsense-auto-unit { width: 100%; }
+.adsense-unit ins.adsense-auto { display: block; width: 100%; margin: 22px 0; }
 
 /* 首页底部方形：常规出 336×280，≤380px 小屏换 320×100（336 在 360px 屏会横向溢出） */
 #adsHomeSquare .adsense-320 { display: none; }
