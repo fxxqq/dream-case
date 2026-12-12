@@ -705,6 +705,13 @@ html.dm-quiet .rv { opacity: 1 !important; translate: none !important; transitio
   box-shadow: 0 14px 36px rgba(35, 38, 68, .16);
   padding: 6px;
 }
+/* 2026-12-12：Mac 系统滚动条默认「滚动时才显」，周期下拉条目超过 max-height，
+   不滚动时看着像下面没内容了。这里给下拉面板一根常驻细滚动条，明确提示还能往下翻。 */
+.dd-panel { scrollbar-width: thin; scrollbar-color: var(--tk74) var(--tk94); }
+.dd-panel::-webkit-scrollbar { width: 8px; height: 8px; }
+.dd-panel::-webkit-scrollbar-track { background: var(--tk94); border-radius: 999px; }
+.dd-panel::-webkit-scrollbar-thumb { background: var(--tk74); border-radius: 999px; }
+.dd-panel::-webkit-scrollbar-thumb:hover { background: var(--tk58); }
 .dd-filter.open .dd-panel { display: block; }
 .dd-opt {
   display: flex; align-items: center; gap: 6px; width: 100%;
