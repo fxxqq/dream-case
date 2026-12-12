@@ -2063,22 +2063,24 @@
         <div class="empty-icon"><i class="ico" data-ico="folder"></i></div>
         <p>这份合集还没有可展示的作品</p>
       </div>
-      <!-- 谷歌广告位（2026-12-10）：合集/列表页内容底部横幅，视图可见时由页尾脚本 push -->
-      <div class="adsense-unit view-ad" id="adsListBar">
-        <ins class="adsense-728" style="width:728px;height:90px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="3262454437"></ins>
-        <ins class="adsense-320" style="width:320px;height:100px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="9301249177"></ins>
+      <!-- 谷歌广告位（2026-12-10 加，2026-12-12 改自适应）：合集/列表页内容底部通栏，
+           视图可见时由页尾脚本 push；按 Google 优化建议从 728×90/320×100 固定尺寸换成 auto 自适应单元 -->
+      <div class="adsense-unit view-ad adsense-auto-unit" id="adsListBar">
+        <ins class="adsense-auto" style="display:block"
+             data-ad-client="ca-pub-5526491839331555" data-ad-slot="3262454437"
+             data-ad-format="auto" data-full-width-responsive="true"></ins>
       </div>
     </section>
   </main>
 
   <div class="container">
-    <!-- AdSense 固定单元：页脚上方通栏 728×90（slot 3262454437，≥768px 显示，全站各视图都经过这里），
-         窄屏换 320×100 替身（slot 9301249177）。排在自家 footer 广告位之前 -->
-    <div class="adsense-unit" id="adsFooterBar">
-      <ins class="adsense-728" style="width:728px;height:90px"
-           data-ad-client="ca-pub-5526491839331555" data-ad-slot="3262454437"></ins>
-      <ins class="adsense-320" style="width:320px;height:100px"
-           data-ad-client="ca-pub-5526491839331555" data-ad-slot="9301249177"></ins>
+    <!-- AdSense 自适应通栏（2026-12-12）：页脚上方，slot 3262454437，data-ad-format="auto"。
+         原先是 728×90 + 320×100 固定尺寸二选一，按 Google 优化建议改为自适应单元。
+         排在自家 footer 广告位之前，仍由页尾可见性脚本统一 push -->
+    <div class="adsense-unit adsense-auto-unit" id="adsFooterBar">
+      <ins class="adsense-auto" style="display:block"
+           data-ad-client="ca-pub-5526491839331555" data-ad-slot="3262454437"
+           data-ad-format="auto" data-full-width-responsive="true"></ins>
     </div>
     <div class="ad-slot ad-slot-footer" data-ad-slot="footer"></div>
   </div>

@@ -17574,8 +17574,8 @@ const ADSENSE_UNITS = {
   adsAffSquare: { label: '推广联盟 · 右栏方图', size: '300×250', page: '/affiliate' },
   adsAffHalf: { label: '推广联盟 · 右栏半页', size: '300×600', page: '/affiliate' },
   adsWorksDataBar: { label: '作品数据 · 底部通栏', size: '728×90', page: '/works-data' },
-  adsListBar: { label: '列表/分类页 · 底部通栏', size: '728×90', page: '/list' },
-  adsFooterBar: { label: '全站页脚通栏', size: '728×90', page: '*' },
+  adsListBar: { label: '列表/分类页 · 底部通栏', size: '自适应', page: '/list' },
+  adsFooterBar: { label: '全站页脚通栏', size: '自适应', page: '*' },
   adsStandalone: { label: '独立内容页 · 底部通栏', size: '728×90', page: 'standalone' }
 };
 const ADSENSE_PAGE_LABEL = {
