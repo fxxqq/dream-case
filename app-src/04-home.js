@@ -2139,6 +2139,8 @@ async function loadSiteStats(force) {
     // 2026-12-11 二改：四格统一千分位（访客 8,449 / 浏览 14,138），访客那格不再单独 toLocaleString。
     put('hsVisitors', d.visitors);
     put('hsViews', d.views);
+    // 2026-12-13：第五格「次跳转外链」——后端已把 11-12 之前的盲区补记进去，前端只负责显示
+    if (Number(d.outClicks) > 0) put('hsOutClicks', d.outClicks);
     // 2026-12-08：排队预告是「未来态」，跟前面四格累计数不是一个意思，单独收在行尾胶囊里。
     // 0 件或老接口没下发这个字段时整条收起，别显示「0 件排队」这种反而在报空档的文案。
     const queued = Number(d.queued7d) || 0;

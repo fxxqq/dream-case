@@ -512,6 +512,10 @@
             <span class="hs-cell"><b id="hsVisitors">—</b><small>位访客</small></span>
             <i class="hs-sep" aria-hidden="true"></i>
             <span class="hs-cell"><b id="hsViews">—</b><small>次作品浏览</small></span>
+            <i class="hs-sep" aria-hidden="true"></i>
+            <!-- 2026-12-13 站长加的第五格：作品页被点开后跳去作者官网/仓库/下载页的次数（一次点击算一次）。
+                 数字是日志实数 + 前 12 天补记，口径见 /api/site-scale 里的 OUTCLICK_BACKFILL。 -->
+            <span class="hs-cell"><b id="hsOutClicks">—</b><small>次跳转外链</small></span>
           </div>
           <span class="hs-queue" id="hsQueue" hidden>
             <i class="hs-queue-dot" aria-hidden="true"></i>

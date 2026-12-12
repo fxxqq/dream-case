@@ -19105,6 +19105,16 @@ body.on-work #detailModal .dc-identity .detail-stats {
   .cr-period { order: 3; }
 }
 
+/* 2026-12-13：数据条加第五格「次跳转外链」后，320~360px 的老机型（iPhone SE / 小屏安卓）
+   单行放不下（四格 225px → 五格 290px，超过 320 屏的 265 可用宽）。
+   只在 ≤360 这一档再收内边距和字号，390 及以上不受影响，也不换行——换行会把 hero 推高一截。 */
+@media (max-width: 360px) {
+  .hero-stats { padding: 7px 8px; }
+  .hs-cell { min-width: 0; padding: 0 4px; }
+  .hs-cell b { font-size: 14px; }
+  .hs-cell small { font-size: 9.5px; }
+}
+
 /* ---------- 定时发布提示（2026-12-08）----------
    详情页右栏顶部：只对作者本人、未到点的定时作品显示；与作者管理条同列，
    按钮沿用 .owner-btn，主操作（立即发布）用实心紫，两颗等宽并排。 */

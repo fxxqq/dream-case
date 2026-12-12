@@ -29432,7 +29432,13 @@ app.get('/api/site-scale', (req, res) => {
   // 浏览用 views（作品被有效打开次数累计）；访客用 visitStats().totalUv（累计去重访客，与页脚同源同口径）。
   // likes / favs 仍保留下发，避免其它潜在调用方断字段，只是数据条不再显示。
   const visitors = visitStats().totalUv || 0;
-  res.json({ works: list.length, creators: creators.size, likes, favs, views, visitors, queued7d, queuePreview });
+  // 2026-12-13 站长要第五格「次跳转外链」：数据条四格都是「建站以来」，这一格也得同口径才对得上。
+  // 但 data/outlink-clicks.log 只有 11-12 起的 32 天（/out 网关是那时才上的，之前外链是直链、点了不记账），
+  // 站 10-31 就上线了，缺 12 天。补记按同期全站 PV 7,727 × 已记期间「每 PV 0.224 次跳转」≈ 1,700 折算而来。
+  // ⚠ 1,700 是估算，只用于这条对外展示；榜单计分、详情页「↗ N 次」仍然只认日志原始行，别把它混进去。
+  const OUTCLICK_BACKFILL = 1700;
+  const outClicks = loadOutClicks().length + OUTCLICK_BACKFILL;
+  res.json({ works: list.length, creators: creators.size, likes, favs, views, visitors, outClicks, queued7d, queuePreview });
 });
 
 // 「此刻站里」实时活动流（2026-12-08）：把最近发生的事聚成一条时间线，给首页右栏一点活人味。
