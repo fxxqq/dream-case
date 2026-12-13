@@ -4174,7 +4174,9 @@ function deviceOf(req, mini) {
   const ua = String((req && req.headers && req.headers['user-agent']) || '');
   if (!ua) return 'unknown';
   if (/MicroMessenger|WeChat/i.test(ua)) return 'wechat';
-  if (/bot|spider|crawl|slurp|headless|preview|lighthouse|chatgpt-user|perplexity-user|oai-searchbot/i.test(ua)) return 'bot';
+  // 2026-12-13 补 Meta 抓取器：meta-externalagent / facebookexternalhit 不带 bot 字样，
+  // 之前只靠「UA 里没有 Mozilla」误打误撞挡住，遇到伪浏览器的 UA 就会漏进作品浏览和站点统计。
+  if (/bot|spider|crawl|slurp|headless|preview|lighthouse|chatgpt-user|perplexity-user|oai-searchbot|externalagent|facebookexternalhit/i.test(ua)) return 'bot';
   if (/iPad|Tablet|PlayBook|Silk/i.test(ua)) return 'tablet';
   if (/Mobile|Android|iPhone|iPod|HarmonyOS|MIUI/i.test(ua)) return 'mobile';
   return 'desktop';
@@ -4893,6 +4895,10 @@ function trackWorkVisit(req, workId, opts) {
   // 小程序 wx.request 的 UA 带 MicroMessenger，正常通过
   const ua = String(req.headers['user-agent'] || '');
   if (!/Mozilla|Chrome|Safari|Firefox|Edg|MicroMessenger/i.test(ua)) return;
+  // 2026-12-13：跟站点 PV 走同一道 bot 闸。爬虫 UA 大多带 Mozilla/Chrome，
+  // 光靠上面的「UA 形态」挡不住；作品浏览数和作品 UV 是作者看板口径，不能混机器流量。
+  // deviceOf 先认 MicroMessenger，小程序照常不误伤。
+  if (deviceOf(req, false) === 'bot') return;
   const ipHash = ipKeyOf(req);
   // 小程序按 deviceId 限频（NAT 后同一 IP 可能是几百人，按 IP 限会把正常访问也挡掉）
   const rateKey = mini && o.deviceId ? 'd:' + o.deviceId : ipHash;
@@ -5470,6 +5476,7 @@ function trackWorkAction(req, workId, action, type) {
   if (user && w.userId && w.userId === user.id) return;
   const ua = String(req.headers['user-agent'] || '');
   if (!/Mozilla|Chrome|Safari|Firefox|Edg|MicroMessenger/i.test(ua)) return;
+  if (deviceOf(req, false) === 'bot') return;   // 2026-12-13：访问/下载按钮的计数同样不收机器流量
   const ipHash = ipKeyOf(req);
   if (!rateLimit('wa:' + workId + ':' + action + ':' + ipHash, WORK_ACTION_PER_IP_HOUR, 3600000)) return;
   bumpWorkAction(workId, action, type);
