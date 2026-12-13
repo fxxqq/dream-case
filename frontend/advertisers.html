@@ -7,7 +7,18 @@
 <title>投放过的产品 · 造梦橱窗</title>
 <meta name="description" content="造梦橱窗投放名录：看看哪些企业和个人在这里投放过产品，以及他们出现过的位置。" />
 <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-<script defer src="https://v5pc.com/tongji/script.js" data-website-id="c6bedb7a-6b8c-4e0b-b2b2-1c68ca7b78c7"></script>
+<!-- 2026-12-13：只给真人加载；bot/headless UA 或 navigator.webdriver 为真时跳过 -->
+<script>
+(function () {
+  try {
+    if (navigator.webdriver || /bot|spider|crawl|slurp|headless|preview|lighthouse|chatgpt-user|perplexity-user|oai-searchbot|externalagent|facebookexternalhit/i.test(navigator.userAgent || '')) return;
+    var s = document.createElement('script');
+    s.src = 'https://v5pc.com/tongji/script.js';
+    s.setAttribute('data-website-id', 'c6bedb7a-6b8c-4e0b-b2b2-1c68ca7b78c7');
+    document.head.appendChild(s);
+  } catch (e) { /* 统计失败不影响页面 */ }
+})();
+</script>
 <!--
   投放过的产品名录（2026-12-03 站长要求做独立页）：从投放页名录和页脚徽章行都能进来。
   - 独立静态页，不接 app.js / SPA 路由、不进 sitemap；站头由服务端从 site-shell.html 注入。

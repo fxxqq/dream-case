@@ -117,7 +117,19 @@
        SPA 路由切换由脚本自己拦截 history，不用手动 track。preconnect 提前把 DNS + TLS 握手做掉。
        录制脚本 recorder.js 不放这里，挪到 body 末尾等首屏之后按需注入（见文件底部）。 -->
   <link rel="preconnect" href="https://v5pc.com" crossorigin />
-  <script defer src="https://v5pc.com/tongji/script.js" data-website-id="c6bedb7a-6b8c-4e0b-b2b2-1c68ca7b78c7"></script>
+  <!-- 2026-12-13：只给真人加载。UA 像 bot/headless 或 navigator.webdriver 为真时跳过，
+       免得无头浏览器和抓取器把 Umami 的 PV/UV 抬高；recorder.js 依赖 window.umami，会一起不加载。 -->
+  <script>
+  (function () {
+    try {
+      if (navigator.webdriver || /bot|spider|crawl|slurp|headless|preview|lighthouse|chatgpt-user|perplexity-user|oai-searchbot|externalagent|facebookexternalhit/i.test(navigator.userAgent || '')) return;
+      var s = document.createElement('script');
+      s.src = 'https://v5pc.com/tongji/script.js';
+      s.setAttribute('data-website-id', 'c6bedb7a-6b8c-4e0b-b2b2-1c68ca7b78c7');
+      document.head.appendChild(s);
+    } catch (e) { /* 统计失败不影响页面 */ }
+  })();
+  </script>
   <!-- 谷歌广告 AdSense（2026-11-27 接入，2026-12-02 改按访问批次加载，2026-12-03 全量延后）：
        12-03 起所有人统一延到首次交互 / requestIdleCallback（3 秒兜底）再插脚本。
        原因：实测脚本约 224KB，首访立即加载会把首屏关键路径让给 google 域名
@@ -5731,10 +5743,16 @@
        由 Umami 后台配置，这里不重复抽样（重复会把实际采样率乘小）。 -->
   <script>
   (function () {
+    var tries = 0;
     function inject() {
       if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return;
       if (document.visibilityState === 'hidden') return;
-      if (!window.umami || typeof window.umami.getSession !== 'function') return;
+      // Umami 2026-12-13 起是 bot 闸后动态插入的异步脚本，空闲回调时可能还没加载好，
+      // 短暂重试几次；bot 被跳过时 window.umami 永远不会有，重试完就放弃，不拉 recorder。
+      if (!window.umami || typeof window.umami.getSession !== 'function') {
+        if (++tries < 4) setTimeout(inject, 500);
+        return;
+      }
       var websiteId = 'c6bedb7a-6b8c-4e0b-b2b2-1c68ca7b78c7';
       // 动态插入的 script，currentScript 不一定靠谱，给 recorder 一份等价配置兜底
       window.umamiConfig = Object.assign({}, window.umamiConfig, {

@@ -7,7 +7,18 @@
 <title>开发者优惠专区 · 造梦橱窗</title>
 <meta name="description" content="造梦橱窗的推广合作专区：建站、写代码、推产品常用的工具和服务，通过合作链接下单，价格不变，站里获得一点佣金支持运营。" />
 <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-<script defer src="https://v5pc.com/tongji/script.js" data-website-id="c6bedb7a-6b8c-4e0b-b2b2-1c68ca7b78c7"></script>
+<!-- 2026-12-13：只给真人加载；bot/headless UA 或 navigator.webdriver 为真时跳过 -->
+<script>
+(function () {
+  try {
+    if (navigator.webdriver || /bot|spider|crawl|slurp|headless|preview|lighthouse|chatgpt-user|perplexity-user|oai-searchbot|externalagent|facebookexternalhit/i.test(navigator.userAgent || '')) return;
+    var s = document.createElement('script');
+    s.src = 'https://v5pc.com/tongji/script.js';
+    s.setAttribute('data-website-id', 'c6bedb7a-6b8c-4e0b-b2b2-1c68ca7b78c7');
+    document.head.appendChild(s);
+  } catch (e) { /* 统计失败不影响页面 */ }
+})();
+</script>
 <!--
   返利专区（2026-12-10 站长要「能赚钱的改进」后选的落地项）：
   - 只放 4 条「带真实返佣参数、现在就能产生现金」的合作（CakeGrowth / 阿里云云大使 / 腾讯云云服务器 CPS / 腾讯云 WorkBuddy CPS）。

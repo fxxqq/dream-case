@@ -8,7 +8,18 @@
 <link rel="icon" href="/favicon.svg" />
 <!-- 自建 Umami 基础统计（2026-11-28）；独立页不加载 recorder，回放/热图只在主应用壳采集 -->
 <link rel="preconnect" href="https://v5pc.com" crossorigin />
-<script defer src="https://v5pc.com/tongji/script.js" data-website-id="c6bedb7a-6b8c-4e0b-b2b2-1c68ca7b78c7"></script>
+<!-- 2026-12-13：只给真人加载；bot/headless UA 或 navigator.webdriver 为真时跳过 -->
+<script>
+(function () {
+  try {
+    if (navigator.webdriver || /bot|spider|crawl|slurp|headless|preview|lighthouse|chatgpt-user|perplexity-user|oai-searchbot|externalagent|facebookexternalhit/i.test(navigator.userAgent || '')) return;
+    var s = document.createElement('script');
+    s.src = 'https://v5pc.com/tongji/script.js';
+    s.setAttribute('data-website-id', 'c6bedb7a-6b8c-4e0b-b2b2-1c68ca7b78c7');
+    document.head.appendChild(s);
+  } catch (e) { /* 统计失败不影响页面 */ }
+})();
+</script>
 <!--
   换形象页（/mascots）
   - 独立文件：不接入 app.js / SPA 路由，服务端 app.get('/mascots') 直接回本文件。
