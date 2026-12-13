@@ -1463,6 +1463,9 @@ body.on-work #detailModal .detail-aside > .detail-author-card { padding: 18px; o
 /* 文字别贴边：统计格和关注按钮各多留一档 */
 body.on-work #detailModal .detail-aside > .detail-author-card .dac-stats { margin-top: 14px; padding: 12px 0; }
 body.on-work #detailModal .detail-aside > .detail-author-card .detail-follow.dac-follow { margin-top: 14px; }
+/* 2026-12-13 私信挪进卡片后，整页态两颗按钮要一起留同样的上边距，避免一高一低 */
+body.on-work #detailModal .detail-aside > .detail-author-card .dac-acts .detail-follow.dac-follow,
+body.on-work #detailModal .detail-aside > .detail-author-card .dac-acts .detail-dm.dac-dm { margin-top: 14px; }
 /* 作者主页已有名片卡（点名字/头像进主页），操作区那颗小按钮在整页态就不重复了 */
 body.on-work #detailModal #detailAuHome { display: none !important; }
 body.on-work #detailModal .detail-aside > .detail-links:not(:empty) {
@@ -11989,7 +11992,10 @@ body.on-work #detailModal .detail-aside > .detail-safety {
 }
 /* 11-18 恢复角标：自荐位伪装成正常作品后，封面左上角原本是「形态」胶囊；
    推荐角标要占这个位，形态胶囊下移让位（同榜单名次角标的做法）。 */
-.card[data-native-promo="1"] .type-badge { top: 38px; }
+/* 12-13 修：只有真正渲染了 promo-flag 的投放卡才让形态胶囊下移 38px 给角标腾位；
+   随便逛逛的坑位卡按「悄咪咪」口径不挂角标（noFlag），封面顶部根本没人占位，
+   形态标签却仍被下移，跟旁边普通卡的标签差 28px、看着像没对齐（站长反馈收竿 vs 拼豆图纸生成器）。 */
+.card[data-native-promo="1"]:has(.promo-flag) .type-badge { top: 38px; }
 /* 只有作者灯火兑换的「推荐」用暖紫；后台投单（source=admin）标「广告」，用中性灰区分 */
 .promo-flag.is-ad { color: #6b7091; border-color: #dfe2ea; }
 /* 列表视图里「推荐/广告」跟在置顶徽标后面，别贴太紧 */
@@ -13781,9 +13787,9 @@ html.dm-quiet *::after {
 /* 逛逛坑位「合作」角标 2026-12-11 撤掉：站长要求坑位卡「悄咪咪」，
    卡面与普通作品完全一致，样式一并删除（别留死规则让后人对不上代码）。 */
 /* 右上角被角标占住时，左上形态胶囊提前收窄：RouteX 那种长胶囊（iOS 记录每一步…）
-   在 5 列窄卡上会顶到角标跟前，留出 68px 给「重温」两个字，别让两截字挤在一起 */
+   在 5 列窄卡上会顶到角标跟前，留出 82px 给「打开过」三个字，别让两截字挤在一起 */
 .card-img-wrap:has(.wander-new) .type-badge,
-.card-img-wrap:has(.wander-re) .type-badge { max-width: calc(100% - 68px); }
+.card-img-wrap:has(.wander-re) .type-badge { max-width: calc(100% - 82px); }
 /* 列表模式（手机默认视图）没有封面图，「新」缩成标题前的行内小方块：
    .row-title 是 flex + gap:8px，flex:0 0 auto 保证窄屏长标题不把它挤扁 */
 .row-new {
@@ -13793,7 +13799,7 @@ html.dm-quiet *::after {
   padding: 3px 6px; border-radius: 5px; letter-spacing: .04em;
   vertical-align: 1px;
 }
-/* 手机列表行的「看过」小 chip（2026-12-12）：和网格版 .wander-re 同一层灰，
+/* 手机列表行的「打开过」小 chip（2026-12-13）：和网格版 .wander-re 同一层灰，
    比「新」的主色实底更退后一档——它是回忆提示，不该抢新作品的风头。 */
 .row-re {
   flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
@@ -14774,6 +14780,20 @@ html.dm-quiet .jar-fly-star { display: none; }
 .detail-follow.dac-follow {
   width: 100%; justify-content: center; margin-top: 12px;
   font-size: 14px; padding: 10px 14px; border-radius: 10px;
+}
+/* 2026-12-13：关注 + 私信作者并排。私信从标题下 headrow 挪到作者卡上（站长要求），
+   两颗平分宽度、同一套大按钮尺寸；原先 .detail-dm 是 headrow 里的小胶囊，这里覆盖成卡片内同款。 */
+.dac-acts { display: flex; gap: 10px; align-items: stretch; }
+.dac-acts > button { flex: 1 1 0; min-width: 0; }
+/* 两颗按钮共用一套尺寸：这里的 .dac-acts 前缀同时盖掉 6856 那行 .seo-author-card
+   给关注按钮加的 13px 小号样式，保证关注 / 私信并排时一样大 */
+.dac-acts .detail-follow.dac-follow,
+.dac-acts .detail-dm.dac-dm {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: auto; margin-top: 12px; font-size: 14px; padding: 10px 14px; border-radius: 10px;
+}
+.dac-acts .detail-dm.dac-dm {
+  background: var(--card); color: var(--text); border: 1px solid var(--tk90);
 }
 /* 手机上弹窗本来就近全屏，卡片收一档 padding，统计格不缩（四格在 360px 宽下每格 ~80px 还够用） */
 @media (max-width: 560px) {
@@ -16947,11 +16967,10 @@ html[data-theme="jade"] {
      白框右边白扔 150px、跟下方热词/统计条不齐。本档放开上限让它撑满左列。
      只在 ≥1024 的左文右卡档放开；641-1023 的中屏仍是居中布局，沿用 560px 上限不动。 */
   .hero-search-field { flex: 1 1 380px; max-width: none; }
-  /* 参考图的「大家在找」是独立一行小标题，词条在下面折两行；桌面才这样排，手机沿用原样 */
+  /* 参考图的「大家在找」是独立一行小标题，词条在下面折两行；桌面才这样排，手机沿用原样。
+     2026-12-13 晚二轮已被文件末尾那条覆盖（站长：这行占太高，小标题并进第一行、词条收紧）。 */
   .hero .hero-hot {
     grid-area: hot; display: block; justify-content: flex-start;
-    /* 2026-12-11 站长：热词行也让放长——原 620px 比搜索框短一截、词条多折一行；
-       同步放开到左列宽，右缘跟搜索框/统计条齐平。 */
     max-width: none; margin-top: 14px;
     min-height: calc(1.7em + 72px);   /* 小标题 + 两行胶囊的占位，词条到位前不抖 */
   }
@@ -20726,4 +20745,74 @@ body.rd-immersive.on-bar-post .rd-immersive-tools { display: flex; }
     grid-template-rows: repeat(8, max-content);
   }
   #homeView .hero > .ad-slot-hero { grid-area: adtop; margin: 14px 0 0; justify-self: stretch; }
+}
+
+/* ============ 2026-12-13 尾：首屏顶部留白收紧（站长：header 与「独立开发者作品库」间隙太大）============
+   实测构成（1440 宽）：header 底边 → H1 顶 = 64px = #homeView 的 --page-top-gap 24 + .hero padding-top 40。
+   两个值都是历史遗留，不是 12-13 那次发版撑出来的（已用「整套换回 HEAD 的 CSS/JS」对照验证过，仍是 64）。
+   站长要求收紧，两处各收一档：24 → 12、40 → 24，合计 36px（省 28px）。
+   连带两处必须同改，否则错位：
+     1) 右侧卡片列是绝对定位 top:40px 跟 H1 顶端对齐，改成 top:24px；
+     2) hero 的 min-height 首帧兜底原按「6 张卡 494 + 顶部 40 = 534」，改成 518。
+   只影响 ≥1024px 桌面首屏；<1024 的 hero 顶部内边距本来就是 0（#homeView > .hero），保持原样。
+   整段可删即回滚。 */
+
+/* ============ 2026-12-13 晚二轮：右列顶到顶、左列再上提一点（站长）============
+   站长口径：右侧卡片列为什么要跟左边一样空一段 padding，顶着顶才不浪费空间；
+   左侧「独立开发者作品库」也可以再往上一点点，但要留一点 padding、别贴死。
+   做法（只动 ≥1024 桌面，其余档位不受影响）：
+     1) 右卡片列 top:24 → 0，贴住 .hero 顶边（视觉上只隔 #homeView 的 12px 页顶距）；
+     2) 左列 .hero padding-top:24 → 12，H1 跟着上提 12px（header 底 → H1 顶 36 → 24），仍留 12px 不贴死；
+     3) min-height 首帧兜底 518 → 494：卡片列高 494、顶端从 24 挪到 0，兜底同样减 24，否则首帧多留一截。
+   右卡片列是绝对定位、不参与 hero 行高，改 top 不会把左列顶下去；syncFeatPull() 按卡片实际底边
+   现量现补 --hero-deck-extra，卡片顶到顶后下方「本周精选」仍紧跟卡片，两列各接各的。
+   整段可删即回滚到上一档（24/24/518）。 */
+@media (min-width: 1024px) {
+  #homeView { padding-top: 12px; }
+  #homeView .hero { padding-top: 12px; min-height: 494px; }
+  #homeView .hero > .hero-showcase { top: 0; }
+}
+
+/* ============ 2026-12-13 尾：补回 notice 网格行（访客公告会把首屏挤成一字一行）============
+   .hero > .guest-notice-bar 用的是 grid-area: notice（16940 行），但 12-13 那份首屏模板只排了
+   title/slogan/sub/search/links/hot/adtop/stats 八行，notice 不在里面。区域名对不上时浏览器会把它
+   当成「网格线名」处理，直接建出两条隐式列（实测 0px 300px 0px 948px），左栏被压成 ~0 宽，
+   标题变成一字一行、整页拉到 3000px 高。
+   线上暂时看不到，是因为 data/guest-notices.json 还是空的（[]）；站长一发访客公告就会炸。
+   这里把 notice 行补在 sub 与 search 之间（沿用 12-12 模板的位置），行数 8 → 9。
+   修完后本地（有访客公告）与线上（无公告）都正常。整段可删即回滚。 */
+@media (min-width: 1024px) {
+  #homeView .hero {
+    grid-template-areas:
+      "title  visual"
+      "slogan visual"
+      "sub    visual"
+      "notice visual"
+      "search visual"
+      "links  visual"
+      "hot    visual"
+      "adtop  visual"
+      "stats  visual";
+    grid-template-rows: repeat(9, max-content);
+  }
+}
+
+/* ============ 2026-12-13 晚：大家在找紧凑化（站长：这块占太高）============
+   原状：桌面「大家在找」小标题独占一行（20px）+ 12 枚词条折两行（70px）= 96px，
+   站长嫌高。改成：小标题并到第一行最左、词条紧跟其后排，字号 12→11、padding 2/10→2/7、
+   gap 收紧。12 条全保留（11-26 站长定过「12 条全出」，不删词）。整块 96 → ~53px。
+   min-height 按紧凑后高度留给 is-waiting（词没到时不抖，到位正好填满）；
+   注意：词条容器 flex:1 吃掉剩余宽度，右缘仍跟搜索框/统计条齐平。
+   只动 ≥1024 桌面首屏；<1024 沿用原样。整段可删即回滚到 96px 那版。 */
+@media (min-width: 1024px) {
+  #homeView .hero > .hero-hot {
+    display: flex; align-items: center; flex-wrap: wrap;
+    gap: 6px 10px;
+    min-height: 52px;
+  }
+  #homeView .hero > .hero-hot .hero-hot-label { margin-bottom: 0; }
+  #homeView .hero > .hero-hot .hero-hot-list {
+    flex: 1; min-width: 0; justify-content: flex-start; gap: 4px 6px;
+  }
+  #homeView .hero > .hero-hot .hero-hot-word { font-size: 11px; padding: 2px 7px; }
 }

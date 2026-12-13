@@ -22352,13 +22352,40 @@ function heroBoardTop(period, limit, user, blocked, authors) {
 }
 function heroShowcaseRows(req) {
   const user = currentUser(req);
-  const seen = new Map();   // id -> row，后写入的按优先级覆盖
+  // 角标优先级（2026-12-13 站长）：付费自荐不该排第一——买了自荐位的作品往往同时也在榜上有名次，
+  // 角标应让给更能说明成绩的那枚（日榜/飙升/30日榜…），「自荐」只在没有其它身份时才兜底显示。
+  // 除自荐外，其余种类维持原有先后（日榜 > 企业认证 > 高光榜前20 > 七日飙升 > 总榜 > 30日榜 > 7日榜 > 30日飙升），
+  // 不趁这次顺手改别人，避免 peak/cert 角标被榜单整批吃掉（12-13 试过压到榜单之下，peak 从 20 个掉到 0）。
+  // 同一件作品只出一枚角标，取优先级最高的一枚；自荐的埋点/外链字段与角标解耦，见下方 biz。
+  const BADGE_PRIORITY = {
+    day: 100, cert: 95, peak: 90, weekhot: 85, all: 80, month: 75, week: 70, monthhot: 65,
+    self: 10, rec: 5
+  };
+  const seen = new Map();   // id -> row
   const add = (w, kind, extra) => {
-    if (!w || !isVisible(w) || seen.has(w.id)) return;
-    seen.set(w.id, heroRowOf(w, user, kind, extra));
+    if (!w || !isVisible(w)) return;
+    const ex = extra || {};
+    const prev = seen.get(w.id);
+    if (!prev) { seen.set(w.id, heroRowOf(w, user, kind, ex)); return; }
+    // 付费自荐的埋点 adId / 外链 url 与「显示哪枚角标」无关，谁胜出都得留住，
+    // 否则角标让给榜单后，这条推广位的曝光统计和作者外链跳转就一起坏了。
+    const biz = {
+      adId: prev.adId || ex.adId || '',
+      extUrl: prev.extUrl || ex.extUrl || false,
+      url: prev.url || ex.url || ''
+    };
+    if ((BADGE_PRIORITY[prev.kind] || 0) >= (BADGE_PRIORITY[kind] || 0)) {
+      // 现有角标更优先（或同级先到为准）：角标不动，只补商业字段
+      if (prev.adId !== biz.adId || prev.url !== biz.url || prev.extUrl !== biz.extUrl) Object.assign(prev, biz);
+      return;
+    }
+    // 新角标更优先：换角标（kind/rank 走 ex），商业字段照旧保留
+    seen.set(w.id, Object.assign(heroRowOf(w, user, kind, ex), biz));
   };
   // 1) 付费自荐：activeAds 已经过了额度 / 到期 / 目标可见 / 产品位商业位拆分四道闸，
   //    这里只挑 hero 槽位；站长代投和作者自投同池同规则（不像 list-first 那样独占排队）。
+  //    add 已改成按 BADGE_PRIORITY 选角标，先 add 自荐不再保证它占角标——同时上榜的作品
+  //    角标会让给榜单名次，但 adId / 外链由 add 里的 biz 独立保住，推广统计和跳转不受影响。
   activeAds().filter(a => a.slot === 'hero').forEach(a => {
     const w = a.workId && works.find(x => x.id === a.workId);
     add(w, 'self', { adId: a.id, extUrl: !!a.extUrl, url: a.extUrl ? adUrlOf(a.url) : '' });
@@ -22369,9 +22396,8 @@ function heroShowcaseRows(req) {
   //    不要再往这里加回 rec：前端 loadHeroRecs 已同步删除，加了也没人补匿名访客那几张。
   const blocked = blockedIds(user), authors = blockedAuthorSet(user);
   // 3) 日榜前三（2026-12-11 站长）：角标「日榜第N」，与 /api/rank?period=day&by=hot 同口径。
-  //    刻意排在 cert / peak 之前 add：add 是先到先得，日榜冠军常同时挂企业认证或高光榜前20，
-  //    放后面角标就被那两类占了，站长要的「日榜第N」永远显示不出来。仅位于付费自荐 / 猜你喜欢之后，
-  //    守住「付费的别被免费层盖掉、个性化卡别被公共标签吃掉」两条老规矩。
+  //    角标归属现由 BADGE_PRIORITY 定（day 权重最高），不再看 add 先后：日榜冠军即便同时挂企业认证、
+  //    高光榜前20 或付费自荐，也照旧显示「日榜第N」；自荐的商业字段由 add 里的 biz 独立保留。
   //    heroBoardTop 已按榜内顺序返回，索引即名次；extra.rank 落到 row 上给 SSR / 前端画角标。
   heroBoardTop('day', 3, user, blocked, authors).forEach((w, i) => add(w, 'day', { rank: i + 1 }));
   // 4) 注册有佣金的作品（CPA / CPA+CPS）：与限时任务、后台「只看注册有佣金」同一个口径。
@@ -22391,7 +22417,8 @@ function heroShowcaseRows(req) {
     .slice(0, 20);
   peak.forEach(x => add(x.w, 'peak'));
   // 6) 榜单头部（2026-12-11 站长，12-12 加 monthhot）：七日飙升 15 / 总榜前 30 / 30日榜前 20 / 周榜前 10 / 30日飙升 20，
-  //    add 按 self > rec > day > cert > peak > 榜单 的先后去重，先到的角标不被后面的公共榜盖掉。
+  //    与上面几类同池去重，角标按 BADGE_PRIORITY 取最高的一枚（同名次榜取先 add 的那个），
+  //    付费自荐的作品若也在榜上，这里显示的会是榜单名次而不是「自荐」。
   //    四条共用 heroBoardTop，与 /api/rank 同一套口径；这里传现成的 blocked/authors 免得重复算。
   //    2026-12-11 站长追加：榜单角标带上榜内名次（第N）。
   heroBoardTop('weekhot', 15, user, blocked, authors).forEach((w, i) => add(w, 'weekhot', { rank: i + 1 }));

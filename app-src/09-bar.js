@@ -51,54 +51,10 @@ function wishStatusHtml(i) {
 // 想法的完整动作（我也想要 / 我来实现 / 讨论区）都在详情抽屉里。
 
 // ---------- 大家在找（首页 hero 一行）----------
-// 2026-11-14 从酒馆热搜榜搬来（站长定）：搜索词归搜索区，酒馆只留想法。
-// 三处刻意的取舍：
-//   1) 只取站内搜得到的词——zero 词（搜过但站内没结果）点进去是空结果页，首页不摆；
-//   2) 不带人数：人数是服务端给种子词随机抽的，摆在首屏反而露怯；
-//   3) 首屏 12 条全出（11-26 站长定：6 热 + 6 新），种子词贴「热」、真实搜过的贴「新」——
-//      两批词来源不同，角标一眼分清；「新」不足时服务端会从近 30 天真实词里补，角标不撤销。
-//   4) 2026-11-15 站长：热的排新的前面（服务端已排，这里再稳定排一次兜底，
-//      手机只露前 4 个，得保证露出来的是热的）。
-const HERO_HOT_MAX = 12;
-// 角标档位：0 热（种子词）、1 新（真实搜过的词）、2 无角标（兜底补位词）
-const HOT_BADGE_RANK = { '热': 0, '新': 1, '': 2 };
-let heroHotLoaded = false;
-
-function renderHeroHot(items) {
-  const box = $('heroHotList'), wrap = $('heroHot');
-  if (!box || !wrap) return;
-  const seen = new Set();
-  const words = (Array.isArray(items) ? items : [])
-    .filter(it => it && it.w && !it.zero)
-    .map(it => ({ w: String(it.w).trim(), badge: it.seed ? '热' : (it.win7 ? '新' : '') }))
-    .filter(x => x.w && !seen.has(x.w) && seen.add(x.w))
-    // 热 → 新 → 无角标；Array.sort 稳定，同档之内保留服务端抽出来的随机顺序
-    .sort((a, b) => HOT_BADGE_RANK[a.badge] - HOT_BADGE_RANK[b.badge])
-    .slice(0, HERO_HOT_MAX);
-  // 拉空/全被筛掉：整块继续隐身但占着一行（is-waiting），别把下方内容顶上去抖一下
-  if (!words.length) { wrap.classList.add('is-waiting'); return; }
-  box.innerHTML = words.map(x =>
-    `<button type="button" class="hero-hot-word" data-kw="${escapeHtml(x.w)}" title="点一下搜「${escapeHtml(x.w)}」">` +
-    (x.badge ? `<i class="hh-badge is-${x.badge === '热' ? 'hot' : 'new'}">${x.badge}</i>` : '') +
-    `${escapeHtml(x.w)}</button>`
-  ).join('');
-  wrap.classList.remove('is-waiting');
-}
-
-async function loadHeroHot() {
-  if (heroHotLoaded) return;
-  heroHotLoaded = true;
-  try {
-    const r = await fetch('/api/search/hot?limit=12');
-    if (!r.ok) throw new Error('hot');
-    const d = await r.json();
-    renderHeroHot(d.items);
-  } catch {
-    heroHotLoaded = false;   // 拉失败不缓存，下次进首页再试
-    const wrap = $('heroHot');
-    if (wrap) wrap.classList.add('is-waiting');   // 隐身但占位，不抖
-  }
-}
+// 2026-12-13 晚：整块（renderHeroHot / loadHeroHot / 常量）搬到 04-home.js（主包）。
+// 原来在酒馆分包里，首页首访要等 app-bar.js 下载完（实测 4.07s）才发 /api/search/hot，
+// 词条 4.29s 才出现——接口本身只要 82ms，慢的全是分包闸。搬到主包后 init 即拉。
+// 这里只留一行指针，别再往酒馆分包里写。
 
 // ---------- 造梦酒馆：近7日热门 / 书架 ----------
 // 一次请求画两块（见 /api/bar/board）：热门条、书架一排。

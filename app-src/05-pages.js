@@ -316,6 +316,9 @@ function updateNavActive() {
   //（11-26 曾按站头参考图让首页也点亮，实际看着像误选中，撤掉）
   const onDiscover = zmPath() === '/discover';
   const onCreators = zmPath() === '/creators';
+  // 2026-12-13 每日之星 / 标签广场放出来到顶导，进这两个页要给新入口点亮（单标签页 /tag/:key 也算标签广场）
+  const onStars = zmPath() === '/stars';
+  const onTags = zmPath() === '/tags' || zmPath().startsWith('/tag/');
   const onMini = zmPath() === '/mini';
   const onColumn = zmPath() === '/column' || zmPath().startsWith('/column/');
   // 移动端底部 Tab 高亮：橱窗=首页/作品详情/作者页，其余按路径精确匹配。
@@ -342,6 +345,11 @@ function updateNavActive() {
   if (discoverLink) discoverLink.classList.toggle('active', onDiscover);
   const creatorsLink = document.querySelector('.nav-btn[href="/creators"]');
   if (creatorsLink) creatorsLink.classList.toggle('active', onCreators);
+  // 2026-12-13 新放出来的两个顶导入口，类名 nav-stars / nav-tags 只在站头出现，按 href 找更稳
+  const starsLink = document.querySelector('.nav-btn[href="/stars"]');
+  if (starsLink) starsLink.classList.toggle('active', onStars);
+  const tagsLink = document.querySelector('.nav-btn[href="/tags"]');
+  if (tagsLink) tagsLink.classList.toggle('active', onTags);
   // 2026-12-07 撤顶导「精选」后不再有 /column 的 nav-btn，故去掉高亮绑定；
   // onColumn 变量仍被上面的底 tab 兜底逻辑用着，别连变量一起删。
   // PC 排序按钮的选中态跟着 state.sort（H5 上这个按钮不显示，同步了也看不到）
@@ -3464,9 +3472,9 @@ function route() {
   if (heroDeckCtrl) heroDeckCtrl.restore();
   else ensureHeroFallback();
   // 「大家在找」只在首页露面（只拉一次，之后 heroHotLoaded 短路）
-  // 2026-12-12 拆包：loadHeroHot 在酒馆分包里，首页首访时包还没到——挂到 on 队列，
-  // 包一到就补拉，不影响首屏（这块本来就在首屏下方）
-  ZMLazy.on('bar', 'loadHeroHot');
+  // 2026-12-13 晚：loadHeroHot 已从酒馆分包搬回主包（04-home.js），首访 init 即拉，
+  // 不再等 app-bar.js 下载（原来 4.07s 才发请求）。这里直接调，别再用 ZMLazy.on 排队。
+  loadHeroHot();
   if (!keepList || !document.querySelector('#gallery .card, #gallery .work-row')) {
     // 详情开着时页面若被重载过，#gallery 里只剩骨架屏——这时不能沿用 keepList，得重拉
     loadFeatured();

@@ -3643,8 +3643,9 @@
              收费/换地址的入口整块搬到「我的主页」作品卡操作行（点一次图标弹同一个窗口）。
              详情页只留左栏「复制链接」，不在这里留占位。 -->
 
-        <!-- 作者名片（2026-11-28）：头像/昵称/作品与粉丝数 + 关注按钮，点名字进主页。
-             复用完整页那套 .detail-author-card，渲染走 paintSeoAuthorCard（同一份数据同一个函数）。 -->
+        <!-- 作者名片（2026-11-28）：头像/昵称/作品与粉丝数 + 关注 / 私信作者并排，点名字进主页。
+             复用完整页那套 .detail-author-card，渲染走 paintSeoAuthorCard（同一份数据同一个函数）。
+             私信作者 2026-12-13 从标题下 headrow 挪到这张卡上（站长要求），id 不变，点击绑定仍按 id 走。 -->
         <div class="detail-author-card seo-author-card" id="detailAuthorCard" aria-label="作者名片">
           <div class="dac-top">
             <button type="button" class="dac-ava" data-seo-ava></button>
@@ -3652,7 +3653,10 @@
           </div>
           <div class="dac-badges" data-seo-badges></div>
           <div class="dac-stats" data-seo-stats></div>
-          <button type="button" class="detail-follow dac-follow" data-seo-follow style="display:none"></button>
+          <div class="dac-acts">
+            <button type="button" class="detail-follow dac-follow" data-seo-follow style="display:none"></button>
+            <button type="button" class="detail-dm dac-dm" id="detailDm" style="display:none" title="就这件作品联系作者">私信作者</button>
+          </div>
         </div>
 
         <!-- 打开网站/下载等外链入口：详情页的主行动是「去用作品」 -->
@@ -3706,7 +3710,6 @@
           <!-- 关注作者（2026-11-15）：贴在作者名后面而不是塞进下面那排动作胶囊里——
                那排已经有 7 个按钮，关注是「对人的动作」，跟作者名放一起才读得通 -->
           <button type="button" class="detail-follow" id="detailFollow" style="display:none"></button>
-          <button type="button" class="detail-dm" id="detailDm" style="display:none" title="就这件作品联系作者">私信作者</button>
           <div class="detail-cat" id="detailCategory"></div>
           <button class="claim-entry" id="claimEntry" style="display:none"></button>
           <!-- 数据行：只留按钮里没有的数字（浏览 / 时间，灯火数 2026-12-04 起不再显示）。

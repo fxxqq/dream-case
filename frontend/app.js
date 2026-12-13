@@ -7339,6 +7339,57 @@ document.addEventListener('click', e => {
 
 
 // 形态由后台管理：从接口拿名称 + 图标，动态渲染投稿 chips 与筛选下拉
+// ---------- 大家在找（首页 hero 一行）----------
+// 2026-11-14 从酒馆热搜榜搬来（站长定）：搜索词归搜索区，酒馆只留想法。
+// 2026-12-13 晚：从 09-bar.js（酒馆分包）搬进主包。原来首访要等 app-bar.js 下载完
+// （实测 4.07s）才发 /api/search/hot，词条 4.29s 才出现；接口本身只要 82ms，慢的全是分包闸。
+// 搬到主包后首页 init 即拉，词条基本跟首屏一起到。三处刻意的取舍没变：
+//   1) 只取站内搜得到的词——zero 词（搜过但站内没结果）点进去是空结果页，首页不摆；
+//   2) 不带人数：人数是服务端给种子词随机抽的，摆在首屏反而露怯；
+//   3) 首屏 12 条全出（11-26 站长定：6 热 + 6 新），种子词贴「热」、真实搜过的贴「新」——
+//      两批词来源不同，角标一眼分清；「新」不足时服务端会从近 30 天真实词里补，角标不撤销。
+//   4) 2026-11-15 站长：热的排新的前面（服务端已排，这里再稳定排一次兜底）。
+const HERO_HOT_MAX = 12;
+// 角标档位：0 热（种子词）、1 新（真实搜过的词）、2 无角标（兜底补位词）
+const HOT_BADGE_RANK = { '热': 0, '新': 1, '': 2 };
+let heroHotLoaded = false;
+
+function renderHeroHot(items) {
+  const box = $('heroHotList'), wrap = $('heroHot');
+  if (!box || !wrap) return;
+  const seen = new Set();
+  const words = (Array.isArray(items) ? items : [])
+    .filter(it => it && it.w && !it.zero)
+    .map(it => ({ w: String(it.w).trim(), badge: it.seed ? '热' : (it.win7 ? '新' : '') }))
+    .filter(x => x.w && !seen.has(x.w) && seen.add(x.w))
+    // 热 → 新 → 无角标；Array.sort 稳定，同档之内保留服务端抽出来的随机顺序
+    .sort((a, b) => HOT_BADGE_RANK[a.badge] - HOT_BADGE_RANK[b.badge])
+    .slice(0, HERO_HOT_MAX);
+  // 拉空/全被筛掉：整块继续隐身但占着一行（is-waiting），别把下方内容顶上去抖一下
+  if (!words.length) { wrap.classList.add('is-waiting'); return; }
+  box.innerHTML = words.map(x =>
+    `<button type="button" class="hero-hot-word" data-kw="${escapeHtml(x.w)}" title="点一下搜「${escapeHtml(x.w)}」">` +
+    (x.badge ? `<i class="hh-badge is-${x.badge === '热' ? 'hot' : 'new'}">${x.badge}</i>` : '') +
+    `${escapeHtml(x.w)}</button>`
+  ).join('');
+  wrap.classList.remove('is-waiting');
+}
+
+async function loadHeroHot() {
+  if (heroHotLoaded) return;
+  heroHotLoaded = true;
+  try {
+    const r = await fetch('/api/search/hot?limit=12');
+    if (!r.ok) throw new Error('hot');
+    const d = await r.json();
+    renderHeroHot(d.items);
+  } catch {
+    heroHotLoaded = false;   // 拉失败不缓存，下次进首页再试
+    const wrap = $('heroHot');
+    if (wrap) wrap.classList.add('is-waiting');   // 隐身但占位，不抖
+  }
+}
+
 async function loadTypeMeta() {
   try {
     const meta = await (await fetch('/api/type-meta')).json();
@@ -8582,9 +8633,10 @@ function wanderGoSort(sort) {
 
 // 清空已看名单：两个入口共用——① 池空状态文字链 ② ⓘ 排序气泡里的链接。
 // 清完回池模式重取一屏；浏览/访客统计（/api/track）不动，服务端也只清 users[key].ids
-// 2026-12-12：清空已看改成两选一 —— 「只重置推荐」还是「连看过标记一起清」。
-// 起因：原来一句 confirm() 一把清，推荐池和卡片上的「看过」同时没了；可用户确实看过，
+// 2026-12-12：清空已看改成两选一 —— 「只重置推荐」还是「连打开过标记一起清」。
+// 起因：原来一句 confirm() 一把清，推荐池和卡片上的「打开过」同时没了；可用户确实点开过，
 // 站长要求默认保留标记，把「要不要连标记也清」交给用户自己选。
+// 2026-12-13：角标文案「看过」→「打开过」——点开详情页才标，跟排序去重的「已看」分开（站长要求别混淆）。
 // 弹窗第一次打开时才建（不进 index.html，省一个模板），复用 .modal / .claim-* 那套样式。
 function wanderResetSeen() {
   let mask = $('wanderResetMask');
@@ -8601,11 +8653,11 @@ function wanderResetSeen() {
             <div class="wander-reset-opts">
               <button type="button" class="wander-reset-opt is-main" id="wanderResetPool">
                 只重置推荐
-                <small>卡片上的「看过」标记保留 —— 你确实看过</small>
+                <small>卡片上的「打开过」标记保留 —— 你确实点开过</small>
               </button>
               <button type="button" class="wander-reset-opt" id="wanderResetAll">
-                连「看过」标记一起清
-                <small>当作没看过，标记全部消失；之后再点开才算又看过</small>
+                连「打开过」标记一起清
+                <small>当作没打开过，标记全部消失；之后再点开才算又打开过</small>
               </button>
             </div>
             <div class="claim-acts">
@@ -8636,7 +8688,7 @@ async function doWanderReset(clearMarks) {
     const d = await r.json().catch(() => null);
     if (!d || !d.ok) return showToast((d && d.error) || '没清成，稍后再试', undefined, 'err');
     const what = d.cleared ? `已清空 ${d.cleared} 件，重新给你挑` : '已清空，重新给你挑';
-    showToast(clearMarks ? what + '（看过标记也清了）' : what + '（看过标记保留）');
+    showToast(clearMarks ? what + '（打开过标记也清了）' : what + '（打开过标记保留）');
     if (state.sort === 'wander') {
       wanderClearState();
       wanderMode = 'pool'; wanderPage = 0;
@@ -8683,7 +8735,7 @@ function isWanderNew(w) {
 // 随便逛逛的两种卡脸各贴各的角标：
 // - 网格卡：角标进图区右上角（左上角是形态胶囊，右下是收藏/分享，都占着）
 // - 列表行（手机默认视图）：没有封面图，「新」做成标题前的小 chip
-// 「新」优先于「重温」：一件作品既新又被看过时，先说更用得上信息量的那个。
+// 「新」优先于「打开过」：一件作品既新又打开过时，先说更用得上信息量的那个。
 // revisit 默认取作品上的标记（取卡接口给的），换卡时就地传进 DOM 里读到的值。
 function wanderCardHtml(item) {
   const html = isRowView() ? listHtml(item) : cardHtml(item, {});
@@ -8691,11 +8743,11 @@ function wanderCardHtml(item) {
 }
 
 function decorateWanderCard(html, w, isRow, revisit = !!(w && w.revisit)) {
-  // 2026-12-12：列表行以前只认「新」，看过的一律没标（手机默认视图根本看不到这个信息）。
-  // 「新」仍优先——一件既新又看过的，先说信息量更大的那个；两者都只占标题前一个 chip 位。
+  // 2026-12-12：列表行以前只认「新」，打开过的一律没标（手机默认视图根本看不到这个信息）。
+  // 「新」仍优先——一件既新又打开过的，先说信息量更大的那个；两者都只占标题前一个 chip 位。
   if (isRow) {
     if (isWanderNew(w)) return html.replace('<div class="row-title">', '<div class="row-title"><span class="row-new">新</span>');
-    if (revisit) return html.replace('<div class="row-title">', '<div class="row-title"><span class="row-re">看过</span>');
+    if (revisit) return html.replace('<div class="row-title">', '<div class="row-title"><span class="row-re">打开过</span>');
     return html;
   }
   const isNew = isWanderNew(w);
@@ -8704,10 +8756,10 @@ function decorateWanderCard(html, w, isRow, revisit = !!(w && w.revisit)) {
   // 撞了就往下让一行（is-below），别两个胶囊叠成一坨。
   // 两个角标都 pointer-events:none（别挡卡片点击），所以不挂 title——hover 不到等于没有
   const below = isComing(w) ? ' is-below' : '';
-  // 2026-12-12：文案「重温」→「看过」，跟站长要的「曾经看过」对齐，也更少歧义
+  // 2026-12-13：文案「看过」→「打开过」，明说这个标是「点进详情页看过」，跟排序的「已看」区分
   const badge = isNew
     ? `<span class="wander-new${below}">新</span>`
-    : `<span class="wander-re${below}">看过</span>`;
+    : `<span class="wander-re${below}">打开过</span>`;
   // 同上：封面容器可能带 --lqip 的 style，按开标签整体匹配，别用死字符串（2026-12-11）
   return html.replace(/(<div class="card-img-wrap"[^>]*>)/, m => m + badge);
 }
@@ -8746,6 +8798,23 @@ function clearGalleryForRender(g) {
 // 否则搜不到结果时空状态永远不出现、分批露出的首屏行数也会错一格。
 function galleryCells(g) {
   return Array.prototype.filter.call(g ? g.children : [], el => !el.classList.contains('ad-cell'));
+}
+
+// 首页广告格默认是 gallery 第一个子节点（clearGalleryForRender 保住它、新作品往末尾 append）。
+// AdSense 的 <ins> 挪一下就重载、填不满，所以「把广告放到作品后面」不能动它本身——
+// 只能把广告前面的前 N 张作品卡按原顺序插到它前面：视觉上广告就落到「自荐 + 第一排作品」之后
+//（2026-12-13 晚站长：一进列表第一眼就是一块大广告，很难看）。未填充时 CSS 的 order:99
+// 照旧把它压到队尾，这套只在「有创意」时决定它出现在第几排；加载更多是往末尾 append，不会打乱。
+function placeAdCellAfter(g, cardsBefore) {
+  if (!g || !cardsBefore) return;
+  const ad = Array.prototype.find.call(g.children, el => el.classList.contains('ad-cell'));
+  if (!ad) return;
+  // 广告前面本该有 cardsBefore 张卡（自荐 / 作品 / 工具卡都算一格），按当前顺序整段前移。
+  // 手机列表模式 galleryCols()=1，只排 1 张会让广告紧跟自荐卡（第 2 条），还是太靠前——
+  // 兜个底：至少「自荐卡 + 2 件作品」在前，广告才现身（2026-12-13 晚）。
+  const cards = Array.prototype.filter.call(g.children, el => el !== ad && el.nodeType === 1);
+  const n = Math.min(Math.max(3, cardsBefore || 0), cards.length);
+  for (let i = 0; i < n; i++) g.insertBefore(cards[i], ad);
 }
 
 // ---------- 尾部整行对齐（2026-12-11）----------
@@ -9035,6 +9104,10 @@ async function loadWanderIntoGallery(reset = true, force = true) {
       alignWanderTailRow(g, fresh);
       watchAdCellFill(g);   // 广告格异步填创意后再对一次（见 watchAdCellFill）
     }
+    // 广告格落到「首屏自荐卡 + 第一排作品」之后（2026-12-13 晚站长：一进来就是大广告很难看）。
+    // 放在 mountWanderPromo（自荐卡插到广告后）/ mountToolCards / 尾部对齐都做完之后，
+    // 这样前移的「前一排卡」里含自荐卡，自荐仍是视觉第一张，广告排在它和后面作品之后。
+    if (reset) placeAdCellAfter(g, galleryCols());
     $('listTitle').textContent = state.q ? `搜索「${state.q}」` : '全部作品';
     syncSearchClearBtn();   // 清空搜索按钮跟着标题走：只有搜索结果态才露出
     renderSearchDidYouMean(null);   // 随便逛逛不带关键词，别留着上一次搜索的「你是不是想搜」
@@ -9895,6 +9968,10 @@ async function loadWorks(reset = true) {
     state.hasMore = !!data.hasMore;
     if (reset) mountListPromo();   // 只在第一页插第一格宣传，加载更多不重复插
     if (reset) mountToolCards();   // 未认证的工具推广卡（认证产品已按普通作品入池）
+    // 广告格落在「自荐 + 第一排作品」之后（2026-12-13 晚站长：别第一眼就是广告）。必须排在
+    // mountListPromo/mountToolCards 之后、stageReveal 之前：这样前移的才是最终这一排的卡，
+    // 分批露出也按移动后的顺序算「前 3 行」。
+    if (reset) placeAdCellAfter(gallery, galleryCols());
     // 一批 10 行先露 3 行，滚到 10 行齐了才亮「加载更多」
     stageReveal(gallery, stageFrom, galleryCols(), () => {
       $('loadMore').style.display = state.hasMore ? 'inline-block' : 'none';
@@ -10620,6 +10697,9 @@ function updateNavActive() {
   //（11-26 曾按站头参考图让首页也点亮，实际看着像误选中，撤掉）
   const onDiscover = zmPath() === '/discover';
   const onCreators = zmPath() === '/creators';
+  // 2026-12-13 每日之星 / 标签广场放出来到顶导，进这两个页要给新入口点亮（单标签页 /tag/:key 也算标签广场）
+  const onStars = zmPath() === '/stars';
+  const onTags = zmPath() === '/tags' || zmPath().startsWith('/tag/');
   const onMini = zmPath() === '/mini';
   const onColumn = zmPath() === '/column' || zmPath().startsWith('/column/');
   // 移动端底部 Tab 高亮：橱窗=首页/作品详情/作者页，其余按路径精确匹配。
@@ -10646,6 +10726,11 @@ function updateNavActive() {
   if (discoverLink) discoverLink.classList.toggle('active', onDiscover);
   const creatorsLink = document.querySelector('.nav-btn[href="/creators"]');
   if (creatorsLink) creatorsLink.classList.toggle('active', onCreators);
+  // 2026-12-13 新放出来的两个顶导入口，类名 nav-stars / nav-tags 只在站头出现，按 href 找更稳
+  const starsLink = document.querySelector('.nav-btn[href="/stars"]');
+  if (starsLink) starsLink.classList.toggle('active', onStars);
+  const tagsLink = document.querySelector('.nav-btn[href="/tags"]');
+  if (tagsLink) tagsLink.classList.toggle('active', onTags);
   // 2026-12-07 撤顶导「精选」后不再有 /column 的 nav-btn，故去掉高亮绑定；
   // onColumn 变量仍被上面的底 tab 兜底逻辑用着，别连变量一起删。
   // PC 排序按钮的选中态跟着 state.sort（H5 上这个按钮不显示，同步了也看不到）
@@ -13768,9 +13853,9 @@ function route() {
   if (heroDeckCtrl) heroDeckCtrl.restore();
   else ensureHeroFallback();
   // 「大家在找」只在首页露面（只拉一次，之后 heroHotLoaded 短路）
-  // 2026-12-12 拆包：loadHeroHot 在酒馆分包里，首页首访时包还没到——挂到 on 队列，
-  // 包一到就补拉，不影响首屏（这块本来就在首屏下方）
-  ZMLazy.on('bar', 'loadHeroHot');
+  // 2026-12-13 晚：loadHeroHot 已从酒馆分包搬回主包（04-home.js），首访 init 即拉，
+  // 不再等 app-bar.js 下载（原来 4.07s 才发请求）。这里直接调，别再用 ZMLazy.on 排队。
+  loadHeroHot();
   if (!keepList || !document.querySelector('#gallery .card, #gallery .work-row')) {
     // 详情开着时页面若被重载过，#gallery 里只剩骨架屏——这时不能沿用 keepList，得重拉
     loadFeatured();
@@ -16347,8 +16432,8 @@ const PERIOD_HINT = {
   day: '日榜 · 全站作品按当日新增数据排名，不限上架日，次日 0 点结算出「昨日之星」',
   weekhot: '7日飙升榜 · 全站作品按近 7 天新增数据排名（含跳转），不限上架日，老作品也能上榜',
   monthhot: '30日飙升榜 · 全站作品按近 30 天新增数据排名（含跳转），不限上架日；样本比 7 日大 4 倍，噪声更小',
-  week: '近7日榜 · 只收近 7 天上架的作品（约 118 件），按日均分排，不足 3 天按 3 天算',
-  month: '近30日榜 · 只收近 30 天上架的作品（约占全站六成），按日均分排，不足 7 天按 7 天算',
+  week: '近7日榜 · 只收近 7 天上架的作品，按日均分排，不足 3 天按 3 天算',
+  month: '近30日榜 · 只收近 30 天上架的作品，按日均分排，不足 7 天按 7 天算',
   all: '总榜 · 全部作品（上架 14 天内的新作有排序加成）',
   peak: '高光榜 · 每件作品最亮的 7 天，高光时刻永久留档'
 };
