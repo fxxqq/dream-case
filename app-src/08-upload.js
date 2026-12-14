@@ -1907,13 +1907,20 @@ function setupUploadForm() {
   }
 
   editWorkFn = startEdit;
+  // 2026-12-14：从作品详情整页进编辑（含站长编辑）时，详情被 hideModal 摘掉；
+  // 点 × 关掉编辑弹窗必须把详情整页放回来，否则 URL 还停在 /w/xxx 但正文全空，只剩页头页脚和广告。
+  let editFromDetail = false;
   function startEdit(w, opts = {}) {
     editId = w.id;
+    editFromDetail = document.body.classList.contains('on-work');
     // 站长代改别人的作品：弹窗里把身份说清楚，免得改完以为是自己的
     const adminEdit = w.adminEdit === true && !w.owned;
     // 「找找」补全条带进来的：focus 指向缺的那一栏（intro=作品介绍 / positioning=一句话定位），
     // 展开一眼看懂 + 光标直接落进去，别让作者在长表单里自己找
-    const gapFocus = opts.focus === 'positioning' || opts.focus === 'intro' ? opts.focus : '';
+    // 补全入口带进来的聚焦栏：intro / positioning = 找找条要的介绍信息，
+    // miniLink = 小程序直达链接条要的链接（2026-12-14）。三者都让光标直接落进去，别让作者在长表单里找
+    const gapFocus = opts.focus === 'positioning' || opts.focus === 'intro' || opts.focus === 'miniLink'
+      ? opts.focus : '';
     setAgreeMode('edit');   // 编辑默认勾上：首次投稿已留过 agreeAt 凭据，这里只做轻量重申
     // 更新说明每次都从空开始：不回填上一次的话，免得作者只改个标题也把旧说明再推一遍
     if (form.updateNote) form.updateNote.value = '';
@@ -1922,7 +1929,8 @@ function setupUploadForm() {
     $('formHint').textContent = (adminEdit
       ? `站长编辑 · 作者：${dname(w)} · 保存后立即生效`
       : `作者：${dname(w)} · 修改后立即生效`) +
-      (gapFocus ? ' · 正在补全「找找」要用的介绍信息' : '');
+      (gapFocus === 'miniLink' ? ' · 正在补全小程序直达链接'
+        : (gapFocus ? ' · 正在补全「找找」要用的介绍信息' : ''));
     $('formHint').style.display = 'block';
     // 站长编辑：这件作品若设了认领暗号，明文从 ?edit=1 带回来了，只读展示方便核对 / 复制给作者。
     // 作者自己编辑走不到这个分支（服务端不下发明文），这一条保持收起。
@@ -2022,7 +2030,8 @@ function setupUploadForm() {
     showModal(uploadModal);
     // 补全入口：弹窗展开后再把光标送到缺的那一栏（等一拍布局稳定，smooth 滚到中间）
     if (gapFocus) {
-      const el = gapFocus === 'positioning' ? form.positioning : form.prompt;
+      const el = gapFocus === 'positioning' ? form.positioning
+        : (gapFocus === 'miniLink' ? form.miniLink : form.prompt);
       if (el) setTimeout(() => {
         try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.focus({ preventScroll: true }); } catch {}
       }, 160);
@@ -2050,6 +2059,12 @@ function setupUploadForm() {
     }
     hideModal(uploadModal);
     resetUploadForm();
+    // 详情整页进来的编辑：点 × 取消后放回详情（保存成功走 openWork 那条路，不在这里）
+    if (editFromDetail) {
+      editFromDetail = false;
+      document.body.classList.add('on-work');
+      detailModal.style.display = 'flex';
+    }
   }
 
   // ---- 草稿选择层：只有 2 份以上才弹，1 份直接续填不打扰 ----
@@ -3363,6 +3378,7 @@ function setupUploadForm() {
 
       const wasEdit = !!editId;
       const editedId = wasEdit ? editId : null;   // resetUploadForm 会把 editId 清掉，先留一份
+      editFromDetail = false;   // 保存成功后详情由 openWork 重开，别再让 × 把它放回来
       const onPublishPage = document.body.classList.contains('publish-page-mode');
       if (!wasEdit) { clearDraft(); refreshDraftHint(); }   // 草稿已转正（服务端也删了），角标要跟着减
       if (onPublishPage) leavePublishPage();

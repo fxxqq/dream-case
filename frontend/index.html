@@ -721,16 +721,14 @@
       <!-- 左栏：筛选行 + 列表头横幅（home-top）+ 作品列表（桌面双栏时占 minmax(0,1fr)，宽度跟着视口走；
            列数断点改为量左栏可用宽，见 app-src/01-core.js maxGalleryCols 的双栏口径） -->
       <div class="home-main-col">
-      <!-- AdSense 固定单元：首页顶部扁通栏。桌面 ≥768px 出 728×90（slot 3262454437，视觉上就是很矮的一条），
-           窄屏换 320×100 替身（slot 9301249177）。站长 11-29 定：原来的 970×250 一大片太离谱、
-           320×100 居中又占一整行，最后换成矮通栏横幅。unfilled 时由 head 的监听整块收起。
-           adsense-unit 类是给 app.js renderAdSlot 的排除标记（ins 天然带 data-ad-slot，
-           不标记会被自家广告位系统当空位清掉）。 -->
-      <div class="adsense-unit" id="adsHomeTop">
-        <ins class="adsense-728" style="width:728px;height:90px"
-             data-ad-client="ca-pub-5526491839331555" data-ad-slot="3262454437"></ins>
-        <ins class="adsense-320" style="width:320px;height:100px"
-             data-ad-client="ca-pub-5526491839331555" data-ad-slot="9301249177"></ins>
+      <!-- AdSense 自适应单元：首页顶部通栏（2026-12-14 站长定：从固定 728×90 换成自适应铺满容器宽度）。
+           写法与页脚 adsFooterBar 一致：容器挂 adsense-auto-unit，ins 用 data-ad-format="auto" +
+           data-full-width-responsive="true"，按容器宽度出图，不再分 728/320 两个尺寸。slot 仍用 3262454437。
+           unfilled 时由 head 的监听整块收起；adsense-unit 类是给 app.js renderAdSlot 的排除标记。 -->
+      <div class="adsense-unit adsense-auto-unit" id="adsHomeTop">
+        <ins class="adsense-auto" style="display:block"
+             data-ad-client="ca-pub-5526491839331555" data-ad-slot="3262454437"
+             data-ad-format="auto" data-full-width-responsive="true"></ins>
       </div>
 
       <!-- 「即将上线」版块 2026-11-13 撤出首页：还在做 / 等平台上架审核的作者常被这栏劝退
@@ -1492,6 +1490,11 @@
           <!-- 「找找」补全提示条（2026-11-14）：仅本人可见。找找靠介绍/一句话定位对问题，
                缺了就只剩标题能撞——这里把「差什么」摆出来，一条「补全」直达编辑器对应输入框 -->
           <div class="author-find-strip" id="authorFindStrip" style="display:none"></div>
+          <!-- 小程序直达链接补全提示条（2026-12-14）：仅本人可见。存量小程序作品只有码、没填
+               miniLink，别人在本站小程序里只能扫码。这里把待补作品摆出来，「去补全」直达编辑器
+               并聚焦小程序链接栏；补齐后别人点一下就能一步跳进作者的小程序。灯火锁住的作品
+               不下发 miniLink，不能误判成「没填」，由前端 lampLocked 排除。 -->
+          <div class="author-find-strip author-minilink-strip" id="authorMiniLinkStrip" style="display:none"></div>
           <!-- 造梦日志（2026-11-27；2026-12-03 单开 tab）：作者自己写的轻量博客，几段文字 + 几张插图。
                整块只在「日志」tab 露出，只放日志正文。
                2026-12-07 站长纠正：广告挂主页右栏，不进日志内容区——原来这里的 log-top / log-bottom
@@ -2643,7 +2646,7 @@
           <label>小程序链接（选填，可直接打开）</label>
           <input type="text" name="miniLink" maxlength="300" autocomplete="off"
                  placeholder="#小程序://你的小程序/xxxx" />
-          <p class="form-hint">怎么拿：微信里打开你自己的小程序 → 右上角「···」→「复制链接」，把复制到的那串贴进来（形如 <b>#小程序://名字/xxxx</b>）。填了以后，别人在本站小程序里点「直接打开」就能一步进去，不用扫码；<b>小程序码照常传</b>，给网页访客扫。<br>拿不到链接？多半是这个小程序的页面没开「转发」（让开发者加上 onShareAppMessage），或还没做微信认证。实在拿不到就先不填，扫码照常用，不影响投稿。</p>
+          <p class="form-hint">怎么拿：用微信打开你自己的小程序 → 右上角「⋯」→「复制链接」，把复制到的那串贴进来（形如 <b>#小程序://名字/xxxx</b>）。填了以后，别人在本站小程序里点「直接打开」就能一步进去，不用扫码；<b>小程序码照常传</b>，给网页访客扫。<br><b>要拿到这条链接，小程序得先完成微信认证</b>——这个菜单只在认证后的小程序里出现，跟手机系统无关（认证后安卓、苹果都能复制；没认证两端都拿不到）。实在拿不到就先不填，扫码照常用，不影响投稿。</p>
         </div>
 
         </div><!-- /pub-sec:intro -->

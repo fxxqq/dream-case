@@ -541,6 +541,14 @@ async function loadFooterStats() {
       setB('opsPv', s.pv); setB('opsUv', s.uv);
       setB('opsMiniPvToday', s.miniPvToday); setB('opsMiniUvToday', s.miniUvToday);
       setB('opsMiniPv', s.miniPv); setB('opsMiniUv', s.miniUv);
+      // 2026-12-14 站长：把页脚那个说明口径/防爬虫过滤的 ⓘ 找回来。
+      //   12-11 卡片上线后桌面端页脚数据行整行隐藏（body.has-ops-card），ⓘ 跟着一起消失；
+      //   这里在「双端累计」标签后补同一个 ⓘ，浮层文案复用上面 fsPopHtml（同一份 /api/site-stats 口径数据）。
+      if (!ops.querySelector('.fs-pop')) {
+        const tl = ops.querySelector('.ops-total-label');
+        if (tl && !tl.querySelector('.fs-info')) tl.insertAdjacentHTML('beforeend', fsInfoHtml);
+        ops.insertAdjacentHTML('beforeend', fsPopHtml);
+      }
       ops.hidden = false;
     }
     el.style.display = '';
@@ -564,20 +572,24 @@ async function loadFooterStats() {
   const canHover = !!(window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches);
   let closeTimer = 0;
   const popOf = info => {
-    const host = info.closest('.footer-meta');
+    // 2026-12-14：ⓘ 现在有两处宿主——页脚 .footer-meta 与首页右栏 .home-ops-card（见 loadFooterStats）
+    const host = info.closest('.footer-meta, .home-ops-card');
     return host ? host.querySelector('.fs-pop') : null;
   };
-  // 浮层默认贴左，这里按 ⓘ 的实际位置把卡片摆到图标正上方（左右夹在页脚宽度内），
-  // 小三角用 --fs-caret-x 指回图标，不至于「弹出来一大块不知道在说谁」
+  // 浮层默认贴左，这里按 ⓘ 的实际位置把卡片摆到图标正上方，小三角用 --fs-caret-x 指回图标，
+  // 不至于「弹出来一大块不知道在说谁」。2026-12-14：水平改为按视口夹取（右栏卡贴着屏幕右缘，
+  // 按宿主宽度夹会把 336px 浮层顶出屏幕），垂直按图标真实 top 算（宿主可能是整张卡，高度不同）。
   const placePop = (info, pop) => {
-    const host = pop.parentElement;      // .footer-meta（position: relative 的定位锚点）
+    const host = pop.parentElement;      // 定位宿主：.footer-meta 或 .home-ops-card（position: relative）
     if (!host) return;
     const hr = host.getBoundingClientRect(), ir = info.getBoundingClientRect();
-    const w = pop.offsetWidth || 336;
-    const center = ir.left - hr.left + ir.width / 2;
-    const left = Math.max(0, Math.min(center - w / 2, hr.width - w));
-    pop.style.left = left + 'px';
-    pop.style.setProperty('--fs-caret-x', Math.min(Math.max(center - left, 14), w - 14) + 'px');
+    const w = pop.offsetWidth || 336, h = pop.offsetHeight || 0;
+    const centerAbs = ir.left + ir.width / 2;
+    const leftAbs = Math.max(8, Math.min(centerAbs - w / 2, window.innerWidth - w - 8));
+    pop.style.left = (leftAbs - hr.left) + 'px';
+    pop.style.top = (ir.top - hr.top - h - 9) + 'px';
+    pop.style.bottom = 'auto';
+    pop.style.setProperty('--fs-caret-x', Math.min(Math.max(centerAbs - leftAbs, 14), w - 14) + 'px');
   };
   const setOpen = (info, open) => {
     // 弹窗里（.site-info-body）面板恒展开，状态不随 hover 变，免得图标一冷一热

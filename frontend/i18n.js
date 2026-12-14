@@ -253,7 +253,170 @@
     '没有找到作品': 'No works found',
     '取消壁纸': 'Remove wallpaper',
     '设为壁纸': 'Set as wallpaper',
-    '收笔 ✕': 'Done ✕'
+    '收笔 ✕': 'Done ✕',
+
+    /* ---------- 2026-12-14 /en 全页巡检补全（浏览器实测可见中文）---------- */
+    // 为什么：这些是首页 SPA 视图里写死的界面文案（公告条/导航/筛选/角标/页脚/统计单位
+    // 等），此前没进词典，英文页浏览器里仍显示中文。作品标题/简介/作者名/帖子正文是作者
+    // 内容，按 12-03 口径保留中文，故意不收。属性整句匹配，带变量的句子收不到就原样留着。
+    // 顶部公告条
+    '新功能': 'New',
+    '「昨日之星」上线了': '"Star of the Day" is here',
+    '每天 0 点结算出全站冠军，昨天的星落在谁家？点开档案页看看。':
+      'The site champion is settled at midnight. Wonder who got yesterday\'s star? Open the archive.',
+    '去看看': 'Take a look',
+    '站内公告': 'Site notice',
+    '关闭这条公告': 'Dismiss notice',
+    // 导航
+    '每日之星': 'Star of the Day',
+    '标签广场': 'Tag Plaza',
+    '每日之星：每天 0 点结算的全站冠军，历届档案都在这':
+      'Star of the Day: the site champion settled at midnight, with the full archive',
+    '标签广场：按标签逛作品，关注感兴趣的标签':
+      'Tag Plaza: browse works by tag and follow the ones you like',
+    '每天 0 点结算的全站冠军，历届档案都在这': 'The site champion settled at midnight — full archive inside',
+    '按标签逛作品，关注感兴趣的标签，有新作品会提醒你':
+      'Browse works by tag and follow what interests you — get notified about new works',
+    // 广告位界面词（投放文案属内容，保留中文；这里只翻按钮/角标）
+    '活动': 'Promo',
+    '了解更多 →': 'Learn more →',
+    '关闭这条广告': 'Close this ad',
+    '不想看，关掉': 'Close, not interested',
+    '不想看，关掉这条推荐': 'Close this recommendation',
+    // 首页 hero / 找找
+    '用': 'Use ',
+    '找找': 'Finder',
+    '深入探索': 'Explore further',
+    '说不清叫什么？用一句话描述你想找的东西，找找去站里翻给你':
+      'Can\'t remember the name? Describe what you want in one sentence and Finder will search the site',
+    // 统计区单位与标题
+    '此刻站里': 'Right now on the site',
+    '站点数据': 'Site statistics',
+    '件作品': ' works',
+    '位创作者': ' makers',
+    '位访客': ' visitors',
+    '次作品浏览': ' work views',
+    '次跳转外链': ' outbound clicks',
+    '未来 7 天，还有': 'In the next 7 days, ',
+    '件新作排队上架': ' new works are queued',
+    '数据': 'Data',
+    '昨日之星': 'Star of the Day',
+    '亚军': 'Runner-up',
+    '季军': 'Second runner-up',
+    '今日': 'Today',
+    '累计': 'Total',
+    '网页': 'Web',
+    '已运营': 'Running for',
+    '双端累计': 'Combined total',
+    '累计有多少人打开过：同一个人只算 1 个，作者本人打开不计':
+      'Total unique visitors who opened it: one count per person, the author\'s own visits excluded',
+    '累计被打开的次数：同一个人反复打开也会累加':
+      'Total open count: repeat visits by the same person all add up',
+    '被收藏的次数': 'Number of saves',
+    '被点赞的次数：同一身份对同一作品只计 1 次，作者给自己点赞不计':
+      'Number of likes: one per person per work, the author\'s own likes excluded',
+    // 筛选 / 标签广场
+    '形态': 'Format',
+    '场景': 'Scenario',
+    '分类': 'Category',
+    '按标签逛逛': 'Browse by tag',
+    '全部标签 ›': 'All tags ›',
+    '不再展示': 'Hide',
+    '每天更新': 'Updated daily',
+    '⟳ 换一批': '⟳ Shuffle',
+    '+ 关注': '+ Follow',
+    '不再提示': 'Don\'t show again',
+    '不再提示这个标签': 'Don\'t show this tag again',
+    '收起整条标签导航，可在账号设置里恢复':
+      'Collapse the whole tag bar; restore it in account settings',
+    '默认每天换一批；点『换一批』马上再看一组；已关注或点过 × 的标签不再出现在这里，可在『全部标签』里管理关注':
+      'Refreshes daily; tap Shuffle for another set. Followed or dismissed tags won\'t show here — manage them in All tags.',
+    '勾选后记住上方形态/场景/分类/开源/时间这五项筛选，下次打开仍按它们显示；不勾则每次刷新都回到全部':
+      'Remember the five filters above (format / scenario / category / open-source / time); uncheck to reset on refresh',
+    // 角标 / 徽章
+    '热': 'Hot',
+    '新': 'New',
+    '自荐': 'Self-pick',
+    '企业认证': 'Verified business',
+    '开源': 'Open source',
+    '开放源代码': 'Open source',
+    '试用后付费': 'Free trial, pay later',
+    '付费作品（试用后付费）': 'Paid work (free trial, pay later)',
+    'cli 命令行工具': 'CLI tool',
+    '体验送 2000 盏': 'Try it, get 2,000 lanterns',
+    '限时体验任务：注册这个产品、回传注册截图，审核通过送 2000 盏灯火，每人每任务一次':
+      'Limited-time trial: sign up, send a registration screenshot, get 2,000 lanterns on approval — once per person per task',
+    // 精选 / 编年史 / 酒馆入口
+    '往期 ›': 'Past ›',
+    '实时': 'Live',
+    '造梦编年史 ›': 'Chronicle ›',
+    '找✍️': 'Find ✍️',
+    '作品排序说明': 'How works are ranked',
+    '精选规则说明': 'Picks rules',
+    '去造梦酒馆看更多': 'More in the Tavern',
+    '看历届每日之星档案': 'Past Stars of the Day',
+    '造梦橱窗大事记：这一路是怎么长起来的': 'DreamCase chronicle: how we got here',
+    // 实时动态条
+    '刚上架': 'Just listed',
+    '有人点赞了': 'New like',
+    // 视图 / 排序切换
+    '排序方式': 'Sort by',
+    '展示方式': 'View mode',
+    '列表视图': 'List view',
+    '卡片视图': 'Card view',
+    '无图模式': 'No-image mode',
+    // 推广 / 问卷 / 机器人 / 友链
+    '我也想推荐自己的作品 →': 'I want to promote my work too →',
+    '也想展示自己的作品': 'Want to showcase your work too',
+    '查看已投放过的产品': 'See advertised products',
+    '友情链接': 'Friends',
+    '功能体验问卷': 'Feature experience survey',
+    '哪里好用、哪里想改？告诉我们': 'What works well, what needs changing? Tell us',
+    '花约 1 分钟告诉我们你的体验，全部题目选填':
+      'About 1 minute — all questions optional',
+    '嗨～需要帮忙吗？': 'Hi~ need a hand?',
+    '打开小住客（机器人）': 'Open the little resident (bot)',
+    '提交你的作品': 'Submit your work',
+    '站外收录的开源项目，只放外链': 'Open-source projects listed from elsewhere — external links only',
+    // 页脚
+    '© 2026 造梦橱窗': '© 2026 DreamCase',
+    '邀请收录': 'Invite submissions',
+    '投稿指南': 'Submission guide',
+    '外宣指南': 'Outreach guide',
+    '工具优惠': 'Tool deals',
+    '合作洽谈': 'Partnerships',
+    '造梦星选公众号 ›': 'Dream Picks (WeChat) ›',
+    '站点地图': 'Sitemap',
+    '安装到桌面': 'Install to desktop',
+    '小程序版体验更佳 ›': 'Better on Mini Program ›',
+    'App 下载': 'Download App',
+    '隐私政策': 'Privacy policy',
+    '管理入口': 'Admin',
+    '申请管理员': 'Apply as admin',
+    '外观主题 ›': 'Appearance ›',
+    '＋ 申请友链': '+ Apply for a link',
+    // 2026-12-14 二轮巡检补漏（本地自测仍残留的界面文案）
+    '广告': 'Ad',
+    '本周热看': 'Trending this week',
+    '站长精选': "Editor's pick",
+    '收藏飙升': 'Saves surging',
+    '本地': 'Local',
+    '「造梦编年史」上线了': '"DreamCase Chronicle" is here',
+    '从第一位造梦者到今天，站里发生的事都记在这条时间线上了：第一批作品、第一批被采纳的建议、第一批被点亮的人。点开看看，你出现在哪一天。':
+      'From the first maker to today, everything that happened is on this timeline: the first works, the first accepted suggestions, the first people lit up. Open it and find the day you showed up.',
+    '本站开源在': 'This site is open source at',
+    '，欢迎 Star / PR · 服务器部署在': ' — stars and PRs welcome · hosted on',
+    '阿里云': 'Alibaba Cloud',
+    // 页脚六组分组名（fg-label，独立文本节点，整句安全）
+    '逛逛': 'Browse', '参与': 'Join', '合作': 'Partner',
+    '订阅': 'Subscribe', '客户端': 'Apps', '站务': 'Site',
+    // 2026-12-14 三轮补漏：友链占位 / 统计单位 / 类型标签 / 站点说明
+    '虚位以待': 'Slot open',
+    // 统计格单位（独立 span 节点，整句只有单字，只命中这些单位节点）
+    '次 /': ' /', '人': ' people', '天': ' days',
+    '浏览器插件 ·': 'Browser extension ·',
+    '收录独立开发者、创作者自制的网站、小程序、智能体、软件、游戏':
+      'Websites, mini programs, AI agents, software and games made by independent developers and creators'
   };
 
   // 分类名（站头下拉与发现页筛选都用同一口径；与海外页 global.js 的分类表一致）
@@ -274,7 +437,13 @@
     '创意设计': 'Creative Design', '办公效率': 'Workflow', 'AI智能体': 'AI Agents',
     '文本创作': 'Writing', '编程开发': 'Programming', '音频工具': 'Audio',
     '记账工具': 'Budgeting', '短剧生成': 'Short Drama', '设计工具': 'Design Tools',
-    '基金股票': 'Investing', '节日工具': 'Holidays', '抽签工具': 'Random Picker'
+    '基金股票': 'Investing', '节日工具': 'Holidays', '抽签工具': 'Random Picker',
+    // 2026-12-14：/en 巡检，13 场景名 + 卡片类目里出现但此前没收的分类名
+    '居家生活': 'Home & Living', '职场办公': 'Work & Office', '学习充电': 'Learning',
+    '休闲放松': 'Relaxation', '投资理财': 'Finance', '旅行户外': 'Travel & Outdoors',
+    '阅读资讯': 'Reading & News', '兴趣社区': 'Interest Communities',
+    '发现好站': 'Great Sites', '求职应聘': 'Job Hunting',
+    '游戏': 'Games', '视频': 'Video', '人工智能': 'Artificial Intelligence'
   };
   Object.keys(CAT).forEach(function (k) { if (!(k in DICT)) DICT[k] = CAT[k]; });
 
@@ -318,6 +487,36 @@
     '打开作品：': 'Open work: '
   };
   Object.keys(ARIA).forEach(function (k) { if (!(k in DICT)) DICT[k] = ARIA[k]; });
+
+  // 2026-12-14：代码拼接出来的动态界面文案（相对时间/计数/上架提示），整句进不了上面的
+  // 精确词典。这里只用「整节点 fully anchored」正则补翻：^...$ 锁死整句，且模式里只允许
+  // 数字+固定单位，绝不做子串替换——作者标题/简介不会整句等于「9 小时前」，不会误伤内容。
+  var PAT = [
+    [/^\d+\s*分钟前$/, function (s) { return s.replace(/\s*分钟前$/, ' min ago'); }],
+    [/^\d+\s*小时前$/, function (s) { return s.replace(/\s*小时前$/, ' h ago'); }],
+    [/^\d+\s*天前$/, function (s) { return s.replace(/\s*天前$/, ' d ago'); }],
+    [/^\d+\s*个月前$/, function (s) { return s.replace(/\s*个月前$/, ' mo ago'); }],
+    [/^上架\s*\d+\s*天\s*·\s*\d+\s*人看过$/, function (s) {
+      return s.replace(/^上架\s*(\d+)\s*天\s*·\s*(\d+)\s*人看过$/, 'Listed $1d ago · $2 views');
+    }],
+    [/^上架于\s*.+$/, function (s) { return s.replace(/^上架于\s*/, 'Listed '); }],
+    [/^共\s*\d+\s*件\s*·\s*还有\s*\d+\s*件没逛过$/, function (s) {
+      return s.replace(/^共\s*(\d+)\s*件\s*·\s*还有\s*(\d+)\s*件没逛过$/, '$1 works · $2 unseen');
+    }],
+    [/^点一下搜「.+$/, function (s) { return s.replace(/^点一下搜「(.+)」$/, 'Tap to search "$1"'); }],
+    [/^看「.+$/, function (s) { return s.replace(/^看「(.+)」下的作品$/, 'Works under "$1"'); }],
+    [/^共\s*\d+\s*件$/, function (s) { return s.replace(/^共\s*(\d+)\s*件$/, '$1 works'); }],
+    [/^赞\d+\s*藏\d+\s*评\d+\s*访\d+$/, function (s) {
+      return s.replace(/^赞(\d+)\s*藏(\d+)\s*评(\d+)\s*访(\d+)$/, 'L$1 S$2 C$3 V$4');
+    }]
+  ];
+  function lookup(key, fallback) {
+    if (DICT[key]) return DICT[key];
+    for (var i = 0; i < PAT.length; i++) {
+      if (PAT[i][0].test(key)) return PAT[i][1](key);
+    }
+    return fallback;
+  }
 
   var LANG_KEY = 'zm-ui-lang';
   var ATTRS = ['title', 'placeholder', 'aria-label', 'data-tip', 'alt'];
@@ -370,12 +569,13 @@
     if (!raw || !raw.trim()) return;
     // 已经是英文译文：别再写，否则 MutationObserver 会来回触发（12-02 死循环坑）
     var o = originalText(node);
-    var target = lang === 'en' ? (DICT[o.trim()] || o) : o;
+    var translated = lang === 'en' ? lookup(o.trim(), null) : null;
+    var target = translated !== null ? translated : o;
     if (raw === target) {
-      if (lang === 'en' && o.trim() !== target.trim()) textOrig.set(node, o);
+      if (translated !== null && o.trim() !== target.trim()) textOrig.set(node, o);
       return;
     }
-    if (lang === 'en' && DICT[o.trim()]) textOrig.set(node, o);
+    if (translated !== null) textOrig.set(node, o);
     node.nodeValue = target;
   }
   function applyAttr(el) {
@@ -388,8 +588,9 @@
       if (cur == null) continue;
       if (!(a in store)) store[a] = cur;
       var o = store[a];
-      // 属性值可能由中文拼上数字（如「共 48 件」），整句匹配不到就原样留着
-      var target = lang === 'en' ? (DICT[o.trim()] || o) : o;
+      // 属性值可能由中文拼上数字（如「共 48 件」）；精确词典 + 锚定正则都翻，翻不了原样留
+      var translated = lang === 'en' ? lookup(o.trim(), null) : null;
+      var target = translated !== null ? translated : o;
       if (cur !== target) el.setAttribute(a, target);
     }
   }
@@ -427,23 +628,11 @@
       if (!b) return;
       var v = b.getAttribute('data-lang');
       if (v === lang) return;
-      // 2026-12-04 全站 /en：/en 与 /en/column 是服务端手写的英文 SSR 页，结构和中文版
-      // 完全不同，只能整页跳转让服务端重渲染；其余页面（/w、/discover…）中英共用一套 DOM，
-      // 无刷新换 DOM 即可（爬虫直接拿服务端标签，不点按钮，SEO 不受影响）。
-      var p = location.pathname;
-      var specialPage = /^\/en(\/column)?\/?$/.test(p) || p === '/column' || p === '/';
+      // 2026-12-14 英文站口径：英文面只展示英文作品、详情正文也要切英文。
+      // 以前非 /en 页无刷新换 DOM 只翻界面，已渲染的中文作品卡/中文正文会留在屏上；
+      // 改为一律整页重载：地址切到 /en/...（或去掉 /en）后，服务端和接口按新语言重新出内容。
       writeLang(v);   // 先把地址栏换成目标语言前缀（/en/... ↔ /...）
-      if (specialPage) {
-        try { location.reload(); } catch (e2) { /* 忽略 */ }
-        return;
-      }
-      lang = v;
-      document.documentElement.setAttribute('lang', v === 'en' ? 'en' : 'zh-CN');
-      syncPill();
-      // 全量重扫：切回中文要把译文还原成 WeakMap 里的原文
-      applyTree(document.body);
-      // 通知其它模块（如首页按语言调整推荐口径）重绘
-      try { window.dispatchEvent(new CustomEvent('zmlangchange', { detail: { lang: v } })); } catch (e2) { /* 忽略 */ }
+      try { location.reload(); } catch (e2) { /* 忽略 */ }
     });
     // 挂在铃铛左边（2026-12-03 站长定）：中/EN → ＋发布（09-bar.js 搬进来）→ 铃铛 → 签到/灯火 → 头像。
     // 铃铛是账户区的第一个渲染元素（02-auth.js renderAuthBox），插它前面正好落在整组最左；

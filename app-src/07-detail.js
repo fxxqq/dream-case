@@ -485,8 +485,8 @@ function renderDetailBox(box, headText, list) {
       <button type="button" class="related-item" data-related="${escapeHtml(x.id)}" data-id="${escapeHtml(x.id)}">
         ${thumbHtml(x)}
         <span class="related-main">
-          <b class="related-name">${escapeHtml(x.titleName || x.title || '')}</b>
-          <span class="related-desc">${escapeHtml(x.cardDesc || x.introText || '')}</span>
+          <b class="related-name">${escapeHtml((typeof zmShowEn === 'function' && zmShowEn()) ? zmEnField(x, 'titleEn', 'titleName') || zmEnField(x, 'titleEn', 'title') : (x.titleName || x.title || ''))}</b>
+          <span class="related-desc">${escapeHtml((typeof zmShowEn === 'function' && zmShowEn() && String(x.introEn || '').trim()) ? (zmEnField(x, 'summaryEn', '') || zmEnField(x, 'titleEn', '') || String(x.cardDesc || '').trim()) : (x.cardDesc || x.introText || ''))}</span>
         </span>
       </button>`).join('')}</div>`;
   // 相关作品 + 作者的其他作品都算详情页推荐位，和自然列表同口径记曝光（2026-12-10）。
@@ -790,6 +790,12 @@ async function openWork(id, push = true, opts = {}) {
       if (n <= 0) return '';
       return `<span class="detail-stat-seg" title="${escapeHtml(title)}">${icon ? `<span class="ico s-ico">${ic(icon)}</span>` : ''}${label} <b>${n.toLocaleString('zh-CN')}</b> ${suffix}</span>`;
     };
+    // 2026-12-14 站长：入口跳转项要像「看过X人 / 浏览Y次」一样显示「多少人打开、打开了多少次」。
+    const statSegUV = (label, uv, count, title) => {
+      const u = num(uv), n = num(count);
+      if (n <= 0) return '';
+      return `<span class="detail-stat-seg" title="${escapeHtml(title)}">${label} <b>${u.toLocaleString('zh-CN')}</b> 人 <b>${n.toLocaleString('zh-CN')}</b> 次</span>`;
+    };
     const viewUv = num(w.viewsUv);
     const viewCount = num(w.views);
     const stats = [];
@@ -921,6 +927,7 @@ async function openWork(id, push = true, opts = {}) {
     // 下载类入口不在这里列——它们已经汇总进上面的「下载」，同时列会让同一批点击出现两次。
     // 链接锁死 / 灯火未解锁时按钮根本没渲染，历史数也不摆出来，免得又出现「看不到按钮却有个数」。
     const outKinds = w.outClicksByKind || {};
+    const outUvByKind = w.outClickUvByKind || {};
     const entrySegs = [];
     if (!w.linkLocked && !w.lampLocked) {
       const seenKind = new Set();
@@ -934,7 +941,8 @@ async function openWork(id, push = true, opts = {}) {
         const label = e.site ? '跳转官网'
           : e.t ? String(LINK_LABEL[e.t] || '访问作品').replace(/^[^A-Za-z\u4e00-\u9fa5]+/, '')
           : linkLabelOf(tl);
-        entrySegs.push(statSeg(label, n, '从这颗按钮真实跳转出去、由服务端 /out 网关确认的次数'));
+        // 2026-12-14 站长：入口项显示「多少人打开 / 打开了多少次」，与「看过 / 浏览」同口径。
+        entrySegs.push(statSegUV(label, outUvByKind[k], n, '多少人从这颗按钮真实跳转出去（同一人只算 1 人） / 累计跳出次数'));
       });
     }
     if (entrySegs.length) stats.splice(entryAt, 0, ...entrySegs);

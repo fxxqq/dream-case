@@ -72,6 +72,33 @@ const ZMLazy = (function () {
   };
 })();
 
+// ---------- 英文面：给 API 请求带语言标记（2026-12-14）----------
+// 为什么要包装 fetch：前端所有作品接口都是裸 /api/xxx，服务端看不到语言（/en 前缀只在页面路由上，
+// fetch 不会带）。不告诉服务端，英文站的列表就会把中文作品一起吐出来。
+// 做法：同源 /api/ 请求在英文模式下补一个 x-zm-lang: en 头，服务端 publicWorks 据此只返回
+// 已补英文简介的作品、详情接口切英文字段。中文模式一个字节都不加，老访客完全无感。
+// 判断语言双保险：地址栏 /en 前缀（爬虫/直开）或 ZMI18n 当前语言（点胶囊无刷新切换）。
+// 只包装一次，放在最顶层，覆盖后面所有模块的 fetch。
+(function wrapFetchForLang() {
+  const orig = window.fetch;
+  if (typeof orig !== 'function' || window.__zmFetchLangWrapped) return;
+  window.__zmFetchLangWrapped = true;
+  window.fetch = function (input, init) {
+    try {
+      const url = typeof input === 'string' ? input : (input && input.url) || '';
+      const isApi = /^\/api\//.test(url);
+      const en = (/^\/en(\/|$)/.test(location.pathname)) || !!(window.ZMI18n && window.ZMI18n.isEn && window.ZMI18n.isEn());
+      if (isApi && en) {
+        init = init || {};
+        const h = new Headers(init.headers || {});
+        h.set('x-zm-lang', 'en');
+        init = Object.assign({}, init, { headers: h });
+      }
+    } catch { /* 包装失败就按原样发，绝不让语言标记挡住请求 */ }
+    return orig.apply(this, arguments.length ? [input, init] : [input]);
+  };
+})();
+
 // 2026-12-12 拆包：route() 无条件拿它判断「是不是从帖子页退出来的」，
 // 而它原来住在 09-bar 分包里 → 首页一切路由都 barPostActive is not defined。
 // 它只读一个 body class，没有别的依赖，挪回主包最省事；09 那边删掉同名定义。
@@ -4928,13 +4955,29 @@ function splitCardTitle(t) {
   if (m && CJK_RE.test(m[2][0]) && (CJK_RE.test(m[1]) || m[1].length >= 3)) return [m[1], m[2]];
   return [s, ''];
 }
+// 英文面当前语言判定（2026-12-14）：地址栏 /en 前缀或 i18n 当前语言。抽出来给作品文案共用。
+// 不用直接调 isEnLang()（它在 01-core 稍后定义，且语义是「海外优先」）；这里要的是「展示语言」。
+function zmShowEn() {
+  return (/^\/en(\/|$)/.test(location.pathname)) || !!(window.ZMI18n && window.ZMI18n.isEn && window.ZMI18n.isEn());
+}
+// 英文面文案取值：优先英文字段，没填回落中文原字段（服务端已保证英文站只露出 introEn 非空的件，
+// 这里是双保险 + 让 titleEn/summaryEn 真正显示出来）。
+function zmEnField(w, en, zh) {
+  const v = String((w && w[en]) || '').trim();
+  return v || String((w && w[zh]) || '').trim();
+}
+
 // 卡片两行文案：第一行名字，第二行「一句话介绍优先，没有退详情摘要」（都没有就是空占位行，保对齐）
 // 优先用表单存下的拆分（w.titleName / w.titleTag）：站长在后台手切的名字 + 一句话介绍
 // 原样生效，不受「介绍必须以中文开头」这类防误拆规则限制（如「日影 / mac活动追踪器-31天免试用」）。
 // 老数据没有这两个字段，才回落到 splitCardTitle 猜一次。
 // 第二行用 cardDesc（服务端按句读切好的首句，约 22 字）：卡片是单行 nowrap，
 // 拿 160 字的 introText 来必然被 CSS 二次切断，出「…才能定位到原文的具体段」这种半句。
+// 2026-12-14 英文面：名字换 titleEn、一句话换 summaryEn（服务端已下发并在 enDisplayOf 里算好英文摘要）。
 function cardTitleLines(w) {
+  if (zmShowEn() && String(w.introEn || '').trim()) {
+    return [zmEnField(w, 'titleEn', 'title'), zmEnField(w, 'summaryEn', 'titleTag') || String(w.cardDesc || '').trim()];
+  }
   const intro = (w.cardDesc || w.introText || '').replace(/\s+/g, ' ').trim();
   const savedTag = String(w.titleTag || '').trim();
   if (savedTag) return [String(w.titleName || w.title || '').trim(), savedTag];
@@ -4946,6 +4989,9 @@ function cardTitleLines(w) {
 // 但猜不开时不退 introText——详情下方本来就渲染完整介绍，标题里再来一遍就重复了。
 // 拆不开就整条当名字，展示效果和以前完全一样。
 function detailTitleParts(w) {
+  if (zmShowEn() && String(w.introEn || '').trim()) {
+    return [zmEnField(w, 'titleEn', 'title'), zmEnField(w, 'summaryEn', 'titleTag')];
+  }
   const savedTag = String(w.titleTag || '').trim();
   if (savedTag) return [String(w.titleName || w.title || '').trim(), savedTag];
   return splitCardTitle(w.title);
@@ -7346,10 +7392,11 @@ document.addEventListener('click', e => {
 // 搬到主包后首页 init 即拉，词条基本跟首屏一起到。三处刻意的取舍没变：
 //   1) 只取站内搜得到的词——zero 词（搜过但站内没结果）点进去是空结果页，首页不摆；
 //   2) 不带人数：人数是服务端给种子词随机抽的，摆在首屏反而露怯；
-//   3) 首屏 12 条全出（11-26 站长定：6 热 + 6 新），种子词贴「热」、真实搜过的贴「新」——
+//   3) 首屏词条数：11-26 站长定 12 条（6 热 + 6 新），2026-12-14 站长要「两行铺满，第二行别只剩一个」，
+//      改成 22 条（11 热 + 11 新，桌面一行约 11 枚）。种子词贴「热」、真实搜过的贴「新」——
 //      两批词来源不同，角标一眼分清；「新」不足时服务端会从近 30 天真实词里补，角标不撤销。
 //   4) 2026-11-15 站长：热的排新的前面（服务端已排，这里再稳定排一次兜底）。
-const HERO_HOT_MAX = 12;
+const HERO_HOT_MAX = 22;
 // 角标档位：0 热（种子词）、1 新（真实搜过的词）、2 无角标（兜底补位词）
 const HOT_BADGE_RANK = { '热': 0, '新': 1, '': 2 };
 let heroHotLoaded = false;
@@ -7379,7 +7426,8 @@ async function loadHeroHot() {
   if (heroHotLoaded) return;
   heroHotLoaded = true;
   try {
-    const r = await fetch('/api/search/hot?limit=12');
+    // 2026-12-14 站长：两行铺满，limit 跟 HERO_HOT_MAX 一起从 12 → 22。
+    const r = await fetch('/api/search/hot?limit=22');
     if (!r.ok) throw new Error('hot');
     const d = await r.json();
     renderHeroHot(d.items);
@@ -8033,20 +8081,29 @@ function setupHeroShowcase() {
   if (pool.length < 2) { wrap.hidden = true; ensureHeroFallback(); return; }
   wrap.hidden = false;   // 搜索页进入时曾隐藏过，有数据后必须恢复（含切回首页重入）
   const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const views = w => (w.uvAll || w.pvAll || 0);
   // 2026-12-11 扩池：新增 day/weekhot/all/month/week 五类榜单角标，12-12 加 monthhot（30日飙升），与服务端 HERO_KIND_LABEL 必须逐字一致
+  // 2026-12-14 站长：高光榜角标写清榜内名次（「高光榜第N」），不再用「高光榜前20」这种门槛文案；
+  // 名次由服务端 BOOT.heroPool 的 rank 字段给出，与 /api/rank?period=peak&by=hot 同一套排序。
   const KIND_LABEL = {
-    self: '自荐', rec: '猜你喜欢', cert: '企业认证', peak: '高光榜前20',
+    self: '自荐', rec: '猜你喜欢', cert: '企业认证', peak: '高光榜',
     day: '日榜', weekhot: '七日飙升', all: '总榜', month: '30日榜', week: '7日榜', monthhot: '30日飙升'
   };
   // 2026-12-11 站长：榜单类角标写出榜内名次（第N），与服务端 heroBadgeText 逐字一致；
-  // 自荐 / 猜你喜欢 / 企业认证 / 高光榜前20不是名次榜，保持原文案。
-  const RANKED_KINDS = { day: 1, weekhot: 1, all: 1, month: 1, week: 1, monthhot: 1 };
+  // 2026-12-14 高光榜也进名次榜；自荐 / 猜你喜欢 / 企业认证不是名次榜，保持原文案。
+  const RANKED_KINDS = { day: 1, peak: 1, weekhot: 1, all: 1, month: 1, week: 1, monthhot: 1 };
   const badgeText = w => {
     const base = KIND_LABEL[w.kind] || '';
     if (!base) return '';
     const rank = Number(w.rank);
     return RANKED_KINDS[w.kind] && rank > 0 ? `${base}第${rank}` : base;
+  };
+  // 2026-12-14 站长「第二行改成上架多少天，多少人看过」：与服务端 heroMetaText 逐字一致。
+  // 天数同榜单 workAgeText（createdAt=上架时刻，今天上架算 1 天）；人数优先去重的 uvAll，老数据回落 pvAll。
+  const metaText = w => {
+    const born = Date.parse(w.createdAt || '');
+    const days = born ? Math.max(1, Math.floor((Date.now() - born) / 86400000)) : 0;
+    const seen = Number(w.uvAll) || Number(w.pvAll) || 0;
+    return [days ? `上架 ${days} 天` : '', `${seen} 人看过`].filter(Boolean).join(' · ');
   };
 
   // 封面底色：按 id 哈希取色（与服务端 ssrHeroTint 同一套），淡色 / 透明底 PNG 不露怯。
@@ -8062,12 +8119,15 @@ function setupHeroShowcase() {
     const attrs = src ? ` src="${src}" srcset="${imgSet(w.thumb)}" sizes="(min-width: 1024px) 96px, 0px" width="800" height="600"` : '';
     const label = badgeText(w);
     const badge = label ? `<span class="hs-kind hs-kind-${escapeHtml(w.kind)}">${label}</span>` : '';
+    // 2026-12-14 根治首屏简介：名字（titleName 回落 title）下面一句话（titleTag 回落 desc）。
+    // 2026-12-14 站长：角标与名字同一行，不再单独占一行；人数/简介仍各占一行。
+    // 与服务端 ssrHeroCardHtml 逐字一致，JS 接管首帧不闪；没有一句话的旧件不渲染那行、不留空洞。
+    const tag = String(w.titleTag || w.desc || '').trim();
     return `<div class="hs-card" data-id="${escapeHtml(w.id)}" data-ad="${escapeHtml(w.adId || '')}" data-ext="${escapeHtml(w.url || '')}"`
       + ` role="button" tabindex="0" aria-label="打开作品：${escapeHtml(w.title)}${label ? ' · ' + label : ''}">`
       + '<div class="hs-inner">'
       + `<div class="hs-media" style="background:${tintOf(w.id)}"><img${attrs} alt="${escapeHtml(w.title)}" loading="lazy" /></div>`
-      + badge
-      + `<div class="hs-foot"><div class="hs-foot-top"><span class="hs-title">${escapeHtml(w.title)}</span><span class="hs-views">${views(w)} 人在看</span></div></div>`
+      + `<div class="hs-foot"><div class="hs-foot-top">${badge}<span class="hs-title">${escapeHtml(w.titleName || w.title)}</span><span class="hs-views">${escapeHtml(w.metaText || metaText(w))}</span></div>${tag ? `<div class="hs-desc">${escapeHtml(tag)}</div>` : ''}</div>`
       + '</div></div>';
   };
 
@@ -9575,13 +9635,15 @@ async function loadSiteStats(force) {
 
 // 2026-12-10 站长要的「即将上架作品 icon」：行尾胶囊右侧露几枚作品 favicon。
 // 2026-12-10 二改（站长）：改放 favicon（作品图标），一排小方块更齐整；不再用作品封面截图。
-// favicon 是可选字段，后端已过滤掉没有的，前端这里再兜一层。按宽度最多露 10 枚。
+// favicon 是可选字段，后端已过滤掉没有的，前端这里再兜一层。按宽度最多露 16 枚。
 // 2026-12-10 三改（站长）：数据条右侧还空得出两枚位置，8→10，继续不挤压文案。
+// 2026-12-14 站长：间距别拉那么宽、跟以前一致，改成多露几枚而不是 space-between 铺开；
+//   上限 10→16（server.js 同改），实际放几枚仍交给 fitQueueThumbs() 按宽度裁剪，自适应。
 // 2026-12-11 站长：图标要跟排队胶囊同一行（原来整块被 flex-wrap 顶到第二行，左下方孤零零一排），
 // 放不下就砍尾部几枚而不是换行——所以这里渲染完交给 fitQueueThumbs() 按实际宽度裁剪。
 // 图只是预告，不是入口——定时件还没公开，点进去是空详情页，所以不做点击，只给 title 名字。
 // 缺图/加载失败就丢掉那一枚，绝不留破图；一枚都没有就整条收起。
-const QUEUE_THUMBS_MAX = 10;
+const QUEUE_THUMBS_MAX = 16;
 let queueThumbItems = [];
 let fitQueueRetry = 0;
 function renderQueueThumbs(items) {
@@ -10768,9 +10830,16 @@ function crSorted() {
   return list.filter(r => String(r.name || '').toLowerCase().includes(q));
 }
 function crStarSorted() {
+  // 2026-12-14 站长要求：GitHub Star 榜里匿名作者的作品先不列出来。
+  // 只影响这一处展示：清单里的匿名件仍在作品库/搜索里，服务端接口不动，随时可撤回。
+  // author 为空、'匿名' 或带空白都算匿名（跟 crStarCardHtml 的落字号口径一致）。
+  const pool = crStarList.filter(w => {
+    const a = String((w && w.author) || '').trim();
+    return a && a !== '匿名';
+  });
   const q = crQuery.trim().toLowerCase();
-  if (!q) return crStarList;                       // 服务端已按 star 降序
-  return crStarList.filter(w => [w.title, w.author, w.repo].some(v => String(v || '').toLowerCase().includes(q)));
+  if (!q) return pool;                             // 服务端已按 star 降序，过滤后顺序不变
+  return pool.filter(w => [w.title, w.author, w.repo].some(v => String(v || '').toLowerCase().includes(q)));
 }
 function crCertSorted() {
   const q = crQuery.trim().toLowerCase();
@@ -13419,6 +13488,10 @@ function route() {
   const initialRoute = !routeStarted;
   routeStarted = true;
   const path = zmPath();
+  // 2026-12-14：首页专用 body 标记（到路由末尾真正显示 homeView 时才加回）。
+  //   原先「站点数据」卡上线后 body.has-ops-card 把所有桌面页面的页脚统计行都藏了——
+  //   内页没有这张卡，页脚数据 + 口径 ⓘ 不该跟着消失；CSS 改成只在 .on-home 时收起。
+  document.body.classList.remove('on-home');
   // /promote 的算价卡被挂到 body 上做底部固定栏（避开视图进场动画形成的 fixed 包含块），
   // 离开这一页要收掉，别让它飘在别的页面底部。
   if (path !== '/promote') {
@@ -13846,6 +13919,7 @@ function route() {
   }
   stripForeignSeoBlocks();   // 从 /u/ 等整页 SSR 页切回首页：清掉挂在列表下方的上一页副本
   ensureHomeH1();            // 从带 h1 的内页切回来时把被服务端摘掉的品类 H1 补回
+  document.body.classList.add('on-home');   // 2026-12-14：配合 CSS 只在首页用右栏卡替代页脚统计行（见 route() 顶部）
   showView('homeView');
   setTitle(state.q ? `搜索「${state.q}」` : '');
   // 首屏叠层卡：初始化只在启动时跑一次。从搜索页 / 作品页等 SSR 页进来的那份 HTML
@@ -14238,6 +14312,59 @@ function paintAuthorFindStrip() {
   });
 }
 
+// ---------- 小程序直达链接补全提示条（2026-12-14） ----------
+// 站点小程序支持作者填 miniLink 一步直达自己的小程序；存量小程序作品只有码、没这个链接，
+// 别人在小程序里只能长按识别。这条只在本人作品 tab 出现，把待补作品列出来，
+// 「补全」走和找找条同一条链路，只是 focus 指向小程序链接栏。
+// 为什么只看「小程序形态 + 没 miniLink + 没被灯火锁」：其他形态用不上；
+// 灯火未解锁时 publicWork 把 miniLink 抹成空串，会被误判成「没填」，用 lampLocked 排掉。
+function paintAuthorMiniLinkStrip() {
+  const box = $('authorMiniLinkStrip');
+  if (!box) return;
+  // 只给本人看：访客没有编辑入口，补不了；切到收藏 / 喜欢 / 日志 / 名片自动收起
+  if (authorTabState.tab !== 'works' || !state.user || !authorTabState.owner) {
+    box.style.display = 'none'; return;
+  }
+  const rows = authorTabState.works.filter(w =>
+    w && w.owned && !w.lampLocked && typesOf(w).indexOf('小程序') !== -1 &&
+    !String(w.miniLink || '').trim());
+  if (!rows.length) { box.style.display = 'none'; return; }
+  const open = box.dataset.open === '1';
+  box.innerHTML = `
+    <div class="afs-head">
+      <span class="afs-ico" aria-hidden="true">${ic('mini', 16)}</span>
+      <div class="afs-txt">
+        <b>给你的小程序补一个「一点就开」的链接</b>
+        <span>${rows.length} 件小程序作品还没填直达链接——填上后，别人在造梦橱窗点一下就能直接进你的小程序，不用长按识别小程序码。用微信打开你自己的小程序 → 右上角「⋯」→「复制链接」，把 <b>#小程序://</b> 开头那条贴进作品编辑的「小程序链接」即可。要先完成<b>微信认证</b>才有这个菜单，跟手机系统无关（认证后安卓、苹果都能复制；没认证两端都拿不到），拿不到就先留着小程序码扫码。</span>
+      </div>
+      <button type="button" class="afs-btn" id="amlToggle">${open ? '收起' : '去补全'}</button>
+    </div>
+    ${open ? `<div class="afs-rows">${rows.map(w => `
+      <div class="afs-row">
+        <span class="afs-work" title="${escapeHtml(w.title)}">${escapeHtml(w.title)}</span>
+        <button type="button" class="afs-btn is-mini" data-aml-go="${w.id}">补全</button>
+      </div>`).join('')}</div>` : ''}`;
+  box.style.display = '';
+  const tg = $('amlToggle');
+  if (tg) tg.onclick = () => { box.dataset.open = open ? '0' : '1'; paintAuthorMiniLinkStrip(); };
+  box.querySelectorAll('[data-aml-go]').forEach(btn => {
+    btn.onclick = async () => {
+      const id = btn.dataset.amlGo;
+      if (!id || btn.disabled) return;
+      btn.disabled = true;
+      try {
+        // 和找找补全条同一条链路：拉完整数据再进编辑器，focus='miniLink' 把光标送到链接栏
+        const r = await fetch(`/api/works/${encodeURIComponent(id)}`, { cache: 'no-store' });
+        const full = await r.json().catch(() => ({}));
+        if (!r.ok || full.error) { showToast(full.error || '作品加载失败，请重试', undefined, 'err'); return; }
+        if (editWorkFn) editWorkFn(full, { focus: 'miniLink' });
+        else showToast('编辑器还没准备好，刷新页面再试', undefined, 'err');
+      } catch { showToast('网络异常，请稍后再试', undefined, 'err'); }
+      finally { btn.disabled = false; }
+    };
+  });
+}
+
 // 作品 / 收藏 / 喜欢共用 #authorGallery；日志单独用 #authorLogsView（含上下两个广告位）；
 // 名片单独用 #authorEmbedCard（12-08 收进「我的名片」tab，不抢作品流）。
 // 切 tab 只换内容，不换页面、不改地址（分享链接永远指向作品 tab）。
@@ -14262,6 +14389,7 @@ async function renderAuthorTab(tab) {
   if (tagsView) tagsView.style.display = isTags ? '' : 'none';
   box.style.display = (isLogs || isEmbed || isPosts || isTags) ? 'none' : '';
   paintAuthorFindStrip();   // 补全条只在作品 tab 出现，切到收藏 / 喜欢 / 日志 / 名片自动收起
+  paintAuthorMiniLinkStrip(); // 小程序链接补全条同理：只在本人作品 tab 出现
   paintAuthorHideStrip();   // 「作品已隐藏」条同理：只在作品 tab 挂着
   // 帖子区块只在本人主页的「收藏」tab 露出，切到作品 / 喜欢立刻收起（2026-12-02）
   const favPostsWrap = $('authorFavPostsWrap');
@@ -16242,6 +16370,13 @@ function rankRowHtml(w, i) {
 let rankH5ShownSig = '';   // 上一次渲染成功的「周期|维度|形态」签名
 let rankPcShownSig = '';
 const rankBusyTimer = {};   // listId -> 延迟露面定时器（快切时要在结束前掐掉）
+// 榜单结果缓存（2026-12-14）：切一次榜服务端要全站过滤+排序+序列化几十行，
+// 切回刚看过的那一榜却是完全相同的数据，没必要再等一趟。按查询签名缓存 30 秒，
+// 链路里服务端自身还有 20 秒缓存，名次最多滞后半分钟，换来的却是「切回去秒开」。
+// 这里只缓存榜单行展示数据（服务端 brief=1 已剥掉个人态），登录用户也不会串号。
+const RANK_CLIENT_TTL = 30000;
+const rankH5Cache = {};   // '周期|维度|形态|条数' -> { at, data }
+const rankPcCache = {};   // '周期|维度|条数|形态|分类' -> { at, data }
 function rankBusyBar(listId) {
   let bar = document.getElementById(listId + 'Busy');
   if (bar) return bar;
@@ -16317,10 +16452,19 @@ async function loadRankListH5(reset) {
   }
   rankSwapStart('rankListH5', h5Label);
   const tParam = rankH5.type !== '全部' ? `&type=${encodeURIComponent(rankH5.type)}` : '';
+  const cacheKey = `${h5Sig}|100`;
+  const hit = rankH5Cache[cacheKey];
   try {
-    // /api/rank 不支持翻页（一次性返回 limit 条），榜单取前 100 直接渲染，无「加载更多」
-    const url = `/api/rank?period=${rankH5.period}&by=${rankH5.by}&limit=100${tParam}`;
-    const list = await (await fetch(url)).json();
+    let list;
+    if (hit && Date.now() - hit.at < RANK_CLIENT_TTL) {
+      list = hit.data;   // 同一张榜 30 秒内切回来，直接复用，不再发请求
+    } else {
+      // /api/rank 不支持翻页（一次性返回 limit 条），榜单取前 100 直接渲染，无「加载更多」
+      // brief=1：服务端只下发榜单行要用的字段，体积从 ~3.6KB/行砍到 ~1KB/行
+      const url = `/api/rank?period=${rankH5.period}&by=${rankH5.by}&limit=100&brief=1${tParam}`;
+      list = await (await fetch(url)).json();
+      rankH5Cache[cacheKey] = { at: Date.now(), data: list };
+    }
     if (seq !== rankH5ReqSeq) return;   // 期间又切了榜，这次的结果已经过期
     box.innerHTML = '';
     if (!Array.isArray(list) || !list.length) {
@@ -16617,10 +16761,21 @@ async function loadRank(period, by, limit, type, cat) {
   }
   rankSwapStart('rankList', pcLabel);
   const seq = ++rankReqSeq;
+  // 数量档位也进了 key：50 条和 100 条是两张不同的榜，不能互相顶替。
+  const cacheKey = `${pcSig}|${rankState.limit}`;
+  const hit = rankPcCache[cacheKey];
   try {
-    const tParam = rankState.type !== '全部' ? `&type=${encodeURIComponent(rankState.type)}` : '';
-    const cParam = rankState.cat !== '全部' ? `&category=${encodeURIComponent(rankState.cat)}` : '';
-    const list = await (await fetch(`/api/rank?period=${rankState.period}&by=${rankState.by}&limit=${rankState.limit}${tParam}${cParam}`)).json();
+    let list;
+    if (hit && Date.now() - hit.at < RANK_CLIENT_TTL) {
+      list = hit.data;   // 同一张榜 30 秒内切回来，直接复用，不再发请求
+    } else {
+      const tParam = rankState.type !== '全部' ? `&type=${encodeURIComponent(rankState.type)}` : '';
+      const cParam = rankState.cat !== '全部' ? `&category=${encodeURIComponent(rankState.cat)}` : '';
+      // brief=1：榜单行之外的字段（二维码、英文介绍、九宫格图等）一张榜都用不上
+      const url = `/api/rank?period=${rankState.period}&by=${rankState.by}&limit=${rankState.limit}&brief=1${tParam}${cParam}`;
+      list = await (await fetch(url)).json();
+      rankPcCache[cacheKey] = { at: Date.now(), data: list };
+    }
     if (seq !== rankReqSeq) return;   // 期间又切了榜，这次的结果已经过期
     const cur = rankState.by;
     // 综合分 tooltip 跟着周期走（2026-12-12）：日榜 / 飙升榜 / 近7日 / 近30日的分数里含
@@ -16648,6 +16803,8 @@ async function loadRank(period, by, limit, type, cat) {
       const ageTxt = workAgeText(w);
       // 2026-12-09：今日领先与今日上新统一缀在标题后，所有行的标题左边缘对齐
       const starTag = w.isStar && rankState.period === 'day' ? '<span class="rk-star-tag is-tail">今日领先</span>' : '';
+      // 2026-12-14 站长：榜单指标顺序改成「访客 → 浏览 → 跳转」，符合大众先看人、再看次数、最后看外跳的习惯。
+      // 原来跳转放在浏览/访客前面（12-13 定的），这次只挪三者的显示顺序，数值口径与 title 说明一律不动。
       // 跳转（2026-12-13 站长定，行尾改汉字）：两套数用单位分开，不混着说。
       //   总榜 → 「N 次」＝累计跳出次数，点一次记一次，纯展示不进分（原因见 title：小程序跳不出去，算分不公平）；
       //   计分榜 → 「N 人」＝同一人一个窗口只算 1 个、多形态合并，综合分里那一项就是 N×6，行上的数能对得上分数。
@@ -16672,9 +16829,9 @@ async function loadRank(period, by, limit, type, cat) {
           <span class="${cur === 'likes' ? 'on' : ''}" title="获赞数：被点赞的次数，同一身份对同一件作品只计 1 次，作者给自己点赞不计">赞 ${w.likes || 0}</span>
           <span class="${cur === 'favs' ? 'on' : ''}" title="被收藏数：收藏需要登录账号">藏 ${w.favs || 0}</span>
           ${w.commentCount ? `<span title="评论与提问数：只数登录用户发的评论，匿名评论和作者自评不计">评 ${w.commentCount}</span>` : ''}
-          ${clkSpan}
-          <span class="${cur === 'pv' ? 'on' : ''}" title="浏览次数：本周期详情页被打开的次数，同一个人反复打开也会累加（只做展示，不进综合分）">浏览 ${w.pv || 0} 次</span>
           <span class="${cur === 'uv' ? 'on' : ''}" title="访客人数：本周期有多少人打开过这件作品的详情页，同一个人只算 1 个（综合分里的访客就是它 ×2）">访客 ${w.uv || 0} 人</span>
+          <span class="${cur === 'pv' ? 'on' : ''}" title="浏览次数：本周期详情页被打开的次数，同一个人反复打开也会累加（只做展示，不进综合分）">浏览 ${w.pv || 0} 次</span>
+          ${clkSpan}
         </div>
         <div class="rank-score-m" title="${escapeHtml(byLegend(cur, rankState.period))}"><span>${scoreLabel}</span><b>${scoreOf(w)}</b></div>
         <button class="rank-share" data-share-work="${w.id}" title="分享：生成带二维码的分享图，发朋友圈/小红书都行">${ic('sharecard')}<span>分享</span></button>
@@ -17609,8 +17766,8 @@ function renderDetailBox(box, headText, list) {
       <button type="button" class="related-item" data-related="${escapeHtml(x.id)}" data-id="${escapeHtml(x.id)}">
         ${thumbHtml(x)}
         <span class="related-main">
-          <b class="related-name">${escapeHtml(x.titleName || x.title || '')}</b>
-          <span class="related-desc">${escapeHtml(x.cardDesc || x.introText || '')}</span>
+          <b class="related-name">${escapeHtml((typeof zmShowEn === 'function' && zmShowEn()) ? zmEnField(x, 'titleEn', 'titleName') || zmEnField(x, 'titleEn', 'title') : (x.titleName || x.title || ''))}</b>
+          <span class="related-desc">${escapeHtml((typeof zmShowEn === 'function' && zmShowEn() && String(x.introEn || '').trim()) ? (zmEnField(x, 'summaryEn', '') || zmEnField(x, 'titleEn', '') || String(x.cardDesc || '').trim()) : (x.cardDesc || x.introText || ''))}</span>
         </span>
       </button>`).join('')}</div>`;
   // 相关作品 + 作者的其他作品都算详情页推荐位，和自然列表同口径记曝光（2026-12-10）。
@@ -17914,6 +18071,12 @@ async function openWork(id, push = true, opts = {}) {
       if (n <= 0) return '';
       return `<span class="detail-stat-seg" title="${escapeHtml(title)}">${icon ? `<span class="ico s-ico">${ic(icon)}</span>` : ''}${label} <b>${n.toLocaleString('zh-CN')}</b> ${suffix}</span>`;
     };
+    // 2026-12-14 站长：入口跳转项要像「看过X人 / 浏览Y次」一样显示「多少人打开、打开了多少次」。
+    const statSegUV = (label, uv, count, title) => {
+      const u = num(uv), n = num(count);
+      if (n <= 0) return '';
+      return `<span class="detail-stat-seg" title="${escapeHtml(title)}">${label} <b>${u.toLocaleString('zh-CN')}</b> 人 <b>${n.toLocaleString('zh-CN')}</b> 次</span>`;
+    };
     const viewUv = num(w.viewsUv);
     const viewCount = num(w.views);
     const stats = [];
@@ -18045,6 +18208,7 @@ async function openWork(id, push = true, opts = {}) {
     // 下载类入口不在这里列——它们已经汇总进上面的「下载」，同时列会让同一批点击出现两次。
     // 链接锁死 / 灯火未解锁时按钮根本没渲染，历史数也不摆出来，免得又出现「看不到按钮却有个数」。
     const outKinds = w.outClicksByKind || {};
+    const outUvByKind = w.outClickUvByKind || {};
     const entrySegs = [];
     if (!w.linkLocked && !w.lampLocked) {
       const seenKind = new Set();
@@ -18058,7 +18222,8 @@ async function openWork(id, push = true, opts = {}) {
         const label = e.site ? '跳转官网'
           : e.t ? String(LINK_LABEL[e.t] || '访问作品').replace(/^[^A-Za-z\u4e00-\u9fa5]+/, '')
           : linkLabelOf(tl);
-        entrySegs.push(statSeg(label, n, '从这颗按钮真实跳转出去、由服务端 /out 网关确认的次数'));
+        // 2026-12-14 站长：入口项显示「多少人打开 / 打开了多少次」，与「看过 / 浏览」同口径。
+        entrySegs.push(statSegUV(label, outUvByKind[k], n, '多少人从这颗按钮真实跳转出去（同一人只算 1 人） / 累计跳出次数'));
       });
     }
     if (entrySegs.length) stats.splice(entryAt, 0, ...entrySegs);
@@ -19989,6 +20154,23 @@ function setupSearchSuggest() {
   const findCount = $('sgFindCount');
   const findActs = $('sgFindActs');
   const findWishBtn = $('sgFindWish');
+  // 2026-12-14 站长：截图里搜「zm94」命中 1 件，找找区说「翻到的都已经在上面了」，
+  // 但这一排只有「继续问找找 / 去许愿」，想说「搜不准」的人没处点（反馈入口原来只在字面零命中时才露）。
+  // 复用列表标题旁那颗工厂（同一套预填文案 + 全局 data-fb 委托弹窗，不新建数据表），
+  // 样式换成「去许愿」同款灰胶囊，跟这一排对齐。
+  const findFbBtn = findActs ? searchFbBtn('', '', '搜不准？反馈') : null;
+  if (findFbBtn && findActs) {
+    findFbBtn.classList.remove('list-dym');
+    findFbBtn.classList.add('sg-find-wish', 'sg-find-fb');
+    findActs.appendChild(findFbBtn);
+  }
+  // 这颗按钮页面初始化时就建好，搜索词是后来才有的：每次找找区露出都刷新预填词，
+  // 并跟字面零命中那颗 .sg-r-fb 互斥——同一屏两颗同样功能的链看起来像 bug。
+  const syncFindFb = () => {
+    if (!findFbBtn) return;
+    findFbBtn.hidden = !!(resultsBox && resultsBox.querySelector('.sg-r-fb'));
+    findFbBtn.dataset.fbContent = searchFbContent(input.value.trim() || findKey);
+  };
   const askBlock = document.querySelector('.sg-ask');   // AI 块露出时把「说一句话」那行让出来，别重复引导
   let sugTimer = null, sugSeq = 0;
   // 找找这套自己一套序列：字面结果翻页/切词不影响它，补拉也不算新一轮。
@@ -20129,6 +20311,7 @@ function setupSearchSuggest() {
     }
     if (findCount) findCount.textContent = fresh.length ? `${fresh.length} 件` : '';
     if (findActs) findActs.hidden = false;
+    syncFindFb();   // 动作行露出了：刷新反馈按钮的预填词，并跟字面零命中那颗互斥
     if (!fresh.length) {
       // 已经在上面了 → 别再给「去许愿」这种空手出口；真一件没有才给。
       if (findWishBtn) findWishBtn.hidden = !!all.length;
@@ -20152,6 +20335,7 @@ function setupSearchSuggest() {
     setFindNote('');
     if (findActs) findActs.hidden = false;
     if (findWishBtn) findWishBtn.hidden = false;
+    syncFindFb();   // 报错态也保留反馈出口（这颗按钮本就是给「找不准」的人用的）
     if (findNote) {
       findNote.classList.add('is-error');
       const b = document.createElement('button');
@@ -20428,7 +20612,8 @@ function setupSearchSuggest() {
   panel.addEventListener('click', e => {
     // 2026-12-12：下拉里的「搜不准？反馈」。这里只收面板/覆盖层，不 preventDefault——
     // 真正的弹窗由 document 上的 [data-fb] 委托打开；两者顺序反了会「点了没反应」。
-    if (e.target.closest('.sg-r-fb')) {
+    // 2026-12-14：找找动作行那颗反馈按钮（.sg-find-fb）走同一条路，否则点了面板不收、像卡住。
+    if (e.target.closest('.sg-r-fb, .sg-find-fb')) {
       close();
       collapseMobile(true);
       return;
@@ -23569,6 +23754,14 @@ async function loadFooterStats() {
       setB('opsPv', s.pv); setB('opsUv', s.uv);
       setB('opsMiniPvToday', s.miniPvToday); setB('opsMiniUvToday', s.miniUvToday);
       setB('opsMiniPv', s.miniPv); setB('opsMiniUv', s.miniUv);
+      // 2026-12-14 站长：把页脚那个说明口径/防爬虫过滤的 ⓘ 找回来。
+      //   12-11 卡片上线后桌面端页脚数据行整行隐藏（body.has-ops-card），ⓘ 跟着一起消失；
+      //   这里在「双端累计」标签后补同一个 ⓘ，浮层文案复用上面 fsPopHtml（同一份 /api/site-stats 口径数据）。
+      if (!ops.querySelector('.fs-pop')) {
+        const tl = ops.querySelector('.ops-total-label');
+        if (tl && !tl.querySelector('.fs-info')) tl.insertAdjacentHTML('beforeend', fsInfoHtml);
+        ops.insertAdjacentHTML('beforeend', fsPopHtml);
+      }
       ops.hidden = false;
     }
     el.style.display = '';
@@ -23592,20 +23785,24 @@ async function loadFooterStats() {
   const canHover = !!(window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches);
   let closeTimer = 0;
   const popOf = info => {
-    const host = info.closest('.footer-meta');
+    // 2026-12-14：ⓘ 现在有两处宿主——页脚 .footer-meta 与首页右栏 .home-ops-card（见 loadFooterStats）
+    const host = info.closest('.footer-meta, .home-ops-card');
     return host ? host.querySelector('.fs-pop') : null;
   };
-  // 浮层默认贴左，这里按 ⓘ 的实际位置把卡片摆到图标正上方（左右夹在页脚宽度内），
-  // 小三角用 --fs-caret-x 指回图标，不至于「弹出来一大块不知道在说谁」
+  // 浮层默认贴左，这里按 ⓘ 的实际位置把卡片摆到图标正上方，小三角用 --fs-caret-x 指回图标，
+  // 不至于「弹出来一大块不知道在说谁」。2026-12-14：水平改为按视口夹取（右栏卡贴着屏幕右缘，
+  // 按宿主宽度夹会把 336px 浮层顶出屏幕），垂直按图标真实 top 算（宿主可能是整张卡，高度不同）。
   const placePop = (info, pop) => {
-    const host = pop.parentElement;      // .footer-meta（position: relative 的定位锚点）
+    const host = pop.parentElement;      // 定位宿主：.footer-meta 或 .home-ops-card（position: relative）
     if (!host) return;
     const hr = host.getBoundingClientRect(), ir = info.getBoundingClientRect();
-    const w = pop.offsetWidth || 336;
-    const center = ir.left - hr.left + ir.width / 2;
-    const left = Math.max(0, Math.min(center - w / 2, hr.width - w));
-    pop.style.left = left + 'px';
-    pop.style.setProperty('--fs-caret-x', Math.min(Math.max(center - left, 14), w - 14) + 'px');
+    const w = pop.offsetWidth || 336, h = pop.offsetHeight || 0;
+    const centerAbs = ir.left + ir.width / 2;
+    const leftAbs = Math.max(8, Math.min(centerAbs - w / 2, window.innerWidth - w - 8));
+    pop.style.left = (leftAbs - hr.left) + 'px';
+    pop.style.top = (ir.top - hr.top - h - 9) + 'px';
+    pop.style.bottom = 'auto';
+    pop.style.setProperty('--fs-caret-x', Math.min(Math.max(centerAbs - leftAbs, 14), w - 14) + 'px');
   };
   const setOpen = (info, open) => {
     // 弹窗里（.site-info-body）面板恒展开，状态不随 hover 变，免得图标一冷一热

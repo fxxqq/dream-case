@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-13T10:48:31.500Z",
+  "at": "2026-12-14T12:51:54.338Z",
   "note": "造梦者书架「GitHub Star」榜：收录投稿到本站的开源作品里 GitHub star 达到 50 及以上的（2026-12-07 起从 100 下调并补全清单）。名单由人工维护，star 由服务端每天调用 GitHub API 自动核对一次，at 为最近一次核对时间（个别仓库 404 时保留旧值）；清单自带展示字段，本地旧作品库缺件时照常显示，服务端会按 id 过滤掉真正下架的作品。",
   "items": [
     {
@@ -10,7 +10,7 @@
       "image": "/uploads/1795659581354-6k3l01.png",
       "link": "https://n8n.io",
       "repo": "https://github.com/n8n-io/n8n",
-      "star": 214012
+      "star": 214116
     },
     {
       "id": "rdaxeng4gdjt",
@@ -20,7 +20,7 @@
       "image": "/uploads/1795658745450-ids2ie.png",
       "link": "https://github.com/harry0703/MoneyPrinterTurbo",
       "repo": "https://github.com/harry0703/MoneyPrinterTurbo",
-      "star": 149007
+      "star": 149132
     },
     {
       "id": "hzfbaqxgpgvn",
@@ -30,7 +30,7 @@
       "image": "/uploads/1795659578671-hfx7f7.png",
       "link": "https://excalidraw.com",
       "repo": "https://github.com/excalidraw/excalidraw",
-      "star": 137344
+      "star": 137405
     },
     {
       "id": "4rrycym7kgt7",
@@ -40,7 +40,7 @@
       "image": "/uploads/1795659581065-c856gq.png",
       "link": "https://immich.app",
       "repo": "https://github.com/immich-app/immich",
-      "star": 121320
+      "star": 121398
     },
     {
       "id": "ewqh38caaujc",
@@ -50,7 +50,7 @@
       "image": "/uploads/1795659580645-iq48lq.png",
       "link": "https://voicestudio.sh",
       "repo": "https://github.com/debpalash/VoiceStudio",
-      "star": 126661
+      "star": 127498
     },
     {
       "id": "jqb3fgdh3vhr",
@@ -60,7 +60,7 @@
       "image": "/uploads/1795659581209-5qnvet.png",
       "link": "https://supabase.com",
       "repo": "https://github.com/supabase/supabase",
-      "star": 115929
+      "star": 115962
     },
     {
       "id": "3rgq3eukenm8",
@@ -70,7 +70,7 @@
       "image": "/uploads/1795658745906-vu2mk6.png",
       "link": "https://github.com/openai/whisper",
       "repo": "https://github.com/openai/whisper",
-      "star": 114628
+      "star": 114708
     },
     {
       "id": "dqs4rfbu7ffn",
@@ -80,7 +80,7 @@
       "image": "/uploads/1795659579577-3xx9w0.png",
       "link": "https://open-design.ai",
       "repo": "https://github.com/nexu-io/open-design",
-      "star": 112102
+      "star": 112199
     },
     {
       "id": "sttjkjgb7qtp",
@@ -90,7 +90,7 @@
       "image": "/uploads/1795659580254-ipyrb7.png",
       "link": "https://archify.si",
       "repo": "https://github.com/tt-a1i/archify",
-      "star": 109264
+      "star": 110024
     },
     {
       "id": "mwdgch3o3cpn",
@@ -100,7 +100,7 @@
       "image": "/uploads/1794482161030-cxic8e.jpg",
       "link": "https://mole.fit/?atp=Z8rgAb",
       "repo": "https://github.com/tw93/Mole",
-      "star": 78010
+      "star": 78108
     },
     {
       "id": "ymkr87jqedkk",
@@ -110,7 +110,7 @@
       "image": "/uploads/1795280043908-d85f8c.png",
       "link": "https://leetcode-solution.cn",
       "repo": "https://github.com/azl397985856/leetcode",
-      "star": 55697
+      "star": 55698
     },
     {
       "id": "xgc78qyr7nse",
@@ -120,7 +120,7 @@
       "image": "/uploads/1795659578893-0hblv3.png",
       "link": "https://univer.ai",
       "repo": "https://github.com/dream-num/univer",
-      "star": 32635
+      "star": 32646
     },
     {
       "id": "wzbkwu7nqdem",
@@ -130,7 +130,7 @@
       "image": "/uploads/1795659579945-ivno37.png",
       "link": "https://onlook.com",
       "repo": "https://github.com/onlook-dev/onlook",
-      "star": 28301
+      "star": 28315
     },
     {
       "id": "8j3eexvzmuh4",
@@ -140,7 +140,7 @@
       "image": "/uploads/1795659580424-pe90hd.jpg",
       "link": "https://zhouxiaoka.github.io/autoclip_intro/",
       "repo": "https://github.com/zhouxiaoka/autoclip",
-      "star": 24013
+      "star": 24146
     },
     {
       "id": "mw90fdlnaz83",
@@ -150,7 +150,7 @@
       "image": "/uploads/1794213394245-sofi9x.jpg",
       "link": "https://zhaoolee.com/ChineseBQB/",
       "repo": "https://github.com/zhaoolee/ChineseBQB",
-      "star": 16682
+      "star": 16684
     },
     {
       "id": "mvyocs92eare",
@@ -160,7 +160,7 @@
       "image": "/uploads/1793588619763-oxuh12.jpg",
       "link": "",
       "repo": "https://github.com/metasequoiaime/msime-windows",
-      "star": 3752
+      "star": 3762
     },
     {
       "id": "djjuuc4ezmze",
@@ -170,7 +170,7 @@
       "image": "/uploads/1795752844805-7xagp8.png",
       "link": "https://passer-by.com/relationship/",
       "repo": "https://github.com/mumuy/relationship",
-      "star": 3743
+      "star": 3744
     },
     {
       "id": "mvw1cpkj63ud",
@@ -180,7 +180,7 @@
       "image": "/uploads/1793429052779-oncx09.jpg",
       "link": "https://fc.awaw.cc/#download",
       "repo": "https://github.com/pdone/FreeControl",
-      "star": 2654
+      "star": 2657
     },
     {
       "id": "8zrytfg3dfrq",
@@ -190,7 +190,7 @@
       "image": "/uploads/1794728933180-ek8kwf.jpg",
       "link": "https://github.com/sqlpxc/airhand",
       "repo": "https://github.com/sqlpxc/airhand",
-      "star": 2536
+      "star": 2557
     },
     {
       "id": "mvykjd2mg85f",
@@ -200,7 +200,7 @@
       "image": "/uploads/1793582208224-j7at6y.jpg",
       "link": "https://vibeoffice.work",
       "repo": "https://github.com/tcchen2026/VibeOffice",
-      "star": 1495
+      "star": 1502
     },
     {
       "id": "hgrmb47heham",
@@ -210,7 +210,7 @@
       "image": "/uploads/1795348463995-bs3v2m.jpg",
       "link": "",
       "repo": "https://github.com/hehehai/VoxtMini",
-      "star": 951
+      "star": 955
     },
     {
       "id": "mwbtzcjm5uuq",
@@ -230,7 +230,7 @@
       "image": "/uploads/1795348520402-nuxfh8.jpg",
       "link": "",
       "repo": "https://github.com/hehehai/AudioSmith",
-      "star": 273
+      "star": 274
     },
     {
       "id": "qu3dxyvzez3j",
@@ -260,7 +260,7 @@
       "image": "/uploads/1794817956284-em8u2n.jpg",
       "link": "https://gosniffy.com/download/",
       "repo": "https://github.com/mintfog/sniffy",
-      "star": 200
+      "star": 201
     },
     {
       "id": "sjmgfrbyrcqa",
@@ -280,7 +280,7 @@
       "image": "/uploads/1795438999128-e5u4j7.jpg",
       "link": "",
       "repo": "https://github.com/helloxz/zpad",
-      "star": 162
+      "star": 161
     },
     {
       "id": "mw667qr9e87d",
@@ -290,7 +290,7 @@
       "image": "/uploads/1794631413969-zlej9y.jpg",
       "link": "https://github.com/madebyzan/knovum/releases/tag/v0.3.6",
       "repo": "https://github.com/madebyzan/knovum",
-      "star": 203
+      "star": 211
     },
     {
       "id": "upsw7arh8nez",
@@ -350,7 +350,7 @@
       "image": "/uploads/1794513012061-cje8d3.jpg",
       "link": "https://ggemu.com",
       "repo": "https://github.com/GGEMU-FAMILY/ggemu-shipfast",
-      "star": 77
+      "star": 226
     },
     {
       "id": "undhhpvjxygj",

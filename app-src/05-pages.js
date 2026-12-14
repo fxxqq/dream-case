@@ -387,9 +387,16 @@ function crSorted() {
   return list.filter(r => String(r.name || '').toLowerCase().includes(q));
 }
 function crStarSorted() {
+  // 2026-12-14 站长要求：GitHub Star 榜里匿名作者的作品先不列出来。
+  // 只影响这一处展示：清单里的匿名件仍在作品库/搜索里，服务端接口不动，随时可撤回。
+  // author 为空、'匿名' 或带空白都算匿名（跟 crStarCardHtml 的落字号口径一致）。
+  const pool = crStarList.filter(w => {
+    const a = String((w && w.author) || '').trim();
+    return a && a !== '匿名';
+  });
   const q = crQuery.trim().toLowerCase();
-  if (!q) return crStarList;                       // 服务端已按 star 降序
-  return crStarList.filter(w => [w.title, w.author, w.repo].some(v => String(v || '').toLowerCase().includes(q)));
+  if (!q) return pool;                             // 服务端已按 star 降序，过滤后顺序不变
+  return pool.filter(w => [w.title, w.author, w.repo].some(v => String(v || '').toLowerCase().includes(q)));
 }
 function crCertSorted() {
   const q = crQuery.trim().toLowerCase();
@@ -3038,6 +3045,10 @@ function route() {
   const initialRoute = !routeStarted;
   routeStarted = true;
   const path = zmPath();
+  // 2026-12-14：首页专用 body 标记（到路由末尾真正显示 homeView 时才加回）。
+  //   原先「站点数据」卡上线后 body.has-ops-card 把所有桌面页面的页脚统计行都藏了——
+  //   内页没有这张卡，页脚数据 + 口径 ⓘ 不该跟着消失；CSS 改成只在 .on-home 时收起。
+  document.body.classList.remove('on-home');
   // /promote 的算价卡被挂到 body 上做底部固定栏（避开视图进场动画形成的 fixed 包含块），
   // 离开这一页要收掉，别让它飘在别的页面底部。
   if (path !== '/promote') {
@@ -3465,6 +3476,7 @@ function route() {
   }
   stripForeignSeoBlocks();   // 从 /u/ 等整页 SSR 页切回首页：清掉挂在列表下方的上一页副本
   ensureHomeH1();            // 从带 h1 的内页切回来时把被服务端摘掉的品类 H1 补回
+  document.body.classList.add('on-home');   // 2026-12-14：配合 CSS 只在首页用右栏卡替代页脚统计行（见 route() 顶部）
   showView('homeView');
   setTitle(state.q ? `搜索「${state.q}」` : '');
   // 首屏叠层卡：初始化只在启动时跑一次。从搜索页 / 作品页等 SSR 页进来的那份 HTML

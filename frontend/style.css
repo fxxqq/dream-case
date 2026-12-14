@@ -1574,28 +1574,61 @@ body.on-work #detailModal .detail-rail #detailCmtNum {
 :is(html[data-page="work"], body.on-work) #seoContent .seo-meta { order: 2; margin-bottom: 10px; }
 :is(html[data-page="work"], body.on-work) #seoContent .seo-author { order: 3; margin-bottom: 14px; }
 :is(html[data-page="work"], body.on-work) #seoContent .seo-intro {
-  order: 4; font-size: 16px; line-height: 1.9; color: var(--text); margin: 0 0 18px;
+  order: 5; font-size: 16px; line-height: 1.9; color: var(--text); margin: 0 0 18px;
 }
 /* 段落间距与 JS 正文卡一致，避免换稿时把下方图片又推下去一截 */
 :is(html[data-page="work"], body.on-work) #seoContent .seo-intro p { margin: 0 0 16px; }
 :is(html[data-page="work"], body.on-work) #seoContent .seo-cover {
-  order: 5; display: block; width: auto; max-width: 100%;
+  order: 6; display: block; width: auto; max-width: 100%;
   max-height: 320px; object-fit: contain;
   margin: 0 auto 14px; background: transparent; border-radius: 10px;
 }
 :is(html[data-page="work"], body.on-work) #seoContent .seo-gallery {
-  order: 6; display: flex; flex-wrap: nowrap; gap: 10px;
+  order: 7; display: flex; flex-wrap: nowrap; gap: 10px;
   height: 80px; margin: 0 0 18px; overflow: hidden;
 }
 :is(html[data-page="work"], body.on-work) #seoContent .seo-gallery img {
   width: 112px; height: 66px; flex: none; object-fit: cover;
   margin: 0; border-radius: 8px;
 }
-:is(html[data-page="work"], body.on-work) #seoContent .seo-qr { order: 7; }
-:is(html[data-page="work"], body.on-work) #seoContent .seo-kw { order: 8; }
-:is(html[data-page="work"], body.on-work) #seoContent .seo-more { order: 9; }
-:is(html[data-page="work"], body.on-work) #seoContent .seo-actions { order: 10; }
-:is(html[data-page="work"], body.on-work) #seoContent .seo-aitake { order: 11; }
+:is(html[data-page="work"], body.on-work) #seoContent .seo-qr { order: 8; }
+:is(html[data-page="work"], body.on-work) #seoContent .seo-kw { order: 9; }
+:is(html[data-page="work"], body.on-work) #seoContent .seo-more { order: 10; }
+:is(html[data-page="work"], body.on-work) #seoContent .seo-actions { order: 11; }
+:is(html[data-page="work"], body.on-work) #seoContent .seo-aitake { order: 12; }
+/* SSR 正文里的结构块（2026-12-14）：seo.js 输出 .seo-quick「一眼看懂」/ .seo-updates「更新记录」，
+   但这两套 class 一直没有任何样式——首屏白卡到位后，这两块仍是浏览器默认的大黑体 h2 + 裸 dl/ol，
+   看着像乱码。之前只顾着给弹窗版 .detail-quick 做样式，漏了 SSR 这半边。这里补齐，跟弹窗版一样
+   走「细线 + 灰标签」的轻量排版，别再套一张卡；order 插在作者行(3)与正文(5)之间，
+   正文及后续块的 order 顺延一位，「更新记录」沉到末尾，别打乱原有阅读顺序。 */
+:is(html[data-page="work"], body.on-work) #seoContent .seo-quick {
+  order: 4; border-top: 1px solid #f0f0f5; padding-top: 12px; margin: 0 0 16px;
+}
+:is(html[data-page="work"], body.on-work) #seoContent .seo-quick h2,
+:is(html[data-page="work"], body.on-work) #seoContent .seo-updates h2 {
+  font-size: 14px; line-height: 1.5; font-weight: 700; color: var(--text, #272737);
+  margin: 0 0 10px; padding: 0; border: 0;
+}
+:is(html[data-page="work"], body.on-work) #seoContent .seo-quick-dl { margin: 0; }
+:is(html[data-page="work"], body.on-work) #seoContent .seo-quick-dl > div {
+  display: flex; gap: 10px; align-items: baseline; padding: 5px 0;
+  border-top: 1px solid #fafafc;
+}
+:is(html[data-page="work"], body.on-work) #seoContent .seo-quick-dl > div:first-child { border-top: 0; }
+:is(html[data-page="work"], body.on-work) #seoContent .seo-quick-dl dt {
+  flex: 0 0 auto; min-width: 60px; margin: 0; font-size: 12px; font-weight: 600;
+  color: #7a8095; background: #f5f5fa; border-radius: 5px; padding: 2px 7px; text-align: center;
+}
+:is(html[data-page="work"], body.on-work) #seoContent .seo-quick-dl dd {
+  flex: 1 1 auto; min-width: 0; margin: 0; font-size: 14px; line-height: 1.75;
+  color: var(--text, #3a3a4a); word-break: break-word;
+}
+:is(html[data-page="work"], body.on-work) #seoContent .seo-updates { order: 13; margin: 0 0 18px; }
+:is(html[data-page="work"], body.on-work) #seoContent .seo-updates .chron-dot { display: none; }
+@media (max-width: 900px) {
+  :is(html[data-page="work"], body.on-work) #seoContent .seo-quick-dl > div { display: block; }
+  :is(html[data-page="work"], body.on-work) #seoContent .seo-quick-dl dt { margin-bottom: 3px; }
+}
 @media (max-width: 900px) {
   :is(html[data-page="work"], body.on-work) #seoContent { width: auto; padding: 18px 0 40px; }
   :is(html[data-page="work"], body.on-work) #seoContent .seo-article {
@@ -5797,6 +5830,11 @@ body.on-work #detailModal .modal.detail.is-mobile .gal-arrow { top: var(--gal-ar
   .author-find-strip { padding: 13px 14px; }
   .afs-chips { display: none; }   /* 手机上一行放不下标题+胶囊+按钮：缺什么点进去编辑器会直接送到那一栏 */
 }
+/* 小程序直达链接补全条（2026-12-14）：本人看到的这条换成蓝色，跟「找找」紫、「已隐藏」暖橙
+   一眼分开——三件事都挂在作品 tab 顶部，颜色不同才知道点进去补的是什么 */
+.author-minilink-strip { background: #f2f8ff; border-color: #bcd8f5; }
+.author-minilink-strip .afs-ico { background: #e3f0ff; color: #1a6fc4; }
+.author-minilink-strip .afs-btn { background: linear-gradient(135deg, #4a9ae8, #2a7fd0); }
 /* 主页作品隐藏（2026-11-14）：本人看到的「已隐藏」条换成暖色，跟「找找」补全条一眼分开；
    访客看到的是一句说明（不是空状态——数字还照实列在上面，两处得对得上） */
 .author-hide-strip { background: #fff9f0; border-color: #f0d3a8; }
@@ -6601,8 +6639,11 @@ body.scroll-locked {
 /* 2026-12-11 站长：首页右栏已有同口径「站点数据」卡，页脚这行重复数据桌面撤掉；
    class 由 12-main.js loadFooterStats() 在首页取到数据时挂到 body。手机端右栏卡隐藏，页脚行保留。 */
 @media (min-width: 641px) {
-  body.has-ops-card .footer-stats,
-  body.has-ops-card .fs-pop { display: none !important; }
+  /* 2026-12-14：只在首页（body.on-home，由 05-pages.js route() 维护）收起页脚统计行与它的浮层；
+     内页没有右栏「站点数据」卡，页脚数据行 + ⓘ 照常显示（12-11 起被 has-ops-card 误伤成全站隐藏）。
+     同时只限定页脚那份 .fs-pop：右栏卡里补回的 ⓘ 浮层（.home-ops-card .fs-pop）不能被藏 */
+  body.has-ops-card.on-home .footer-stats,
+  body.has-ops-card.on-home .footer-meta .fs-pop { display: none !important; }
 }
 .footer-stats .fs-item { color: var(--muted); white-space: nowrap; }
 .footer-stats .fs-item b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -6634,7 +6675,8 @@ body.scroll-locked {
    底部小三角指回 ⓘ，让人一眼知道这块在解释谁。z-index 只需压住页脚自身内容。
    常驻 display:block + visibility 控制显隐：绝对定位不占流，鼠标能测得宽度，
    还能做淡入淡出（display 切换是硬跳，没过渡）。 */
-.footer-meta .fs-pop {
+.footer-meta .fs-pop,
+.home-ops-card .fs-pop {
   position: absolute; z-index: 30; bottom: calc(100% + 9px); left: 0;
   width: 336px; max-width: calc(100vw - 32px);
   padding: 11px 14px 12px;
@@ -6647,17 +6689,22 @@ body.scroll-locked {
 }
 /* pointer-events 始终 none：浮层只用来读，不接点击。否则它盖住上方友链/推荐位时，
    会在一瞬间把用户的点击吃掉（浮层消失前的那 160ms）。 */
-.footer-meta .fs-pop.open { opacity: 1; visibility: visible; transform: none; }
+.footer-meta .fs-pop.open,
+.home-ops-card .fs-pop.open { opacity: 1; visibility: visible; transform: none; }
 /* 小三角：卡片的左下两个边框旋转 45° 拼出来的尖，颜色随卡片，不吃 z-index */
-.footer-meta .fs-pop::before {
+.footer-meta .fs-pop::before,
+.home-ops-card .fs-pop::before {
   content: ""; position: absolute; left: var(--fs-caret-x, 26px); bottom: -6px;
   width: 10px; height: 10px; margin-left: -5px;
   background: var(--card); border-right: 1px solid var(--border); border-bottom: 1px solid var(--border);
   transform: rotate(45deg);
 }
-.footer-meta .fs-pop b { display: block; color: var(--text); margin: 7px 0 2px; }
-.footer-meta .fs-pop b:first-child { margin-top: 0; }
-.footer-meta .fs-pop span { display: block; }
+.footer-meta .fs-pop b,
+.home-ops-card .fs-pop b { display: block; color: var(--text); margin: 7px 0 2px; }
+.footer-meta .fs-pop b:first-child,
+.home-ops-card .fs-pop b:first-child { margin-top: 0; }
+.footer-meta .fs-pop span,
+.home-ops-card .fs-pop span { display: block; }
 .footer-icp { color: var(--muted); text-decoration: none; font-size: 13px; }
 .footer-icp:hover { color: var(--primary); text-decoration: underline; }
 /* —— 分层导航区（2026-11-13 改版，参照多栏页脚的层次）：
@@ -6965,6 +7012,10 @@ body.on-work .load-more-wrap { display: none !important; }
   box-shadow: 0 10px 32px rgba(20, 20, 40, .14);
 }
 .user-menu.open .user-dropdown { display: block; }
+/* 用户下拉展开时临时抬高站头层级（2026-12-14）：下拉 z-index:60 被困在 .site-header(z:10)
+   的层叠上下文里出不来，正文 sticky 侧栏(rank-side/bar-rail/cr-side, z:20)会盖住它。
+   展开时把站头抬到 50 压过侧栏，关闭即复位；仍低于弹窗遮罩(100)，不影响弹层。 */
+.site-header:has(.user-menu.open) { z-index: 50; }
 .ud-item {
   display: flex; align-items: center; gap: 8px; width: 100%;
   padding: 9px 12px; border: none; border-radius: 8px;
@@ -7874,7 +7925,35 @@ a.board-row:hover:not(.is-me) { background: var(--tk96); }
 .lp-ali:hover { background: #dceaff; }
 .lp-tip { font-size: 12px; line-height: 1.7; color: var(--muted); margin: 0; }
 .lp-tip.lp-legal, .xp-tip.lp-legal { margin-top: 8px; }
-@media(max-width:760px){ .lp-hero { flex-direction: column; align-items: flex-start; } .lp-cards { grid-template-columns: 1fr; } }
+/* 2026-12-14 站长圈图「这张卡没有买的欲望」，投放页入口卡重做：旧紫棕渐变+整条橙按钮换成
+   暖金卡 + 明码标价 + 大 CTA。只作用于 .lp-entry，灯小铺页 .lp-hero 原样不动。
+   文字走 --text/--muted，换主题不残留；暖金是灯火道具本身的色，不随主题变。 */
+.lp-entry .lps-card { position: relative; overflow: hidden; display: flex; align-items: center; gap: 18px; margin: -2px -4px 10px; padding: 17px 20px; border: 1px solid #f0d8ab; border-radius: 12px; background: linear-gradient(115deg, #fff8e9 0%, #fffdf8 58%, #fff2da 100%); }
+.lp-entry .lps-card::before { content: ''; position: absolute; right: -40px; top: -70px; width: 190px; height: 190px; border-radius: 50%; background: radial-gradient(circle, rgba(230,162,60,.17), transparent 70%); pointer-events: none; }
+.lp-entry .lps-main { position: relative; flex: 1; min-width: 0; }
+.lp-entry .lps-kicker { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 700; letter-spacing: .3px; color: #a06a1e; }
+.lp-entry .lps-kicker .ico { display: inline-flex; flex: none; width: 15px; height: 15px; }
+.lp-entry .lps-kicker .ico svg { width: 100%; height: 100%; display: block; }
+.lp-entry .lps-title { margin: 7px 0 5px; font-size: 19px; font-weight: 800; line-height: 1.35; color: var(--text); }
+.lp-entry .lps-title em { font-style: normal; color: #bd6e0c; font-variant-numeric: tabular-nums; }
+.lp-entry .lps-sub { margin: 0; font-size: 12px; line-height: 1.65; color: var(--muted); }
+.lp-entry .lps-offers { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 11px; }
+.lp-entry .lps-offer { display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; border: 1px solid #ecd6b1; border-radius: 8px; background: #fff; color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+.lp-entry .lps-offer b { font-size: 13.5px; color: #a96915; font-variant-numeric: tabular-nums; }
+.lp-entry .lps-offer.best { border-color: #e9bd72; background: #fff4dc; }
+.lp-entry .lps-best { margin-left: 2px; padding: 1px 5px; border-radius: 4px; background: #e6a23c; color: #fff; font-size: 10px; font-weight: 700; }
+.lp-entry .lps-side { position: relative; flex: none; width: 166px; display: flex; flex-direction: column; gap: 7px; }
+.lp-entry .lps-from { text-align: center; font-size: 11.5px; color: #8a652e; }
+.lp-entry .lps-from b, .lp-entry .lps-price-b { font-size: 16px; color: #b8791f; font-variant-numeric: tabular-nums; }
+.lp-entry .lp-buy.lps-btn { display: inline-flex; align-items: center; justify-content: center; width: 100%; padding: 11px 10px; border-radius: 10px; border-color: transparent; background: linear-gradient(135deg, #f0a431, #d8790d); box-shadow: 0 4px 12px rgba(190,115,18,.22); font-size: 14px; font-weight: 700; white-space: nowrap; }
+.lp-entry .lp-buy.lps-btn:hover { filter: brightness(1.05); transform: translateY(-1px); }
+.lp-entry .lps-note { text-align: center; font-size: 10.5px; color: var(--muted); }
+@media(max-width:760px){ .lp-hero { flex-direction: column; align-items: flex-start; } .lp-cards { grid-template-columns: 1fr; }
+  .lp-entry .lps-card { flex-direction: column; align-items: stretch; gap: 14px; padding: 16px; }
+  .lp-entry .lps-side { width: auto; }
+  /* 18px 时「就能投出去」会孤零零断成两行，16px 正好一整句落地 */
+  .lp-entry .lps-title { font-size: 16px; }
+}
 /* 扫码买弹层：生码要一两秒，先用一张和真码同尺寸的方形卡占位，图到了再无缝亮出来，别让人对着一张破图等 */
 .lampbuy .lpbuy-qrwrap {
   position: relative; width: 240px; max-width: 72vw; aspect-ratio: 1 / 1;
@@ -8013,6 +8092,10 @@ a.board-row:hover:not(.is-me) { background: var(--tk96); }
 .calc-pill-tier-label .zm-disc, .calc-pill-tier-label .zm-was { display: block; width: max-content; max-width: 100%; margin: 3px auto 0; }
 .calc-pill-actors { font-size: 10px !important; color: #9aa0b4 !important; }
 .calc-pill-actors.is-live { color: #c47f00 !important; }
+/* 2026-12-14 站长：每个选位卡展示该位近 7 天曝光 / 点击（口径同后台「各推广位数据」）。
+   数字用等宽对齐方便卡片之间比大小；窄卡允许换行，颜色走主题变量不写死品牌色。 */
+.calc-pill-d7 { font-size: 10px !important; color: var(--muted) !important; white-space: normal; line-height: 1.4; }
+.calc-pill-d7 b { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
 /* 2026-12-02 站长反馈位置卡上的「预览」太隐蔽：原来 10px 淡紫小字混在位置名后面，
    不仔细看根本不知道能点。改成带眼睛图标的淡紫小按钮——底色 + 描边把它从标题里挑出来，
    一眼能认出是「看效果」的入口。点击行为不变（出小程序码扫码直达），detail 说明留在 title。 */
@@ -10605,23 +10688,9 @@ button.install-mini b { display: block; margin-top: 2px; color: var(--primary); 
    filled 时标记移除，广告晚点到也能正常显示。 */
 .adsense-unit ins.adsbygoogle.is-unfilled { display: none !important; }
 
-/* 首页顶部扁通栏：≥768px 出 728×90（很矮的一条），窄屏换 320×100 */
-#adsHomeTop .adsense-320 { display: inline-block; }
-#adsHomeTop .adsense-728 { display: none; }
-@media (min-width: 768px) {
-  #adsHomeTop .adsense-320 { display: none; }
-  #adsHomeTop .adsense-728 { display: inline-block; }
-}
-/* 2026-12-10 站长反馈「这块对齐一下」：728 横幅原来被 .adsense-unit 的 text-align:center
-   居中，左边比上方数据条（.hero-stats）多缩进约 84px，看着是错位的。
-   改成左对齐，横幅左边缘回到内容基准线，和数据条 / 筛选栏 / 作品网格一条竖线。
-   只动容器对齐，ins 的 728×90 一点没动——AdSense 按 ins 声明的尺寸填充，
-   对齐方式跟出图无关，改了不会掉创意。
-   只在 ≥768 生效（这个断点才出 728）；窄屏的 320×100 继续居中，左对齐会甩出一条右空档。 */
-@media (min-width: 768px) {
-  #adsHomeTop { text-align: left; }
-  #adsHomeTop ins.adsbygoogle { margin-left: 0; margin-right: 0; }
-}
+/* 首页顶部通栏（2026-12-14）：已从固定 728×90 / 320×100 换成自适应单元（见 index.html 的 adsHomeTop）。
+   不再有 #adsHomeTop 专属的 .adsense-728/.adsense-320 尺寸切换或 text-align 规则——
+   现在和页脚 adsFooterBar 一样走通用 .adsense-auto-unit + ins.adsense-auto（width:100% 铺满、上下 22px margin）。 */
 
 /* 页脚上方通栏（2026-12-12 起自适应）：由 ins 的 data-ad-format="auto" + data-full-width-responsive
    按容器宽度出图，不再用 728×90 / 320×100 两个固定尺寸 ins 切换。
@@ -18252,10 +18321,10 @@ body.on-work #detailModal .detail-rail {
     gap: 14px;
   }
 }
-/* 作者页左栏（1220 - 272 - 20 = 928px）：≥1261 排 5 列，中屏排 4 列；
+/* 作者页左栏：宽屏与中屏统一 4 列（2026-12-14 站长要求一行 4 个，卡片别太窄）；
    更窄交回 .gallery 的 auto-fill，别把卡压到 170 以下。 */
 @media (min-width: 1261px) {
-  #authorGallery { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
+  #authorGallery { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 }
 @media (min-width: 1100px) and (max-width: 1260px) {
   #authorGallery { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
@@ -18807,7 +18876,7 @@ body.on-work #detailModal .dc-identity .detail-stats {
    站长要：把页脚那行运营信息（已运营天数·编年史 / 访问数据 双端累计·网页·小程序）复刻成卡片放右栏。
    数据由 12-main.js loadFooterStats() 复用同一份 /api/site-stats 填充，不额外发请求；拉不到整块 hidden。
    视觉语言对齐右栏其余块：白底圆角薄边；右栏窄列里竖排（网页/小程序各一格）。 */
-.home-ops-card { margin-bottom: 20px; }
+.home-ops-card { margin-bottom: 20px; position: relative; }   /* position: relative —— 卡内 ⓘ 浮层 .fs-pop 的定位宿主（2026-12-14 补回口径说明） */
 .home-ops-card[hidden] { display: none !important; }   /* hidden 必须硬收起（同酒馆最热） */
 .ops-card-body {
   background: var(--card); border: 1px solid var(--border); border-radius: 12px;
@@ -18819,7 +18888,10 @@ body.on-work #detailModal .dc-identity .detail-stats {
   display: flex; align-items: baseline; gap: 6px; margin: 10px 0 12px; padding-bottom: 12px;
   border-bottom: 1px solid var(--border);
 }
-.ops-total-label { font-size: 12.5px; color: var(--muted); margin-right: auto; }
+.ops-total-label { display: inline-flex; align-items: center; font-size: 12.5px; color: var(--muted); margin-right: auto; }
+/* 2026-12-14 卡内 ⓘ（口径/防刷说明）：视觉沿用页脚 .footer-stats .fs-info，只是选择器换成卡片作用域 */
+.home-ops-card .fs-info { display: inline-flex; align-items: center; margin: -3px 0 -3px -1px; padding: 3px 4px; color: var(--muted); cursor: pointer; transition: color .15s; }
+.home-ops-card .fs-info:hover, .home-ops-card .fs-info:focus-visible, .home-ops-card .fs-info.open { color: var(--primary); outline: none; }
 .ops-total b { font-size: 22px; font-weight: 700; color: var(--text); line-height: 1; }
 .ops-unit { font-size: 12px; color: var(--muted); }
 .ops-grid { display: flex; flex-direction: column; gap: 10px; }
@@ -20614,7 +20686,9 @@ body.rd-immersive.on-bar-post .rd-immersive-tools { display: flex; }
    站长口径：图片放左、右侧文字（标题 + 多少人在看）、标签找个合适位置，
    同一板块尽量多放几张卡。这里改成 300px 宽、每张 ≈78px 高的横向卡，
    一批 6 张（BATCH 在 app-src/04-home.js，服务端 slice 同步），整块高度与左列齐平。
-   角标从封面左上挪到文字列第一行：小图上盖角标会吃掉半张图，放文字上方更清楚。 */
+   角标从封面左上挪到文字列：小图上盖角标会吃掉半张图。
+   2026-12-14 站长「这两个整到一行」：角标与标题同占文字列第一行，人数 / 简介另起行；
+   角标是标题的 inline 兄弟节点，没有角标时标题照旧顶格，不为标签留空档。 */
 @media (min-width: 1024px) {
   /* 左列宽度（2026-12-12 二次修，站长两轮口径合起来才对）：
      第一轮「左边怎么撑得这么开」说的是搜索框——它在 896 的列里吃满 788，成了一条长带；
@@ -20636,35 +20710,46 @@ body.rd-immersive.on-bar-post .rd-immersive-tools { display: flex; }
     gap: 6px;
   }
   .hs-card, .hs-card:not(.is-front) { height: auto; padding: 5px; min-height: 72px; }
-  /* 图跨两行、文字列右上角放角标、下面标题 + 人数 */
+  /* 左图 + 右文字列；角标已随模板进 .hs-foot-top，不再单独占网格行（2026-12-14）。 */
   .hs-inner {
     display: grid;
     grid-template-columns: 88px minmax(0, 1fr);
-    grid-template-rows: auto 1fr;
-    column-gap: 9px; row-gap: 2px;
-    align-items: start;
+    grid-template-rows: minmax(0, 1fr);
+    column-gap: 9px;
+    align-items: center;
     min-height: 0;
   }
   .hs-media {
-    grid-column: 1; grid-row: 1 / span 2;
+    grid-column: 1; grid-row: 1;
     width: 88px; flex: 0 0 auto; aspect-ratio: 16 / 10;
     align-self: center; border-radius: 8px;
   }
   .hs-media img { width: 100%; height: 100%; object-fit: cover; }
   .hs-kind {
-    grid-column: 2; grid-row: 1; position: static; justify-self: start;
+    position: static; flex: 0 0 auto;
     font-size: 9.5px; padding: 1px 6px; box-shadow: none;
   }
   .hs-foot, .hs-card.is-front .hs-foot {
-    grid-column: 2; grid-row: 2;
-    padding: 0; opacity: 1; gap: 2px;
+    grid-column: 2; grid-row: 1;
+    min-width: 0; padding: 0; opacity: 1; gap: 2px;
   }
-  .hs-foot-top { flex-direction: column; align-items: flex-start; gap: 2px; }
+  /* 角标 + 标题同一行；人数 flex-basis:100% 自动掉到第二行，没有角标也不留空档。 */
+  .hs-foot-top { flex-wrap: wrap; align-items: center; gap: 2px 6px; }
   .hs-title {
     white-space: normal; font-size: 12px; line-height: 1.3;
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
   }
-  .hs-views { font-size: 10.5px; }
+  /* 2026-12-14 第二行改「上架 N 天 · M 人看过」：数字可能很长，超出文字列就省略，别把卡片撑破。 */
+  .hs-views {
+    flex: 0 0 100%; min-width: 0; font-size: 10.5px; line-height: 1.2;
+    overflow: hidden; text-overflow: ellipsis;
+  }
+  /* 2026-12-14 根治首屏简介：名字下面补回「一句话介绍」（titleTag），与本周精选同口径灰字。
+     标题已和角标并排，简介限一行，避免固定 74px 卡高把末行裁掉。 */
+  .hs-desc {
+    display: -webkit-box; font-size: 11px; line-height: 1.35; color: var(--muted);
+    -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden;
+  }
   #hsDots { margin-top: 6px; }
 }
 
@@ -20815,4 +20900,136 @@ body.rd-immersive.on-bar-post .rd-immersive-tools { display: flex; }
     flex: 1; min-width: 0; justify-content: flex-start; gap: 4px 6px;
   }
   #homeView .hero > .hero-hot .hero-hot-word { font-size: 11px; padding: 2px 7px; }
+}
+
+/* ========== 2026-12-14 站长：大家在找——四个字顶对齐 ==========
+   原状：桌面紧凑化那段给 .hero-hot 设了 align-items:center，词条一折成两行，
+   「大家在找」四个字就垂直居中、落在两行中间，看着没着落。改成 flex-start，
+   让 label 贴住第一行词条的顶。label 内部的 align-items:center（图标与文字自身对齐）不动。
+   两行铺满靠词条数 12 → 22（server.js / data/search-seed.json / 04-home.js 三处同改），
+   这里不动布局与 min-height：22 枚自然排两行，min-height 52 只是词条未到时的占位。
+   只动 ≥1024 桌面首屏，手机端沿用原样。整段可删即回滚到垂直居中那版。 */
+@media (min-width: 1024px) {
+  #homeView .hero > .hero-hot { align-items: flex-start; }
+}
+
+/* ========== 2026-12-14 站长：这里尽量不要搞出 3 格（热词只露两行）==========
+   根因：22 枚是按「一行约 11 枚」估的，实测词条长短随机（带热/新角标），
+   1440 宽排成 11+9+2、1024 宽排成 7+6+6+3，末尾零头总冒第三行，把首屏顶高。
+   处理：桌面把词条容器按「胶囊 25px + 行距 4px + 胶囊 25px = 54px」封顶，
+   第三行起裁掉不显示；接口仍取 22 枚，被裁的只是视觉，已显示词条的点击/数据不动。
+   只动 ≥1024 桌面；手机端沿用原规则（本来只露前 4 个）。整段可删即回滚。 */
+@media (min-width: 1024px) {
+  #homeView .hero > .hero-hot .hero-hot-list { max-height: 54px; overflow: hidden; }
+}
+
+/* ========== 2026-12-14 站长：右栏「本周精选」露出 AI 标签 + 整块白底统一 ==========
+   为什么：1) 逐件打的 2-5 字 AI 标签此前被右栏 .feat-sub{display:none} 一起藏了，站长要在这一栏看到；
+   2) 右栏原来是「灰底页面 + 每张卡各自渐变灰底」，跟下方「酒馆最热」那种「整块白底圆角卡 + 行间细线」不统一。
+   做法：把 .featured-row 做成一张白底薄边面板（与 .hbh-list 同口径），条目改为透明底 + 下边框分隔，
+   hover 只淡底不位移投影；标签小胶囊挪到条目右下（统计行下方），不另起一行、不顶高每屏 6 条的分页高度。
+   只作用于桌面首页右栏 .home-feat-side；发现页横滑卡 / 手机端 / SSR 首帧结构都不变，删掉本段即可回滚。 */
+@media (min-width: 1024px) {
+  .home-feat-side .featured-row {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 2px 12px; gap: 0;
+  }
+  .home-feat-side .featured-card, .home-feat-side .feat-sk {
+    background: transparent; border: 0; border-bottom: 1px solid var(--border);
+    border-radius: 0; padding: 10px 0 10px 26px;
+  }
+  .home-feat-side .featured-card:nth-child(6n),
+  .home-feat-side .featured-card:last-child,
+  .home-feat-side .feat-sk:last-child { border-bottom: 0; }
+  .home-feat-side .featured-card:hover {
+    background: var(--tk94); transform: none; box-shadow: none;
+  }
+  .home-feat-side .feat-no { left: 3px; top: 12px; }
+  /* 标签胶囊：只露 feather 角标，作者行仍藏着（右栏窄，不放第二个人名）。
+     12-14 修：旧版 .featured-card .feat-sub 留了 left:16px，只写 right 会被左偏移顶回简介开头，
+     必须显式 left:auto 才真正在右下；清掉旧 margin-bottom，免得标签把行高撑出卡片。 */
+  .home-feat-side .featured-card .feat-sub {
+    display: flex; position: absolute; left: auto; right: 12px; bottom: 9px;
+    margin: 0; max-width: 96px;
+  }
+  .home-feat-side .featured-card .feat-author { display: none; }
+  .home-feat-side .featured-card .feat-reason { font-size: 9.5px; padding: 2px 5px; margin-bottom: 0; }
+  .home-feat-side .featured-meta { top: 10px; }
+}
+/* ========== 2026-12-14 补丁结束 ========== */
+
+/* ========== 2026-12-14 站长：自荐位整块吸顶（sticky）==========
+   为什么：原规则把每张 .ad-card-wrap 单独 sticky，父容器 .ad-stack 只有三张卡高，
+   滚过父容器后三张卡会一起叠在栏顶再消失（榜单页实测）。改成「整个投放槽」sticky：
+   所在右栏拉到主内容同高，槽位滚到站头下方 72px 就停住，后面的内容从它背后滚过去。
+   只认带「自荐」角标(.ad-badge.is-redeem)的 redeem 卡，后台广告不吸；
+   只作用 ≥901px 有右栏的桌面页，手机单列不吸。整段可删即回滚。 */
+@media (min-width:901px) {
+  /* 2026-12-14 修：Chrome 不支持 :has() 里再套 :has()（整条选择器直接无效），
+     改成「直接子槽 + 后代自荐角标」一层写法，父容器才真正被拉高。 */
+  :is(.rank-side, #wishView .bar-rail, .cr-side, .bp-aside,
+      body.on-work #detailModal .detail-aside):has(> .ad-slot .ad-badge.is-redeem) {
+    align-self: stretch !important;
+    position: static !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  :is(.rank-side, #wishView .bar-rail, .cr-side, .bp-aside,
+      body.on-work #detailModal .detail-aside) > .ad-slot:has(.ad-badge.is-redeem) {
+    position: sticky !important;
+    top: 72px;
+    z-index: 15;
+    background: var(--bg);
+    padding-bottom: 8px;
+  }
+  :is(.rank-side, #wishView .bar-rail, .cr-side, .bp-aside,
+      body.on-work #detailModal .detail-aside) > .ad-slot:has(.ad-badge.is-redeem) .ad-card-wrap:has(.ad-badge.is-redeem) {
+    position: relative !important;
+    top: auto !important;
+  }
+}
+
+/* ========== 每日之星页自荐卡整组吸顶（2026-12-14）==========
+   为什么：这页自荐卡是 SSR 直出、不经过 .ad-slot，旧的单卡 sticky 同样会在短父容器里叠掉。
+   服务端把自荐卡包进 .st-promo-sticky 后，这里把整组做成 sticky；
+   右栏仍只占原来的 300px，日历等主内容在其左侧照常滚，≥901px 生效。 */
+@media (min-width:901px) {
+  .st-page:has(.st-promo-sticky) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    column-gap: 20px;
+    align-items: start;
+  }
+  /* .st-side 在 SSR 里是 .st-top 的子节点；把 .st-top 变成 contents 才能让 .st-side 升为网格项，
+     并让主内容 .st-top-main 单独占第一列第一行。 */
+  .st-page:has(.st-promo-sticky) > .st-top { display: contents; }
+  .st-page:has(.st-promo-sticky) .st-top-main { grid-column: 1; grid-row: 1; }
+  .st-page:has(.st-promo-sticky) > :is(.st-view-sw, .st-cal-view, .st-list-view, .seo-more) { grid-column: 1; }
+  .st-page:has(.st-promo-sticky) > .st-top > .st-side {
+    grid-column: 2;
+    grid-row: 1 / span 5;
+    align-self: stretch;
+  }
+  .st-page:has(.st-promo-sticky) .st-promo-sticky {
+    position: sticky;
+    top: 72px;
+    z-index: 15;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    background: var(--bg);
+  }
+}
+
+
+/* ========== 首页数据条对齐搜索框 + 「即将上架」图标恢复紧凑自适应（2026-12-14）==========
+   为什么：17:43 先把数据条拉满左栏、用 space-between 把 10 枚图标均匀铺开，站长 18:0x 反馈
+   「间距没必要这么宽，跟以前一致就行，可以多几个 icon，做成自适应的」。
+   改法：保留 width:100%（数据条仍与搜索框/公告条右缘齐平，这是上一条的真实诉求），
+   删掉 space-between 与 margin-left:0 两条覆盖——图标回到基础样式的层叠紧凑排列（.hs-qt margin-left:-7px）。
+   数量上限 10→16（server.js + 04-home.js 同改），不再靠拉宽间距填空，而是多露几枚；
+   具体放几枚交给 fitQueueThumbs() 按实际可用宽度裁剪，放不下就砍尾部、绝不换行。
+   窄屏（≤1023）数据条本就贴边、右栏隐藏，保持原样不动。 */
+@media (min-width:1024px) {
+  #homeView .hero > .hero-stats { width: 100%; }
 }

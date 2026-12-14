@@ -2638,10 +2638,14 @@ function broadcastFindFillOnce() {
 // 站长流程沿用上线通告：文案先在会话里审，确认后带 MINILINK_FILL_ANNOUNCE=1 起一次即可；
 // key 去重，重启 / 反复发版只发一次。默认关，绝不私自给真实作者发信。
 const MINILINK_FILL_ANNOUNCE = process.env.MINILINK_FILL_ANNOUNCE === '1';
+// 文案 2026-12-14 更正：右上角「⋯」→「复制链接」拿 #小程序:// 短链的门槛是微信认证，
+// 跟手机系统无关——没认证的小程序安卓、苹果都拿不到；认证后两端都能复制。早上那版写成
+// 「个人也能复制无需认证、iPhone 没菜单换安卓」是错的，已按此口径改正文并重发不了(去重)。
+// 服务端 generateShortLink 另要求非个人主体，那是批量生成/永久链接，别和手动复制混为一谈。
 const MINILINK_FILL_NOTICE = {
   key: 'mini-link-fill-1',
-  title: '给小程序作品补个链接，别人能一步打开',
-  text: '你的小程序作品现在可以填一个「小程序链接」：填了以后，别人在造梦橱窗小程序里点一下就能直接跳进你的小程序，不用再对小程序码长按识别。怎么拿：微信里打开你自己的小程序 → 右上角「···」→「复制链接」，把复制到的那串（形如 #小程序://名字/xxxx）贴进作品编辑页的「小程序链接」即可。小程序码照常留着，网页访客还是要扫它。如果「复制链接」是灰的或找不到：多半是这个小程序的页面没开「转发」（让开发者加上 onShareAppMessage），或还没做微信认证；实在拿不到就先不填，扫码照常用，不影响作品。点开这条消息进你的主页，在作品栏找到对应作品点「编辑」就能补。'
+  title: '给你的小程序作品补一个一键直达链接',
+  text: '你的小程序作品还没填「一键直达链接」，填上后别人点一下就能进你的小程序，不用扫码。获取方法：微信里打开你自己的小程序 → 右上角「⋯」→「复制链接」→ 粘贴到作品编辑的「小程序链接」。注意：这个菜单只有完成微信认证的小程序才有，跟手机系统无关——认证后安卓、苹果都能复制；没认证则都拿不到。拿不到就先不填，小程序码照常留着给网页访客扫，不影响投稿。点开这条消息进主页，作品栏点「编辑」，光标直接落在链接栏。'
 };
 function miniLinkFillTargets() {
   const owners = new Set(
@@ -3601,6 +3605,17 @@ function displayNameOf(name) {
   if (!name) return '';
   const u = userByName(name);
   return (u && u.nickname) ? u.nickname : name;
+}
+// 2026-12-14 站长「两榜别一个叫思绪到处飞、一个叫用户xcs7」：公开榜统一走这一个名字函数。
+// 昵称 > 账号名（站内作品署名用的就是它，6 件作品同源），只有账号名本身像邮箱/手机号时才退化成「用户+id 尾号」，
+// 避免公开榜把联系方式漏出去。灯火达人榜（shareBoard）与邀请达人榜（affiliate.leaderboardOf）必须都调它。
+function boardDisplayNameOf(u) {
+  if (!u) return '';
+  const nick = String(u.nickname || '').trim();
+  if (nick) return nick;
+  const uname = String(u.username || '').trim();
+  if (uname && !/[@]|^1[3-9]\d{9}$/.test(uname)) return uname;
+  return '用户' + String(u.id || '').slice(-4);
 }
 
 function parseCookies(req) {
@@ -6605,13 +6620,16 @@ function hotSearches(limit = 12) {
     }
     const items = reals.filter(x => !dropPrefix.has(x.w.toLowerCase()));
 
-    // 组榜（11-26 站长改成 6+6）：固定 12 条 = 6 条种子（人数 1..3 随机）+ 6 条真实搜索词贴「新」。
+    // 组榜（11-26 站长定 6+6；2026-12-14 站长要首页两行铺满改 11+11）：固定 22 条 = 11 条种子
+    // （人数 1..3 随机）+ 11 条真实搜索词贴「新」。原来 12 条排下来第二行只剩 1 枚，看着像坏了吧唧的。
     // 种子那段的数字是展示热度、不是搜索人数，所以只存在内存里，不写 search-log、不进后台统计。
     // 真火词（人数 >3 的真实词）不再给前排特权：一来小站冒出来的「真火词」几乎全是搜免费资源
     // 的 0 结果词（免费小火箭 / 免费小说…），7 条缺词把种子挤光，整榜看着像坏的；
     // 二来榜单词被点一次就是一条真实搜索，种子词自己会滚成真火词，给它特权等于循环自我放大。
     // 真实需求没有丢：后台「搜索词」tab 照样能看到全部真实词和人数。
-    const TOTAL = 12;
+    // 2026-12-14 站长：热词两行铺满，12 → 22（11 热 + 11 新，桌面一行约 11 枚）；
+    // 词池够（线上近 30 天可用真实词 445 个），不怕凑不满。
+    const TOTAL = 22;
     const cfg = readSearchSeed();
     let board;
     if (cfg) {
@@ -7333,8 +7351,23 @@ function payPendingInviteMilestones() {
   }
 }
 
+// 2026-12-14 站长「两地方数字对齐」：邀请人数一律按 users.json 里 invitedBy 的现存关系数展示，
+// 和「邀请达人榜」（affiliate.js leaderboardOf）同一口径。
+// 注意 share.json 的 rec.regs 是「历史累计发过邀请奖的次数」，含早期没留明细的账
+// （线上实测某人 regs=14、现存关系只有 9 且无失联邀请人/幽灵账号），只留给里程碑发奖判断，不再对外展示——
+// 否则同一件事在分享成绩页和返佣联盟页会显示两个数。
+function invitedCountMap() {
+  const m = new Map();
+  for (const u of users) {
+    if (!u || !u.invitedBy) continue;
+    m.set(u.invitedBy, (m.get(u.invitedBy) || 0) + 1);
+  }
+  return m;
+}
+
 // 分享榜：按积分排序，只展示昵称与公开数字（管理员赠送的灯火不计入榜单分）
 function shareBoard(limit = 10) {
+  const invMap = invitedCountMap();
   const rows = Object.keys(shareData.users).map(uid => {
     const u = users.find(x => x.id === uid);
     if (!u) return null;
@@ -7344,23 +7377,26 @@ function shareBoard(limit = 10) {
     return {
       username: u.username,
       uid: uid,   // 作者页链接统一走 /u/<id>
-      name: displayNameOf(u.username),
+      name: boardDisplayNameOf(u),   // 2026-12-14 与邀请达人榜共用同一个名字函数，别一榜一个叫法
       points: earned,
       visits: r.visits || 0,
-      regs: r.regs || 0
+      regs: invMap.get(u.username) || 0
     };
   }).filter(Boolean).sort((a, b) => b.points - a.points || b.visits - a.visits);
   return rows.slice(0, limit).map((row, i) => ({ ...row, rank: i + 1 }));
 }
 function shareStatsOf(userId) {
   const r = shareData.users[userId] || { points: 0, visits: 0, regs: 0, works: {}, byDay: {} };
+  const me = users.find(u => u.id === userId) || {};
   const board = shareBoard(1000);
-  const idx = board.findIndex(b => b.username === (users.find(u => u.id === userId) || {}).username);
+  const idx = board.findIndex(b => b.username === me.username);
   return {
     points: r.points || 0,
     visits: r.visits || 0,
     scans: r.scans || 0,
-    regs: r.regs || 0,
+    // 2026-12-14 与邀请达人榜对齐：这里给「现存邀请关系」人数（分享成绩卡与里程碑进度都用它），
+    // 历史发奖次数 r.regs 仍只服务 payInviteMilestones，不再下发展示，避免同一页面两个数打架。
+    regs: me.username ? users.filter(u => u && u.invitedBy === me.username).length : 0,
     // 邀请注册里程碑：已发档位 + 步进配置（每满 5 人一档不封顶），前端拿去画进度
     invMile: r.invMile || {},
     invMileStep: INVITE_MILESTONE_STEP,
@@ -7860,6 +7896,22 @@ app.use((req, res, next) => {
   req.url = p.slice(3) + q;
   next();
 });
+
+// ===== 英文面请求上下文（2026-12-14）=====
+// 为什么用 AsyncLocalStorage：publicWork() 有 40 多个调用点、visibleWorks() 20 多处，
+// 逐个加 req 参数必然漏一处就中英混排；这里把当前 req 挂到请求链上，
+// 展示层（publicWork）和列表过滤（enList）统一从上下文认语言，下游一行不用改。
+// 必须挂在 /en 剥前缀中间件之后：上面先给 req 打 isEnPath，这里存的是同一个 req 引用，
+// /en、/en/column 路由里 sendEnPage 后补的 isEnPath 也能被 isEnNow() 读到。
+const { AsyncLocalStorage } = require('async_hooks');
+const zmReqAls = new AsyncLocalStorage();
+app.use((req, res, next) => { zmReqAls.run(req, next); });
+// 当前请求是否英文面（/en 前缀路径 或 前端显式 x-zm-lang: en 头）
+function isEnNow() { return isEnReq(zmReqAls.getStore()); }
+// 英文作品判定口径（站长 2026-12-14 拍板）：填了英文简介（introEn 非空）才算
+function isEnWork(w) { return !!String((w && w.introEn) || '').trim(); }
+// 列表出口的英文过滤：中文请求原样返回同一个数组，英文请求只留英文作品
+function enList(list) { return isEnNow() ? (list || []).filter(isEnWork) : (list || []); }
 
 // 老反馈地址 /feedback 已被搜索引擎收录，但反馈入口早就合并进首页弹窗（/?feedback=1）。
 // 原来它落进 SPA 壳返回 404 + canonical 指首页，两套信号打架；这里直接 301 过去（2026-12-02 SEO 审计）。
@@ -9680,7 +9732,7 @@ function featLineDigest(s, max = 42) {
 }
 
 // 只返回对外的字段（user 传入时附加 owned 标记）
-function publicWork(w, user) {
+function publicWorkBase(w, user) {
   const types = typesOf(w);
   // 卡片数据行的「本周趋势」：近 7 天 / 上一个 7 天的访客人数（见 weekTrendOf）
   const wk = weekTrendOf(w.id);
@@ -9825,6 +9877,13 @@ function publicWork(w, user) {
     updatedAt: w.updatedAt || w.createdAt
   };
 }
+// 2026-12-14 英文面展示层：publicWork 下游太多（列表卡/相关作品/榜单/精选/首屏/SSR/JSON-LD），
+// 逐个改漏一处就中英混排；这里在唯一出口按当前请求语言把展示字段换成英文字段。
+// 中文请求（绝大多数）多一次 isEnNow() 判断，直接返回原对象；英文请求且 introEn 非空才复制覆盖。
+function publicWork(w, user) {
+  const p = publicWorkBase(w, user);
+  return isEnNow() ? enDisplayOf(p) : p;
+}
 
 // ---------- 用户自建合集（2026-11-22） ----------
 // 收藏是私人的「我存了什么」，合集是公开的「我觉得这些该一起看」。
@@ -9848,12 +9907,12 @@ function collectionOut(c, user, withWorks = false) {
     // 按加入顺序展示；看不到（下架/审核中/被自己屏蔽）的作品不露面
     const ids = Array.isArray(c.workIds) ? c.workIds : [];
     out.works = ids.map(id => works.find(w => w.id === id))
-      .filter(w => w && isVisible(w))
+      .filter(w => w && isVisible(w) && (!isEnNow() || isEnWork(w)))
       .map(w => publicWork(w, user));
   } else {
     out.count = Array.isArray(c.workIds) ? c.workIds.filter(id => {
       const w = works.find(x => x.id === id);
-      return w && isVisible(w);
+      return w && isVisible(w) && (!isEnNow() || isEnWork(w));
     }).length : 0;
   }
   return out;
@@ -9922,7 +9981,8 @@ function relatedWorksOf(w, user, limit = 6) {
   const scoreOf = o => o.kw * 2 + Math.min(o.text, 2) + o.shared + relatedCfBonus(o.cf);
   cands.sort((a, b) => scoreOf(b) - scoreOf(a)
     || (new Date(b.x.createdAt) - new Date(a.x.createdAt)));
-  return cands.map(o => o.x)
+  // 2026-12-14 英文面：相关推荐也只出英文作品（先过滤再截断，别让英文列表缺位）
+  return enList(cands.map(o => o.x))
     .slice(0, limit)
     .map(x => publicWork(x, user));
 }
@@ -9937,7 +9997,8 @@ function sameAuthorWorksOf(w, user, limit = 3) {
   if (!author) return [];
   const list = visibleWorks().filter(x =>
     x.id !== w.id && !isAnonWork(x) && x.author === author && !expoNoRec(x.id));
-  return byNewest(list).slice(0, limit).map(x => publicWork(x, user));
+  // 2026-12-14 英文面：作者其他作品同样只出英文作品
+  return byNewest(enList(list)).slice(0, limit).map(x => publicWork(x, user));
 }
 // 作品推进阶段（作者自己声明的进度，和站内审核是两条线）：
 //   live      已上线：有可访问的入口，正常展示
@@ -15041,6 +15102,22 @@ app.post('/api/track', (req, res) => {
   // 模块展示没开（阶段 1）也照常记录：先攒数据，阶段 2 开权重时才有 CTR 可算。
   if (action === 'expo') return res.json(recordExpo(req, body));
   if (action === 'expoClick') return res.json(recordExpoClick(req, body));
+  // 小程序「一键直达」点击计入跳转（2026-12-14 站长定）：和官网 /out 跳转写同一本账
+  // （outlink-clicks.log，k='miniLink'），自动进榜单按人去重 ×6 计分与「跳转次数」统计。
+  // 访客键用 expoPersonKey（登录 u: > 小程序 deviceId d:），不走 outVisitorKey 的 IP 兜底——
+  // 小程序用户都在运营商 NAT 后，按 IP 会把一堆真人并成一个，deviceId 才是这个端的人。
+  // 作者本人点自己的作品不算（同 trackWorkAction 口径），机器人也不记；同人同天去重交给 outClickIndex。
+  if (action === 'miniDirect') {
+    if (wid) {
+      const mw = works.find(x => x && x.id === wid);
+      const mu = currentUser(req);
+      if (mw && !(mu && mw.userId === mu.id) && deviceOf(req, false) !== 'bot') {
+        const mvp = expoPersonKey(req, body);
+        outClickLog({ ts: new Date().toISOString(), workId: wid, k: 'miniLink', host: 'wxapp', v: mvp || ('ip:' + clientIp(req)) });
+      }
+    }
+    return res.json({ ok: true });
+  }
   if (action) {
     if (wid) trackWorkAction(req, wid, action, String(body.type || ''));
     return res.json({ ok: true });
@@ -15431,16 +15508,16 @@ function outClickRawTotals() {
   return totals;
 }
 // k 的取值来自作品 links 的键名（作者自己起的名，如 Web / 小程序）或固定键 repo/site/link
-const OUT_KIND_LABEL = { repo: '源码仓库', site: '官网', link: '作品链接' };
+const OUT_KIND_LABEL = { repo: '源码仓库', site: '官网', link: '作品链接', miniLink: '小程序直达' };
 const outKindLabel = k => OUT_KIND_LABEL[k] || (k || '未标注');
 
 // 详情页要按链接类型取真实跳出次数（2026-12-12）。榜单索引只存访客集合、不存 k，
 // 所以单独按日志版本缓存一份「作品 + 链接类型」次数表；30 秒内多次打开详情不再反复扫 20 万行。
-let outClickKindCache = { idxAt: 0, totals: {}, byWork: {} };
+let outClickKindCache = { idxAt: 0, totals: {}, byWork: {}, byWorkUv: {} };
 function outClickKindTotals() {
   outClickIndex();   // 先刷新增量日志，版本以索引缓存为准
   if (outClickKindCache.idxAt === outClickIdxCache.at) return outClickKindCache.totals;
-  const totals = {}, byWork = {};
+  const totals = {}, byWork = {}, byWorkUv = {};
   for (const r of loadOutClicks()) {
     if (!r.workId || !r.k) continue;
     const key = r.workId + '\u0000' + r.k;
@@ -15449,8 +15526,18 @@ function outClickKindTotals() {
     // 详情页靠它按页面上真实存在的按钮逐个列数，不再拿一颗按钮算成「访问 + 跳转」两个数。
     const m = byWork[r.workId] || (byWork[r.workId] = {});
     m[r.k] = (m[r.k] || 0) + 1;
+    // 2026-12-14 站长：入口项要像「看过/浏览」一样显示「多少人打开」——按访客键去重。
+    // 口径与 outClickIndex 一致：有 v 用 v（登录 u:/本机 v:/IP 兜底），老日志没有 v 用 ts+k 按行兜底，历史不归零。
+    const um = byWorkUv[r.workId] || (byWorkUv[r.workId] = {});
+    const uset = um[r.k] || (um[r.k] = new Set());
+    uset.add(r.v || ('legacy:' + (Date.parse(r.ts) || 0) + ':' + r.k));
   }
-  outClickKindCache = { idxAt: outClickIdxCache.at, totals, byWork };
+  const uvCounts = {};
+  for (const wid in byWorkUv) {
+    uvCounts[wid] = {};
+    for (const k in byWorkUv[wid]) uvCounts[wid][k] = byWorkUv[wid][k].size;
+  }
+  outClickKindCache = { idxAt: outClickIdxCache.at, totals, byWork, byWorkUv: uvCounts };
   return totals;
 }
 // 某件作品按入口（k）的真实跳出次数：{ site: 1, link: 13, Web: 2, ... }
@@ -15458,6 +15545,12 @@ function outClickKindTotals() {
 function outClickKindsOfWork(id) {
   outClickKindTotals();
   return (outClickKindCache.byWork || {})[id] || {};
+}
+// 某件作品按入口（k）的真实跳出「人数」（同一访客只算 1）：{ site: 1, Web: 2, ... }
+// 与 outClickKindsOfWork 的次数同一趟遍历产出，详情数据行据此显示「X 人 Y 次」。
+function outClickUvKindsOfWork(id) {
+  outClickKindTotals();
+  return (outClickKindCache.byWorkUv || {})[id] || {};
 }
 
 // 只读聚合，不改任何数据；后台每次切到「外链点击」拉一次
@@ -15600,7 +15693,7 @@ app.get('/api/shareboard', (req, res) => {
 });
 
 // ---- 大家最近在搜（前台热搜榜）----
-// 榜单固定 12 条（6 条种子随机 + 6 条真实搜过的词，见 hotSearches）。
+// 榜单固定 22 条（11 条种子随机 + 11 条真实搜过的词，见 hotSearches）。2026-12-14 站长要两行铺满。
 // 11-13 二改：真火词不再插队占前排——种子词被点一次就是一条真实搜索，会给它特权等于循环自我放大。
 // 11-14 站长：首页「大家在找」不能固定露同一批词——每次请求现洗牌，谁上前排每次进页面都重抽。
 // 11-15 站长：角标要一眼分清——贴「热」的整排排前面，贴「新」的跟在后面（组内顺序照样重抽）。
@@ -15610,7 +15703,8 @@ app.get('/api/search/hot', (req, res) => {
   const roll = req.query.roll === '1';
   if (roll) hotSearchCache = { at: 0, items: null };
   res.setHeader('Cache-Control', 'no-store');
-  const d = hotSearches(12);
+  // 2026-12-14 站长：热词两行铺满，路由这一档也从 12 放到 22（与 hotSearches TOTAL 同值）。
+  const d = hotSearches(22);
   // 三档排队：热（种子词）→ 新（近 7 天真被搜过）→ 其余（兜底补位的真实词，无角标）。
   // zero 词在这一层丢掉（点进去是空结果页）；各组内部仍现洗牌，两行看着还是活的。
   const all = (d.items || []).filter(x => x && !x.zero);
@@ -17207,7 +17301,8 @@ function publicAd(a) {
   let work = null;
   if (a.source === 'redeem' && a.workId) {
     const w = works.find(x => x.id === a.workId);
-    if (w && isPublished(w) && !w.hidden) {
+    // 2026-12-14 英文面：自荐位带的作品快照同样只认英文作品，否则英文站会插进中文卡
+    if (w && isPublished(w) && !w.hidden && (!isEnNow() || isEnWork(w))) {
       const p = publicWork(w, null);
       work = {
         id: p.id, title: p.title, titleName: p.titleName, titleTag: p.titleTag,
@@ -20074,6 +20169,15 @@ function redeemSlotRealCtr() {
 
 function redeemSlotView(user) {
   const realCtrMap = redeemSlotRealCtr();
+  // 近 7 天曝光 / 点击按位汇总（2026-12-14）：一次扫 redemptions + adStats 给所有位算好，
+  // 口径与后台「各推广位数据」同一把尺子（slotD7Stats）。前台选位卡片直接读 s.d7pv / s.d7clk，
+  // 用户买之前就能看到这一位近 7 天跑了多少曝光和点击。
+  const todayKey = dateKey();
+  const d7BySlot = {};
+  REDEEM_SLOTS.forEach(cfg => {
+    const adIds = new Set(redemptions.filter(r => r && r.slot === cfg.key && r.adId).map(r => r.adId));
+    d7BySlot[cfg.key] = slotD7Stats(cfg.key, adIds, todayKey);
+  });
   // legacy 位（旧 rank / 拆分前的小程序合并槽）不进购买选项：只剩老单渲染/退款/后台管理口径
   // offSale 位（rank-top 已改留给商业广告，不开放个人自投）同样不列出来：
   // 服务端定义/老单照旧认——只在「给前端的可选列表」这一层过滤。
@@ -20111,6 +20215,11 @@ function redeemSlotView(user) {
       packDays: Array.isArray(c.packDays) ? c.packDays : [],
       // 多档原价：与 showPacks 对应；老单档位只有原价一个值时兼容成单元素数组。
       originalPacks: Array.isArray(c.originalPacks) ? c.originalPacks : (c.originalPack ? [c.originalPack] : []),
+      // 近 7 天曝光 / 点击（2026-12-14）：选位卡片上直接展示，跟后台「各推广位数据」同一口径。
+      // 两个包段位走专属账日均（slotD7DailyAvg），avg=true 让前端把标签写成「日均」。
+      d7pv: (d7BySlot[c.key] || {}).d7pv || 0,
+      d7clk: (d7BySlot[c.key] || {}).d7clk || 0,
+      d7avg: !!(d7BySlot[c.key] || {}).avg,
       // 近 90 天实测点击率 + 样本量：前端「怎么选」拿它跟打平点对照；样本太小（bill<200，计费口径）
       // 前端不引用，宁可少给一个参考数，也不用小样本误导人。
       // ctr 是人次口径（跟榜、跟后台一个尺子）；ctrScale = 该位 bill/pv，前端换算打平点用。
@@ -21613,7 +21722,9 @@ function featuredDayOrder(list) {
 //   增补件也照算窗口分（weekHotParts），只是以「强制入选」的方式占位，不跟算法件抢排序。
 function featuredPoolRows(agg) {
   const rm = new Set(featuredCfg.remove);
-  const ranked = featuredRankAll(agg).filter(r => !rm.has(r.w.id));
+  // 2026-12-14 英文面：先过滤再取前 N，英文站才能选出「英文作品里的前 N」；
+  // 如果等 featuredDayList 再筛，中文作品占满前 N 时英文精选会整栏空掉。
+  const ranked = featuredRankAll(agg).filter(r => !rm.has(r.w.id) && (!isEnNow() || isEnWork(r.w)));
   const N = featuredCfg.top;
   // 算法名次（2026-11-19 站长要求）：把增补件也按分数排进队里，算出「不增补的话它排第几」，
   // 名次在算法位以内就说明分数本来也够入选 —— 只在后台做标记，不影响出榜结果。
@@ -21630,7 +21741,7 @@ function featuredPoolRows(agg) {
   for (const id of featuredCfg.add) {
     if (addIds.has(id) || rm.has(id) || adds.length >= N) continue;
     const w = works.find(x => x && x.id === id);
-    if (!w || !isVisible(w)) continue;
+    if (!w || !isVisible(w) || (isEnNow() && !isEnWork(w))) continue;
     const p = weekHotParts(w, agg);
     const vr = workVisits[w.id] || {};
     addIds.add(id);
@@ -21653,7 +21764,10 @@ function featuredPoolRows(agg) {
 // 精选的完整出榜口径：出榜池 + 按人过滤 + 当日洗牌。所有消费点（/api/featured、
 // 首屏直出 featuredBootRows、<head> preload 图）都走这一层，不许各自 slice。
 function featuredDayList(agg, user) {
-  const rows = featuredDayOrder(featuredRankFiltered(agg, user, featuredPoolRows(agg)));
+  const all = featuredDayOrder(featuredRankFiltered(agg, user, featuredPoolRows(agg)));
+  // 2026-12-14 英文面：这里再兜一道（行对象是 {w, ...}，必须按 r.w 判英文，不能直接对行调 enList）；
+  // 主过滤在 featuredPoolRows 取前 N 之前，这里只防「按人过滤」后混回非英文件。
+  const rows = isEnNow() ? all.filter(r => isEnWork(r.w)) : all;
   // 2026-11-30：只给「本来会显示最近新上」的那几件预约 AI 四字标签。
   // 站长已单独打标签的前端根本不显示自动角标，不烧这个额度；生成走后台队列，不拖慢出榜。
   for (const r of rows) {
@@ -22264,7 +22378,8 @@ function heroRecWorks(user, limit, local, exclude) {
   if (person && Array.isArray(person.ids)) person.ids.forEach(id => ex.add(String(id)));
   const cover = heroTagCoverage();
   const scored = [];
-  for (const w of visibleWorks()) {
+  // 2026-12-14 英文面：猜你喜欢也只从英文作品里挑
+  for (const w of enList(visibleWorks())) {
     if (!w || w.crypto || expoNoRec(w.id) || ex.has(w.id)) continue;
     if (blocked.has(w.id) || authors.has(w.author)) continue;
     if (user && user.id && w.userId && w.userId === user.id) continue;
@@ -22306,9 +22421,16 @@ function heroRowOf(w, user, kind, extra) {
   const p = publicWork(w, user);
   const vr = workVisits[w.id] || {};
   return {
-    id: p.id, title: p.title, thumb: p.thumb,
+    // 2026-12-14 根治首屏简介：名字 / 一句话分别下发（与本周精选同口径），卡片第一行放名字、
+    // 第二行放 titleTag；titleTag 为空的旧件回落 featLine/cardDesc，仍显示不出就不渲染那行。
+    id: p.id, title: p.title, titleName: p.titleName || p.title || '', titleTag: p.titleTag || '', thumb: p.thumb,
     desc: p.featLine || p.cardDesc || '',
+    // 2026-12-14 站长：卡片第二行要「上架多少天，多少人看过」。createdAt 就是上架时刻（定时件同上架日），
+    // 与榜单 workAgeText 同口径；SSR / 兜底接口都发这个字段，前端不再自己猜日期。
+    createdAt: w.createdAt,
     pvAll: vr.pv || 0, uvAll: Object.keys(vr.uv || {}).length,
+    // 首帧直接下发文案，JS 接管只读不重算，跨天瞬间也不会闪成差 1 天。
+    metaText: heroMetaText({ createdAt: w.createdAt, pvAll: vr.pv || 0, uvAll: Object.keys(vr.uv || {}).length }),
     kind,
     ...(extra || {})
   };
@@ -22359,18 +22481,20 @@ function heroBoardTop(period, limit, user, blocked, authors) {
 }
 function heroShowcaseRows(req) {
   const user = currentUser(req);
-  // 角标优先级（2026-12-13 站长）：付费自荐不该排第一——买了自荐位的作品往往同时也在榜上有名次，
-  // 角标应让给更能说明成绩的那枚（日榜/飙升/30日榜…），「自荐」只在没有其它身份时才兜底显示。
-  // 除自荐外，其余种类维持原有先后（日榜 > 企业认证 > 高光榜前20 > 七日飙升 > 总榜 > 30日榜 > 7日榜 > 30日飙升），
-  // 不趁这次顺手改别人，避免 peak/cert 角标被榜单整批吃掉（12-13 试过压到榜单之下，peak 从 20 个掉到 0）。
+  // 角标优先级（2026-12-13 定，12-14 站长调整 cert）：
+  // 2026-12-14：企业认证降到倒数第二，只压「自荐」和「猜你喜欢」——它是佣金标记、不是成绩，
+  // 不该盖过榜单/高光名次；「自荐」仍是倒数第一兜底（付费位只在不带任何成绩标记时才显示角标）。
+  // 其余种类维持原有先后（日榜 > 高光榜 > 七日飙升 > 总榜 > 30日榜 > 7日榜 > 30日飙升）。
+  // rec（猜你喜欢）12-12 已从首屏池撤掉，表里留着只为兼容旧缓存，实际倒数第一仍是自荐。
   // 同一件作品只出一枚角标，取优先级最高的一枚；自荐的埋点/外链字段与角标解耦，见下方 biz。
   const BADGE_PRIORITY = {
-    day: 100, cert: 95, peak: 90, weekhot: 85, all: 80, month: 75, week: 70, monthhot: 65,
-    self: 10, rec: 5
+    day: 100, peak: 90, weekhot: 85, all: 80, month: 75, week: 70, monthhot: 65,
+    cert: 20, self: 10, rec: 5
   };
   const seen = new Map();   // id -> row
   const add = (w, kind, extra) => {
-    if (!w || !isVisible(w)) return;
+    // 2026-12-14 英文面：首屏轮播池（自荐/认证/各榜单）统一只收英文作品，入口这一闸挡住所有 kind
+    if (!w || !isVisible(w) || (isEnNow() && !isEnWork(w))) return;
     const ex = extra || {};
     const prev = seen.get(w.id);
     if (!prev) { seen.set(w.id, heroRowOf(w, user, kind, ex)); return; }
@@ -22422,7 +22546,8 @@ function heroShowcaseRows(req) {
     .filter(x => x.win)
     .sort((a, b) => peakCmpBy(b.win, a.win, 'hot') || new Date(b.w.createdAt) - new Date(a.w.createdAt))
     .slice(0, 20);
-  peak.forEach(x => add(x.w, 'peak'));
+  // 2026-12-14：角标带上榜内名次，i+1 与高光榜页顺序一致（同一份 peakCmpBy 排序）。
+  peak.forEach((x, i) => add(x.w, 'peak', { rank: i + 1 }));
   // 6) 榜单头部（2026-12-11 站长，12-12 加 monthhot）：七日飙升 15 / 总榜前 30 / 30日榜前 20 / 周榜前 10 / 30日飙升 20，
   //    与上面几类同池去重，角标按 BADGE_PRIORITY 取最高的一枚（同名次榜取先 add 的那个），
   //    付费自荐的作品若也在榜上，这里显示的会是榜单名次而不是「自荐」。
@@ -22449,7 +22574,8 @@ function heroShowcaseRows(req) {
 let heroPoolCache = { at: 0, key: '', list: [] };
 app.get('/api/hero/pool', (req, res) => {
   const user = currentUser(req);
-  const key = user ? String(user.id) : 'anon';
+  // 2026-12-14 英文面：缓存键必须带语言，否则英文请求拿到中文池（或反过来）
+  const key = (user ? String(user.id) : 'anon') + (isEnReq(req) ? '|en' : '');
   if (Date.now() - heroPoolCache.at < 60000 && heroPoolCache.key === key && heroPoolCache.list.length) {
     return res.json({ ok: true, cached: true, list: heroPoolCache.list });
   }
@@ -22485,19 +22611,29 @@ app.get('/api/hero/recommend', (req, res) => {
 // 两条铁律（同 ssrFeatCard）：结构/paint 首帧样式必须与 app.js 的 cardHtml + paint 逐字一致，
 //   否则 JS 接管那一刻会闪或错位；服务端与前端的洗牌必须是同一份 BOOT.heroPool。
 // 2026-12-11 扩池：新增 weekhot/all/month/week 四类榜单角标，与前端 KIND_LABEL 必须逐字一致
+// 2026-12-14 站长：高光榜角标写清榜内名次（「高光榜第N」），不再用「高光榜前20」这种门槛文案；
+// 名次取首屏高光池 i+1，与 /api/rank?period=peak&by=hot 同一套 peakCmpBy 排序（见 heroShowcaseRows）。
 const HERO_KIND_LABEL = {
-  self: '自荐', rec: '猜你喜欢', cert: '企业认证', peak: '高光榜前20',
+  self: '自荐', rec: '猜你喜欢', cert: '企业认证', peak: '高光榜',
   day: '日榜', weekhot: '七日飙升', all: '总榜', month: '30日榜', week: '7日榜', monthhot: '30日飙升'
 };
-// 2026-12-11 站长：榜单类角标写出榜内名次（日榜/总榜/飙升/30日榜/周榜 第N）；
-// 付费自荐 / 猜你喜欢 / 企业认证 / 高光榜前20不是「名次榜」，保持原文案不加数字。
+// 2026-12-11 站长：榜单类角标写出榜内名次（第N）；2026-12-14 高光榜也进名次榜。
+// 付费自荐 / 猜你喜欢 / 企业认证不是「名次榜」，保持原文案不加数字。
 // 服务端与前端 04-home.js 的 badgeText 必须逐字一致，否则 JS 接管首帧会闪。
-const HERO_RANKED_KINDS = { day: 1, weekhot: 1, all: 1, month: 1, week: 1, monthhot: 1 };
+const HERO_RANKED_KINDS = { day: 1, peak: 1, weekhot: 1, all: 1, month: 1, week: 1, monthhot: 1 };
 function heroBadgeText(w) {
   const base = HERO_KIND_LABEL[w.kind] || '';
   if (!base) return '';
   const rank = Number(w.rank);
   return HERO_RANKED_KINDS[w.kind] && rank > 0 ? `${base}第${rank}` : base;
+}
+// 2026-12-14 站长「第二行改成上架多少天，多少人看过」：与 app-src/04-home.js 的 metaText 逐字一致。
+// 天数同榜单 workAgeText（createdAt=上架时刻，今天上架算 1 天）；人数优先去重的 uvAll，老数据回落到 pvAll。
+function heroMetaText(w) {
+  const born = Date.parse(w.createdAt || '');
+  const days = born ? Math.max(1, Math.floor((Date.now() - born) / 86400000)) : 0;
+  const seen = Number(w.uvAll) || Number(w.pvAll) || 0;
+  return [days ? `上架 ${days} 天` : '', `${seen} 人看过`].filter(Boolean).join(' · ');
 }
 const HERO_COVER_TINTS = ['#f6efe3', '#eaf1ec', '#ecebf8', '#fbeef2', '#e9f4f7', '#f2ede6'];
 function ssrHeroTint(id) {
@@ -22514,15 +22650,18 @@ function ssrHeroCardHtml(w, i) {
   const attrs = src ? ` src="${esc(src)}" srcset="${esc(ssrImgSet(w.thumb))}" sizes="(min-width: 1024px) 96px, 0px" width="800" height="600"` : '';
   const label = heroBadgeText(w);
   const badge = label ? `<span class="hs-kind hs-kind-${esc(w.kind)}">${label}</span>` : '';
-  const views = (w.uvAll || w.pvAll || 0);
+  const meta = heroMetaText(w);
+  // 2026-12-14 根治首屏简介：名字（titleName 回落 title）下面一句话（titleTag 回落 desc）。
+  // 2026-12-14 站长：角标与名字同一行，不再单独占一行；人数/简介仍各占一行。
+  // 与前端 04-home.js cardHtml 逐字一致，JS 接管首帧不闪。
+  const tag = String(w.titleTag || w.desc || '').trim();
   return '<div class="hs-card"'
     + ` data-id="${esc(w.id)}" data-ad="${esc(w.adId || '')}" data-ext="${esc(w.url || '')}"`
     + ` role="button" tabindex="0"`
     + ` aria-label="打开作品：${esc(w.title)}${label ? ' · ' + label : ''}">`
     + '<div class="hs-inner">'
     + `<div class="hs-media" style="background:${ssrHeroTint(w.id)}"><img${attrs} alt="${esc(w.title)}" loading="eager"${i === 0 ? ' fetchpriority="high"' : ''} /></div>`
-    + badge
-    + `<div class="hs-foot"><div class="hs-foot-top"><span class="hs-title">${esc(w.title)}</span><span class="hs-views">${views} 人在看</span></div></div>`
+    + `<div class="hs-foot"><div class="hs-foot-top">${badge}<span class="hs-title">${esc(w.titleName || w.title)}</span><span class="hs-views">${esc(meta)}</span></div>${tag ? `<div class="hs-desc">${esc(tag)}</div>` : ''}</div>`
     + '</div></div>';
 }
 
@@ -22821,6 +22960,18 @@ function peakWindowOf(w, by) {
     }
   }
   return best;
+}
+// 高光榜滑窗结果跨请求复用（2026-12-14）：原来 bestOf 的 peakMemo 每个请求都是新 Map，
+// 切一次高光榜就把全站几百件作品的最佳 7 天窗口重算一遍，实测 0.3~0.8s 的主因就在这。
+// peakAgg 本身有 60s 缓存，同一份聚合数据没变时滑窗结果也不会变，所以按聚合对象引用做版本号：
+// peakAgg 一刷新就整体作废，不碰榜单口径，也不缓存过期分数。
+let peakWinCache = { agg: null, map: new Map() };
+function peakWindowCached(w, by) {
+  const agg = peakAgg();
+  if (peakWinCache.agg !== agg) peakWinCache = { agg, map: new Map() };
+  const key = w.id + '|' + by;
+  if (!peakWinCache.map.has(key)) peakWinCache.map.set(key, peakWindowOf(w, by));
+  return peakWinCache.map.get(key);
 }
 // 「首次进榜」登记：每次查高光榜都会刷一遍（防抖 2s 落盘，写盘频率与「每天一次」同级——
 // 名册内容一天内本来就不怎么变）。firstSeen = 首次进入前 PEAK_TOP_N 的日期；
@@ -23787,6 +23938,41 @@ app.get('/api/admin/badges/overview', requireAdmin, (req, res) => {
   res.json({ tiers: BADGE_TIER_DEFS, defs: BADGE_DEFS, counts, holders, board, pending: countBadgeApplies() });
 });
 
+// 榜单结果短 TTL 缓存（2026-12-14）：切榜 / 切回刚看过的榜，服务端每次都要全站过滤+排序+
+// 每件作品 publicWork 序列化，实测总榜 50 条 0.1~0.18s、高光榜 0.3~0.8s。
+// 只缓存匿名访客：publicWork 带 liked/faved/灯火解锁等个人态，filterBlocked 还按账号屏蔽作品，
+// 登录用户跨人复用会把 A 的已赞/已藏发给 B，甚至漏出 B 屏蔽过的作品，所以登录一律走原路径。
+// 20 秒足够挡住连点筛选，又不至于让榜单名次明显滞后（日榜聚合本身也是 60s 缓存）。
+const RANK_CACHE_TTL = 20000;
+const rankResultCache = new Map();
+function rankCacheGet(key) {
+  const hit = rankResultCache.get(key);
+  if (!hit) return null;
+  if (Date.now() - hit.at > RANK_CACHE_TTL) { rankResultCache.delete(key); return null; }
+  return hit.body;
+}
+function rankCacheSet(key, body) {
+  if (rankResultCache.size > 200) {
+    for (const [k, v] of rankResultCache) if (Date.now() - v.at > RANK_CACHE_TTL) rankResultCache.delete(k);
+  }
+  rankResultCache.set(key, { at: Date.now(), body });
+}
+// 网页榜单行真正用到的字段（06-author-rank.js 的 rankRowHtml / PC 行模板）。
+// 小程序榜单页、works-skill 和外部 AI 调 /api/rank 时不带 brief=1，拿到的仍是完整 publicWork，
+// 避免它们依赖的 qrcode / links / introEn / weekUv 等字段被网页端优化顺手砍掉。
+const RANK_BRIEF_KEYS = [
+  'id', 'rank', 'title', 'titleName', 'titleTag', 'cardDesc', 'introText',
+  'thumb', 'image', 'author', 'authorName', 'category', 'categories', 'type', 'types',
+  'createdAt', 'featured', 'isNew', 'isStar', 'isNewEntry', 'peakLive',
+  'newBoost', 'recentUpdate', 'avgScore', 'peakFrom', 'peakTo', 'peakDays',
+  'hotScore', 'likes', 'favs', 'commentCount', 'pv', 'uv', 'outClicks', 'outClickUv'
+];
+function rankBrief(w) {
+  const o = {};
+  for (const k of RANK_BRIEF_KEYS) if (w[k] !== undefined) o[k] = w[k];
+  return o;
+}
+
 app.get('/api/rank', (req, res) => {
   // 2026-12-12 加 monthhot（30日飙升榜）：站长要「飙升」两个窗口——近 7 天和近 30 天。
   // 30 天窗口不替代 7 天：7 天看「这周谁在动」，30 天样本大 4 倍、噪声小，给老作品一个
@@ -23810,11 +23996,29 @@ app.get('/api/rank', (req, res) => {
   const since = Date.now() - days * 86400000;
   const today = dateKey();
   const user = currentUser(req);
+  // 网页端榜单行只要展示字段；其他调用方不带 brief=1，字段一个不少。
+  const brief = req.query.brief === '1';
+  // 缓存键必须覆盖所有会改变结果的参数：date 是日榜历史归档参数，别把 12-12 的榜缓存给 12-13 的请求。
+  // 2026-12-14 英文面：语言也必须进缓存键，否则匿名中文请求的缓存会把中文榜发给英文站。
+  const cacheKey = user && user.id ? '' : [period, by, limit, type, cat, brief ? 1 : 0, String(req.query.date || ''), isEnReq(req) ? 'en' : 'zh'].join('|');
+  const sendRank = list => {
+    const out = brief ? list.map(rankBrief) : list;
+    if (!cacheKey) return res.json(out);
+    const body = JSON.stringify(out);
+    rankCacheSet(cacheKey, body);
+    return res.type('json').send(body);
+  };
+  if (cacheKey) {
+    const cached = rankCacheGet(cacheKey);
+    if (cached) return res.type('json').send(cached);
+  }
   // 日榜：固定按当天新增数据排名，可带 ?date=YYYY-MM-DD 看历史归档（媒体引用用），默认今天。
   if (isDay) {
     const want = String(req.query.date || '');
     const day = /^\d{4}-\d{2}-\d{2}$/.test(want) && want <= bjDay() ? want : bjDay();
     const list = dailyRankRows(day, by)
+      // 2026-12-14 英文面：日榜独立于 publicWorks 池，这里单独按英文作品过滤
+      .filter(r => !isEnReq(req) || isEnWork(r.w))
       .filter(r => !type || type === '全部' || typesOf(r.w).includes(type))
       .filter(r => !cat || catsOf(r.w).includes(cat))
       .slice(0, limit)
@@ -23826,7 +24030,7 @@ app.get('/api/rank', (req, res) => {
         isStar: i === 0 && r.s > 0,
         isNew: dateKey(new Date(r.w.createdAt)) === today
       }));
-    return res.json(list);
+    return sendRank(list);
   }
   // 2026-12-08 站长拍板回退：period=week 恢复「新作7日榜」的近 7 天上架滚动窗口，
   // 不再复用本周日冠军池；日榜(day)、昨日之星归档、星梦期刊周榜各自独立、都不动。
@@ -23836,7 +24040,7 @@ app.get('/api/rank', (req, res) => {
   // peak 时 likes/favs/tips 一律取最佳窗口内的增量，行内「N 人点赞」等文案口径才一致
   const peakMemo = new Map();
   const bestOf = w => {
-    if (!peakMemo.has(w.id)) peakMemo.set(w.id, peakWindowOf(w, by));
+    if (!peakMemo.has(w.id)) peakMemo.set(w.id, peakWindowCached(w, by));
     return peakMemo.get(w.id);
   };
   // weekhot 时 likes/favs/tips 一律取本周增量，行内「N 人点赞」等文案口径才一致
@@ -23902,7 +24106,7 @@ app.get('/api/rank', (req, res) => {
     // 拿它登记名册等于名册口径也跟着 by 跑；按 by 达标的作品综合窗口也可能不达标，null 的跳过
     const hotMemo = new Map();
     const hotWin = w => {
-      if (!hotMemo.has(w.id)) hotMemo.set(w.id, peakWindowOf(w, 'hot'));
+      if (!hotMemo.has(w.id)) hotMemo.set(w.id, peakWindowCached(w, 'hot'));
       return hotMemo.get(w.id);
     };
     const peakTop = pool.map(w => ({ w, win: hotWin(w) }))
@@ -23958,7 +24162,7 @@ app.get('/api/rank', (req, res) => {
         isNew: dateKey(new Date(w.createdAt)) === today
       };
     });
-  res.json(list);
+  sendRank(list);
 });
 
 // 榜单形态下拉的条数：按所选周期统计，与 /api/rank 完全同一套过滤口径（上架时间 + 公开）。
@@ -24543,25 +24747,27 @@ function journalFirstStart(type) {
 // 放 content/ 不是 data/：这是编辑内容、要随代码一起发布（data/ 在部署包里被排除），跟 columns.json 同理。
 // 只在期刊页展示一个小栏，不进榜单计分、不进星梦期刊、不占推荐位——它表达的是「我们喜欢」，不是「数据最高」。
 const EDITOR_PICKS_FILE = path.join(__dirname, 'content', 'editor-picks.json');
-let editorPicksCache = { at: 0, data: null };
+let editorPicksCache = { at: 0, items: null };
 function editorPicks() {
-  if (editorPicksCache.data && Date.now() - editorPicksCache.at < 5 * 60 * 1000) return editorPicksCache.data;
-  let raw;
-  try { raw = JSON.parse(fs.readFileSync(EDITOR_PICKS_FILE, 'utf8')); }
-  catch { editorPicksCache = { at: Date.now(), data: [] }; return []; }
+  // 2026-12-14 英文面：缓存只存「配置条目」不再存成品卡片——成品要按当前请求语言现出，
+  // 否则中文请求先把缓存捂热，英文站会原样拿到中文标题的卡。
+  let items = editorPicksCache.items;
+  if (!items || Date.now() - editorPicksCache.at >= 5 * 60 * 1000) {
+    try { items = (JSON.parse(fs.readFileSync(EDITOR_PICKS_FILE, 'utf8')).items || []).filter(p => p && p.workId); }
+    catch { items = []; }
+    editorPicksCache = { at: Date.now(), items };
+  }
   const byId = new Map(works.map(w => [w.id, w]));
   const user = null;   // 公开接口，不带登录态；点赞/收藏等个人字段按游客口径
-  const list = (Array.isArray(raw.items) ? raw.items : [])
-    .filter(p => p && p.workId)
+  return items
     .map(p => {
       const w = byId.get(String(p.workId));
       if (!w || !isVisible(w)) return null;   // 下架的手选件自动隐去，不用手改配置
+      if (isEnNow() && !isEnWork(w)) return null;   // 2026-12-14 英文面只出英文作品
       return { ...publicWork(w, user), note: String(p.note || '').slice(0, 40) };
     })
     .filter(Boolean)
     .slice(0, 12);
-  editorPicksCache = { at: Date.now(), data: list };
-  return list;
 }
 app.get('/api/editor-picks', (req, res) => {
   res.set('Cache-Control', 'no-store');
@@ -25559,7 +25765,8 @@ app.get('/api/authors/:name', (req, res) => {
   // 访客视角完全不受影响——user 不是作者本人时 ownHidden 恒为空。
   const authorWorks = worksOfAuthorName(name);
   const ownHidden = user ? authorWorks.filter(w => w.hidden && w.userId === user.id) : [];
-  const beforeBlock = authorWorks.filter(w => isVisible(w)).concat(ownHidden);
+  // 2026-12-14 英文面：公开作者页只列英文作品；本人视角的下架件（ownHidden）照旧保留
+  const beforeBlock = authorWorks.filter(w => isVisible(w) && (!isEnNow() || isEnWork(w))).concat(ownHidden);
   const all = filterBlocked(beforeBlock, user);
   const list = all.slice()
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
@@ -25892,7 +26099,12 @@ app.get('/api/works/:id', (req, res) => {
   // myVote：当前身份在这件作品上投过的三选一反馈，前端用来高亮已选项
   const vid = user ? 'u:' + user.id : 'ip:' + ipKeyOf(req);
   const mineVote = comments.find(c => c.workId === w.id && c.vote && c.vid === vid);
-  const out = { ...publicWork(w, user), introHtml: md.render(w.prompt || ''), myVote: mineVote ? mineVote.vote : null };
+  // 2026-12-14 英文面：标题/简介/卡片摘要切到英文字段，introHtml 也用 introEn 渲染；
+  // 中文面 isEnReq=false 时 enDisplayOf 原样返回，一行不改。
+  const enDetail = isEnReq(req) && String(w.introEn || '').trim();
+  const out = enDetail
+    ? { ...enDisplayOf(publicWork(w, user)), introHtml: md.render(w.introEn), myVote: mineVote ? mineVote.vote : null }
+    : { ...publicWork(w, user), introHtml: md.render(w.prompt || ''), myVote: mineVote ? mineVote.vote : null };
   // 详情统计行的「人数」（2026-11-30）：原来只显示 w.views 一个数字，看不出是多少人反复打开。
   // 这里下发累计去重访客数，与 w.views（累计打开次数）配成「X 人看过 · Y 次浏览」。
   // 只给详情接口：列表 500 张卡不背这个字段；uv 口径与榜单「访问人数」同源（账号/本机/设备去重）。
@@ -25911,6 +26123,8 @@ app.get('/api/works/:id', (req, res) => {
   // 按入口的真实跳出次数（2026-12-12 站长口径）：前端只按「页面上真实出现的按钮」逐个列数，
   // 右边没有的入口不会出现在数据行里——一颗按钮只给一个数，不再出现「访问 14 次 + 跳转 1 次」这种读不明白的组合。
   out.outClicksByKind = outClickKindsOfWork(w.id);
+  // 2026-12-14 站长：入口项显示「多少人打开」——按访客去重的跳出人数，与上面的次数配成「X 人 Y 次」。
+  out.outClickUvByKind = outClickUvKindsOfWork(w.id);
   // 分享引流：作者分享这件作品后带来的有效访问，未认领作品没有作者账本，按 0 处理。
   out.shareVisits = w.userId ? ((((shareData.users[w.userId] || {}).works || {})[w.id]) || 0) : 0;
   // 关注作者（2026-11-15）：详情页作者名后面那颗按钮要的两个数。
@@ -28932,7 +29146,7 @@ app.post('/api/works', (req, res) => {
 app.get('/api/upcoming', (req, res) => {
   const user = currentUser(req);
   const limit = Math.min(20, Math.max(1, parseInt(req.query.limit) || 8));
-  const items = filterBlocked(works.filter(w => isComing(w)), user)
+  const items = enList(filterBlocked(works.filter(w => isComing(w)), user))
     .sort((a, b) => ((b.watchers || []).length - (a.watchers || []).length)
       || (new Date(b.updatedAt || b.createdAt) - new Date(a.updatedAt || a.createdAt)))
     .slice(0, limit)
@@ -29438,10 +29652,12 @@ app.get('/api/site-scale', (req, res) => {
   const queueUntil = nowMs + 7 * 86400e3;
   let queued7d = 0;
   // 2026-12-10 站长：光一个「还有 N 件」的数字太干，行尾再露几枚即将上架作品的图标，
-  // 让未来态看得见形状。只给最近要上架的 10 件（按 publishAt 升序）。
+  // 让未来态看得见形状。只给最近要上架的 16 件（按 publishAt 升序，12-14 从 10 提到 16）。
   // 2026-12-10 二改（站长）：这排只放 favicon（作品图标），不再用封面截图——一排小方块图标更齐整。
   //   favicon 是录入时可选抓取的字段（非必填），没有该字段的作品直接跳过，不拿封面顶替。
   // 2026-12-10 三改（站长）：数据条右侧还空得出两枚位置，8→10，前后端口径保持一致。
+  // 2026-12-14 站长：间距别拉那么宽、跟以前一致，改成多露几枚而不是铺开；上限 10→16，
+  //   前端 04-home.js 同改；实际露几枚由 fitQueueThumbs() 按宽度自适应裁剪。
   // 定时件还没公开，这里只做预告展示、不给可点链接——点进未上架详情页会是空的。
   const queueCand = [];
   for (const w of works) {
@@ -29460,7 +29676,7 @@ app.get('/api/site-scale', (req, res) => {
     });
   }
   queueCand.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-  const queuePreview = queueCand.slice(0, 10);
+  const queuePreview = queueCand.slice(0, 16);
   res.set('Cache-Control', 'public, max-age=300');
   // 2026-12-11 站长：首页数据条把「点赞/收藏」换成「次浏览 / 位访客」。
   // 浏览用 views（作品被有效打开次数累计）；访客用 visitStats().totalUv（累计去重访客，与页脚同源同口径）。
@@ -31042,99 +31258,6 @@ app.post('/api/admin/behavior/clear', requireAdmin, (req, res) => {
   res.json({ ok: true, ...behaviorClear(key) });
 });
 
-// ---------- 转化漏斗（2026-12-07）----------
-// 回答一条主链路：站点浏览 → 作品浏览 → 点访问/下载/扫码 → 回访。
-// 为什么单独做而不塞进 /api/admin/stats：漏斗要按天窗口聚合三份统计数据，计算量比取现成数字大，
-// 单独接口让看板只在打开「漏斗」tab 时才算，不拖慢每页都要拉的 stats。
-// 口径诚实提醒：站里没有真正的会话 ID，各段用「身份/IP 去重」近似人，段与段之间不是严格同一批人的
-// 前后流转，所以这是「规模对照」不是精确转化率——页面文案也会明说，别当真漏斗用。
-function funnelStats(days) {
-  const n = [7, 30, 90].includes(Number(days)) ? Number(days) : 7;
-  const cutoff = dateKey(new Date(Date.now() - (n - 1) * 86400000));
-  const ex = visitExcludeSet();
-
-  // 第 1 段：站点浏览（网页，扣排除名单与单日封顶，和 visitStats 同口径）
-  let sitePv = 0, siteUv = 0, returnUv = 0;
-  const siteUvSet = new Set();
-  const allVisitDays = Object.entries(visits.days || {}).filter(([k]) => k >= cutoff);
-  allVisitDays.forEach(([, d]) => {
-    sitePv += (d.pv || 0) - uncountedPvOf(d, ex);
-    Object.keys(d.uv || {}).forEach(k => { if (!ex.has(k)) siteUvSet.add(k); });
-  });
-  siteUv = siteUvSet.size;
-  // 回访：窗口内出现 >1 个自然日的身份，算「回头访客」（同一天反复来不算）
-  const daySetByIdentity = new Map();
-  allVisitDays.forEach(([, d]) => {
-    Object.keys(d.uv || {}).forEach(k => {
-      if (ex.has(k)) return;
-      if (!daySetByIdentity.has(k)) daySetByIdentity.set(k, new Set());
-    });
-  });
-  allVisitDays.forEach(([dk, d]) => {
-    Object.keys(d.uv || {}).forEach(k => {
-      const s = daySetByIdentity.get(k);
-      if (s) s.add(dk);
-    });
-  });
-  daySetByIdentity.forEach(s => { if (s.size > 1) returnUv += 1; });
-
-  // 第 2 段：作品浏览。作品维度 UV 的 key 就是身份/IP，跨作品去重人数，顺便数有浏览的作品件数。
-  const workUvSet = new Set();
-  let workPv = 0, worksViewed = 0;
-  Object.values(workVisits).forEach(rec => {
-    if (!rec || typeof rec !== 'object') return;
-    let dayPv = 0;
-    Object.entries(rec.days || {}).forEach(([dk, d]) => {
-      if (dk < cutoff || !d || typeof d !== 'object') return;
-      dayPv += Number(d.pv) || 0;
-      Object.keys(d.uv || {}).forEach(k => { if (!ex.has(k)) workUvSet.add(k); });
-    });
-    if (dayPv > 0) { worksViewed += 1; workPv += dayPv; }
-  });
-
-  // 第 3 段：动作点击。work-actions 的 days 结构按天存各动作计数。
-  let clickVisit = 0, clickDownload = 0, clickScan = 0, clickTotal = 0;
-  let worksClicked = 0;
-  Object.values(workActions).forEach(rec => {
-    if (!rec || typeof rec !== 'object') return;
-    let hit = 0;
-    Object.entries(rec.days || {}).forEach(([dk, d]) => {
-      if (dk < cutoff || !d || typeof d !== 'object') return;
-      const v = Number(d.visit) || 0;
-      const dl = Number(d.download) || 0;
-      const sc = (Number(d.scan) || 0) + (Number(d.scan_intent) || 0);
-      clickVisit += v; clickDownload += dl; clickScan += sc;
-      hit += v + dl + sc;
-    });
-    if (hit > 0) worksClicked += 1;
-  });
-  clickTotal = clickVisit + clickDownload + clickScan;
-
-  return {
-    days: n, cutoff,
-    steps: [
-      { key: 'site', label: '站点浏览', pv: sitePv, uv: siteUv },
-      { key: 'work', label: '作品浏览', pv: workPv, uv: workUvSet.size, extra: { works: worksViewed } },
-      { key: 'click', label: '动手去用', pv: clickTotal, uv: null, extra: { visit: clickVisit, download: clickDownload, scan: clickScan, works: worksClicked } },
-      { key: 'return', label: '回头再来', pv: null, uv: returnUv }
-    ],
-    // 比率只做参考：分子分母来自不同去重口径，页面会标注「对照用」
-    rates: {
-      browsePerSiteUv: siteUv ? +(workUvSet.size / siteUv).toFixed(3) : null,
-      clickPerWorkPv: workPv ? +(clickTotal / workPv).toFixed(3) : null,
-      returnRate: siteUv ? +(returnUv / siteUv).toFixed(3) : null
-    }
-  };
-}
-
-app.get('/api/admin/funnel', requireAdmin, (req, res) => {
-  try {
-    res.json(funnelStats(req.query.days));
-  } catch (e) {
-    res.status(500).json({ error: '漏斗统计失败：' + e.message });
-  }
-});
-
 // ---------- 外链巡检（tools/link-guard.js 的后台入口） ----------
 // 只出报告，不碰任何作品数据：所有写操作只有「白名单」这一处（data/link-skip.json）。
 // 巡检本身是重活（118 条外链各自 curl 一遍，整轮约 45 秒），绝不能塞进请求里同步等，
@@ -31985,6 +32108,82 @@ function slotExposureWindow(slot, fromDay, today) {
   return { pv, uv: uv.size, todayPv, todayUv: todayUv.size, d7pv };
 }
 
+// 包段位（页脚徽章 / 站头横幅）的真实流量不在灯火投放单账里：位上空池时展示的是固定徽章
+// （新趣集 / Product Hunt / CakeGrowth，记在 footer-badge-stats）和站内公告（记在 top-banner-stats）。
+// 2026-12-14 站长：这两个位的选位卡不能拿「位上一笔早已取消的 comp 单」算出个位数（原来 4/30 曝光），
+// 要显示这两个位真实的日均流量。日均 = 近 7 天曝光 / 有账天数；top-banner 账只有累计 views，
+// 按横幅 key 里的 YYYYMMDD（如 yesterday-star-20261207）算挂上跨度，解析不到按 7 天。
+// 返回 avg:true 让前端把标签写成「日均」而不是「近7天」，别让数字和标签对不上。
+function slotD7DailyAvg(cfgKey) {
+  if (cfgKey === 'footer-badge') {
+    const NOW7 = Date.now() - 7 * 86400000;
+    let pv = 0, clk = 0, days = 0;
+    Object.keys(footerBadgeStats).forEach(d => {
+      if ((Date.parse(d + 'T12:00:00') || 0) < NOW7) return;
+      const dayMap = footerBadgeStats[d];
+      if (!dayMap) return;
+      days++;
+      Object.keys(dayMap).forEach(b => {
+        const rec = dayMap[b] || {};
+        pv += (rec.imp && rec.imp.pv) || 0;
+        clk += (rec.clk && rec.clk.pv) || 0;
+      });
+    });
+    if (!days) return null;
+    // 2026-12-14 站长：页脚徽章位是 3 枚徽章（新趣集 / Product Hunt / CakeGrowth）并排展示一个位，
+    // 买位者的徽章只占其中 1 枚 → 单枚真实曝光 ≈ 三位合计 ÷ 3，不能把 3 枚的总和当成一个位的流量。
+    const badgeCount = Object.keys(FOOTER_BADGES).length || 1;
+    return { d7pv: Math.round(pv / days / badgeCount), d7clk: Math.round(clk / days / badgeCount), avg: true };
+  }
+  if (cfgKey === 'top-banner') {
+    let views = 0, clicks = 0, firstDay = 0;
+    Object.keys(topBannerStats).forEach(k => {
+      const st = topBannerStats[k] || {};
+      views += st.views || 0;
+      clicks += st.clicks || 0;
+      const m = /(20\d{6})/.exec(k);
+      if (m) {
+        const t = Date.parse(m[1].slice(0, 4) + '-' + m[1].slice(4, 6) + '-' + m[1].slice(6, 8) + 'T12:00:00');
+        if (t && (!firstDay || t < firstDay)) firstDay = t;
+      }
+    });
+    if (!views && !clicks) return null;
+    const days = firstDay ? Math.max(1, Math.round((Date.now() - firstDay) / 86400000) + 1) : 7;
+    return { d7pv: Math.round(views / days), d7clk: Math.round(clicks / days), avg: true };
+  }
+  return null;
+}
+
+// 推广位近 7 天曝光 / 点击（2026-12-14 站长）：给前台投放页「选位置」卡片用。
+// 口径必须和后台「各推广位数据」表格逐位一致——近 7 天按「今天往前推 7×24h」，
+// 曝光取 ad-stats 的 pv、点击取 clk.pv（点击计费同口径）；今日快照不落账。
+// stars-promo 的曝光按「实际展示位置」账算（卡靠随机位落点、没有真实订单），跟后台那一行同口径；
+// 它的点击后台仍走订单口径，这里也保持一致，不在 bySlot 上覆盖 d7clk。
+// 两个包段位（页脚徽章 / 站头横幅）走 slotD7DailyAvg：专属账的真实日均，见上。
+function slotD7Stats(cfgKey, adIds, today) {
+  const daily = slotD7DailyAvg(cfgKey);
+  if (daily) return daily;
+  const NOW7 = Date.now() - 7 * 86400000;
+  let d7pv = 0, d7clk = 0;
+  if (adIds && adIds.size) {
+    Object.keys(adStats).forEach(d => {
+      const bucket = adStats[d];
+      if (!bucket || (Date.parse(d + 'T12:00:00') || 0) < NOW7) return;
+      adIds.forEach(id => {
+        const st = bucket[id];
+        if (!st) return;
+        d7pv += st.pv || 0;
+        d7clk += (st.clk && st.clk.pv) || 0;
+      });
+    });
+  }
+  if (cfgKey === 'stars-promo') {
+    const bySlot = slotExposureWindow('stars-promo', '', today || dateKey());
+    d7pv = bySlot.d7pv;
+  }
+  return { d7pv, d7clk };
+}
+
 // 投放者画像（2026-11-16）：一个账号在本站投过多少单、各是什么包。
 //   曝光包 = 有 views 的单；纯点击包 = 没有 views、只有 clicks；代投 = comp（不计费，单列一档）
 // 口径是全历史（含已结束 / 已撤），跟列表右上角的时间窗无关——用来回答「这位是常客还是头一次」。
@@ -32289,6 +32488,61 @@ app.post('/api/admin/starsync', requireAdmin, async (req, res) => {
   } catch (e) {
     return res.status(500).json({ error: '同步失败：' + e.message });
   }
+});
+
+// 相似作品软提示（2026-12-14）：后台代录时提醒「站内可能已有相似作品」，绝不拦截提交。
+// 只认强信号——官网/链接/仓库归一化相等，或标题归一化完全相同；标题互相包含只在异作者时提示，
+// 避免同人系列作品（「XX 清单」和「XX 清单 Pro」）被误伤。
+// 返佣参数（ps_ref / cps_key 等）只在这里剥掉用于比对，存储仍按站长给的链接原样保留（参数就是收入）。
+function dupNormUrl(raw) {
+  let s = String(raw || '').trim();
+  if (!s) return '';
+  if (!/^https?:\/\//i.test(s)) s = 'https://' + s;
+  try {
+    const u = new URL(s);
+    const host = u.hostname.toLowerCase().replace(/^www\./, '');
+    const path = u.pathname.replace(/\/+$/, '').toLowerCase();
+    return host + (path && path !== '/' ? path : '');
+  } catch { return ''; }
+}
+function dupNormRepo(raw) {
+  let s = String(raw || '').trim().toLowerCase();
+  if (!s) return '';
+  return s.replace(/^https?:\/\//, '').replace(/^git@/, '').replace(/:/g, '/').replace(/\.git$/, '').replace(/\/+$/, '');
+}
+app.get('/api/admin/similar-works', requireAdmin, (req, res) => {
+  const title = String(req.query.title || '').slice(0, 120);
+  const site = String(req.query.site || '').slice(0, 500);
+  const link = String(req.query.link || '').slice(0, 500);
+  const repo = String(req.query.repo || '').slice(0, 500);
+  const except = String(req.query.except || '').slice(0, 60);
+  const author = normIdeaTitle(String(req.query.author || '').slice(0, 60));
+  const nt = normIdeaTitle(title);
+  const us = dupNormUrl(site), ul = dupNormUrl(link), ur = dupNormRepo(repo);
+  if (!nt && !us && !ul && !ur) return res.json({ ok: true, items: [] });
+  const items = [];
+  for (const w of works) {
+    if (except && w.id === except) continue;
+    if (isOffline(w)) continue;   // 已下架 / 隐藏件不拿来骚扰站长
+    let reason = '', score = 0;
+    const ws = dupNormUrl(w.site), wl = dupNormUrl(w.link), wr = dupNormRepo(w.repo);
+    if (us && ws && us === ws) { reason = '官网相同'; score = 3; }
+    else if (ul && wl && ul === wl) { reason = '作品链接相同'; score = 3; }
+    else if (ur && wr && ur === wr) { reason = '源码仓库相同'; score = 3; }
+    else {
+      const wt = normIdeaTitle(w.title || '');
+      if (nt && wt) {
+        if (nt === wt) { reason = '标题完全相同'; score = 2; }
+        else if (nt.length >= 6 && wt.length >= 6 && (nt.includes(wt) || wt.includes(nt))
+                 && !(author && author === normIdeaTitle(w.author || ''))) {
+          reason = '标题相近'; score = 1;   // 同作者的系列作品不算重复
+        }
+      }
+    }
+    if (score) items.push({ id: w.id, title: w.title || '', author: String(w.author || ''), reason, score });
+  }
+  items.sort((a, b) => b.score - a.score);
+  res.json({ ok: true, items: items.slice(0, 5) });
 });
 
 app.get('/api/admin/works', requireAdmin, (req, res) => {
@@ -38461,7 +38715,36 @@ function visibleWorks() { return works.filter(w => isVisible(w)); }
 function publicWorks(req) {
   const user = currentUser(req);
   const list = works.filter(w => isVisible(w));
-  return filterBlocked(list, user);
+  const filtered = filterBlocked(list, user);
+  // 2026-12-14 站长拍板：英文面只展示「已补英文简介」的作品。
+  // 为什么要放在这个统一出口：几乎所有列表/搜索/榜单/发现/首屏 BOOT 都走 publicWorks，
+  // 一处过滤全站生效，中文面(req 无标记)口径一字不变。
+  // 语言从哪来：/en 前缀请求在入口中间件(7900 行附近)剥前缀时打上 req.isEnPath；
+  // 前端英文面的 fetch 包装给同源 /api/ 请求带 x-zm-lang: en 头（页面地址没走 /en 时也能认）。
+  // 判定口径＝introEn 非空——已补英文简介才算英文作品，跟数据补全进度天然同步。
+  const en = isEnReq(req);
+  return en ? filtered.filter(isEnWork) : filtered;
+}
+// 2026-12-14 英文面展示字段覆盖：英文模式下把标题/简介/卡片摘要换成作者录入的英文字段。
+// 为什么要独立一层：publicWork 下游太多（列表卡/相关作品/详情/JSON-LD），逐个改漏一处就中英混排；
+// 这里在序列化边界统一换算，没英文字段的作品回落中文原字段（兜底，正常已被上面的 filter 挡掉）。
+// 注意：只碰展示文案，author/category/type/链接/统计一律不动；返回新对象，不改 works 原始数据。
+function enDisplayOf(p) {
+  if (!p || !String(p.introEn || '').trim()) return p;
+  const en = Object.assign({}, p);
+  en.title = String(p.titleEn || '').trim() || p.title;
+  en.titleName = String(p.titleEn || '').trim() || p.titleName || p.title;
+  en.titleTag = String(p.summaryEn || '').trim() || p.titleTag;
+  const plain = md.plain(p.introEn);
+  en.intro = p.introEn;
+  en.introText = introDigest(plain, 160);
+  en.cardDesc = cardDigest(plain, 22);
+  en.featLine = featLineDigest(plain);
+  return en;
+}
+// 请求是否英文面：入口中间件打的 isEnPath，或前端/脚本显式带的 x-zm-lang 头
+function isEnReq(req) {
+  return !!(req && (req.isEnPath || (req.headers && req.headers['x-zm-lang'] === 'en')));
 }
 function byNewest(list) {
   return list.slice().sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
@@ -38593,7 +38876,8 @@ function userByRef(ref) {
 //     3–4 位 10000、5 位 5000、6 位 1000、7 位起首设 200 / 换一次 500；站长设置不扣；
 //   · 一件作品一个地址，改了旧的**永久**锁在这件作品名下只做 301——回收给别人等于把老链接的流量送人；
 //   · slug 是「正主」：设了它，canonical 指 /w/<slug>，老 /w/<id> 301 过去；没设就还是 id。
-//   · 作品页本身是 noindex,follow（2026-12-03 B 方案），所以这套改动不碰收录面，纯为可读与可传播。
+//   · 作品页收录按内容厚度分层（2026-12-14 起，达标页可索引）：短位/slug 这套改动不碰收录判定，
+//     只是给同一件作品多个可读、可传播的地址；canonical 与 noindex 仍由 /w/:id 统一算。
 const WORK_SLUG_MIN = 2;
 const WORK_SLUG_MAX = 24;
 // 全小写字母或数字，不收短横线：地址要靠念和记，横杠只会多一层歧义（2026-12-10 站长定的）
@@ -38901,7 +39185,13 @@ function renderHomePage(req, res, opts) {
   const isMobileRoute = !!(opts && opts.mobile);
   const base = seo.baseUrl(req);
   const q = String(req.query.q || '').trim();
-  const pool = byNewest(visibleWorks());
+  // 2026-12-14 英文面（/en/ 带斜杠、/en/mobile 等会落到这条首页路由）：池子只留英文作品；
+  // 首页 SEO 索引 / 搜索落地页直接读 w.title（不走 publicWork），这里先换成英文标题。
+  const pool = byNewest(enList(visibleWorks())).map(w => {
+    if (!isEnNow()) return w;
+    const t = String(w.titleEn || '').trim();
+    return t ? Object.assign({}, w, { title: t }) : w;
+  });
   // 和 /api/works 用同一套命中规则：SEO 页 /?q= 搜出来的结果必须和站内搜索一致
   // （包括拼音和错字容错 —— 这里如果只走严格匹配，「记帐」的落地页会比站内少一截）
   const list = q
@@ -38955,7 +39245,8 @@ function renderHomePage(req, res, opts) {
     works: withAuthorNames(list.slice(0, 24)),
     categories: orderedCategories(),
     types: WORK_TYPES,
-    // 2026-12-03 B 方案：作品详情页降索引后，爬虫在首页第一眼看到的是编辑原创内容入口。
+    // 编辑原创内容入口始终排在首页索引第一行（12-03 定的版式，12-14 作品页分层恢复后保留）：
+    // 作品页能收录了，但原创专栏依旧是首页想让爬虫先看到的门面，两件事不冲突。
     columns: columnsData().topics
   });
 
@@ -39200,8 +39491,13 @@ app.get('/w/:id', (req, res) => {
 
   // 预告 / 平台上架审核中的作品也能打开完整页，但不给外链、不进搜索引擎收录
   const isLiveStage = stageOf(raw) === 'live';
-  const w = publicWork(isLiveStage ? raw : { ...raw, link: '', links: {}, qrcode: '' });
-  w.introHtml = md.render(raw.prompt || '');   // SEO 详情页把简介按 Markdown 渲染（白名单标签）
+  // 2026-12-14 英文面：SSR 首屏标题/正文/meta/相关卡也切英文字段（爬虫与直开访客都会看到）。
+  // 中文面 enDisplayOf 原样返回；只有 introEn 非空才覆盖。
+  const enW = isEnReq(req) && String(raw.introEn || '').trim();
+  const w = enW
+    ? enDisplayOf(publicWork(isLiveStage ? raw : { ...raw, link: '', links: {}, qrcode: '' }))
+    : publicWork(isLiveStage ? raw : { ...raw, link: '', links: {}, qrcode: '' });
+  w.introHtml = md.render(enW ? raw.introEn : (raw.prompt || ''));   // SEO 详情页把简介按 Markdown 渲染（白名单标签）
   // AI 一句话点评（2026-11-26 上线，2026-12-02 改口径）：不再写进服务端 SSR 正文，
   // 抓取器读到的详情页正文是作者原始介绍；真人打开时由前端 bindSeoRail 从详情接口补齐。
   // 字段仍留着供前端判断（未生成时前端会请求生成，作者关掉的不显示）。
@@ -39228,21 +39524,26 @@ app.get('/w/:id', (req, res) => {
     ? seo.absolute(base, '/og/' + ogSrc.slice('/uploads/'.length))
     : (ogSrc ? seo.absolute(base, ogSrc) : seo.absolute(base, '/logo.svg'));
   const headHtml = seo.head({
-    title: `${w.title} - ${w.category}${typesOf(w).join('/')}作品 - ${seo.SITE_NAME}`,
-    description,
-    keywords: [w.title, w.author, w.category].concat(typesOf(w), w.keywords || [], ['作品', '工具']).filter(Boolean).join(','),
+    // 2026-12-14 英文面：详情页 <title>/description/imageAlt 也要英文，不能只换正文
+    // （原来标题后缀「分类作品 - 造梦橱窗」和中文简介会让英文页 SEO 卡片中英混排）
+    title: enW ? `${w.title} - ${seo.SITE_NAME_EN}` : `${w.title} - ${w.category}${typesOf(w).join('/')}作品 - ${seo.SITE_NAME}`,
+    description: enW ? truncateText(md.plain(raw.introEn), 150) : description,
+    keywords: enW
+      ? [w.title, w.author].concat(typesOf(w), w.keywords || []).filter(Boolean).join(',')
+      : [w.title, w.author, w.category].concat(typesOf(w), w.keywords || [], ['作品', '工具']).filter(Boolean).join(','),
     canonical: pageUrl,
     image: ogImg,
-    imageAlt: `${w.title} 作品截图`,
+    imageAlt: enW ? `${w.title} screenshot` : `${w.title} 作品截图`,
     type: 'article',
     publishedTime: w.createdAt,
     modifiedTime: w.updatedAt || w.createdAt,
-    // 2026-12-03 站长拍板走 B 方案：作品详情页整体降索引，不再按薄页逐个判定。
-    // 原因是 adSense 以「规模化低价值内容」拒审——作品页结构雷同，抽样正文中位数仅 97 字，
-    // 靠 isThinWork 只拦住少数空壳页救不了整站。保留 follow 让爬虫顺着走作者和分类链接；
-    // 作品在站内照常可见，搜索引擎主要收录编辑精选 /column、开源好物 /open 等有实质内容的原创页。
-    // sitemap 同步剔除全部作品页（见 /sitemap.xml），别一边声明不收录、一边留在地图里。
-    noindex: !isLiveStage || 'follow',
+    // 2026-12-14 站长拍板「分层恢复」：广告已过审并稳定投放，作品页按内容厚度分层收录。
+    // 12-03 的整体降索引是为了过 AdSense「规模化低价值内容」审核的一次性手段；如今约束解除，
+    // 恢复正文达标的作品页进索引（与首页/英文首页 24 内链、sitemap 同一 isThinWork 口径），
+    // 真正的内容空壳（综合正文 <80 字）继续 noindex,follow——既补回搜索曝光，又不重蹈薄页覆辙。
+    // 非 live 阶段（待审/定时未到/作者下架）一律 noindex，跟恢复前一致，不受分层影响。
+    // follow 一直保留：爬虫仍顺着详情页走作者与分类链接，站内可见性完全不变。
+    noindex: !isLiveStage ? true : (seo.isThinWork(raw) ? 'follow' : false),
     jsonLd: [
       seo.workLd(base, withAuthorName(w), pageUrl),
       seo.breadcrumbLd(base, trail)
@@ -39273,8 +39574,9 @@ app.get('/w/:id', (req, res) => {
 // 为什么另开一页而不是塞进 /w/:id 详情：详情页是 SPA 弹窗、带一整屏站内导航，截图和贴到
 // 官网/GitHub 都太重；档案页只有作品本身的可公开数据 + 一段可复制的嵌入代码，自包含、好截图。
 // 数据全部现算自既有来源（works.json / 互动账本 / 期刊定稿档案），不新造指标、不落新文件。
-// 收录口径跟 /w/:id 一致：noindex,follow + canonical 指回详情页——这是同一件作品的另一个视图，
-// 425 件作品各多一页全索引会再次踩 AdSense「规模化低价值内容」的拒审点（12-03 B 方案）。
+// 收录口径：档案页恒 noindex,follow + canonical 指回详情页——它是同一件作品的「证明视图」，
+// 不是第二个可索引页面。2026-12-14 详情页分层恢复收录后仍保持这样：避免每件作品多一页重复内容
+// 冲淡索引质量（这也是 12-03 踩过 AdSense「规模化低价值内容」后定下的老规矩，没有因恢复而改）。
 // 嵌入方式不用 iframe：站点 CSP frame-ancestors 只放 self + Google，第三方套不了；
 // 改给一段自包含 HTML（内联样式 + 回链），作者贴到任意网站/GitHub README 都能显示。
 app.get('/case/:id', (req, res) => {
@@ -39547,7 +39849,9 @@ app.get('/stars', (req, res) => {
         data-st-close="${seo.esc(a.id)}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" /></svg></span>
     </a>`;
     }).join('')}
-    ${promoAds.map(a => {
+    // 2026-12-14 站长「滚动时用户自己投的产品定住」：自荐卡是 SSR 直出、不经过 .ad-slot，
+    // 单独包一层 .st-promo-sticky 才能跟榜单/酒馆一样整组吸顶；没有自荐单时不留空壳。
+    ${promoAds.length ? `<div class="st-promo-sticky">${promoAds.map(a => {
       const internal = !a.extUrl && /^\/w\//.test(String(a.url || ''));
       // 2026-12-08 站长：自荐卡跟榜单/酒馆右栏同一版式——「自荐 + 标题 + 按钮」同排、简介独占第二行。
       // 竖排大卡（角标一行、标题一行、署名一行、简介一行、CTA 一行）一屏只放得下一两张，
@@ -39563,13 +39867,14 @@ app.get('/stars', (req, res) => {
       <span class="st-ad-cta">${internal ? '看看这个作品' : '打开链接'} →</span>
       ${a.desc ? `<span class="st-ad-desc">${seo.esc(a.desc)}</span>` : ''}
     </a>`;
-    }).join('')}
+    }).join('')}</div>` : ''}
   </aside>` : '';
 
   const hero = rows[0] || null;
   // 首卡（2026-12-11 站长「设计的好看一点」）：做成一张冠军海报——暖金渐变底 + 顶部日期条 +
   // 左侧带「冠军」飘带的封面 + 右侧巨型分数/奖杯徽章 + 底部数据条；亚季军仍各自成链、不嵌套。
   // 内容全用已有 hero 字段，SEO 也不受影响（标题/描述在服务端另写）。
+  // 2026-12-14 站长指出：分数取 hero.day 当天的归档 championScore，不是今天未结算的实时分，标签写「当日得分」。
   const heroHtml = hero ? `
   <div class="st-hero" id="st-hero">
     <div class="st-hero-top">
@@ -39592,7 +39897,7 @@ app.get('/stars', (req, res) => {
         <span class="st-hero-metric"><b>${hero.uv}</b><i>访客</i></span>
       </span>
     </span>
-    <span class="st-hero-score"><span class="st-hero-score-n"><b>${hero.score}</b></span><i>今日得分</i></span>
+    <span class="st-hero-score"><span class="st-hero-score-n"><b>${hero.score}</b></span><i>当日得分</i></span>
     </a>
     <div class="st-hero-foot">${runnersHtml(hero.runners)}<span class="st-hero-foot-note">当日 ${hero.total} 件作品同场竞技</span></div>
   </div>` : `
@@ -40690,7 +40995,8 @@ app.get('/u/:name', (req, res) => {
   }
   const name = refUser ? refUser.username : ref;
   const ids = new Set(worksOfAuthorName(name).map(w => w.id));
-  const list = byNewest(visibleWorks().filter(w => ids.has(w.id) && w.anonymous !== true));
+  // 2026-12-14 英文面：作者主页 SSR 预渲染也只出英文作品（SPA 接管时接口同口径）
+  const list = byNewest(enList(visibleWorks().filter(w => ids.has(w.id) && w.anonymous !== true)));
   const totalLikes = list.reduce((s, w) => s + (w.likes || 0), 0);
   // 档案数字与 /api/authors 同口径：访客（各作品 uv 合计）、常写分类、入驻时间。
   // 11-16 看板把「评论」换成「关注」（粉丝数用下面的 followerN），评论数不再在这里累计——
@@ -41063,7 +41369,7 @@ app.get('/rank', (req, res) => {
   const base = seo.baseUrl(req);
   const by = Object.prototype.hasOwnProperty.call(RANK_BY, req.query.by) ? req.query.by : 'hot';
   const BY_TEXT = { hot: '综合热度', likes: '点赞', favs: '收藏', pv: '访问次数', uv: '访问人数' };
-  const list = visibleWorks().slice()
+  const list = enList(visibleWorks()).slice()
     .sort((a, b) => RANK_BY[by](a, b))
     .slice(0, 20);
   const tabCls = k => (k === by ? 'rank-tab active' : 'rank-tab');
@@ -41505,6 +41811,8 @@ require('./enterprise-page').register({
 const affiliateApi = require('./affiliate').register({
   app, readJSON, writeJSON, currentUser, requireUser, requireOwner,
   rateLimit, addNotice, users, inviterOf, displayNameOf,
+  // 2026-12-14 站长「两榜名字对齐」：邀请达人榜直接用这个函数取名字
+  boardDisplayNameOf,
   maskEmailView, avatarUrlOf,
   // 2026-12-11 站长定：邀请达人榜要和分享榜一样同时列访问与注册，访问数取分享台账累计数。
   shareVisitsOf: (uid) => (shareData.users[uid] || {}).visits || 0,
@@ -42838,8 +43146,8 @@ app.get('/about', (req, res) => {
   const list = visibleWorks();
   const paidCount = list.filter(w => !!w.paid).length;
   const openSourceCount = list.filter(w => w.openSource === true).length;
-  // 2026-12-03 B 方案后不再按薄页挑作品进 sitemap：作品详情页整体不供搜索引擎收录，
-  // 所以 About 只报公开展示数；收录口径改用下面那段文字说明，不写会过期的数字。
+  // 2026-12-14 起收录按内容厚度分层（见 /w/:id 与 sitemap），但 About 这段只报公开展示数：
+  // 收录哪些件是会被内容更新改写的动态口径，写死数字会过期，故用下面那段文字说明规则。
   const authorCount = new Set(list.filter(w => w.anonymous !== true && w.author).map(w => w.author)).size;
   const headHtml = seo.head({
     title: `关于造梦橱窗 - 收录规则、榜单口径与内容维护 - ${seo.SITE_NAME}`,
@@ -42869,7 +43177,7 @@ app.get('/about', (req, res) => {
       <h2>我们在做什么</h2>
       <p>造梦橱窗是一个面向独立开发者和创作者的公开作品橱窗，收录网站、小程序、App、桌面客户端、浏览器扩展、机器人与 API 等形态的作品。每件公开作品都有独立详情页，集中展示作者提供的截图、简介、分类、开源与收费标注，以及可用的体验入口。</p>
       <p class="rules-note">截至本页生成时，站内公开展示 ${list.length} 件作品，来自 ${authorCount} 位已署名作者；其中 ${openSourceCount} 件标注开源，${paidCount} 件标注含付费版本。这些数字来自当前公开作品数据，不是全网统计。</p>
-      <p class="rules-note">2026-12-03 起调整搜索收录口径：作品详情页整体标注 <code>noindex,follow</code>，不再逐件按简介长短挑选，站内照常可见、链接照常可顺着走；站点地图主要收录<a href="/column">编辑精选专栏</a>、<a href="/open">开源好物</a>、投稿与规则说明等有实质内容的原创页。这样调整是因为作品页模板高度雷同，被搜索平台按「规模化低价值内容」判定，而不是作品本身不能看。</p>
+      <p class="rules-note">2026-12-14 起搜索收录按内容厚度分层：正文有实质内容（综合介绍超过 80 字）的作品详情页开放收录并进入站点地图；只有几句话的空壳页仍标注 <code>noindex,follow</code>，站内照常可见、链接照常可顺着走。<a href="/column">编辑精选专栏</a>、<a href="/open">开源好物</a>等原创内容始终可索引。此前作品页曾整体降索引，是为通过广告平台对「规模化低价值内容」的审核；广告过审后恢复分层收录，既让好作品被搜索到，也继续挡住空壳页。</p>
     </section>
     <section class="rules-sec">
       <h2>作品如何上架</h2>
@@ -43657,7 +43965,8 @@ function listPageRoute(kind) {
     const base = seo.baseUrl(req);
     const name = String(req.params.name || '');
     const valid = kind === 'c' ? categories.includes(name) : ALL_TYPES_LEGACY.includes(name);
-    const pool = byNewest(visibleWorks().filter(w =>
+    // 2026-12-14 英文面：分类/形态列表页 SSR 池子只留英文作品（SPA 走 /api/works 同口径）
+    const pool = byNewest(enList(visibleWorks()).filter(w =>
       kind === 'c' ? catsOf(w).includes(name) : typesOf(w).includes(name)));
 
     if (!valid) {
@@ -43740,7 +44049,7 @@ function listPageRoute(kind) {
       imageAlt: items[0] ? `${items[0].title} 作品截图` : `${name}作品合集`,
       extra: `<link rel="alternate" type="application/rss+xml" title="${seo.esc(label)} RSS" href="/feed/${kind}/${encodeURIComponent(name)}.xml" />`,
       counts: (() => {
-        const vis = visibleWorks();
+        const vis = enList(visibleWorks());
         const m = {};
         (kind === 'c' ? orderedCategories() : WORK_TYPES).forEach(n => {
           m[n] = vis.filter(w => kind === 'c' ? catsOf(w).includes(n) : typesOf(w).includes(n)).length;
@@ -43759,7 +44068,8 @@ app.get('/alt/:slug', (req, res) => {
   const base = seo.baseUrl(req);
   const slug = String(req.params.slug || '');
   const entry = ALTERNATIVES.find(x => x.slug === slug);
-  const vis = visibleWorks();
+  // 2026-12-14 英文面：替代品对照页只拿英文作品做对照
+  const vis = enList(visibleWorks());
   const view = altViewOf(entry, vis, currentUser(req));
   if (!view || !view.hasPage) {
     const headHtml = seo.head({
@@ -43830,7 +44140,8 @@ app.get('/en', (req, res) => {
   const base = seo.baseUrl(req);
   // 英文首页的「Latest works」只列有实质内容的作品（薄页口径与 sitemap 一致），
   // 标题优先用作者提供的英文（titleEn），没有回落中文原名。
-  const works = byNewest(visibleWorks()).filter(w => !seo.isThinWork(w)).slice(0, 24);
+  // 2026-12-14 站长口径：英文面只列已补英文简介的作品（这里在 sendEnPage 打标记之前取数，显式过滤）。
+  const works = byNewest(visibleWorks()).filter(w => isEnWork(w) && !seo.isThinWork(w)).slice(0, 24);
   const headHtml = seo.head({
     title: `${seo.SITE_NAME_EN} - ${seo.SITE_TAGLINE_EN}`,
     description: seo.SITE_DESC_EN,
@@ -43917,7 +44228,8 @@ app.get('/sitemap.xml', (req, res) => {
         priority: '0.7', changefreq: 'weekly'
       } : null;
     }).filter(Boolean),
-    // 2026-12-03 B 方案：作品页整体降索引后，原创编辑内容就是站点主体，优先级抬到 0.9 / 0.8。
+    // 原创编辑内容保持站点主体地位，优先级 0.9 / 0.8（12-03 抬的，12-14 作品页分层恢复后不降回）——
+    // 作品页恢复收录不该稀释专栏，两者都进索引、各走各的优先级。
     { loc: '/column', lastmod: col.updatedAt, priority: '0.9', changefreq: 'weekly',
       alternates: seo.langAlternates('/column', '/en/column') },
     // 英文专栏索引：/en 英文面的第二页，与中文 /column 互指（seo.sitemapXml 输出 xhtml:link）
@@ -43939,7 +44251,7 @@ app.get('/sitemap.xml', (req, res) => {
     // 每日之星档案（2026-12-07）：每天 0 点结算的全站冠军，媒体可引用的可展示资产，随归档每天更新
     { loc: '/stars', lastmod: bjDay(), priority: '0.7', changefreq: 'daily' },
     // 2026-12-04 全站 /en 前缀：几个稳定公开页的英文版也进地图，与中文版互指。
-    // 只挑内容稳定的页，作品页整体 noindex（B 方案）不加，避免海量重复条目。
+    // 只挑内容稳定的页；作品页没有对应英文正文，仍不往 /en 下塞英文作品页，避免海量重复条目。
     { loc: '/en/open', lastmod: openSource.list().updatedAt, priority: '0.6', changefreq: 'weekly' },
     { loc: '/en/enterprise', lastmod: '2026-11-12', priority: '0.5', changefreq: 'monthly' },
     { loc: '/en/about', lastmod: '2026-11-27', priority: '0.5', changefreq: 'monthly' },
@@ -43971,9 +44283,10 @@ app.get('/sitemap.xml', (req, res) => {
   ];
   res.type('application/xml').set('Cache-Control', 'public, max-age=3600').send(
     seo.sitemapXml(base, {
-      // 2026-12-03 B 方案：全部作品详情页已写 noindex,follow（见 /w/:id），地图里一件都不留。
-      // 空数组而不是删字段：seo.sitemapXml 仍靠 siteUpdated 定 lastmod，签名不动省得两处口径打架。
-      works: [],
+      // 2026-12-14 分层恢复：正文达标的作品页重新进 sitemap，与 /w/:id 的 noindex 分层、
+      // 首页/英文首页 24 内链共用 seo.isThinWork 一个口径，别两处判定打架。
+      // 薄页（综合正文 <80 字）仍不进地图，避免「规模化低价值内容」再次被判。
+      works: all.filter(w => !seo.isThinWork(w)),
       categories,
       types,
       authors,

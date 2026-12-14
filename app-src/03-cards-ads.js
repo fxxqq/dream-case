@@ -132,13 +132,29 @@ function splitCardTitle(t) {
   if (m && CJK_RE.test(m[2][0]) && (CJK_RE.test(m[1]) || m[1].length >= 3)) return [m[1], m[2]];
   return [s, ''];
 }
+// 英文面当前语言判定（2026-12-14）：地址栏 /en 前缀或 i18n 当前语言。抽出来给作品文案共用。
+// 不用直接调 isEnLang()（它在 01-core 稍后定义，且语义是「海外优先」）；这里要的是「展示语言」。
+function zmShowEn() {
+  return (/^\/en(\/|$)/.test(location.pathname)) || !!(window.ZMI18n && window.ZMI18n.isEn && window.ZMI18n.isEn());
+}
+// 英文面文案取值：优先英文字段，没填回落中文原字段（服务端已保证英文站只露出 introEn 非空的件，
+// 这里是双保险 + 让 titleEn/summaryEn 真正显示出来）。
+function zmEnField(w, en, zh) {
+  const v = String((w && w[en]) || '').trim();
+  return v || String((w && w[zh]) || '').trim();
+}
+
 // 卡片两行文案：第一行名字，第二行「一句话介绍优先，没有退详情摘要」（都没有就是空占位行，保对齐）
 // 优先用表单存下的拆分（w.titleName / w.titleTag）：站长在后台手切的名字 + 一句话介绍
 // 原样生效，不受「介绍必须以中文开头」这类防误拆规则限制（如「日影 / mac活动追踪器-31天免试用」）。
 // 老数据没有这两个字段，才回落到 splitCardTitle 猜一次。
 // 第二行用 cardDesc（服务端按句读切好的首句，约 22 字）：卡片是单行 nowrap，
 // 拿 160 字的 introText 来必然被 CSS 二次切断，出「…才能定位到原文的具体段」这种半句。
+// 2026-12-14 英文面：名字换 titleEn、一句话换 summaryEn（服务端已下发并在 enDisplayOf 里算好英文摘要）。
 function cardTitleLines(w) {
+  if (zmShowEn() && String(w.introEn || '').trim()) {
+    return [zmEnField(w, 'titleEn', 'title'), zmEnField(w, 'summaryEn', 'titleTag') || String(w.cardDesc || '').trim()];
+  }
   const intro = (w.cardDesc || w.introText || '').replace(/\s+/g, ' ').trim();
   const savedTag = String(w.titleTag || '').trim();
   if (savedTag) return [String(w.titleName || w.title || '').trim(), savedTag];
@@ -150,6 +166,9 @@ function cardTitleLines(w) {
 // 但猜不开时不退 introText——详情下方本来就渲染完整介绍，标题里再来一遍就重复了。
 // 拆不开就整条当名字，展示效果和以前完全一样。
 function detailTitleParts(w) {
+  if (zmShowEn() && String(w.introEn || '').trim()) {
+    return [zmEnField(w, 'titleEn', 'title'), zmEnField(w, 'summaryEn', 'titleTag')];
+  }
   const savedTag = String(w.titleTag || '').trim();
   if (savedTag) return [String(w.titleName || w.title || '').trim(), savedTag];
   return splitCardTitle(w.title);

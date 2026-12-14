@@ -634,8 +634,8 @@ function workLd(base, w, pageUrl) {
  *  这里再来 8 张大卡等于「首页下面又抄了一遍首页」，观感累赘还会拉长页面。
  *  24 个 /w/ 内链、全部分类 / 形态聚合页入口照旧留在 HTML 里，爬虫拿到的信息不打折；
  *  链接不折叠、不 display:none，百度 / Google 都能正常抓取。
- *  2026-12-03 B 方案：作品详情页整体降索引后，「编辑精选」提到索引第一行，
- *  让爬虫进首页先看到 /column 与 /open 这些有实质内容的原创页，而不是一水儿作品链接。 */
+ *  2026-12-03 起「编辑精选」排在索引第一行，让爬虫进首页先看到 /column 与 /open 原创页；
+ *  2026-12-14 作品页按内容厚度分层恢复收录后仍保留这个顺序——原创门面不该被作品链接挤掉。 */
 function homeBlock(base, { works, categories, types, columns = [] }) {
   const row = (label, links, cls = '') =>
     `<div class="seo-index-row ${cls}"><span class="seo-index-label">${label}</span>` +
@@ -978,7 +978,7 @@ function enHomeBody(base, { works, categories, types, columns = [] }) {
     <h1>${esc(SITE_TAGLINE_EN)}</h1>
     <p class="en-hero-sub">${esc(SITE_DESC_EN)}</p>
     <p class="en-hero-cta"><a class="btn-primary" href="/publish">Submit your work</a><a class="btn-ghost" href="/column">Editor's picks</a><a class="btn-ghost" href="/rank">Rankings</a></p>
-    <p class="en-hero-note">Work descriptions and article bodies are written in Chinese by their authors — titles above link to the original pages.</p>
+    <p class="en-hero-note">Every work listed here has an English title and description — open one to read its full English page.</p>
   </section>
   <nav class="seo-index-nav" aria-label="Site index">
     ${row("Editor's picks", picks, 'seo-index-picks')}

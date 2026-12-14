@@ -645,12 +645,29 @@ const slotIsPending = s => !!s && (s.onSale === false || PENDING_SLOT_KEYS.has(s
 
 // 2026-12-03 站长：投放页加「投放过的商家」列表，先放 CakeGrowth，后面有其他商家往这里续。
 // 这是展示用的名录（不是按灯火订单实时算——CakeGrowth 那枚是页脚固定合作徽章），不要冒充实时投放数据。
+// 2026-12-14 站长：这份名录要和独立页 /advertisers 的企业组同步；之前 12-11 加进名录页的 Seko、码上飞
+//   没同步过来，导致两处数量/文案对不上。以后新增企业投放者，两处一起加；字段（名称/简介/配图/落地链接）
+//   逐字照抄 advertisers.html 企业 panel，cgref.cn 返佣短链的参数原样保留，别改成裸域。
 const PROMO_MERCHANTS = [
   {
     name: 'CakeGrowth',
     logo: '/cakegrowth.png',
-    desc: '个人小站赚取高额可持续佣金 · 页脚友链区徽章位',
+    desc: '连接 AI 产品与流量主：选产品推广拿佣金，小站流量也能变现。',
     url: 'https://cakegrowth.cn/?partner=A8D0C5ED88F6'
+  },
+  {
+    name: 'Seko',
+    logo: '/uploads/1795490197617-e4m3io.jpg',
+    desc: '商汤做的 AI 短剧工具，从剧本到成片一条龙；接了 Seedance 2.0，真人效果拉满、无需排队，新用户还送免费算力。',
+    url: 'https://seko.cgref.cn/s/ogewjpwnp2',
+    sponsored: true, cover: true
+  },
+  {
+    name: '码上飞',
+    logo: '/uploads/1795291332866-w9u7gs.jpg',
+    desc: '一句话生成小程序、APP 和网站的 AI 应用开发智能体，不用写代码；一键发布到多平台，还带独立后台，方便后续运营管理。',
+    url: 'https://codeflying.cgref.cn/s/41ev1jdev8',
+    sponsored: true, cover: true
   }
 ];
 function promoMerchantsHtml() {
@@ -658,8 +675,8 @@ function promoMerchantsHtml() {
   return `<div class="redeem-sec promo-merchants">
     <div class="redeem-sec-head">投放过的商家<span>和这些产品一起出现过</span></div>
     <div class="promo-merchant-list">${PROMO_MERCHANTS.map(m => `
-      <a class="promo-merchant" href="${escapeHtml(m.url)}" target="_blank" rel="noopener noreferrer">
-        <img src="${escapeHtml(m.logo)}" alt="" loading="lazy" />
+      <a class="promo-merchant" href="${escapeHtml(m.url)}" target="_blank" rel="noopener noreferrer${m.sponsored ? ' sponsored' : ''}">
+        <img src="${escapeHtml(m.logo)}" alt="" loading="lazy"${m.cover ? ' style="object-fit:cover"' : ''} />
         <span class="pm-text"><b>${escapeHtml(m.name)}</b><small>${escapeHtml(m.desc)}</small></span>
         <span class="pm-go" aria-hidden="true">›</span>
       </a>`).join('')}</div>
@@ -1737,6 +1754,8 @@ function renderRedeem() {
   // 固定包段位（页脚徽章位）按整包灯火分档，别混进「1 盏/次曝光」那一行。
   const slotPrice = s => s.fixedPack ? ((s.showPacks || [])[0] || 0)
     : (Number(mode === 'view' ? s.showPoints : (s.clickPoints || s.extClickPoints || 0)) || 0);
+  // 近 7 天曝光 / 点击的千分位（2026-12-14）：数字走 tabular-nums 对齐，口径由服务端 d7BySlot 给。
+  const d7nf = n => (Number(n) || 0).toLocaleString('zh-CN');
   const pillOf = s => {
     const on = s.key === redeemSel.slot;
     const hot = (HOT_SLOTS[platOfSlot(s)] || []).includes(s.key);
@@ -1765,6 +1784,7 @@ function renderRedeem() {
         </span>
         <small class="cp-price">${soon ? (s.pendingLabel || '内测中') : priceText}</small>
         <small class="calc-pill-actors${actors ? ' is-live' : ''}">${actors ? `${actors} 人在投` : '虚位以待'}${randomUsers ? ` · ${randomUsers} 人随机中` : ''}</small>
+        <small class="calc-pill-d7" title="${s.d7avg ? '这个位置平时展示固定内容，这是它每天平均带来的曝光与点击人次（近 7 天日均）' : '这个位置最近 7 天的曝光与点击人次，口径与后台「各推广位数据」一致'}">${s.d7avg ? '日均' : '近7天'} <b>${d7nf(s.d7pv)}</b> 曝光 · <b>${d7nf(s.d7clk)}</b> 点击</small>
         ${s.key === 'random-web' ? '<small class="calc-pill-random">六个 2 盏位随机落一个</small>' : ''}
       </button>`;
   };
@@ -2410,16 +2430,44 @@ function renderRedeem() {
         ${calcModeHtml}
         ${calcWarnHtml}
         <!-- 2026-12-10：灯火包挪到独立页 /lamp-shop，投放页只留入口，别把买灯火和算价挤在一屏 -->
+        ${(() => {
+          // 2026-12-14 站长圈图说旧卡「没有买的欲望」：只喊「灯火不够」既不讲差多少，
+          // 也不讲一包多少钱。这里把本次差额和服务端真实档位价摆到眼前，价格一律从
+          // 已加载的 xpayData 现算（改价不用改前端）；灯小铺页的 .lp-hero 保持原样。
+          const goods = ((xpayData && xpayData.goods) || []).filter(g => g && g.kind === 'lamp')
+            .slice().sort((a, b) => (Number(a.lamps) || 0) - (Number(b.lamps) || 0)).slice(0, 3);
+          const offers = goods.map(g => ({
+            yuan: (Number(g.priceFen) || 0) / 100,
+            lamps: Number(g.lamps) || 0
+          })).filter(o => o.yuan > 0 && o.lamps > 0);
+          const bestUnit = offers.length ? Math.min.apply(null, offers.map(o => o.yuan / o.lamps)) : 0;
+          const offerHtml = offers.map(o => {
+            const best = Math.abs(o.yuan / o.lamps - bestUnit) < 1e-9;
+            const price = o.yuan.toFixed(o.yuan % 1 ? 2 : 0);
+            return `<span class="lps-offer${best ? ' best' : ''}"><b>¥${price}</b><span>${o.lamps.toLocaleString('zh-CN')} 盏灯火</span>${best ? '<span class="lps-best">单盏最低</span>' : ''}</span>`;
+          }).join('');
+          const fromHtml = offers.length ? `<span class="lps-from">¥${offers[0].yuan.toFixed(offers[0].yuan % 1 ? 2 : 0)} 起 · ${offers[0].lamps.toLocaleString('zh-CN')} 盏灯火</span>` : '';
+          const gap = noSlot ? 0 : Math.max(0, curTotal - balNow);
+          const title = gap > 0
+            ? `再补 <em>${gap.toLocaleString('zh-CN')}</em> 盏，就能投出去`
+            : '给作品多添一把火，让对的人看见';
+          return `
         <div class="redeem-sec lp-sec lp-entry">
-          <div class="lp-hero">
-            <div class="lp-hero-copy">
-              <span class="lp-kicker">灯火小铺 · 站内通用</span>
-              <h3>灯火不够？去小铺挑一包</h3>
-              <p>投推荐位、送作品、解锁付费内容都要用；微信扫码或支付宝，付款后立刻到账。</p>
+          <div class="lps-card">
+            <div class="lps-main">
+              <span class="lps-kicker"><span class="ico">${ic('lamp')}</span>灯火小铺 · 站内通用</span>
+              <h3 class="lps-title">${title}</h3>
+              <p class="lps-sub">投推荐位、送作品、解锁付费内容都能用；微信扫码或支付宝付款，灯火立刻到账。</p>
+              ${offerHtml ? `<div class="lps-offers">${offerHtml}</div>` : ''}
+            </div>
+            <div class="lps-side">
+              ${fromHtml}
+              <a class="btn-primary lp-buy lps-btn" href="/lamp-shop" target="_blank" rel="noopener">去挑一包灯火 ›</a>
+              <span class="lps-note">付款秒到 · 灯火全站通用</span>
             </div>
           </div>
-          <div class="lp-acts"><a class="btn-primary lp-buy" href="/lamp-shop" target="_blank" rel="noopener">去购买灯火 ›</a></div>
-        </div>
+        </div>`;
+        })()}
       </div>
       <aside class="calc-aside">
         <div class="redeem-foot">${redeemFootHtml()}</div>

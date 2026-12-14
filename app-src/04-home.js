@@ -5,10 +5,11 @@
 // 搬到主包后首页 init 即拉，词条基本跟首屏一起到。三处刻意的取舍没变：
 //   1) 只取站内搜得到的词——zero 词（搜过但站内没结果）点进去是空结果页，首页不摆；
 //   2) 不带人数：人数是服务端给种子词随机抽的，摆在首屏反而露怯；
-//   3) 首屏 12 条全出（11-26 站长定：6 热 + 6 新），种子词贴「热」、真实搜过的贴「新」——
+//   3) 首屏词条数：11-26 站长定 12 条（6 热 + 6 新），2026-12-14 站长要「两行铺满，第二行别只剩一个」，
+//      改成 22 条（11 热 + 11 新，桌面一行约 11 枚）。种子词贴「热」、真实搜过的贴「新」——
 //      两批词来源不同，角标一眼分清；「新」不足时服务端会从近 30 天真实词里补，角标不撤销。
 //   4) 2026-11-15 站长：热的排新的前面（服务端已排，这里再稳定排一次兜底）。
-const HERO_HOT_MAX = 12;
+const HERO_HOT_MAX = 22;
 // 角标档位：0 热（种子词）、1 新（真实搜过的词）、2 无角标（兜底补位词）
 const HOT_BADGE_RANK = { '热': 0, '新': 1, '': 2 };
 let heroHotLoaded = false;
@@ -38,7 +39,8 @@ async function loadHeroHot() {
   if (heroHotLoaded) return;
   heroHotLoaded = true;
   try {
-    const r = await fetch('/api/search/hot?limit=12');
+    // 2026-12-14 站长：两行铺满，limit 跟 HERO_HOT_MAX 一起从 12 → 22。
+    const r = await fetch('/api/search/hot?limit=22');
     if (!r.ok) throw new Error('hot');
     const d = await r.json();
     renderHeroHot(d.items);
@@ -692,20 +694,29 @@ function setupHeroShowcase() {
   if (pool.length < 2) { wrap.hidden = true; ensureHeroFallback(); return; }
   wrap.hidden = false;   // 搜索页进入时曾隐藏过，有数据后必须恢复（含切回首页重入）
   const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const views = w => (w.uvAll || w.pvAll || 0);
   // 2026-12-11 扩池：新增 day/weekhot/all/month/week 五类榜单角标，12-12 加 monthhot（30日飙升），与服务端 HERO_KIND_LABEL 必须逐字一致
+  // 2026-12-14 站长：高光榜角标写清榜内名次（「高光榜第N」），不再用「高光榜前20」这种门槛文案；
+  // 名次由服务端 BOOT.heroPool 的 rank 字段给出，与 /api/rank?period=peak&by=hot 同一套排序。
   const KIND_LABEL = {
-    self: '自荐', rec: '猜你喜欢', cert: '企业认证', peak: '高光榜前20',
+    self: '自荐', rec: '猜你喜欢', cert: '企业认证', peak: '高光榜',
     day: '日榜', weekhot: '七日飙升', all: '总榜', month: '30日榜', week: '7日榜', monthhot: '30日飙升'
   };
   // 2026-12-11 站长：榜单类角标写出榜内名次（第N），与服务端 heroBadgeText 逐字一致；
-  // 自荐 / 猜你喜欢 / 企业认证 / 高光榜前20不是名次榜，保持原文案。
-  const RANKED_KINDS = { day: 1, weekhot: 1, all: 1, month: 1, week: 1, monthhot: 1 };
+  // 2026-12-14 高光榜也进名次榜；自荐 / 猜你喜欢 / 企业认证不是名次榜，保持原文案。
+  const RANKED_KINDS = { day: 1, peak: 1, weekhot: 1, all: 1, month: 1, week: 1, monthhot: 1 };
   const badgeText = w => {
     const base = KIND_LABEL[w.kind] || '';
     if (!base) return '';
     const rank = Number(w.rank);
     return RANKED_KINDS[w.kind] && rank > 0 ? `${base}第${rank}` : base;
+  };
+  // 2026-12-14 站长「第二行改成上架多少天，多少人看过」：与服务端 heroMetaText 逐字一致。
+  // 天数同榜单 workAgeText（createdAt=上架时刻，今天上架算 1 天）；人数优先去重的 uvAll，老数据回落 pvAll。
+  const metaText = w => {
+    const born = Date.parse(w.createdAt || '');
+    const days = born ? Math.max(1, Math.floor((Date.now() - born) / 86400000)) : 0;
+    const seen = Number(w.uvAll) || Number(w.pvAll) || 0;
+    return [days ? `上架 ${days} 天` : '', `${seen} 人看过`].filter(Boolean).join(' · ');
   };
 
   // 封面底色：按 id 哈希取色（与服务端 ssrHeroTint 同一套），淡色 / 透明底 PNG 不露怯。
@@ -721,12 +732,15 @@ function setupHeroShowcase() {
     const attrs = src ? ` src="${src}" srcset="${imgSet(w.thumb)}" sizes="(min-width: 1024px) 96px, 0px" width="800" height="600"` : '';
     const label = badgeText(w);
     const badge = label ? `<span class="hs-kind hs-kind-${escapeHtml(w.kind)}">${label}</span>` : '';
+    // 2026-12-14 根治首屏简介：名字（titleName 回落 title）下面一句话（titleTag 回落 desc）。
+    // 2026-12-14 站长：角标与名字同一行，不再单独占一行；人数/简介仍各占一行。
+    // 与服务端 ssrHeroCardHtml 逐字一致，JS 接管首帧不闪；没有一句话的旧件不渲染那行、不留空洞。
+    const tag = String(w.titleTag || w.desc || '').trim();
     return `<div class="hs-card" data-id="${escapeHtml(w.id)}" data-ad="${escapeHtml(w.adId || '')}" data-ext="${escapeHtml(w.url || '')}"`
       + ` role="button" tabindex="0" aria-label="打开作品：${escapeHtml(w.title)}${label ? ' · ' + label : ''}">`
       + '<div class="hs-inner">'
       + `<div class="hs-media" style="background:${tintOf(w.id)}"><img${attrs} alt="${escapeHtml(w.title)}" loading="lazy" /></div>`
-      + badge
-      + `<div class="hs-foot"><div class="hs-foot-top"><span class="hs-title">${escapeHtml(w.title)}</span><span class="hs-views">${views(w)} 人在看</span></div></div>`
+      + `<div class="hs-foot"><div class="hs-foot-top">${badge}<span class="hs-title">${escapeHtml(w.titleName || w.title)}</span><span class="hs-views">${escapeHtml(w.metaText || metaText(w))}</span></div>${tag ? `<div class="hs-desc">${escapeHtml(tag)}</div>` : ''}</div>`
       + '</div></div>';
   };
 
@@ -2234,13 +2248,15 @@ async function loadSiteStats(force) {
 
 // 2026-12-10 站长要的「即将上架作品 icon」：行尾胶囊右侧露几枚作品 favicon。
 // 2026-12-10 二改（站长）：改放 favicon（作品图标），一排小方块更齐整；不再用作品封面截图。
-// favicon 是可选字段，后端已过滤掉没有的，前端这里再兜一层。按宽度最多露 10 枚。
+// favicon 是可选字段，后端已过滤掉没有的，前端这里再兜一层。按宽度最多露 16 枚。
 // 2026-12-10 三改（站长）：数据条右侧还空得出两枚位置，8→10，继续不挤压文案。
+// 2026-12-14 站长：间距别拉那么宽、跟以前一致，改成多露几枚而不是 space-between 铺开；
+//   上限 10→16（server.js 同改），实际放几枚仍交给 fitQueueThumbs() 按宽度裁剪，自适应。
 // 2026-12-11 站长：图标要跟排队胶囊同一行（原来整块被 flex-wrap 顶到第二行，左下方孤零零一排），
 // 放不下就砍尾部几枚而不是换行——所以这里渲染完交给 fitQueueThumbs() 按实际宽度裁剪。
 // 图只是预告，不是入口——定时件还没公开，点进去是空详情页，所以不做点击，只给 title 名字。
 // 缺图/加载失败就丢掉那一枚，绝不留破图；一枚都没有就整条收起。
-const QUEUE_THUMBS_MAX = 10;
+const QUEUE_THUMBS_MAX = 16;
 let queueThumbItems = [];
 let fitQueueRetry = 0;
 function renderQueueThumbs(items) {

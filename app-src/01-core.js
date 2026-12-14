@@ -72,6 +72,33 @@ const ZMLazy = (function () {
   };
 })();
 
+// ---------- 英文面：给 API 请求带语言标记（2026-12-14）----------
+// 为什么要包装 fetch：前端所有作品接口都是裸 /api/xxx，服务端看不到语言（/en 前缀只在页面路由上，
+// fetch 不会带）。不告诉服务端，英文站的列表就会把中文作品一起吐出来。
+// 做法：同源 /api/ 请求在英文模式下补一个 x-zm-lang: en 头，服务端 publicWorks 据此只返回
+// 已补英文简介的作品、详情接口切英文字段。中文模式一个字节都不加，老访客完全无感。
+// 判断语言双保险：地址栏 /en 前缀（爬虫/直开）或 ZMI18n 当前语言（点胶囊无刷新切换）。
+// 只包装一次，放在最顶层，覆盖后面所有模块的 fetch。
+(function wrapFetchForLang() {
+  const orig = window.fetch;
+  if (typeof orig !== 'function' || window.__zmFetchLangWrapped) return;
+  window.__zmFetchLangWrapped = true;
+  window.fetch = function (input, init) {
+    try {
+      const url = typeof input === 'string' ? input : (input && input.url) || '';
+      const isApi = /^\/api\//.test(url);
+      const en = (/^\/en(\/|$)/.test(location.pathname)) || !!(window.ZMI18n && window.ZMI18n.isEn && window.ZMI18n.isEn());
+      if (isApi && en) {
+        init = init || {};
+        const h = new Headers(init.headers || {});
+        h.set('x-zm-lang', 'en');
+        init = Object.assign({}, init, { headers: h });
+      }
+    } catch { /* 包装失败就按原样发，绝不让语言标记挡住请求 */ }
+    return orig.apply(this, arguments.length ? [input, init] : [input]);
+  };
+})();
+
 // 2026-12-12 拆包：route() 无条件拿它判断「是不是从帖子页退出来的」，
 // 而它原来住在 09-bar 分包里 → 首页一切路由都 barPostActive is not defined。
 // 它只读一个 body class，没有别的依赖，挪回主包最省事；09 那边删掉同名定义。

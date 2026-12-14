@@ -358,6 +358,59 @@ function paintAuthorFindStrip() {
   });
 }
 
+// ---------- 小程序直达链接补全提示条（2026-12-14） ----------
+// 站点小程序支持作者填 miniLink 一步直达自己的小程序；存量小程序作品只有码、没这个链接，
+// 别人在小程序里只能长按识别。这条只在本人作品 tab 出现，把待补作品列出来，
+// 「补全」走和找找条同一条链路，只是 focus 指向小程序链接栏。
+// 为什么只看「小程序形态 + 没 miniLink + 没被灯火锁」：其他形态用不上；
+// 灯火未解锁时 publicWork 把 miniLink 抹成空串，会被误判成「没填」，用 lampLocked 排掉。
+function paintAuthorMiniLinkStrip() {
+  const box = $('authorMiniLinkStrip');
+  if (!box) return;
+  // 只给本人看：访客没有编辑入口，补不了；切到收藏 / 喜欢 / 日志 / 名片自动收起
+  if (authorTabState.tab !== 'works' || !state.user || !authorTabState.owner) {
+    box.style.display = 'none'; return;
+  }
+  const rows = authorTabState.works.filter(w =>
+    w && w.owned && !w.lampLocked && typesOf(w).indexOf('小程序') !== -1 &&
+    !String(w.miniLink || '').trim());
+  if (!rows.length) { box.style.display = 'none'; return; }
+  const open = box.dataset.open === '1';
+  box.innerHTML = `
+    <div class="afs-head">
+      <span class="afs-ico" aria-hidden="true">${ic('mini', 16)}</span>
+      <div class="afs-txt">
+        <b>给你的小程序补一个「一点就开」的链接</b>
+        <span>${rows.length} 件小程序作品还没填直达链接——填上后，别人在造梦橱窗点一下就能直接进你的小程序，不用长按识别小程序码。用微信打开你自己的小程序 → 右上角「⋯」→「复制链接」，把 <b>#小程序://</b> 开头那条贴进作品编辑的「小程序链接」即可。要先完成<b>微信认证</b>才有这个菜单，跟手机系统无关（认证后安卓、苹果都能复制；没认证两端都拿不到），拿不到就先留着小程序码扫码。</span>
+      </div>
+      <button type="button" class="afs-btn" id="amlToggle">${open ? '收起' : '去补全'}</button>
+    </div>
+    ${open ? `<div class="afs-rows">${rows.map(w => `
+      <div class="afs-row">
+        <span class="afs-work" title="${escapeHtml(w.title)}">${escapeHtml(w.title)}</span>
+        <button type="button" class="afs-btn is-mini" data-aml-go="${w.id}">补全</button>
+      </div>`).join('')}</div>` : ''}`;
+  box.style.display = '';
+  const tg = $('amlToggle');
+  if (tg) tg.onclick = () => { box.dataset.open = open ? '0' : '1'; paintAuthorMiniLinkStrip(); };
+  box.querySelectorAll('[data-aml-go]').forEach(btn => {
+    btn.onclick = async () => {
+      const id = btn.dataset.amlGo;
+      if (!id || btn.disabled) return;
+      btn.disabled = true;
+      try {
+        // 和找找补全条同一条链路：拉完整数据再进编辑器，focus='miniLink' 把光标送到链接栏
+        const r = await fetch(`/api/works/${encodeURIComponent(id)}`, { cache: 'no-store' });
+        const full = await r.json().catch(() => ({}));
+        if (!r.ok || full.error) { showToast(full.error || '作品加载失败，请重试', undefined, 'err'); return; }
+        if (editWorkFn) editWorkFn(full, { focus: 'miniLink' });
+        else showToast('编辑器还没准备好，刷新页面再试', undefined, 'err');
+      } catch { showToast('网络异常，请稍后再试', undefined, 'err'); }
+      finally { btn.disabled = false; }
+    };
+  });
+}
+
 // 作品 / 收藏 / 喜欢共用 #authorGallery；日志单独用 #authorLogsView（含上下两个广告位）；
 // 名片单独用 #authorEmbedCard（12-08 收进「我的名片」tab，不抢作品流）。
 // 切 tab 只换内容，不换页面、不改地址（分享链接永远指向作品 tab）。
@@ -382,6 +435,7 @@ async function renderAuthorTab(tab) {
   if (tagsView) tagsView.style.display = isTags ? '' : 'none';
   box.style.display = (isLogs || isEmbed || isPosts || isTags) ? 'none' : '';
   paintAuthorFindStrip();   // 补全条只在作品 tab 出现，切到收藏 / 喜欢 / 日志 / 名片自动收起
+  paintAuthorMiniLinkStrip(); // 小程序链接补全条同理：只在本人作品 tab 出现
   paintAuthorHideStrip();   // 「作品已隐藏」条同理：只在作品 tab 挂着
   // 帖子区块只在本人主页的「收藏」tab 露出，切到作品 / 喜欢立刻收起（2026-12-02）
   const favPostsWrap = $('authorFavPostsWrap');
@@ -2362,6 +2416,13 @@ function rankRowHtml(w, i) {
 let rankH5ShownSig = '';   // 上一次渲染成功的「周期|维度|形态」签名
 let rankPcShownSig = '';
 const rankBusyTimer = {};   // listId -> 延迟露面定时器（快切时要在结束前掐掉）
+// 榜单结果缓存（2026-12-14）：切一次榜服务端要全站过滤+排序+序列化几十行，
+// 切回刚看过的那一榜却是完全相同的数据，没必要再等一趟。按查询签名缓存 30 秒，
+// 链路里服务端自身还有 20 秒缓存，名次最多滞后半分钟，换来的却是「切回去秒开」。
+// 这里只缓存榜单行展示数据（服务端 brief=1 已剥掉个人态），登录用户也不会串号。
+const RANK_CLIENT_TTL = 30000;
+const rankH5Cache = {};   // '周期|维度|形态|条数' -> { at, data }
+const rankPcCache = {};   // '周期|维度|条数|形态|分类' -> { at, data }
 function rankBusyBar(listId) {
   let bar = document.getElementById(listId + 'Busy');
   if (bar) return bar;
@@ -2437,10 +2498,19 @@ async function loadRankListH5(reset) {
   }
   rankSwapStart('rankListH5', h5Label);
   const tParam = rankH5.type !== '全部' ? `&type=${encodeURIComponent(rankH5.type)}` : '';
+  const cacheKey = `${h5Sig}|100`;
+  const hit = rankH5Cache[cacheKey];
   try {
-    // /api/rank 不支持翻页（一次性返回 limit 条），榜单取前 100 直接渲染，无「加载更多」
-    const url = `/api/rank?period=${rankH5.period}&by=${rankH5.by}&limit=100${tParam}`;
-    const list = await (await fetch(url)).json();
+    let list;
+    if (hit && Date.now() - hit.at < RANK_CLIENT_TTL) {
+      list = hit.data;   // 同一张榜 30 秒内切回来，直接复用，不再发请求
+    } else {
+      // /api/rank 不支持翻页（一次性返回 limit 条），榜单取前 100 直接渲染，无「加载更多」
+      // brief=1：服务端只下发榜单行要用的字段，体积从 ~3.6KB/行砍到 ~1KB/行
+      const url = `/api/rank?period=${rankH5.period}&by=${rankH5.by}&limit=100&brief=1${tParam}`;
+      list = await (await fetch(url)).json();
+      rankH5Cache[cacheKey] = { at: Date.now(), data: list };
+    }
     if (seq !== rankH5ReqSeq) return;   // 期间又切了榜，这次的结果已经过期
     box.innerHTML = '';
     if (!Array.isArray(list) || !list.length) {
@@ -2737,10 +2807,21 @@ async function loadRank(period, by, limit, type, cat) {
   }
   rankSwapStart('rankList', pcLabel);
   const seq = ++rankReqSeq;
+  // 数量档位也进了 key：50 条和 100 条是两张不同的榜，不能互相顶替。
+  const cacheKey = `${pcSig}|${rankState.limit}`;
+  const hit = rankPcCache[cacheKey];
   try {
-    const tParam = rankState.type !== '全部' ? `&type=${encodeURIComponent(rankState.type)}` : '';
-    const cParam = rankState.cat !== '全部' ? `&category=${encodeURIComponent(rankState.cat)}` : '';
-    const list = await (await fetch(`/api/rank?period=${rankState.period}&by=${rankState.by}&limit=${rankState.limit}${tParam}${cParam}`)).json();
+    let list;
+    if (hit && Date.now() - hit.at < RANK_CLIENT_TTL) {
+      list = hit.data;   // 同一张榜 30 秒内切回来，直接复用，不再发请求
+    } else {
+      const tParam = rankState.type !== '全部' ? `&type=${encodeURIComponent(rankState.type)}` : '';
+      const cParam = rankState.cat !== '全部' ? `&category=${encodeURIComponent(rankState.cat)}` : '';
+      // brief=1：榜单行之外的字段（二维码、英文介绍、九宫格图等）一张榜都用不上
+      const url = `/api/rank?period=${rankState.period}&by=${rankState.by}&limit=${rankState.limit}&brief=1${tParam}${cParam}`;
+      list = await (await fetch(url)).json();
+      rankPcCache[cacheKey] = { at: Date.now(), data: list };
+    }
     if (seq !== rankReqSeq) return;   // 期间又切了榜，这次的结果已经过期
     const cur = rankState.by;
     // 综合分 tooltip 跟着周期走（2026-12-12）：日榜 / 飙升榜 / 近7日 / 近30日的分数里含
@@ -2768,6 +2849,8 @@ async function loadRank(period, by, limit, type, cat) {
       const ageTxt = workAgeText(w);
       // 2026-12-09：今日领先与今日上新统一缀在标题后，所有行的标题左边缘对齐
       const starTag = w.isStar && rankState.period === 'day' ? '<span class="rk-star-tag is-tail">今日领先</span>' : '';
+      // 2026-12-14 站长：榜单指标顺序改成「访客 → 浏览 → 跳转」，符合大众先看人、再看次数、最后看外跳的习惯。
+      // 原来跳转放在浏览/访客前面（12-13 定的），这次只挪三者的显示顺序，数值口径与 title 说明一律不动。
       // 跳转（2026-12-13 站长定，行尾改汉字）：两套数用单位分开，不混着说。
       //   总榜 → 「N 次」＝累计跳出次数，点一次记一次，纯展示不进分（原因见 title：小程序跳不出去，算分不公平）；
       //   计分榜 → 「N 人」＝同一人一个窗口只算 1 个、多形态合并，综合分里那一项就是 N×6，行上的数能对得上分数。
@@ -2792,9 +2875,9 @@ async function loadRank(period, by, limit, type, cat) {
           <span class="${cur === 'likes' ? 'on' : ''}" title="获赞数：被点赞的次数，同一身份对同一件作品只计 1 次，作者给自己点赞不计">赞 ${w.likes || 0}</span>
           <span class="${cur === 'favs' ? 'on' : ''}" title="被收藏数：收藏需要登录账号">藏 ${w.favs || 0}</span>
           ${w.commentCount ? `<span title="评论与提问数：只数登录用户发的评论，匿名评论和作者自评不计">评 ${w.commentCount}</span>` : ''}
-          ${clkSpan}
-          <span class="${cur === 'pv' ? 'on' : ''}" title="浏览次数：本周期详情页被打开的次数，同一个人反复打开也会累加（只做展示，不进综合分）">浏览 ${w.pv || 0} 次</span>
           <span class="${cur === 'uv' ? 'on' : ''}" title="访客人数：本周期有多少人打开过这件作品的详情页，同一个人只算 1 个（综合分里的访客就是它 ×2）">访客 ${w.uv || 0} 人</span>
+          <span class="${cur === 'pv' ? 'on' : ''}" title="浏览次数：本周期详情页被打开的次数，同一个人反复打开也会累加（只做展示，不进综合分）">浏览 ${w.pv || 0} 次</span>
+          ${clkSpan}
         </div>
         <div class="rank-score-m" title="${escapeHtml(byLegend(cur, rankState.period))}"><span>${scoreLabel}</span><b>${scoreOf(w)}</b></div>
         <button class="rank-share" data-share-work="${w.id}" title="分享：生成带二维码的分享图，发朋友圈/小红书都行">${ic('sharecard')}<span>分享</span></button>

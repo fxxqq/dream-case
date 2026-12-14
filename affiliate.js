@@ -30,6 +30,8 @@ function register(deps) {
     app, readJSON, writeJSON, currentUser, requireUser, requireOwner,
     rateLimit, addNotice, users, inviterOf, displayNameOf, adminApiPermRegister,
     maskEmailView, avatarUrlOf, miniWorksOf, shareVisitsOf,
+    // 2026-12-14：榜单名字和灯火达人榜共用 server.js 的 boardDisplayNameOf，别再各自拼一套
+    boardDisplayNameOf,
   } = deps;
 
   // ---- 账本读写 ----
@@ -195,10 +197,15 @@ function register(deps) {
     for (const [uname, cnt] of byName) {
       const inviter = users.find(x => x && x.username === uname);
       if (!inviter) continue;
-      // 2026-12-10：这是公开接口，@账号只用于登录，不能出网；没设昵称就用 uid 尾号占位。
+      // 名字走 server.js 的 boardDisplayNameOf：昵称 > 站内账号名（与作品署名同源）> 用户+尾号，
+      // 和灯火达人榜同一个函数，同一个人才不会一处叫「思绪到处飞」一处叫「用户xcs7」。
+      // 账号名像邮箱/手机号时函数内部会自动退化成「用户+尾号」，公开接口不漏联系方式。
+      const nameOf = typeof boardDisplayNameOf === 'function'
+        ? boardDisplayNameOf
+        : (x => (x.nickname || ('用户' + String(x.id || '').slice(-4))));
       rows.push({
         uid: inviter.id,
-        displayName: inviter.nickname || ('用户' + String(inviter.id || '').slice(-4)),
+        displayName: nameOf(inviter),
         avatar: avatarUrlOf ? avatarUrlOf(inviter) : '',
         // 访问数取分享台账的累计有效访问（已按 IP/访客去重），没带来过访问就是 0。
         visitCount: typeof shareVisitsOf === 'function' ? (Number(shareVisitsOf(inviter.id)) || 0) : 0,

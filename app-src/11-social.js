@@ -1016,6 +1016,23 @@ function setupSearchSuggest() {
   const findCount = $('sgFindCount');
   const findActs = $('sgFindActs');
   const findWishBtn = $('sgFindWish');
+  // 2026-12-14 站长：截图里搜「zm94」命中 1 件，找找区说「翻到的都已经在上面了」，
+  // 但这一排只有「继续问找找 / 去许愿」，想说「搜不准」的人没处点（反馈入口原来只在字面零命中时才露）。
+  // 复用列表标题旁那颗工厂（同一套预填文案 + 全局 data-fb 委托弹窗，不新建数据表），
+  // 样式换成「去许愿」同款灰胶囊，跟这一排对齐。
+  const findFbBtn = findActs ? searchFbBtn('', '', '搜不准？反馈') : null;
+  if (findFbBtn && findActs) {
+    findFbBtn.classList.remove('list-dym');
+    findFbBtn.classList.add('sg-find-wish', 'sg-find-fb');
+    findActs.appendChild(findFbBtn);
+  }
+  // 这颗按钮页面初始化时就建好，搜索词是后来才有的：每次找找区露出都刷新预填词，
+  // 并跟字面零命中那颗 .sg-r-fb 互斥——同一屏两颗同样功能的链看起来像 bug。
+  const syncFindFb = () => {
+    if (!findFbBtn) return;
+    findFbBtn.hidden = !!(resultsBox && resultsBox.querySelector('.sg-r-fb'));
+    findFbBtn.dataset.fbContent = searchFbContent(input.value.trim() || findKey);
+  };
   const askBlock = document.querySelector('.sg-ask');   // AI 块露出时把「说一句话」那行让出来，别重复引导
   let sugTimer = null, sugSeq = 0;
   // 找找这套自己一套序列：字面结果翻页/切词不影响它，补拉也不算新一轮。
@@ -1156,6 +1173,7 @@ function setupSearchSuggest() {
     }
     if (findCount) findCount.textContent = fresh.length ? `${fresh.length} 件` : '';
     if (findActs) findActs.hidden = false;
+    syncFindFb();   // 动作行露出了：刷新反馈按钮的预填词，并跟字面零命中那颗互斥
     if (!fresh.length) {
       // 已经在上面了 → 别再给「去许愿」这种空手出口；真一件没有才给。
       if (findWishBtn) findWishBtn.hidden = !!all.length;
@@ -1179,6 +1197,7 @@ function setupSearchSuggest() {
     setFindNote('');
     if (findActs) findActs.hidden = false;
     if (findWishBtn) findWishBtn.hidden = false;
+    syncFindFb();   // 报错态也保留反馈出口（这颗按钮本就是给「找不准」的人用的）
     if (findNote) {
       findNote.classList.add('is-error');
       const b = document.createElement('button');
@@ -1455,7 +1474,8 @@ function setupSearchSuggest() {
   panel.addEventListener('click', e => {
     // 2026-12-12：下拉里的「搜不准？反馈」。这里只收面板/覆盖层，不 preventDefault——
     // 真正的弹窗由 document 上的 [data-fb] 委托打开；两者顺序反了会「点了没反应」。
-    if (e.target.closest('.sg-r-fb')) {
+    // 2026-12-14：找找动作行那颗反馈按钮（.sg-find-fb）走同一条路，否则点了面板不收、像卡住。
+    if (e.target.closest('.sg-r-fb, .sg-find-fb')) {
       close();
       collapseMobile(true);
       return;
