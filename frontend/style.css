@@ -9756,6 +9756,8 @@ button.install-mini b { display: block; margin-top: 2px; color: var(--primary); 
   border-color: transparent; color: #fff; border-radius: 14px 14px 4px 14px;
 }
 .dm-time { margin-top: 3px; font-size: 10.5px; color: var(--muted); }
+/* 2026-12-15：已读回执跟时间同一行，加粗跟时间戳拉开层次；走主题变量，四套配色都不留残影。 */
+.dm-read { margin-left: 6px; font-size: 11px; font-weight: 600; color: var(--muted); }
 .dm-thread-empty {
   margin: auto; padding: 24px 12px; text-align: center;
   font-size: 13px; line-height: 1.7; color: var(--muted);
@@ -16657,6 +16659,544 @@ html[data-theme="jade"] {
   --tk98: #fbfdfc;
   --tk98-rgb: 251, 253, 252;
 }
+
+
+
+/* ================================================================
+   夜色主题（2026-12-14）：真·深色主题，深底+浅字，区别于「熄灯」压暗滤镜。
+   三套浅色主题已验证「换色只动 html[data-theme]、色阶整组接管」，夜色沿用同一套色阶语义：
+   tk58 仍是主色锚点，tk94/96/98 仍是浅底档位置但重映射为深底层级。
+   色值经对比度脚本量化：主色白字 3.62、链接 4.65、正文 13.98、次要 7.0。
+   覆盖全站浅色硬编码背景（475 处）：中性底→深卡片、语义底→同色相暗底、
+   二维码/图片/图标白底刻意保留。用 background-color 保留原渐变图层。
+   ================================================================ */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --glow-rgb: 133, 119, 232;
+  --grad-end: #4a3f7a;
+  --primary: #8577e8;
+  --primary-dark: #6f61d4;
+  --brand-strong: #9b8cf5;
+  --bg: #15131f;
+  --card: #1e1b2b;
+  --text: #ece8f5;
+  --muted: #a9a4bd;
+  --border: #38324f;
+  --ink-900: #f0ecf8;
+  --ink-600: #c4bfd4;
+  --ink-400: #a9a4bd;
+  --ink-300: #88829f;
+  --tk42: #211d33;
+  --tk42-rgb: 33, 29, 51;
+  --tk44: #26213c;
+  --tk44-rgb: 38, 33, 60;
+  --tk46: #2c2645;
+  --tk48: #322b4e;
+  --tk50: #383157;
+  --tk52: #3e365f;
+  --tk52-rgb: 62, 54, 95;
+  --tk54: #453c68;
+  --tk54-rgb: 69, 60, 104;
+  --tk56: #4c4271;
+  --tk56-rgb: 76, 66, 113;
+  --tk58: #8577e8;
+  --tk58-rgb: 133, 119, 232;
+  --tk60: #6d5fd0;
+  --tk62: #7a6be0;
+  --tk62-rgb: 122, 107, 224;
+  --tk64: #8f7ff0;
+  --tk64-rgb: 143, 127, 240;
+  --tk66: #9b8cf5;
+  --tk66-rgb: 155, 140, 245;
+  --tk68: #a896fa;
+  --tk68-rgb: 168, 150, 250;
+  --tk70: #b3a4fb;
+  --tk70-rgb: 179, 164, 251;
+  --tk72: #c0b3fc;
+  --tk74: #b0a7cf;
+  --tk76: #c9c0ff;
+  --tk76-rgb: 201, 192, 255;
+  --tk78: #d6ccff;
+  --tk78-rgb: 214, 204, 255;
+  --tk80: #5a5470;
+  --tk82: #4f4964;
+  --tk84: #454058;
+  --tk84-rgb: 69, 64, 88;
+  --tk86: #3d3850;
+  --tk86-rgb: 61, 56, 80;
+  --tk88: #37324a;
+  --tk90: #322d44;
+  --tk92: #3a354e;
+  --tk94: #332e47;
+  --tk96: #2a2540;
+  --tk98: #241f38;
+  --tk98-rgb: 36, 31, 56;
+}
+
+/* 夜色：全局基础 */
+html[data-theme="dark"] body { background: var(--bg); color: var(--text); }
+html[data-theme="dark"] ::selection { background: rgba(var(--tk58-rgb), .35); color: #fff; }
+html[data-theme="dark"] .hero-stats { background-color: var(--card); }
+
+/* 夜色：中性浅底 → 深色卡片底（404 条，415 个选择器）。 */
+html[data-theme="dark"] .draft-bar-new,
+  html[data-theme="dark"] .hero-search-combo .search-box input,
+  html[data-theme="dark"] .hero-hot-word:hover,
+  html[data-theme="dark"] .dd-btn,
+  html[data-theme="dark"] .dd-panel,
+  html[data-theme="dark"] .fr-h-st.done,
+  html[data-theme="dark"] :is(html[data-page="work"],
+  html[data-theme="dark"] body.on-work) #seoContent .seo-quick-dl dt,
+  html[data-theme="dark"] body.publish-page-mode .pub-launch-tip,
+  html[data-theme="dark"] .detail-media,
+  html[data-theme="dark"] .type-picker .type-opt > span,
+  html[data-theme="dark"] .os-picker .os-opt span { background-color: var(--card); }
+html[data-theme="dark"] .ai-fill-tag,
+  html[data-theme="dark"] .ai-fill-body textarea,
+  html[data-theme="dark"] .ai-fill-body input[type="url"],
+  html[data-theme="dark"] .ai-fill-body input[type="text"],
+  html[data-theme="dark"] .ai-fill-cover-btn,
+  html[data-theme="dark"] .ai-feed-key-row input[type="text"],
+  html[data-theme="dark"] .howto-card,
+  html[data-theme="dark"] .howto-faq details,
+  html[data-theme="dark"] .os-badge.open,
+  html[data-theme="dark"] .os-badge.closed,
+  html[data-theme="dark"] .detail-cat .os-badge.open,
+  html[data-theme="dark"] .detail-cat .os-badge.closed { background-color: var(--card); }
+html[data-theme="dark"] .crop-modal,
+  html[data-theme="dark"] .crop-btn,
+  html[data-theme="dark"] .gal-arrow:hover,
+  html[data-theme="dark"] .related-item,
+  html[data-theme="dark"] .cmt-badge.author,
+  html[data-theme="dark"] .cmt-badge.bug,
+  html[data-theme="dark"] .cmt-badge.sug,
+  html[data-theme="dark"] .cmt-badge.anon,
+  html[data-theme="dark"] .cmt-quick-btn:hover,
+  html[data-theme="dark"] .ck-btn.active,
+  html[data-theme="dark"] .comment-send,
+  html[data-theme="dark"] .emoji-pop { background-color: var(--card); }
+html[data-theme="dark"] .detail-cat .badge-type,
+  html[data-theme="dark"] .detail-cat .badge-repo,
+  html[data-theme="dark"] .detail-aitake,
+  html[data-theme="dark"] .insight-ask,
+  html[data-theme="dark"] .insight-ask:hover,
+  html[data-theme="dark"] .insight-bubble,
+  html[data-theme="dark"] .md-body blockquote,
+  html[data-theme="dark"] .md-editor,
+  html[data-theme="dark"] .md-tab.active,
+  html[data-theme="dark"] .btn-like,
+  html[data-theme="dark"] .btn-like.liked,
+  html[data-theme="dark"] .btn-fav { background-color: var(--card); }
+html[data-theme="dark"] .detail-links .btn-link ~ .btn-link:not(.btn-more-links),
+  html[data-theme="dark"] .detail-links .btn-more-links,
+  html[data-theme="dark"] .vote-jury-btn.is-sus:hover,
+  html[data-theme="dark"] .vote-jury-btn.is-ok:hover,
+  html[data-theme="dark"] .vote-jury-btn.is-ok.active,
+  html[data-theme="dark"] .jury-box,
+  html[data-theme="dark"] .jury-btn,
+  html[data-theme="dark"] .jury-btn.is-ok.active,
+  html[data-theme="dark"] .jury-box.is-removed,
+  html[data-theme="dark"] .jury-chip-inline,
+  html[data-theme="dark"] .wander-reset-opt,
+  html[data-theme="dark"] .ip-claim-item { background-color: var(--card); }
+html[data-theme="dark"] .tip-modal,
+  html[data-theme="dark"] .tip-amount,
+  html[data-theme="dark"] .detail-actions .btn-tip,
+  html[data-theme="dark"] .detail-actions .btn-tip:hover,
+  html[data-theme="dark"] .toast,
+  html[data-theme="dark"] .detail-rail > .btn-blockwork:hover,
+  html[data-theme="dark"] .detail-rail > .btn-reportwork:hover,
+  html[data-theme="dark"] .modal.detail .detail-rail,
+  html[data-theme="dark"] .search-box input:focus,
+  html[data-theme="dark"] .search-suggest,
+  html[data-theme="dark"] .sg-viewall-btn:hover,
+  html[data-theme="dark"] .sg-find-item:hover { background-color: var(--card); }
+html[data-theme="dark"] .sg-find-more,
+  html[data-theme="dark"] .sg-find-wish,
+  html[data-theme="dark"] .sg-find-more:hover,
+  html[data-theme="dark"] .fb-intro,
+  html[data-theme="dark"] .fb-item,
+  html[data-theme="dark"] .fb-wish-btn,
+  html[data-theme="dark"] .fb-form,
+  html[data-theme="dark"] .fb-form input,
+  html[data-theme="dark"] .fb-form input:focus,
+  html[data-theme="dark"] .fn-btn,
+  html[data-theme="dark"] .feat-reason.is-like,
+  html[data-theme="dark"] .feat-reason.is-cmt { background-color: var(--card); }
+html[data-theme="dark"] .feat-reason.is-tip,
+  html[data-theme="dark"] .feat-reason.is-uv,
+  html[data-theme="dark"] .feat-reason.is-new,
+  html[data-theme="dark"] .sort-toggle,
+  html[data-theme="dark"] .view-toggle .vt-btn.active,
+  html[data-theme="dark"] .cols-toggle .ct-btn.active,
+  html[data-theme="dark"] .work-row,
+  html[data-theme="dark"] .row-fav,
+  html[data-theme="dark"] .row-like,
+  html[data-theme="dark"] .row-like.active,
+  html[data-theme="dark"] .btn-ghost,
+  html[data-theme="dark"] .auth-box .auth-open { background-color: var(--card); }
+html[data-theme="dark"] .rank-tab,
+  html[data-theme="dark"] .rank-fresh.is-new,
+  html[data-theme="dark"] .rank-seg-btn.active,
+  html[data-theme="dark"] .rank-pill,
+  html[data-theme="dark"] .rank-item,
+  html[data-theme="dark"] .author-hero,
+  html[data-theme="dark"] .skin-item,
+  html[data-theme="dark"] .author-nick-btn,
+  html[data-theme="dark"] .links-inp:focus,
+  html[data-theme="dark"] .bio-inp:focus,
+  html[data-theme="dark"] .embed-card,
+  html[data-theme="dark"] .embed-card .ec-tab { background-color: var(--card); }
+html[data-theme="dark"] .author-minilink-strip,
+  html[data-theme="dark"] .author-hide-strip,
+  html[data-theme="dark"] .creator-card,
+  html[data-theme="dark"] .author-medals,
+  html[data-theme="dark"] .owner-btn,
+  html[data-theme="dark"] .owner-btn.is-quiet:hover,
+  html[data-theme="dark"] .owner-btn.is-danger:hover,
+  html[data-theme="dark"] .cot-btn,
+  html[data-theme="dark"] .cot-btn.is-share,
+  html[data-theme="dark"] .cot-btn.is-slug,
+  html[data-theme="dark"] .cot-btn.is-relist,
+  html[data-theme="dark"] .filter-row { background-color: var(--card); }
+html[data-theme="dark"] .filter-row .dd-opt,
+  html[data-theme="dark"] #rankByDD .dd-opt,
+  html[data-theme="dark"] .hero-picks-m a,
+  html[data-theme="dark"] .fab-stack > button,
+  html[data-theme="dark"] .scroll-nav .scroll-nav-btn,
+  html[data-theme="dark"] .fb-tab.is-on,
+  html[data-theme="dark"] .fb-row,
+  html[data-theme="dark"] .fb-done,
+  html[data-theme="dark"] .chron-item:nth-child(6n+2) .chron-dot,
+  html[data-theme="dark"] .chron-item:nth-child(6n+3) .chron-dot,
+  html[data-theme="dark"] .chron-item:nth-child(6n+5) .chron-dot,
+  html[data-theme="dark"] .seo-gallery.carousel-on .sg-nav:hover { background-color: var(--card); }
+html[data-theme="dark"] .user-dropdown,
+  html[data-theme="dark"] .ud-item.ud-danger:hover,
+  html[data-theme="dark"] .blocked-tab,
+  html[data-theme="dark"] .row-block,
+  html[data-theme="dark"] .stat-card.is-act.is-intent,
+  html[data-theme="dark"] .stats-range-btn.is-on,
+  html[data-theme="dark"] .sw-share,
+  html[data-theme="dark"] .stats-gift-cta,
+  html[data-theme="dark"] .stats-gift-cta:hover,
+  html[data-theme="dark"] .modal-head .stats-head-gift,
+  html[data-theme="dark"] .modal-head .stats-head-gift:hover,
+  html[data-theme="dark"] .gift-msg.ok { background-color: var(--card); }
+html[data-theme="dark"] .gift-msg.bad,
+  html[data-theme="dark"] .os-bonus .ob-btn,
+  html[data-theme="dark"] .os-bonus .ob-btn:hover,
+  html[data-theme="dark"] .os-bonus .ob-status,
+  html[data-theme="dark"] .star-res,
+  html[data-theme="dark"] .star-res.is-muted,
+  html[data-theme="dark"] .star-res.is-err,
+  html[data-theme="dark"] .pb-row.is-podium,
+  html[data-theme="dark"] .draft-new-full:hover,
+  html[data-theme="dark"] .xp-pack,
+  html[data-theme="dark"] .lp-sec,
+  html[data-theme="dark"] .lp-card { background-color: var(--card); }
+html[data-theme="dark"] .lp-ali,
+  html[data-theme="dark"] .lp-entry .lps-offer,
+  html[data-theme="dark"] .lampbuy .lpbuy-skel,
+  html[data-theme="dark"] .calc-card,
+  html[data-theme="dark"] .calc-pill,
+  html[data-theme="dark"] .calc-mode-pill.is-on,
+  html[data-theme="dark"] .calc-detail-fold,
+  html[data-theme="dark"] .redeem-work,
+  html[data-theme="dark"] .redeem-slot,
+  html[data-theme="dark"] .redeem-sum,
+  html[data-theme="dark"] .rp-footbadge,
+  html[data-theme="dark"] .rp-fb-row .rp-ad { background-color: var(--card); }
+html[data-theme="dark"] .rp-rail-page,
+  html[data-theme="dark"] .rp-rail-ad,
+  html[data-theme="dark"] .rp-detail-page,
+  html[data-theme="dark"] .rp-detail-ad,
+  html[data-theme="dark"] .rp-dline,
+  html[data-theme="dark"] .rp-disc,
+  html[data-theme="dark"] .rp-modal,
+  html[data-theme="dark"] .rp-btns i:first-child,
+  html[data-theme="dark"] .rp-phone,
+  html[data-theme="dark"] .rp-mcard,
+  html[data-theme="dark"] .rp-card,
+  html[data-theme="dark"] .rp-hero-card { background-color: var(--card); }
+html[data-theme="dark"] .redeem-mode,
+  html[data-theme="dark"] .redeem-pack,
+  html[data-theme="dark"] .redeem-day,
+  html[data-theme="dark"] .rt-switch,
+  html[data-theme="dark"] .redeem-target,
+  html[data-theme="dark"] .rt-link-pill,
+  html[data-theme="dark"] .redeem-cap-tip,
+  html[data-theme="dark"] .pm-pager button,
+  html[data-theme="dark"] .redeem-item,
+  html[data-theme="dark"] .ri-peek,
+  html[data-theme="dark"] .ri-cancel,
+  html[data-theme="dark"] .bh-card { background-color: var(--card); }
+html[data-theme="dark"] .bh-kind.is-done,
+  html[data-theme="dark"] .bs-card,
+  html[data-theme="dark"] .cmp-wrap,
+  html[data-theme="dark"] .cmp-topic,
+  html[data-theme="dark"] .cmp-media-add,
+  html[data-theme="dark"] .bar-rail .ad-slot[data-ad-slot="rank"],
+  html[data-theme="dark"] .cr-side .ad-slot[data-ad-slot="rank"] .ad-card,
+  html[data-theme="dark"] .cr-side .ad-slot[data-ad-slot="rank"] .ad-card.ad-vacant,
+  html[data-theme="dark"] .chat-compose,
+  html[data-theme="dark"] .chat-compose .chat-title-input:focus,
+  html[data-theme="dark"] .cc-act,
+  html[data-theme="dark"] .cc-form input:focus { background-color: var(--card); }
+html[data-theme="dark"] .wish-compose input:focus,
+  html[data-theme="dark"] .wish-card.is-done,
+  html[data-theme="dark"] .wish-want,
+  html[data-theme="dark"] .wish-claim,
+  html[data-theme="dark"] .br-kind-chat,
+  html[data-theme="dark"] .br-kind-story,
+  html[data-theme="dark"] .br-kind-custom,
+  html[data-theme="dark"] .bt-search,
+  html[data-theme="dark"] .wxmini-gzh,
+  html[data-theme="dark"] .checkin-entry.is-done .ck-pts,
+  html[data-theme="dark"] .nt-tab.is-on,
+  html[data-theme="dark"] .nt-tab.is-muted.is-on { background-color: var(--card); }
+html[data-theme="dark"] .nt-n.is-muted,
+  html[data-theme="dark"] .notice-muted-banner .nm-unmute,
+  html[data-theme="dark"] .nc-tag,
+  html[data-theme="dark"] .notice-item,
+  html[data-theme="dark"] .notice-item.is-plus,
+  html[data-theme="dark"] .notice-item.is-minus,
+  html[data-theme="dark"] .notice-mute,
+  html[data-theme="dark"] .reply-msg,
+  html[data-theme="dark"] .reply-input textarea:focus,
+  html[data-theme="dark"] .dm-chat-pane,
+  html[data-theme="dark"] .dm-menu,
+  html[data-theme="dark"] .dm-bubble { background-color: var(--card); }
+html[data-theme="dark"] .dm-compose textarea:focus,
+  html[data-theme="dark"] .checkin-go:disabled,
+  html[data-theme="dark"] .ck-week,
+  html[data-theme="dark"] .ckw-cell.is-missed,
+  html[data-theme="dark"] .ck-legend span:nth-child(2) b,
+  html[data-theme="dark"] .ck-makeup.is-off,
+  html[data-theme="dark"] .ck-arrive.is-done,
+  html[data-theme="dark"] .ck-ad-step,
+  html[data-theme="dark"] .ck-ad.is-done,
+  html[data-theme="dark"] #ideaDoneInput:focus,
+  html[data-theme="dark"] #wishDetail:focus,
+  html[data-theme="dark"] .wish-done-box { background-color: var(--card); }
+html[data-theme="dark"] .wd-item,
+  html[data-theme="dark"] .cp-edit-title:focus,
+  html[data-theme="dark"] .id-report-menu button,
+  html[data-theme="dark"] .id-kind,
+  html[data-theme="dark"] #idDiscussText,
+  html[data-theme="dark"] .nick-dice,
+  html[data-theme="dark"] .pw-eye:hover,
+  html[data-theme="dark"] .sms-send,
+  html[data-theme="dark"] .sms-send:disabled,
+  html[data-theme="dark"] .form-err,
+  html[data-theme="dark"] .btn-google,
+  html[data-theme="dark"] .btn-google:hover { background-color: var(--card); }
+html[data-theme="dark"] .wxscan-save,
+  html[data-theme="dark"] .ud-ok.is-muted,
+  html[data-theme="dark"] .ud-switch i,
+  html[data-theme="dark"] .npref-state.is-muted,
+  html[data-theme="dark"] .form-hint.err,
+  html[data-theme="dark"] .accb-code,
+  html[data-theme="dark"] .accb-copy,
+  html[data-theme="dark"] .tpl-btn,
+  html[data-theme="dark"] .share-head-actions .btn-report,
+  html[data-theme="dark"] .ad-card,
+  html[data-theme="dark"] .jrn-tab.on,
+  html[data-theme="dark"] .jrn-lead { background-color: var(--card); }
+html[data-theme="dark"] .jrn-sub-freq-item span,
+  html[data-theme="dark"] .jrn-sub-freq-item input:checked + span,
+  html[data-theme="dark"] .jrn-sub-form input,
+  html[data-theme="dark"] .jrn-issue-badge.is-live,
+  html[data-theme="dark"] .jrn-figures > div,
+  html[data-theme="dark"] .ad-card.ad-text-card.ad-rent .ad-badge.is-rent,
+  html[data-theme="dark"] .ad-line,
+  html[data-theme="dark"] .ad-line:hover,
+  html[data-theme="dark"] .ad-line-flag.is-ad,
+  html[data-theme="dark"] .ad-card.ad-text-card.ad-vacant .ad-badge.is-vacant,
+  html[data-theme="dark"] .nick-input:focus,
+  html[data-theme="dark"] .slug-field:focus-within { background-color: var(--card); }
+html[data-theme="dark"] .slug-suggest-chip:hover,
+  html[data-theme="dark"] .del-warn,
+  html[data-theme="dark"] .del-opt,
+  html[data-theme="dark"] .pk-advice,
+  html[data-theme="dark"] .pk-tab,
+  html[data-theme="dark"] .bar-upcoming .up-card,
+  html[data-theme="dark"] .up-watch,
+  html[data-theme="dark"] .coming-bar,
+  html[data-theme="dark"] .detail-stage.is-wip,
+  html[data-theme="dark"] .detail-stage.is-hidden,
+  html[data-theme="dark"] .detail-safety,
+  html[data-theme="dark"] .sw-badge.is-bad { background-color: var(--card); }
+html[data-theme="dark"] .sw-badge.is-hidden,
+  html[data-theme="dark"] .tool-card,
+  html[data-theme="dark"] .tool-head,
+  html[data-theme="dark"] .tool-row,
+  html[data-theme="dark"] .td-note,
+  html[data-theme="dark"] .promo-card,
+  html[data-theme="dark"] .promo-row,
+  html[data-theme="dark"] .promo-x:hover,
+  html[data-theme="dark"] .promo-x:focus-visible,
+  html[data-theme="dark"] .redeem-slot.is-soon,
+  html[data-theme="dark"] .rs-peek-mini,
+  html[data-theme="dark"] .rs-main b .rs-peek { background-color: var(--card); }
+html[data-theme="dark"] .modal-mini-detail .mdi-frame,
+  html[data-theme="dark"] .mini-stat,
+  html[data-theme="dark"] .mini-card,
+  html[data-theme="dark"] .mini-foot,
+  html[data-theme="dark"] .guest-notice-bar,
+  html[data-theme="dark"] .disc-pc .cat-side,
+  html[data-theme="dark"] .disc-pc .cat-search input,
+  html[data-theme="dark"] .disc-pc .cat-item:hover,
+  html[data-theme="dark"] .me-checkin.is-done,
+  html[data-theme="dark"] .me-checkin.is-done:hover,
+  html[data-theme="dark"] .fbar-item + .fbar-item::before,
+  html[data-theme="dark"] .rk-head { background-color: var(--card); }
+html[data-theme="dark"] .rk-seg-item.on,
+  html[data-theme="dark"] .rk-row,
+  html[data-theme="dark"] .site-bot .bot-bubble,
+  html[data-theme="dark"] .bot-panel,
+  html[data-theme="dark"] .bot-panel > a.skin-fab:hover,
+  html[data-theme="dark"] .ql-tag,
+  html[data-theme="dark"] .adv-demo .ad-card.is-photo,
+  html[data-theme="dark"] .adv-final .btn-primary,
+  html[data-theme="dark"] .brand-flag.is-self,
+  html[data-theme="dark"] .brand-final .btn-primary,
+  html[data-theme="dark"] .brand-cmt,
+  html[data-theme="dark"] .ent-apply-body form textarea { background-color: var(--card); }
+html[data-theme="dark"] .chat-work-ref:focus,
+  html[data-theme="dark"] .ref-suggest,
+  html[data-theme="dark"] .br-meta .wish-status.is-done,
+  html[data-theme="dark"] .fl-follow:hover,
+  html[data-theme="dark"] .task-btn.ghost,
+  html[data-theme="dark"] .lt-body textarea,
+  html[data-theme="dark"] .lt-acts .btn-ghost,
+  html[data-theme="dark"] .task-hero .task-btn,
+  html[data-theme="dark"] #wishView .bar-row,
+  html[data-theme="dark"] #wishView .bar-row:hover,
+  html[data-theme="dark"] #wishView .br-stat-btn,
+  html[data-theme="dark"] #wishView .br-stat-btn.is-on { background-color: var(--card); }
+html[data-theme="dark"] .modal-chat-post .cp-edit textarea:focus,
+  html[data-theme="dark"] #wishView .bar-rail .bh-card,
+  html[data-theme="dark"] #wishView .bar-rail .bs-card,
+  html[data-theme="dark"] #wishView .bar-rail .bh-card:hover,
+  html[data-theme="dark"] #wishView .bar-rail .bs-card:hover,
+  html[data-theme="dark"] .dd-more-chip,
+  html[data-theme="dark"] .cr-cover,
+  html[data-theme="dark"] .cr-cert-v,
+  html[data-theme="dark"] .cr-follow.is-on,
+  html[data-theme="dark"] .cr-follow.is-on:hover,
+  html[data-theme="dark"] .author-hero .author-tabs,
+  html[data-theme="dark"] .update-note-box input { background-color: var(--card); }
+html[data-theme="dark"] .rank-fresh.recent-update,
+  html[data-theme="dark"] .cm-form input[type="text"],
+  html[data-theme="dark"] .cm-row,
+  html[data-theme="dark"] .fav-coll-pick,
+  html[data-theme="dark"] .row-coll-pick,
+  html[data-theme="dark"] .fav-tab.is-on,
+  html[data-theme="dark"] .fav-post-tag.is-chat,
+  html[data-theme="dark"] .fav-post-foot .br-stat-btn,
+  html[data-theme="dark"] .cp-new input[type="text"],
+  html[data-theme="dark"] .br-bounty.is-paid,
+  html[data-theme="dark"] .cat-compare-btn,
+  html[data-theme="dark"] .modal-compare .cmp-clear { background-color: var(--card); }
+html[data-theme="dark"] .hero-find.hero-find-go,
+  html[data-theme="dark"] .hero-hot-word,
+  html[data-theme="dark"] .featured-card,
+  html[data-theme="dark"] .feat-sk,
+  html[data-theme="dark"] .hero-search-field,
+  html[data-theme="dark"] .hero-search-combo #heroSearchGo,
+  html[data-theme="dark"] .hs-card,
+  html[data-theme="dark"] .main-nav .nav-tabs .nav-btn.active,
+  html[data-theme="dark"] .nav-more-menu,
+  html[data-theme="dark"] .auth-box .user-chip,
+  html[data-theme="dark"] .auth-box .notice-entry.has-new:hover,
+  html[data-theme="dark"] .auth-box .user-chip:hover { background-color: var(--card); }
+html[data-theme="dark"] .filter-bar .filter-row,
+  html[data-theme="dark"] .filter-row .dd-btn:hover,
+  html[data-theme="dark"] .filter-row .dd-filter.open .dd-btn,
+  html[data-theme="dark"] .filter-row .dd-btn.has-value,
+  html[data-theme="dark"] #barPostView .bp-replies-card .bp-reply-form textarea:focus,
+  html[data-theme="dark"] .bp-author-acts .bp-author-follow,
+  html[data-theme="dark"] .bp-author-acts .bp-author-follow.is-on,
+  html[data-theme="dark"] .detail-info .insight-ask:hover,
+  html[data-theme="dark"] .detail-foot .btn-report:hover,
+  html[data-theme="dark"] #wishView .bn-monthly,
+  html[data-theme="dark"] #wishView .bn-monthly .bm-desc,
+  html[data-theme="dark"] #wishView .bn-monthly .bm-tag { background-color: var(--card); }
+html[data-theme="dark"] #wishView .bn-monthly .bm-tag:hover,
+  html[data-theme="dark"] #wishView .bn-theme,
+  html[data-theme="dark"] #wishView .bar-main .br-stat-views,
+  html[data-theme="dark"] #wishView .bar-main .br-work,
+  html[data-theme="dark"] #wishView .bar-rail .cmp-card,
+  html[data-theme="dark"] #wishView .bar-rail .cmp-card .cmp-wrap.cmp-open .chat-compose textarea,
+  html[data-theme="dark"] #wishView .bar-nav,
+  html[data-theme="dark"] #wishView .bar-rail .cmp-expand,
+  html[data-theme="dark"] #wishView .bar-rail .cmp-rail-hint,
+  html[data-theme="dark"] #barComposeView .bcv-slot .cmp-card,
+  html[data-theme="dark"] #barComposeView .bcv-slot .cmp-wrap.cmp-open .chat-compose textarea,
+  html[data-theme="dark"] .rp-rnd-face { background-color: var(--card); }
+html[data-theme="dark"] body.on-work #detailModal .detail-aside > .detail-aitake,
+  html[data-theme="dark"] .star-card,
+  html[data-theme="dark"] .star-cover,
+  html[data-theme="dark"] .hs-qt,
+  html[data-theme="dark"] .live-list,
+  html[data-theme="dark"] .coll-card,
+  html[data-theme="dark"] .npref-row.is-muted,
+  html[data-theme="dark"] .atv-banner,
+  html[data-theme="dark"] .atv-banner-btn,
+  html[data-theme="dark"] .atv-row.is-muted,
+  html[data-theme="dark"] .atv-mute.is-off,
+  html[data-theme="dark"] .promo-tile-x:hover { background-color: var(--card); }
+html[data-theme="dark"] .promo-tile-x:focus-visible,
+  html[data-theme="dark"] .aff-intro-kicker,
+  html[data-theme="dark"] .wd-picker-btn,
+  html[data-theme="dark"] .wd-pick-reset,
+  html[data-theme="dark"] .wd-picker-pop,
+  html[data-theme="dark"] .hs-card:not(.is-front),
+  html[data-theme="dark"] body.on-work #detailModal #detailToolList .tool-item { background-color: var(--card); }
+
+/* 夜色：语义浅底（29 条）→ 同色相暗底，保留提示语义。 */
+html[data-theme="dark"] .pi-biz { background-color: rgba(133,119,232,.12); }
+html[data-theme="dark"] .pi-promo { background-color: rgba(133,119,232,.12); }
+html[data-theme="dark"] .fr-h-st.pending { background-color: rgba(133,119,232,.12); }
+html[data-theme="dark"] .btn-tip { background-color: rgba(133,119,232,.12); }
+html[data-theme="dark"] .sg-find-badge { background-color: rgba(133,119,232,.12); }
+html[data-theme="dark"] .row-fav.active { background-color: rgba(133,119,232,.12); }
+html[data-theme="dark"] .cot-btn.is-slug:hover { background-color: rgba(133,119,232,.12); }
+html[data-theme="dark"] .hero-picks-m a:active { background-color: rgba(133,119,232,.12); }
+html[data-theme="dark"] .draft-del:hover { background-color: rgba(133,119,232,.12); }
+html[data-theme="dark"] .rp-rail-ad-badge { background-color: rgba(133,119,232,.12); }
+html[data-theme="dark"] .bh-kind.is-idea { background-color: rgba(133,119,232,.12); }
+html[data-theme="dark"] .bh-kind.is-seek { background-color: rgba(133,119,232,.12); }
+html[data-theme="dark"] .bar-rail .ad-slot[data-ad-slot="rank"], .cr-side .ad-slot[data-ad-slot="rank"] .ad-card .ad-badge.is-redeem { background-color: rgba(133,119,232,.12); }
+html[data-theme="dark"] .br-kind-seek { background-color: rgba(133,119,232,.12); }
+html[data-theme="dark"] .nc-promo { background-color: rgba(133,119,232,.12); }
+html[data-theme="dark"] .ck-arrive { background-color: rgba(133,119,232,.12); }
+html[data-theme="dark"] .ad-card.ad-text-card .ad-badge.is-redeem { background-color: rgba(133,119,232,.12); }
+html[data-theme="dark"] .detail-stage.is-reviewing { background-color: rgba(133,119,232,.12); }
+html[data-theme="dark"] .crypto-chip { background-color: rgba(133,119,232,.12); }
+html[data-theme="dark"] .detail-crypto { background-color: rgba(133,119,232,.12); }
+html[data-theme="dark"] .mpk-block.is-err .mpk-skel { background-color: rgba(133,119,232,.12); }
+html[data-theme="dark"] .fresh-tip { background-color: rgba(133,119,232,.12); }
+html[data-theme="dark"] .redeem-warn { background-color: rgba(133,119,232,.12); }
+html[data-theme="dark"] .ri-close-hint { background-color: rgba(133,119,232,.12); }
+html[data-theme="dark"] .mini-miss { background-color: rgba(133,119,232,.12); }
+html[data-theme="dark"] .task-sec-limited .task-sec-head h3::after { background-color: rgba(133,119,232,.12); }
+html[data-theme="dark"] #wishView .br-fav.is-on { background-color: rgba(133,119,232,.12); }
+html[data-theme="dark"] #barPostView .cp-acts .br-fav.is-on { background-color: rgba(133,119,232,.12); }
+html[data-theme="dark"] .fav-post-foot .br-fav.is-on { background-color: rgba(133,119,232,.12); }
+
+/* 夜色：已知的深色暖字提亮（详情页 AI 解读/安全提示等）。 */
+html[data-theme="dark"] .detail-aitake,
+  html[data-theme="dark"] body.on-work #detailModal .detail-aside > .detail-aitake { background-color: var(--card); border-color: var(--border); }
+html[data-theme="dark"] .detail-safety,
+  html[data-theme="dark"] body.on-work #detailModal .detail-aside > .detail-safety { background-color: var(--tk94); border-color: var(--border); color: var(--muted); }
+html[data-theme="dark"] .at-badge { color: var(--primary); }
+
+/* 夜色：默认主题里 tk86/tk92 各有一处当纯文字色，深色下压暗看不见，单独提亮。 */
+html[data-theme="dark"] .cr-new-cover i { color: var(--tk76); }
+html[data-theme="dark"] .md-body pre code { color: var(--tk80); }
+
 
 /* ---- 外观主题弹层（2026-11-24）：色卡只预览强调色，真正换色靠 html[data-theme] ---- */
 .theme-modal { width: min(430px, calc(100vw - 32px)); }

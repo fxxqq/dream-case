@@ -1219,6 +1219,14 @@ function ensureAds() {
 let bootAdsUsed = false;
 function applyAdsData(data) {
   ADS = Array.isArray(data && data.ads) ? data.ads : [];
+  // 2026-12-15 作品快照去重还原：服务端把同一作品的多份 work 快照抽成 works 字典，
+  // 广告条目只留 workId。这里按 workId 还原回 a.work，渲染/埋点逻辑一律不变。
+  // 兼容老缓存：没有 works 字典时 a.work 本来就还在，跳过即可。
+  if (data && data.works && typeof data.works === 'object') {
+    for (const a of ADS) {
+      if (!a.work && a.workId && data.works[a.workId]) a.work = data.works[a.workId];
+    }
+  }
   // 频控次数由后台配置（后台「广告位」页可改），拿不到就用默认值
   if (data && data.gate && typeof data.gate === 'object') {
     Object.keys(AD_GATE_DAILY).forEach(k => {

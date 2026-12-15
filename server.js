@@ -2458,6 +2458,10 @@ function dmMessagesOut(t, uid) {
 function dmThreadPayload(t, uid) {
   const peer = dmPeerUserOf(t, uid);
   const me = users.find(u => u.id === uid) || {};
+  // 2026-12-15：站长要求在「我发出的消息」下显示已读。reads 本来按人各自存、互不外露，
+  // 这里只把对方的水位读出来当只读字段下发；不写库、不改未读口径，对方没读过就是 null。
+  const peerReadTs = Number((t.reads || {})[dmPeerIdOf(t, uid)] || 0);
+  const peerReadAt = peerReadTs ? new Date(peerReadTs).toISOString() : null;
   const blockedByMe = !!(peer && Array.isArray(me.blockedUsers) && me.blockedUsers.indexOf(peer.username) !== -1);
   const blockedMe = !!(peer && Array.isArray(peer.blockedUsers) && peer.blockedUsers.indexOf(me.username) !== -1);
   // 资格不足也锁输入框：canSend=false + reason，前端就地显示差多少（不用另做 UI）
@@ -2467,6 +2471,7 @@ function dmThreadPayload(t, uid) {
     peer: dmPeerOut(peer),
     workContext: dmWorkContextOut(t),
     messages: dmMessagesOut(t, uid),
+    peerReadAt,               // 2026-12-15：对方已读水位，前端给「我发出的消息」标已读用
     unread: dmUnreadMessages(t, uid).length,
     muted: !!(t.muted && t.muted[uid]),
     blockedByMe, blockedMe,
@@ -5386,6 +5391,63 @@ function authorSourceStats(workIds, days = 7) {
   return val;
 }
 
+// 作者看板的「搜索词带来浏览」：别人搜了什么词，随后点开了作者的哪件作品（2026-12-14 站长要）。
+// 口径和后台行为流水的「搜索→点开」完全一致（behaviorStats 里那段）：同一个人、30 分钟内、
+// 下一次搜索之前、且来源是搜索结果(f=search)的 view 才算；再按本人作品集合过滤，只留作者自己的。
+// 为什么不能直接数 view 的 q：view 流水只在搜索那一条记 q，点开那条只记 w+f；必须按人把
+// 「一次搜索 + 紧随的点开」串起来才知道这个词带来了哪件作品的点击。固定近 7 天，跟来源块同窗，
+// 不跟趋势图 7/30/180 切；复用 authorSourceCache 的失效节奏，写入流水时一起失效。
+function authorSearchWordStats(workIds, days = 7) {
+  const ids = [...new Set((workIds || []).filter(Boolean))].sort();
+  const key = 'sw:' + ids.join(',') + '|' + days;
+  const hit = authorSourceCache.get(key);
+  if (hit && Date.now() - hit.at < 60 * 1000) return hit.val;
+  const own = new Set(ids);
+  const byPerson = new Map();
+  if (own.size) {
+    for (const e of behaviorRead(days)) {
+      let arr = byPerson.get(e.p);
+      if (!arr) { arr = []; byPerson.set(e.p, arr); }
+      arr.push(e);
+    }
+  }
+  // word -> { q, clicks, people:Set, works:Map<id,n> }
+  const words = new Map();
+  for (const arr of byPerson.values()) {
+    arr.sort((a, b) => (Number(a.t) || 0) - (Number(b.t) || 0));
+    for (let i = 0; i < arr.length; i++) {
+      const e = arr[i];
+      if (e.a !== 'search' || !e.q || !(Number(e.n) > 0)) continue;
+      const q = String(e.q).toLowerCase();
+      let rec = words.get(q);
+      if (!rec) { rec = { q, clicks: 0, people: new Set(), works: new Map() }; words.set(q, rec); }
+      for (let j = i + 1; j < arr.length; j++) {
+        const x = arr[j];
+        if (x.a === 'search') break;
+        if ((Number(x.t) || 0) - (Number(e.t) || 0) > 30 * 60000) break;
+        if (x.a === 'view' && x.w && x.f === 'search' && own.has(x.w)) {
+          rec.clicks += 1;
+          rec.people.add(e.p);
+          rec.works.set(x.w, (rec.works.get(x.w) || 0) + 1);
+        }
+      }
+    }
+  }
+  const rows = [...words.values()]
+    .filter(r => r.clicks > 0)
+    .map(r => ({
+      q: r.q, clicks: r.clicks, people: r.people.size,
+      works: [...r.works.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5)
+        .map(([id, n]) => ({ id, title: (works.find(w => w && w.id === id) || {}).title || id, n }))
+    }))
+    .sort((a, b) => b.clicks - a.clicks || b.people - a.people)
+    .slice(0, 20);
+  const val = { days, words: rows, totalClicks: rows.reduce((s, r) => s + r.clicks, 0) };
+  if (authorSourceCache.size > 500) authorSourceCache.clear();
+  authorSourceCache.set(key, { at: Date.now(), val });
+  return val;
+}
+
 // 清空某个人的全部流水（用户自己的「清空浏览记录」）。
 // 流水是按行追加的，只能整文件重写一遍——量小（几千行），当场做完最省心。
 function behaviorClear(personKey) {
@@ -8047,11 +8109,13 @@ app.get('/t/:size/:file', async (req, res) => {
 
   const src = path.join(UPLOAD_DIR, file);
   const out = path.join(THUMB_DIR, String(size), file.replace(/\.[^.]+$/, '') + '.webp');
+  // 0 字节是 sharp 解码失败时 toFile 先建空壳再抛错留下的，不能当有效缓存发出（12-14 踩）
+  const outOk = () => { try { return fs.statSync(out).size > 0; } catch { return false; } };
   const sendOut = () => res.type('image/webp')
     .setHeader('Cache-Control', 'public, max-age=31536000, immutable')
     .sendFile(out);
-  // 已生成过：直接发，零解码
-  if (fs.existsSync(out)) return sendOut();
+  // 已生成过且非空：直接发，零解码。空壳交给下面重新生成
+  if (outOk()) return sendOut();
 
   try {
     if (!fs.existsSync(src)) return res.status(404).end();
@@ -8065,8 +8129,11 @@ app.get('/t/:size/:file', async (req, res) => {
       })().finally(() => thumbPending.delete(key)));
     }
     await thumbPending.get(key);
+    if (!outOk()) throw new Error('缩图产物为空');   // sharp 有可能静默产 0 字节
     return sendOut();
   } catch (e) {
+    // 解码失败留下的 0 字节半成品要删掉，否则下次请求会再命中空壳（12-14）
+    try { fs.unlinkSync(out); } catch { /* 没生成过，忽略 */ }
     // sharp 不支持的文件（坏图 / 特殊格式）别把列表页拖死，退回原图
     console.warn('[thumb] 生成失败，回退原图:', file, e.message);
     return sendOriginal();
@@ -8085,10 +8152,13 @@ app.get('/og/:file', async (req, res) => {
 
   const src = path.join(UPLOAD_DIR, file);
   const out = path.join(THUMB_DIR, 'og', file.replace(/\.[^.]+$/, '') + '.jpg');
+  // 0 字节是 sharp 解码失败时 toFile 先建空壳再抛错留下的，不能当有效缓存发出（12-14 踩）
+  const outOk = () => { try { return fs.statSync(out).size > 0; } catch { return false; } };
   const sendOut = () => res.type('image/jpeg')
     .setHeader('Cache-Control', 'public, max-age=31536000, immutable')
     .sendFile(out);
-  if (fs.existsSync(out)) return sendOut();
+  // 已生成过且非空：直接发，零解码。空壳交给下面重新生成
+  if (outOk()) return sendOut();
 
   try {
     if (!fs.existsSync(src)) return res.status(404).end();
@@ -8102,8 +8172,11 @@ app.get('/og/:file', async (req, res) => {
       })().finally(() => thumbPending.delete(key)));
     }
     await thumbPending.get(key);
+    if (!outOk()) throw new Error('缩图产物为空');   // sharp 有可能静默产 0 字节
     return sendOut();
   } catch (e) {
+    // 解码失败留下的 0 字节半成品要删掉，否则下次请求会再命中空壳（12-14）
+    try { fs.unlinkSync(out); } catch { /* 没生成过，忽略 */ }
     console.warn('[og] 生成失败，回退原图:', file, e.message);
     return sendOriginal();
   }
@@ -13799,10 +13872,26 @@ app.get('/api/blocked-users', (req, res) => {
 // ---- 认领作品：提交证据 → 管理员审核 ----
 const CLAIM_EVIDENCE_MIN = 10;
 
+// 认领时作者自选的上线时刻（2026-12-15 站长改口径）：只在作品「定时待发」时读取并校验。
+// 返回 undefined=没带该字段（走旧行为=立即上线，兼容老前端与授权/审核/IP 等其它认领路径）、
+// ''=立即发布、ISO=定时到点发布；校验失败回错误并返 false（调用方据此提前 return）。
+function readClaimPublishAt(body, w, res) {
+  const raw = body && body.claimPublishAt;
+  if (raw === undefined || raw === null) return undefined;
+  if (!isScheduledPending(w)) return undefined;   // 已上线的作品忽略这个字段，别把它倒退回未来
+  if (String(raw).trim() === '') return '';
+  const norm = normalizePublishAt(raw, 'live', SCHED_MAX_LEAD);
+  if (norm === 'bad') { res.status(400).json({ error: '上线时间格式不对' }); return false; }
+  if (norm === 'stage') { res.status(400).json({ error: '这件作品不能定时发布' }); return false; }
+  if (norm === 'too-soon') { res.status(400).json({ error: '上线时间至少要晚于现在 5 分钟' }); return false; }
+  if (norm === 'too-far') { res.status(400).json({ error: '最多只能定时到 14 天后发布' }); return false; }
+  return norm;
+}
+
 // 认领收尾（共用）：归属转移 + 其它待审申请自动关闭 + 匿名灯火结算
-// + 上传奖励（人工路径，当场全额）+ 开源奖励。「管理员审核认领通过」与
-// 「授权一键认领」都走这里，保证两条路口径完全一致。
-function finalizeClaimTransfer(w, userId, username, via) {
+// + 上传奖励（人工路径，当场全额）+ 开源奖励。「管理员审核认领通过」、
+// 「授权一键认领」、暗号认领都走这里，保证各路口径一致。
+function finalizeClaimTransfer(w, userId, username, via, claimPublishAt) {
   const now = new Date().toISOString();
   // 作品归到认领人名下：作者名同步改为用户名，之后就能在「我的作品」里编辑/管理
   w.userId = userId;
@@ -13812,21 +13901,30 @@ function finalizeClaimTransfer(w, userId, username, via) {
   delete w.claimAuthorized; delete w.claimAuthAt;   // 授权认领用完即清
   w.claimedAt = now;
   w.claimOpen = false;   // 认领成功后自动关闭入口
-  // 认领成功即立即发布（2026-12-08 站长拍板）：定时待发的作品一旦被作者本人认领，
-  // 归属已经坐实、没必要再等排期，当场解除 publishAt 闸门、作品立刻进列表/榜单/详情，
-  // 作者点认领链接打开底页也不再是 404。createdAt 在定时口径里就是「上架时刻」，
-  // 提前上架必须同步拉回此刻，否则会按未来的 createdAt 排进日榜/期刊窗口、显示成未来日期；
-  // submittedAt 保留真实提交时刻做审计。公告副作用这里补一次（到点巡检靠 publishAt 找定时件，
-  // 闸门清掉后它不会再管这件），announceAt 落盘防重。
-  let publishedNow = false;
+  // 定时待发的作品被作者认领：上线时刻由作者认领时自己选（2026-12-15 站长改口径，
+  // 取代 12-08 的「认领即立刻上线」）。claimPublishAt 是接口层校验过的作者选择：
+  //   ''（或老路径没传）→ 立即上线：解除 publishAt 闸门、createdAt 拉回此刻，
+  //                        公告副作用这里补一次（到点巡检靠 publishAt 找定时件，闸门清掉后它不会再管），
+  //                        announceAt 落盘防重；作者点认领链接打开底页也不再是 404。
+  //   ISO           → 改用作者挑的时刻：publishAt / createdAt 都改成新时刻（定时口径里 createdAt 就是
+  //                    上架时刻，必须对齐，否则会按旧 createdAt 排进日榜/期刊窗口）。不在这里公告——
+  //                    作品还没到点、仍不可见，留给到点巡检 announceDueScheduledWorks 补那套副作用。
+  // 无论哪种，submittedAt 都保留真实提交时刻做审计。
+  let publishedNow = false, scheduledAt = '';
   if (isScheduledPending(w)) {
-    delete w.publishAt;
-    w.createdAt = now;
-    if (!w.announceAt) {
-      w.announceAt = now;
-      announceWorkVisible(w, 'claim-publish');
+    if (claimPublishAt) {
+      w.publishAt = claimPublishAt;
+      w.createdAt = claimPublishAt;
+      scheduledAt = claimPublishAt;
+    } else {
+      delete w.publishAt;
+      w.createdAt = now;
+      if (!w.announceAt) {
+        w.announceAt = now;
+        announceWorkVisible(w, 'claim-publish');
+      }
+      publishedNow = true;
     }
-    publishedNow = true;
   }
   // 同一作品的其它待审申请自动关闭，避免重复认领
   claims.forEach(o => {
@@ -13855,12 +13953,12 @@ function finalizeClaimTransfer(w, userId, username, via) {
   // 匿名期间标了开源的，之前没有账号发不出去，认领时一并补上
   const osBonus = grantOpenSourceBonus(w);
   saveWorks();
-  return { settledTips, uploadReward, osBonus, publishedNow };
+  return { settledTips, uploadReward, osBonus, publishedNow, scheduledAt };
 }
 
 // 暗号认领的公共落账：摘暗号（用完即废）→ 落 channel='code' 已通过记录 → 转账归属 → 发通知。
 // 两条入口共用：作品详情页（/api/works/:id/claim 带暗号）和数据看板空状态（/api/claim/by-code 只凭暗号）。
-function finishCodeClaim(w, code, user, ip) {
+function finishCodeClaim(w, code, user, ip, claimPublishAt) {
   // 额外奖励先取出来：这是站长对这件作品单独承诺的一笔（后台建 / 编辑作品时填的），
   // 只在暗号认领这条路发，金额和原因都要落进认领记录 + 站内消息，事后好对账。
   const bonus = claimBonusOf(w);
@@ -13890,7 +13988,7 @@ function finishCodeClaim(w, code, user, ip) {
     note: '暗号认领 · 即时通过' + (bonus ? ` · 额外奖励 ${bonus.points} 盏` : '')
   });
   saveClaims();
-  const r = finalizeClaimTransfer(w, user.id, user.username, 'claim');
+  const r = finalizeClaimTransfer(w, user.id, user.username, 'claim', claimPublishAt);
   // 暗号额外奖励：在默认上传奖励（首件 200 / 后续 50）之外另发一笔，是加法不是覆盖。
   // 放在 finalizeClaimTransfer 之后发（站内消息是 unshift，后写的在上面），
   // 于是「认领成功 + 上传奖励」的总述压在顶上，这笔的明细解释紧跟在它下面；
@@ -13910,7 +14008,8 @@ function finishCodeClaim(w, code, user, ip) {
     kind: 'system',
     title: `「${w.title}」认领成功`,
     text: `口令正确，这件作品已归到你名下：署名、数据看板、编辑与推广权限都已生效。`
-      + (r.publishedNow ? `这件作品原本排在之后定时发布，认领成功后已立即上线，现在就能在列表里看到。` : '')
+      + (r.publishedNow ? `这件作品原本排在之后定时发布，你选了立即上线，现在就能在列表里看到。` : '')
+      + (r.scheduledAt ? `这件作品已按你选的时间定时上线，到点前不会公开，也不进日榜。` : '')
       + (r.uploadReward ? (r.uploadReward.instantPaid
           ? `上传奖励 ${r.uploadReward.amount} 盏灯火已全额到账（不用等观察期），现在就能去「推荐自己的作品」换个推荐位。`
           : `上传奖励 ${r.uploadReward.amount} 盏灯火会在作品正式上线后全额到账（不用再等观察期）。`) : '')
@@ -13947,19 +14046,38 @@ function codeClaimTargets(code, user, anchor) {
 
 // 整批按同一套口径落账（每件各走一次 finishCodeClaim：摘暗号 + 落记录 + 公告 + 发奖），
 // 各件的数字加总后一次性回给前端；titles 让前端能说清「哪几件归了你」。
-function claimByCodeBatch(targets, code, user, ip) {
-  const out = { title: '', titles: [], count: 0, settledTips: 0, osBonus: 0, bonusPoints: 0 };
+function claimByCodeBatch(targets, code, user, ip, claimPublishAt) {
+  const out = { title: '', titles: [], count: 0, settledTips: 0, osBonus: 0, bonusPoints: 0, scheduledAt: '' };
   targets.forEach(w => {
-    const r = finishCodeClaim(w, code, user, ip);
+    const r = finishCodeClaim(w, code, user, ip, claimPublishAt);
     out.titles.push(w.title);
     out.count += 1;
     out.settledTips += Number(r.settledTips) || 0;
     out.osBonus += Number(r.osBonus) || 0;
     out.bonusPoints += Number(r.bonusPoints) || 0;
+    if (r.scheduledAt) out.scheduledAt = r.scheduledAt;
   });
   out.title = out.titles[0] || '';
   return out;
 }
+
+// 认领前探测（2026-12-15）：这个暗号命中的作品是不是「定时待发、还没上线」。
+// 前端在详情页锚点认领 / 主链 ?c= / 数据看板填暗号三条路径里，只有暗号、未必拿得到作品状态，
+// 所以由服务端按 codeClaimTargets 同一口径算一次，告诉前端要不要弹「发布时机」选择窗。
+// 只读、不下发明文暗号、不泄露作品标题以外的信息；错误码与 by-code 一致（都对「不正确」），
+// 并共用撞库限速。前端拿到 pending=true 才弹窗，false 就走原来的「认领即上线」。
+app.post('/api/claim/schedule-preview', (req, res) => {
+  const user = requireUser(req, res);
+  if (!user) return;
+  const code = String((req.body && req.body.code) || '').trim();
+  const workId = String((req.body && req.body.workId) || '').trim();
+  if (!code) return res.json({ pending: false });
+  if (!rateLimit('claimsched:' + user.id, 30, 3600000)) return res.json({ pending: false });
+  const anchor = workId ? works.find(x => x.id === workId) : null;
+  const { targets } = codeClaimTargets(code, user, anchor);
+  const list = targets.length ? targets : (anchor && isClaimable(anchor) && claimCodeOn(anchor) ? [anchor] : []);
+  res.json({ pending: list.some(isScheduledPending) });
+});
 
 app.post('/api/works/:id/claim', async (req, res) => {
   const user = requireUser(req, res);
@@ -14020,8 +14138,12 @@ app.post('/api/works/:id/claim', async (req, res) => {
     // 用完即废、落已通过记录、转账归属、发通知：公共落账见 finishCodeClaim。
     // 详情页以「这件」为准（anchor=w）：同暗号、同一作者的其它件一并归属，
     // 填一次就把这一批都拿到手，不用回头逐件再填。
+    // 作者认领时自选的上线时刻（2026-12-15）：只对定时待发的作品生效，校验失败直接回错误。
+    // 一批同作者同暗号的作品共用一个选择——pick 一个时间，整批按它上线。
+    const claimPublishAt = readClaimPublishAt(req.body, w, res);
+    if (claimPublishAt === false) return;
     const { targets } = codeClaimTargets(code, user, w);
-    const r = claimByCodeBatch(targets.length ? targets : [w], code, user, ip);
+    const r = claimByCodeBatch(targets.length ? targets : [w], code, user, ip, claimPublishAt);
     return res.json({ ok: true, claimed: true, ...r });
   }
   // 交证据走人工审核这条路，才吃 5 次/小时 的限制（口令认领在上面有自己的一套）
@@ -14085,7 +14207,10 @@ app.post('/api/claim/by-code', (req, res) => {
   if (primary.userId === user.id) return res.status(400).json({ error: '这件作品已经在你名下了' });
   if (primary.userId) return res.status(400).json({ error: '这个暗号对应的作品已经有归属了' });
   if (!isClaimable(primary)) return res.status(400).json({ error: '这个暗号对应的作品暂未开放认领，请联系站长' });
-  const r = claimByCodeBatch(targets.length ? targets : [primary], code, user, ip);
+  // 作者认领时自选的上线时刻（2026-12-15）：只对定时待发的作品生效，校验失败直接回错误。
+  const claimPublishAt = readClaimPublishAt(req.body, primary, res);
+  if (claimPublishAt === false) return;
+  const r = claimByCodeBatch(targets.length ? targets : [primary], code, user, ip, claimPublishAt);
   return res.json({ ok: true, claimed: true, ...r });
 });
 
@@ -14920,6 +15045,8 @@ app.get('/api/me/stats', (req, res) => {
   const mine = works.filter(w => w.userId === user.id && !w.deleted);
   // 近 7 天浏览来源按本人作品聚合；固定 7 天，不随趋势图窗口变（2026-12-07）
   const sourceView = authorSourceStats(mine.map(w => w.id), 7);
+  // 近 7 天「搜了什么词点开了我的作品」：和来源块同一份流水、同一窗口（2026-12-14）
+  const searchWordView = authorSearchWordStats(mine.map(w => w.id), 7);
   const shareRec = shareData.users[user.id] || { points: 0, visits: 0, regs: 0, works: {} };
   const myShareWorks = shareRec.works || {};
   // 真实跳出统计（/out 网关口径）：outlink-clicks.log 只在后台「外链点击」tab 露过面，
@@ -15024,6 +15151,9 @@ app.get('/api/me/stats', (req, res) => {
     // 近 7 天浏览来源：站内各入口的 view 次数与占比，和后台 sources 同一套桶名
     sources: sourceView.sources,
     sourceViews: sourceView.views,
+    // 近 7 天搜索词带来浏览：[{q,clicks,people,works:[{id,title,n}]}]，同人30分钟内近似归因
+    searchWords: searchWordView.words,
+    searchWordClicks: searchWordView.totalClicks,
     share: {
       points: share.points, visits: share.visits, regs: share.regs, rank: share.rank, totalRanked: share.totalRanked,
       promoVisits: share.promoVisits, promoRegs: share.promoRegs, promoBy: share.promoBy,
@@ -15053,6 +15183,7 @@ app.get('/api/me/stats/work/:id', (req, res) => {
   if (!w) return res.status(404).json({ error: '作品不存在' });
   if (w.userId !== user.id && !isAdmin(req)) return res.status(403).json({ error: '只能查看自己的作品数据' });
   const sv = authorSourceStats([w.id], 7);
+  const sw = authorSearchWordStats([w.id], 7);
   const rec = workVisits[w.id] || {};
   const uvSet = new Set();
   const now = new Date();
@@ -15067,7 +15198,8 @@ app.get('/api/me/stats/work/:id', (req, res) => {
   loadOutClicks().forEach(r => {
     if (r.workId === w.id && OUT_NOW - (Date.parse(r.ts) || 0) <= 7 * 86400000) out7++;
   });
-  res.json({ ok: true, id: w.id, days: 7, views: sv.views, sources: sv.sources, uv7: uvSet.size, actVisit7: a7.visit || 0, out7 });
+  res.json({ ok: true, id: w.id, days: 7, views: sv.views, sources: sv.sources, uv7: uvSet.size, actVisit7: a7.visit || 0, out7,
+    searchWords: sw.words, searchWordClicks: sw.totalClicks });
 });
 
 // 编辑回填：统计面板「作品明细」里点「编辑」用。
@@ -17338,6 +17470,28 @@ function publicAd(a) {
     work                           // redeem 自荐位的作品卡片快照（详见上方注释）
   };
 }
+// 2026-12-15 广告载荷去重：同一件作品（workId）在多个位次原本各带一份完整快照，
+// 首屏 109 条广告其实只有 21 件作品，原始 HTML 白胖 84KB（gzip 也省 4.7KB）。
+// 这里把快照抽成顶层 works 字典，广告条目只留 workId；前端 applyAdsData 按 workId 还原 a.work，
+// 渲染/埋点行为完全不变。首屏直出与 /api/ads 共用此收口，两处口径永远一致。
+function packAdsPayload(req) {
+  const visible = visibleAdsFor(req).map(publicAd);
+  const works = {};
+  const ads = visible.map(a => {
+    if (a.work && a.work.id) {
+      const wid = a.workId || a.work.id;
+      if (!works[wid]) works[wid] = a.work;
+      const { work, ...rest } = a;   // 去掉 work，只留 workId（引用 works 字典）
+      return rest;
+    }
+    return a;
+  });
+  return {
+    slots: AD_SLOTS, gate: adGateDaily(), priority: promoPriorityMode(),
+    display: readAdDisplay(),
+    ads, works
+  };
+}
 // 指向站内作品的广告（workId 或 /w/ 链接），目标作品必须还能公开打开：
 // 已过审、未被作者下架。作品退回待审 / 被拒 / 自主下架期间广告先撤下，
 // 恢复可见后自动回来——否则卡挂在首页、点开 404，曝光还在白白扣额度。
@@ -18291,12 +18445,8 @@ app.get('/api/ads', (req, res) => {
   // priority：投放权重（user 优先用户 / owner 优先站长 / tie 平级），池子已按它挑过一遍，
   // 前端照单渲染即可；带回原值只为排查「为什么这条没出来」。
   // 展示频控：把当前访客/IP 今天已看满的推广剔除（用户投 3 次、代投 7 次），不再下发＝不再展示。
-  const visible = visibleAdsFor(req).map(publicAd);
-  res.json({
-    slots: AD_SLOTS, gate: adGateDaily(), priority: promoPriorityMode(),
-    display: readAdDisplay(),
-    ads: visible
-  });
+  // 2026-12-15 走 packAdsPayload：与首屏直出同一收口，作品快照按 workId 去重（详见该函数注释）。
+  res.json(packAdsPayload(req));
 });
 
 // 曝光上报：每次展示都记 PV，UV 由访客身份去重。
@@ -22668,12 +22818,8 @@ function ssrHeroCardHtml(w, i) {
 // 广告直出载荷：与 /api/ads 同一个收口，前端 applyAdsData 直接吃。
 // req 用于展示频控：SSR 首屏就把当前访客/IP 今天看满的推广剔除，避免首屏闪一下再消失。
 function bootAdPayload(req) {
-  const visible = visibleAdsFor(req).map(publicAd);
-  return {
-    slots: AD_SLOTS, gate: adGateDaily(), priority: promoPriorityMode(),
-    display: readAdDisplay(),
-    ads: visible
-  };
+  // 2026-12-15 走 packAdsPayload：作品快照按 workId 去重，原始 HTML 少 84KB（详见该函数注释）。
+  return packAdsPayload(req);
 }
 // 内联 JSON：把 < 转义掉，避免正文里出现 </script> 提前收尾
 function bootJsonOf(obj) {
@@ -25007,8 +25153,13 @@ app.post('/journal/sub/unsubscribe', express.urlencoded({ extended: false, limit
 // 出刊自动发信：每 10 分钟看一眼上周/上月是否已出刊，出刊就发一次，sent key 防重。
 // 起发日闸：上线前那些历史期不补发，否则订一次就收一堆过期期刊。
 const JOURNAL_SUB_START = process.env.JOURNAL_SUB_START || '2026-12-02';
+// 12-15 站长反馈：期刊邮件半夜 0 点送达很奇怪，统一挪到早上 10 点后再发。
+// 出刊日判断（dateKey/publishAt）走服务器本地时间，这里同用本地 getHours，两个时钟不打架；
+// tick 每 10 分钟一次，10 点后第一次巡检自然补发，sent key 照旧防重复打扰。
+const JOURNAL_SEND_HOUR = 10;
 async function journalSubTick() {
   if (!journalSub || !journalSub.ready()) return;
+  if (new Date().getHours() < JOURNAL_SEND_HOUR) return;
   for (const type of ['week', 'month']) {
     const span = journalSpanOf(type, 1);
     if (!span) continue;
@@ -31034,6 +31185,16 @@ app.get('/api/admin/stats', requireAdmin, (req, res) => {
     offline: works.filter(isOffline).length,
     reports: reports.filter(r => r.status === '待处理').length,
     feedback: feedback.filter(f => f.status === '待查看').length,
+    // 问卷答卷总数（2026-12-15）：后台「问卷」tab 角标要用。问卷是匿名按行追加进 jsonl 的，
+    // 这里只数行数不读内容，文件还没人提交时按 0 处理；新增答卷 → 角标变红提醒站长。
+    surveys: (() => {
+      try {
+        if (!fs.existsSync(SURVEY_FILE)) return 0;
+        let n = 0;
+        fs.readFileSync(SURVEY_FILE, 'utf8').split('\n').forEach(line => { if (line.trim()) n++; });
+        return n;
+      } catch { return 0; }
+    })(),
     appeals: appeals.filter(a => a.status === '待查看').length,
     claims: claims.filter(c => c.status === 'pending').length,
     limitedTasks: limitedTaskSubmits().filter(s => s.status === 'pending').length,
@@ -38305,12 +38466,17 @@ function injectBaiduHm(html) {
   return html.replace('</head>', BAIDU_HM_TAG + '\n</head>');
 }
 
-// ---------- A7s 统计（2026-12-11）----------
+// ---------- A7s 统计（2026-12-11；2026-12-15 改 async）----------
 // 需求：真人访问 + AI 来源引荐，纯前端脚本，无环境依赖即可工作。
-// 两段标签按提供方给的原文一字不改；由服务端统一注入 </head>，前端零改动。
+// 2026-12-15 为什么把 defer 改 async：a7s.ai 是境外脚本，国内经常 18 秒才超时；
+// 它原来是 defer 且注入在 </head>，defer 脚本按文档顺序执行——它卡住时，
+// body 末尾同样是 defer 的 app.js 只能干等，而移除 #boot-splash 首屏遮罩的逻辑在 app.js 里，
+// 于是用户看到页面一直「加载中」。async 下载执行都不阻塞 HTML 解析、也不占用 defer 的按序队列，
+// a7s 慢/超时都不再拖住 app.js 与首屏。stub 队列定义是同步 inline，一定先于 async 脚本执行，
+// a7s.js 拿到的仍是初始化好的队列，统计行为不变。
 // 幂等用脚本 URL 做标记（不给标签加属性），各出页口可放心重复调用，不会插两遍。
 const A7S_TAG = '<script>window.a7s=window.a7s||function(){(window.a7s.q=window.a7s.q||[]).push(arguments)};</script>\n' +
-  '<script defer data-site="s_olab5yp9" data-scroll-depth data-outbound-links src="https://a7s.ai/js/a7s.js"></script>';
+  '<script async data-site="s_olab5yp9" data-scroll-depth data-outbound-links src="https://a7s.ai/js/a7s.js"></script>';
 function injectA7s(html) {
   if (!html || html.indexOf('a7s.ai/js/a7s.js') !== -1) return html;   // 已注入过就不重复
   return html.replace('</head>', A7S_TAG + '\n</head>');

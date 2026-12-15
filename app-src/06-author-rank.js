@@ -1795,7 +1795,9 @@ const SITE_THEMES = [
   { key: '', name: '星梦紫', note: '默认', sw: ['#5b5bd6', '#eeeefc'] },
   { key: 'ink', name: '墨蓝', note: '沉静一些', sw: ['#5b8ad6', '#eaf1fc'] },
   { key: 'amber', name: '暖橙', note: '温暖一些', sw: ['#9f654b', '#faf3ee'] },
-  { key: 'jade', name: '青绿', note: '清爽一些', sw: ['#3f7a6d', '#eef5f2'] }
+  { key: 'jade', name: '青绿', note: '清爽一些', sw: ['#3f7a6d', '#eef5f2'] },
+  // 夜色（2026-12-14）：真·深色主题，深底浅字，护眼。区别于「熄灯」那层压暗滤镜。
+  { key: 'dark', name: '夜色', note: '护眼', sw: ['#8577e8', '#1e1b2b'] }
 ];
 const SITE_THEME_KEY = 'dm_theme';
 function currentSiteTheme() {
@@ -1805,6 +1807,10 @@ function applySiteTheme(key, quiet) {
   const k = SITE_THEMES.some(t => t.key === key) ? key : '';
   if (k) document.documentElement.setAttribute('data-theme', k);
   else document.documentElement.removeAttribute('data-theme');
+  // 夜色（2026-12-14）：splash 启动屏的深底判定走 .splash-dark 类，
+  // 主题弹层切色只写 data-theme，这里同步补一下，免得夜色下再出现 splash 时先闪一道白。
+  if (k === 'dark') document.documentElement.classList.add('splash-dark');
+  else document.documentElement.classList.remove('splash-dark');
   try { k ? localStorage.setItem(SITE_THEME_KEY, k) : localStorage.removeItem(SITE_THEME_KEY); } catch (e) {}
   syncThemePick();
   if (!quiet) showToast('已换成「' + (SITE_THEMES.find(t => t.key === k) || SITE_THEMES[0]).name + '」', 1600, 'ok');

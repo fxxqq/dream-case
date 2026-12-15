@@ -2494,16 +2494,45 @@ function showCodeClaimPrompt() {
   showModal(el);
 }
 
+// 认领「还没上线」的作品时，让作者自己选上线时间（2026-12-15 站长改口径，取代「认领即上线」）。
+// 三条暗号认领路径（?c= 链接、数据看板填暗号、详情页填暗号）都走这里，口径一致。
+// 前端只有暗号、拿不到作品是否已上线，所以先问服务端 schedule-preview；未上线才复用投稿那个发布时机窗。
+// 返回 { canceled, claimPublishAt }：canceled=用户在时机窗点了取消（放弃本次认领）；
+// claimPublishAt=''（立即）/ISO（定时）/undefined（作品已上线或探测失败，沿用服务端默认=立即上线）。
+// askPublishTiming 在 upload 分包，主包这边用 ZMLazy.need 兜住加载。
+async function pickClaimPublishTiming(code, workId) {
+  let pending = false;
+  try {
+    const res = await fetch('/api/claim/schedule-preview', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code, workId: workId || '' })
+    });
+    if (res.ok) pending = !!(await res.json()).pending;
+  } catch { /* 探测失败不挡认领：按老路径立即上线 */ }
+  if (!pending) return { canceled: false, claimPublishAt: undefined };
+  try { await ZMLazy.need('upload'); } catch { /* 分包加载失败则按立即上线 */ }
+  const ask = window.askPublishTiming;
+  if (typeof ask !== 'function') return { canceled: false, claimPublishAt: undefined };
+  const r = await ask('');   // 不预填后台原排期：让作者重新选，默认「立即发布」
+  if (!r) return { canceled: true };
+  return { canceled: false, claimPublishAt: r.mode === 'scheduled' ? r.iso : '' };
+}
+
 async function runCodeClaim() {
   const p = state.pendingCodeClaim;
   if (!p || !state.user) return;
+  // 先让作者选上线时间；在时机窗点取消就放弃本次认领，且保留暗号凭据以便下次重试
+  const pick = await pickClaimPublishTiming(p.code, p.workId);
+  if (pick.canceled) return;
   clearCodeClaim();
   try {
     // 有锚点走详情页接口；主链 ?c= 没锚点走 /api/claim/by-code（服务端全站按暗号找作品）
     const url = p.workId ? '/api/works/' + encodeURIComponent(p.workId) + '/claim' : '/api/claim/by-code';
+    const body = { code: p.code };
+    if (pick.claimPublishAt !== undefined) body.claimPublishAt = pick.claimPublishAt;
     const res = await fetch(url, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code: p.code })
+      body: JSON.stringify(body)
     });
     const d = await res.json().catch(() => ({}));
     if (!res.ok) { showToast(d.error || '认领失败，请核对暗号', 6000, 'err'); return; }
@@ -2511,8 +2540,9 @@ async function runCodeClaim() {
     const titles = Array.isArray(d.titles) && d.titles.length ? d.titles : (d.title ? [d.title] : []);
     const label = titles.length ? `「${titles.join('」「')}」` : '作品';
     const bonus = Number(d.bonusPoints || 0);
+    const sched = d.scheduledAt ? '，已按你选的时间定时上线' : '';
     // 登录成功的欢迎语和新消息提示会先后弹，认领结果推到 1.3 秒后说，保证看得到
-    setTimeout(() => showToast(`${label}已归到你名下${bonus ? `，另有 ${bonus} 盏暗号认领奖励到账` : ''}`, 6000, 'ok'), 1300);
+    setTimeout(() => showToast(`${label}已归到你名下${sched}${bonus ? `，另有 ${bonus} 盏暗号认领奖励到账` : ''}`, 6000, 'ok'), 1300);
     await loadMe();
     loadMyClaims();
     await refreshMeViewIfActive();

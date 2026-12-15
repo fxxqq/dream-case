@@ -4757,6 +4757,23 @@ function wdSrcConvHtml(uv7, act7, out7) {
         经服务端确认跳转外链 <b>${out7}</b> 次（<b>${pct(out7)}%</b>）。
       </div>`;
 }
+// 搜索词带来浏览的行：词 + 点开次数 + 人数，条长按最多的一件归一。
+// works 是这个词带来的本人作品，悬停 title 里列出来，避免把列表撑长（2026-12-14）。
+function wdSearchWordRowsHtml(list) {
+  const rows = (list || []).slice(0, 10);
+  if (!rows.length) return '<div class="ss-empty">近 7 天还没有搜索词带来浏览</div>';
+  // 绝对刻度：条长按点击次数本身画（1 次一小条），不按「最多那件」归一——
+  // 搜索词往往很分散（一堆词各带来 1 次），归一会让每条都满格，看着像都很火，误导（2026-12-14）。
+  const barW = n => Math.max(4, Math.min(100, Math.round(Math.sqrt(Number(n) || 0) * 22)));
+  return rows.map(r => {
+    const works = (r.works || []).map(x => x.title).join('、');
+    return `<div class="src-row" title="${escapeHtml(works)}">
+        <span class="src-label">${escapeHtml(r.q)}</span>
+        <span class="src-bar"><i style="width:${barW(r.clicks)}%"></i></span>
+        <span class="src-num">${Number(r.clicks) || 0} 次 · ${Number(r.people) || 0} 人</span>
+      </div>`;
+  }).join('');
+}
 // 单件作品的来源块：entry 为 null 是「还在拉」，entry.failed 是「没拉到」——
 // 三种状态都占着版面，切换作品时后面的卡片不会跟着跳一下。
 function wdSoloSrcHtml(w, entry) {
@@ -4789,8 +4806,22 @@ async function loadWdSoloSources(w) {
   // 期间用户可能已经切到别的作品、整页也重绘过：节点还在、选中的还是这一件才写回
   if (worksDataSel !== id) return;
   const slot = $('wdSoloSrc');
-  if (!slot) return;
-  slot.innerHTML = wdSoloSrcHtml(w, entry);
+  if (slot) slot.innerHTML = wdSoloSrcHtml(w, entry);
+  // 同一次请求带下来的搜索词块一起填（2026-12-14）
+  const swSlot = $('wdSoloSearchWords');
+  if (swSlot) swSlot.innerHTML = wdSoloSearchWordHtml(w, entry);
+}
+
+// 单件作品的搜索词块：和来源块共用一次拉取的 entry（里面多了 searchWords / searchWordClicks）。
+function wdSoloSearchWordHtml(w, entry) {
+  const head = '<div class="ss-head"><span>近 7 天 · 搜索词带来浏览</span><span class="ss-hint">只算这一件 · 搜到后点开的人</span></div>';
+  if (entry && entry.failed) return `${head}<div class="ss-empty">这件作品的搜索词统计没拉到，切个作品再切回来试试</div>`;
+  if (!entry) return `${head}<div class="ss-empty is-loading">正在算这一件的搜索词…</div>`;
+  const list = entry.searchWords || [];
+  if (!list.length) return `${head}<div class="ss-empty">这件作品近 7 天还没有搜索词带来的浏览</div>`;
+  const total = Number(entry.searchWordClicks) || 0;
+  return `${head.replace('只算这一件 · 搜到后点开的人', `共 ${total} 次 · 只算这一件 · 搜到后点开的人`)}${wdSearchWordRowsHtml(list)}
+      <p class="ss-note">访客搜了某个词、在 30 分钟内从搜索结果点开了这件作品，就算作这个词带来一次浏览；同一人在窗口内只按一个访客计。这是近似归因，可能混入「本来就想点、恰好之前搜过」的情况。</p>`;
 }
 
 async function renderWorksDataPage() {
@@ -5035,6 +5066,21 @@ async function renderWorksDataPage() {
     </div>`;
     })();
 
+  // 近 7 天搜索词带来浏览：别人搜了什么词、随后点开了作者的作品（2026-12-14）。
+  // 全部作品直接用主接口的聚合；单件用独立 slot，跟来源块同一次请求一起填，不留空白坑。
+  const searchWordBlock = selWork
+    ? `<div class="stats-sources" id="wdSoloSearchWords">${wdSoloSearchWordHtml(selWork, wdSourceCache.get(String(selWork.id)) || null)}</div>`
+    : (() => {
+      const list = Array.isArray(data.searchWords) ? data.searchWords : [];
+      if (!list.length && !(Number(data.searchWordClicks) || 0)) return '';
+      return `
+    <div class="stats-sources">
+      <div class="ss-head"><span>近 7 天 · 搜索词带来浏览</span><span class="ss-hint">共 ${Number(data.searchWordClicks) || 0} 次 · 别人搜到后点开 · 同人 30 分钟内近似归因</span></div>
+      ${wdSearchWordRowsHtml(list)}
+      <p class="ss-note">访客搜了某个词、在 30 分钟内从搜索结果点开了你的作品，就算作这个词带来一次浏览；条数是点开次数，后面是去重人数，悬停可见带来的是哪几件作品。搜索结果页的点开才计入，从首页 / 榜单点开的不算；这是近似归因，可能混入「本来就想点、恰好之前搜过」的情况。</p>
+    </div>`;
+    })();
+
   // 各浏览位置的曝光 / 点击：只给作者本人看，按作品、按天拆，没有别人的浏览就整块不画。
   const surfaceBlock = (() => {
     // 单件模式只看这一件的位置账：位置数据本来就按作品下发，纯前端筛，不用另开接口
@@ -5097,6 +5143,7 @@ async function renderWorksDataPage() {
       ${statsLineHtml(days, trend)}
     </div>
     ${sourceBlock}
+    ${searchWordBlock}
     ${surfaceBlock}
     <div class="stats-works-head">${selWork ? '作品明细 · 只看这一件' : '作品明细'}${selWork ? ' <button type="button" class="wd-clear-sel" id="wdClearSel">看全部作品 →</button>' : ''}</div>
     <div class="stats-works">${rows}</div>

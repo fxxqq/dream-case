@@ -47,9 +47,10 @@
     // 存 localStorage 不进账号——这是「我看站的方式」，跟作者主页那套「别人看到的我」是两回事。
     try {
       var t = localStorage.getItem('dm_theme');
-      if (t && /^(ink|amber|jade)$/.test(t)) document.documentElement.setAttribute('data-theme', t);
-      // 全局启动屏的深底防闪白（2026-12-01）：本站现在三套主题都是浅色，
-      // 这里先留接口，以后加夜色主题只要值落进 dark/night，静态屏就不会先闪一道白。
+      // 夜色（2026-12-14）：dark 纳入白名单，样式加载前就设 data-theme，避免先浅后深闪一下。
+      if (t && /^(ink|amber|jade|dark)$/.test(t)) document.documentElement.setAttribute('data-theme', t);
+      // 启动屏深底防闪白（2026-12-01 留接口，12-14 夜色启用）：两条路合一——
+      // 只有夜色才给 splash 加深底；老 night 值一并兼容（历史留档，实际只有 dark 在用）。
       if (t === 'dark' || t === 'night') document.documentElement.classList.add('splash-dark');
     } catch (e) {}
     // 启动动画整会话只播一次（2026-12-01）：同一个标签页刷新/回退不重播，
@@ -2223,11 +2224,16 @@
       <!-- 2026-11-30 新趣集收录徽章：固定展示位，不能塞进 #footerFriends（那段由 loadFooterFriends 整块覆盖 innerHTML）。
            紧邻友链区，打开「关于本站」弹窗克隆 .footer-inner 时也会一并带上。 -->
       <div class="footer-featured">
-        <a href="https://xinquji.com" target="_blank" rel="noopener noreferrer" data-badge-track="xinquji"><img src="https://xinquji.com/badge" alt="Featured on 新趣集" style="width:200px;height:54px;" width="200" height="54" loading="lazy" decoding="async" /></a>
+        <!-- 2026-12-15 徽章图本地化：原 src 是境外 xinquji.com/badge，国内实测要 7.8 秒才返回，
+             拖慢页面 load。SVG 已原样下载到 /badges/，点击链接与 data-badge-track 埋点不变。 -->
+        <a href="https://xinquji.com" target="_blank" rel="noopener noreferrer" data-badge-track="xinquji"><img src="/badges/xinquji-featured.svg" alt="Featured on 新趣集" style="width:200px;height:54px;" width="200" height="54" loading="lazy" decoding="async" /></a>
         <!-- 2026-12-07 DreamCase 上架 Product Hunt 的官方 embed 徽章，站长给了现成代码照原样放。
              250×54 比另两枚略宽，徽章行本身 flex-wrap 自动折行，不用改 CSS。 -->
         <!-- 2026-12-08 补徽章埋点：原先这枚没带 data-badge-track，后台徽章统计漏了 Product Hunt；链接/图片按站长给的官方代码原样保留。 -->
-        <a href="https://www.producthunt.com/products/dreamcase?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-dreamcase" target="_blank" rel="noopener noreferrer" data-badge-track="producthunt"><img alt="DreamCase - Discover indie-made websites, apps and AI agents | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1347155&amp;theme=neutral&amp;t=1796631384911" loading="lazy" decoding="async" /></a>
+        <!-- 2026-12-15 徽章图本地化：原 src 是境外 api.producthunt.com 动态 SVG，实测 5 秒且间歇 403，
+             图经常裂。已原样下载到 /badges/；徽章上的 upvote 数变成下载时的静态快照（原来也基本是 0），
+             点击链接与 data-badge-track 埋点不变。 -->
+        <a href="https://www.producthunt.com/products/dreamcase?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-dreamcase" target="_blank" rel="noopener noreferrer" data-badge-track="producthunt"><img alt="DreamCase - Discover indie-made websites, apps and AI agents | Product Hunt" width="250" height="54" src="/badges/producthunt-featured.svg" loading="lazy" decoding="async" /></a>
         <!-- 2026-12-03 换成和新趣集同结构的 200x54 徽章（base64 内嵌官方 logo，不依赖远程图片）：两枚并排视觉才齐。点击/曝光统计与 hover 简介仍走这层 a，没动。
              2026-12-04 眉标改「推广合作」：这是返利广告位，不是被 CakeGrowth 收录；新集那枚是友链徽章，保留原文 -->
         <a class="cf-badge" href="https://cakegrowth.cn/?partner=A8D0C5ED88F6" target="_blank" rel="noopener noreferrer" data-tip="个人小站赚取高额可持续佣金" aria-label="CakeGrowth — 个人小站赚取高额可持续佣金" data-badge-track="cakegrowth"><img src="/cakegrowth-badge.svg" alt="推广合作：CakeGrowth" style="width:200px;height:54px;" width="200" height="54" loading="lazy" decoding="async" /></a>

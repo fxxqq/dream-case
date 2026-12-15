@@ -4367,11 +4367,20 @@ function setupDetailActions() {
       showToast('没有口令的话，请提供更具体的创作证据（至少 10 个字）', undefined, 'err');
       form.evidence.focus(); return;
     }
+    // 暗号认领一件还没上线的作品：让作者自己选上线时间（2026-12-15），取消就不提交
+    let claimPublishAt;
+    if (code) {
+      const pick = await pickClaimPublishTiming(code, w.id);
+      if (pick.canceled) return;
+      claimPublishAt = pick.claimPublishAt;
+    }
     btn.disabled = true; btn.textContent = code ? '认领中…' : '提交中…';
     try {
+      const body = { code, evidence, contact: form.contact.value.trim() };
+      if (claimPublishAt !== undefined) body.claimPublishAt = claimPublishAt;
       const res = await fetch('/api/works/' + w.id + '/claim', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code, evidence, contact: form.contact.value.trim() })
+        body: JSON.stringify(body)
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { showToast(data.error || '提交失败', undefined, 'err'); return; }
@@ -4380,6 +4389,7 @@ function setupDetailActions() {
         state.myClaims.push({ workId: w.id, status: 'approved', createdAt: new Date().toISOString() });
         hideModal(claimModal);
         showToast('认领成功，作品已归到你名下'
+          + (data.scheduledAt ? '，已按你选的时间定时上线' : '')
           + (data.bonusPoints ? `，另有 ${data.bonusPoints} 盏暗号认领额外奖励到账` : ''), undefined, 'ok');
         openWork(w.id, false); // 刷新详情：认领入口消失、管理条出现
         return;
@@ -4404,12 +4414,17 @@ function setupDetailActions() {
       e.preventDefault();
       const code = String(claimByCodeForm.code.value || '').trim();
       if (!code) { showToast('请填写站长发你的认领暗号', undefined, 'err'); claimByCodeForm.code.focus(); return; }
+      // 暗号认领一件还没上线的作品：让作者自己选上线时间（2026-12-15），取消就不提交
+      const pick = await pickClaimPublishTiming(code, '');
+      if (pick.canceled) return;
       const btn = $('claimByCodeBtn');
       btn.disabled = true; btn.textContent = '认领中…';
       try {
+        const body = { code };
+        if (pick.claimPublishAt !== undefined) body.claimPublishAt = pick.claimPublishAt;
         const res = await fetch('/api/claim/by-code', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ code })
+          body: JSON.stringify(body)
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) { showToast(data.error || '认领失败，请稍后再试', 6000, 'err'); return; }
@@ -4422,7 +4437,8 @@ function setupDetailActions() {
           ? titles.slice(0, 2).map(t => `「${t}」`).join('')
             + (titles.length > 2 ? ` 等 ${titles.length} 件` : '') + '作品已认领成功，全部归到你名下'
           : `「${titles[0]}」认领成功，作品已归到你名下`;
-        showToast(head + (data.bonusPoints ? `，另有 ${data.bonusPoints} 盏暗号认领额外奖励到账` : ''),
+        showToast(head + (data.scheduledAt ? '，已按你选的时间定时上线' : '')
+          + (data.bonusPoints ? `，另有 ${data.bonusPoints} 盏暗号认领额外奖励到账` : ''),
           many ? 8000 : undefined, 'ok');
         loadMe();            // 顶部「我的作品」计数等跟着刷新
         openStats('data');   // 重开数据看板：刚认领的作品数据当场就能看见

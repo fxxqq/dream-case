@@ -402,6 +402,16 @@
     body.tab-layout-editing .tab.sl-dragging { opacity:.4; }
     body.tab-layout-editing .side-group { cursor:grab; }
     .sl-help { padding:0 8px 8px; color:var(--muted); font-size:11.5px; line-height:1.55; }
+    /* 菜单搜索（2026-12-15）：过滤只加 .ts-hide，不碰权限裁剪用的 style.display；
+       搜索时给命中组加 .ts-force-open 临时展开，不动 localStorage 里的开合记忆。 */
+    .side-search { display:flex; align-items:center; gap:6px; padding:0 2px 8px; }
+    .side-search input { flex:1; min-width:0; padding:6px 9px; border:1px solid var(--border); border-radius:8px; font:inherit; font-size:12.5px; background:#fafafe; color:#333846; }
+    .side-search input:focus { outline:none; border-color:#c9c9ef; background:#fff; }
+    .side-search input:disabled { opacity:.5; cursor:not-allowed; }
+    .side-search .ts-hint { font-size:11px; color:var(--muted); white-space:nowrap; min-width:32px; text-align:right; }
+    .tab.ts-hide, .side-block.ts-hide, .side-home.ts-hide, .side-link.ts-hide { display:none !important; }
+    .side-block.ts-force-open .side-items { display:flex; }
+    .side-block.ts-force-open .sg-arrow { transform:none; }
     .admin-main { flex:1; min-width:0; }
     @media (max-width: 900px) {
       .admin-layout { flex-direction:column; }
@@ -409,9 +419,12 @@
         flex:none; width:100%; max-height:none; position:static;
         flex-direction:row; align-items:center; overflow-x:auto; overflow-y:hidden; padding:8px;
       }
+      .side-search { flex:0 0 150px; padding:0 6px 0 0; }
+      .side-search .ts-hint { display:none; }
       .tab { width:auto; white-space:nowrap; padding:7px 13px; }
       .side-group { display:none; }
       .side-block, .side-items { display:contents; }   /* 横排模式下让 tab 直接成为 .side 的 flex 子项 */
+      .side-block.ts-force-open .side-items { display:contents; }
     }
 
     .panel { background:#fff; border:1px solid var(--border); border-radius:14px; overflow:hidden; }
@@ -975,6 +988,20 @@
     .reply-send textarea { flex:1 1 240px; padding:8px 10px; border:1px solid var(--border); border-radius:10px; font-size:13px; font-family:inherit; resize:vertical; background:#fafafe; }
     /* 反馈行的三个按钮整组换行，别拆散 */
     .fb-acts { display:flex; gap:6px; margin-left:auto; }
+
+    /* 功能体验问卷（2026-12-15）：沿用「意见反馈」的会话卡，展开区按字段分组，几十道题不糊成一片 */
+    .sv-row .reply-thread-head { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-bottom:0; }
+    .sv-tools { display:flex; align-items:center; gap:16px; margin:10px 0 14px; font-size:13px; color:#5a5f70; }
+    .sv-tools label { display:inline-flex; align-items:center; gap:6px; cursor:pointer; }
+    .sv-body { border-top:1px dashed var(--border); margin-top:10px; padding-top:12px; }
+    .sv-group { margin:6px 0 12px; }
+    .sv-group h5 { margin:0 0 6px; font-size:12.5px; color:var(--primary); font-weight:600; }
+    .sv-field { display:grid; grid-template-columns:210px 1fr; gap:10px; padding:4px 0; font-size:13px; line-height:1.7; }
+    .sv-field > span { color:#8a8fa5; }
+    .sv-field > div { color:#303442; overflow-wrap:anywhere; }
+    .sv-acts { margin-top:8px; }
+    .sv-more { text-align:center; padding:14px 0; }
+    @media (max-width:720px) { .sv-field { grid-template-columns:1fr; gap:2px; } }
 
     /* 造梦酒馆：想法 / 散座两段 + 楼层评论摊在帖子下面（2026-11-14 站长：评论的帖子都展示出来，方便审核） */
     .idea-sec { display:flex; align-items:center; gap:8px; margin:20px 0 10px; font-size:13px; font-weight:600; color:var(--text); }
@@ -1709,6 +1736,12 @@
             <button type="button" class="sl-go" id="tabLayoutEdit">编排目录</button>
             <button type="button" class="sl-reset" id="tabLayoutReset" hidden>恢复默认</button>
           </div>
+          <!-- 菜单搜索（2026-12-15）：tab 多了找起来费劲，输入即过滤；不写 style.display，
+               权限裁剪那套留着，清空搜索原样恢复。 -->
+          <div class="side-search">
+            <input id="tabSearch" type="search" placeholder="搜索菜单…" autocomplete="off" aria-label="搜索后台菜单" />
+            <span class="ts-hint" id="tabSearchHit"></span>
+          </div>
           <div class="sl-help" id="tabLayoutHelp" hidden>拖动条目或组名可排序；点条目右侧铅笔改名、移动。</div>
           <!-- 2026-12-11 站长重新定口径：按用户数据 / 流量 / 产品 / 内容 / 设置 / 开发者自荐 / 商务广告 / 系统 / 搜索 / 待分组 / 站务分组。
                每个 tab 只出现一次（重复会造成 active/badge 双份、移动端横排重影）；默认只展开「产品」，开合状态记 localStorage。
@@ -1819,6 +1852,7 @@
               <button class="tab" data-tab="reports">投诉处理</button>
               <button class="tab" data-tab="claims">认领申请</button>
               <button class="tab" data-tab="feedback">意见反馈</button>
+              <button class="tab" data-tab="survey" title="功能体验问卷的匿名答卷">体验问卷</button>
               <button class="tab" data-tab="wxkf">微信客服</button>
               <button class="tab" data-tab="linkhealth">外链巡检</button>
               <button class="tab" data-tab="replies">作者回复</button>
@@ -2813,6 +2847,7 @@
       }).catch(() => { ADMIN_ME = null; }).finally(() => {
         paintWho();
         const switched = applyPermNav();
+        applyTabSearch();   // 权限裁剪后同步一次搜索过滤（函数声明提升，这里已可用）
         loadStats();
         loadIncomeBanner();
         if (!switched) renderTab(currentTab);
@@ -2990,7 +3025,7 @@
         if (currentTab === 'traffic') renderTraffic(s);
         // 作品/互动统计卡已撤出「注册统计」页（2026-11-12 站长：跟注册无关），KPI 行只由 reg-stats 渲染
         // 待处理数直接标在对应标签上，一眼看到哪里有活
-        updateTabBadges({ pending: s.pending, offline: s.offline || 0, reports: s.reports, claims: s.claims || 0, feedback: s.feedback, friends: s.friendReqs || 0, wxkf: s.kf || 0, opensub: s.openSubmits || 0, limited: s.limitedTasks || 0, admins: s.adminApps || 0, badges: s.badgeApplies || 0, jury: s.juryOpen || 0, replies: s.repliesUnread || 0 });
+        updateTabBadges({ pending: s.pending, offline: s.offline || 0, reports: s.reports, claims: s.claims || 0, feedback: s.feedback, friends: s.friendReqs || 0, wxkf: s.kf || 0, opensub: s.openSubmits || 0, limited: s.limitedTasks || 0, admins: s.adminApps || 0, badges: s.badgeApplies || 0, jury: s.juryOpen || 0, replies: s.repliesUnread || 0, survey: s.surveys || 0 });
       } catch (e) {
         if (e.status === 401 || e.status === 403) backToLogin('口令已失效，请重新输入');
         else toast(e.message);
@@ -3495,7 +3530,11 @@
       $('tabLayoutHelp').hidden = !on;
       tabsBox.querySelectorAll('.tab').forEach(b => { b.draggable = on; });
       tabsBox.querySelectorAll('.side-group').forEach(b => { b.draggable = on; });
-      if (on) tabsBox.querySelectorAll('.side-block').forEach(b => b.classList.remove('collapsed'));
+      if (on) {
+        tabsBox.querySelectorAll('.side-block').forEach(b => b.classList.remove('collapsed'));
+        const si = $('tabSearch'); if (si) si.value = '';   // 编排前先清搜索：被过滤藏起来的条目没法拖
+      }
+      applyTabSearch();   // 同步搜索框禁用态；退出编排后恢复显示
     }
     function tabLayoutOpenEditor(key) {
       const btn = tabsBox.querySelector(`.tab[data-tab="${key}"]`);
@@ -3537,6 +3576,50 @@
     }
     tabLayoutWrapLabels();
     tabLayoutApply();
+    // ---- 菜单搜索（2026-12-15）----
+    // 为什么用独立 class：侧栏已有三套状态——权限裁剪写 style.display、分组开合写 .collapsed（记 localStorage）、
+    // 目录编排会重排 DOM。搜索只加 .ts-hide，清空即全恢复，谁都不冲掉；被权限裁掉的条目搜也搜不出来。
+    function applyTabSearch() {
+      const inp = $('tabSearch');
+      if (!inp) return;
+      const q = inp.value.trim().toLowerCase();
+      let hits = 0;
+      document.querySelectorAll('#tabs .side-block').forEach(block => {
+        const sg = block.querySelector('.sg-label');
+        const groupName = (sg ? sg.textContent : (block.dataset.sgroup || '')).toLowerCase();
+        let blockHit = 0;
+        block.querySelectorAll('.tab').forEach(btn => {
+          if (btn.style.display === 'none') { btn.classList.toggle('ts-hide', !!q); return; }
+          const lb = btn.querySelector('.tab-label');
+          const name = (lb ? lb.textContent : btn.textContent).toLowerCase();
+          const key = (btn.dataset.tab || '').toLowerCase();
+          const hit = !!q && (name.indexOf(q) >= 0 || key.indexOf(q) >= 0 || groupName.indexOf(q) >= 0);
+          btn.classList.toggle('ts-hide', !!q && !hit);
+          if (hit) blockHit++;
+        });
+        block.classList.toggle('ts-hide', !!q && (block.style.display === 'none' || blockHit === 0));
+        block.classList.toggle('ts-force-open', !!q && blockHit > 0);
+        hits += blockHit;
+      });
+      const home = document.querySelector('#tabs .side-home');
+      if (home) {
+        const hn = home.querySelector('.tab-label');
+        const n = (hn ? hn.textContent : '首页').toLowerCase();
+        home.classList.toggle('ts-hide', !!q && n.indexOf(q) < 0 && String(home.dataset.tab || '').indexOf(q) < 0);
+      }
+      document.querySelectorAll('#tabs .side-foot .side-link').forEach(l => {
+        const lb = l.querySelector('.tab-label');
+        const n = (lb ? lb.textContent : l.textContent).toLowerCase();
+        l.classList.toggle('ts-hide', !!q && n.indexOf(q) < 0);
+      });
+      const hit = $('tabSearchHit');
+      if (hit) hit.textContent = q ? (hits ? hits + ' 项' : '无结果') : '';
+      inp.disabled = !!tabLayoutEditing;   // 编排时禁用，免得过滤把可拖的条目藏了
+    }
+    $('tabSearch').addEventListener('input', applyTabSearch);
+    $('tabSearch').addEventListener('keydown', e => {
+      if (e.key === 'Escape') { e.target.value = ''; applyTabSearch(); e.target.blur(); }
+    });
     $('tabLayoutEdit').onclick = () => tabLayoutSetEditing(!tabLayoutEditing);
     let tabLayoutResetArmed = false;
     $('tabLayoutReset').onclick = () => {
@@ -3661,7 +3744,8 @@
       all:'按状态筛选、排序、批量管理作品', pending:'审核新投稿的作品', offline:'已下架的作品',
       users:'站内注册用户与归属', regstats:'注册来源与趋势', traffic:'访客从哪来、用什么设备',
       ads:'站内广告位与投放', adsense:'谷歌广告浏览 / 请求 / 曝光', orders:'微信与支付宝支付订单',
-      feedback:'用户提交的意见反馈', reports:'用户投诉处理', claims:'作品认领申请'
+      feedback:'用户提交的意见反馈', reports:'用户投诉处理', claims:'作品认领申请',
+      survey:'功能体验问卷的匿名答卷'
     };
     function setPageHead(t) {
       const box = $('pageHead'); if (!box) return;
@@ -3723,6 +3807,7 @@
       if (tab === 'claims') return loadClaims();
       if (tab === 'anonip') return loadAnonSubmits();
       if (tab === 'feedback') return loadFeedback();
+      if (tab === 'survey') return loadSurveys();
       if (tab === 'wxkf') return loadWxKf();
       if (tab === 'comments') return loadComments();
       if (tab === 'ideas') return loadIdeasAdmin();
@@ -10999,6 +11084,83 @@
       } catch (e) { panel.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
     }
 
+    // ---- 功能体验问卷（2026-12-15）----
+    // 为什么单独做一页：问卷匿名提交、没有账号也没有回复通道，跟「意见反馈」的处理流不同，
+    // 只给站长看和筛。列表默认收起，几十道题展开才显示，免得整屏文字把后面的答卷全顶下去。
+    const SV_BEHAVIOR_FIELDS = ['身份', '使用时长', '访问设备', '访问频率', '使用过的功能', '近30天使用功能', '主要使用目的'];
+    const SV_OPEN_FIELDS = ['重点优化功能', '未提到的功能', '最满意的地方', '最想吐槽的地方', '一个建议', '其他想法', '推荐原因'];
+    let svOnlyText = false;
+    let svLimit = 30;
+    function svFmt(at) { const t = Date.parse(at || ''); return t ? new Date(t).toLocaleString('zh-CN', { hour12: false }) : '—'; }
+    function svGroupOf(k) {
+      if (SV_BEHAVIOR_FIELDS.indexOf(k) >= 0) return '使用行为';
+      if (k.indexOf('功能评价') === 0) return '功能评价';
+      if (k.indexOf('整体评价') === 0) return '整体评价';
+      if (SV_OPEN_FIELDS.indexOf(k) >= 0) return '想说的话';
+      return '其它';
+    }
+    function svValueHtml(v) {
+      if (Array.isArray(v)) return v.map(x => `<span class="tag">${esc(x)}</span>`).join(' ');
+      if (typeof v === 'number') return `<b>${v}</b>`;
+      return esc(v).replace(/\n/g, '<br>');
+    }
+    function svRowHtml(r) {
+      const a = r.answers || {};
+      const bits = [esc(a['身份'] || '未填身份')];
+      ['使用时长', '访问设备'].forEach(k => { if (a[k]) bits.push(esc(a[k])); });
+      if (typeof a['推荐分数'] === 'number') bits.push('推荐分 ' + a['推荐分数']);
+      const groups = {};
+      Object.keys(a).forEach(k => { const g = svGroupOf(k); (groups[g] = groups[g] || []).push(k); });
+      const body = ['使用行为', '功能评价', '整体评价', '想说的话', '其它'].filter(g => groups[g] && groups[g].length).map(g => `
+          <div class="sv-group"><h5>${g}</h5>${groups[g].map(k => `
+            <div class="sv-field"><span>${esc(k)}</span><div>${svValueHtml(a[k])}</div></div>`).join('')}</div>`).join('');
+      return `
+        <div class="reply-thread sv-row">
+          <div class="reply-thread-head">
+            <span class="tag">${bits[0]}</span>
+            <span>${bits.slice(1).join(' · ')}</span>
+            <span style="margin-left:auto">${svFmt(r.submittedAt)}</span>
+          </div>
+          <div class="sv-body" data-sv-body="${esc(r.id)}" style="display:none">${body}</div>
+          <div class="sv-acts"><button class="btn btn-ghost btn-sm" data-sv-toggle="${esc(r.id)}">展开全部回答</button></div>
+        </div>`;
+    }
+    async function loadSurveys() {
+      try {
+        const d = await api('/api/admin/survey?limit=500');
+        const all = Array.isArray(d.rows) ? d.rows : [];
+        const todayKey = new Date().toLocaleDateString('zh-CN');
+        const todayN = all.filter(r => new Date(r.submittedAt || 0).toLocaleDateString('zh-CN') === todayKey).length;
+        const scores = all.map(r => (r.answers || {})['推荐分数']).filter(n => typeof n === 'number');
+        const avg = scores.length ? (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(1) : '—';
+        const rows = svOnlyText ? all.filter(r => SV_OPEN_FIELDS.some(k => (r.answers || {})[k])) : all;
+        panel.innerHTML = `
+          <div class="replies-head">共 ${all.length} 份答卷 · 今天 ${todayN} 份 · 平均推荐分 ${avg}${all.length > 500 ? '（这里只列最近 500 份）' : ''}</div>
+          <div class="sv-tools">
+            <label><input type="checkbox" id="svOnlyText"${svOnlyText ? ' checked' : ''}> 仅看写了文字的</label>
+            <span>匿名答卷，没有账号也没有回复通道；点「展开全部回答」看这份的完整选项</span>
+          </div>
+          ${rows.length ? rows.slice(0, svLimit).map(svRowHtml).join('') : '<div class="empty">还没有人提交问卷</div>'}
+          ${rows.length > svLimit ? `<div class="sv-more"><button class="btn btn-ghost" data-sv-more>显示更多（还有 ${rows.length - svLimit} 份）</button></div>` : ''}`;
+      } catch (e) { panel.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+    }
+    panel.addEventListener('click', e => {
+      const tg = e.target.closest('[data-sv-toggle]');
+      if (tg) {
+        const row = tg.closest('.sv-row');
+        const body = row && row.querySelector('[data-sv-body]');
+        if (!body) return;
+        const open = body.style.display !== 'none';
+        body.style.display = open ? 'none' : '';
+        tg.textContent = open ? '展开全部回答' : '收起';
+        return;
+      }
+      if (e.target.closest('[data-sv-more]')) { svLimit += 30; loadSurveys(); }
+    });
+    panel.addEventListener('change', e => {
+      if (e.target && e.target.id === 'svOnlyText') { svOnlyText = !!e.target.checked; svLimit = 30; loadSurveys(); }
+    });
+
     // ---- 微信客服（小程序后台「消息推送」把原生客服消息推到这里，可直接回复）----
     async function loadWxKf() {
       try {
@@ -11535,11 +11697,38 @@
         </div>`;
       }).join('');
     }
+    // 静默刷新：只重绘标签管理里的各数据块，不动整个 panel（2026-12-15）
+    // 为什么：通过/忽略/合并/撤销这类逐条审核，原来走 loadWorkTags() 会把 panel.innerHTML
+    // 置成「加载中…」再整体重建——页面闪一下、滚动位置也丢，连续审词很难受。
+    // 这里按块替换，页头统计、筛选条件、滚动位置都保持原样，实现「静默」处理。
+    async function refreshTagBlocks() {
+      try {
+        const [tags, pend, created, log] = await Promise.all([
+          api('/api/admin/tags'),
+          api('/api/admin/tag-pending').catch(() => ({ list: [] })),
+          api('/api/admin/tag-created').catch(() => ({ list: [] })),
+          api('/api/admin/tag-review-log?limit=120').catch(() => null)
+        ]);
+        TAG_LIST = Array.isArray(tags) ? tags : [];
+        TAG_PENDING = (pend && Array.isArray(pend.list)) ? pend.list : [];
+        TAG_CREATED = (created && Array.isArray(created.list)) ? created.list : [];
+        TAG_LOG = (log && Array.isArray(log.items)) ? log.items : [];
+        TAG_STAT = (log && log.stat) ? log.stat : null;
+        const put = (id, html) => { const box = $(id); if (box) box.innerHTML = html; };
+        put('tagReviewBox', reviewBoxHtml());
+        put('tagCreatedBox', createdBoxHtml());
+        put('tagPendingBox', pendingBoxHtml());
+        put('tagScanBox', scanPreviewHtml());
+        put('tagRows', tagRowsHtml());
+        const cnt = $('tagCountLabel');
+        if (cnt) cnt.textContent = '全站共 ' + TAG_LIST.length + ' 个标签';
+      } catch (e) { toast('刷新标签数据失败：' + e.message); }
+    }
     function renderWorkTags() {
       panel.innerHTML = `
-        ${reviewBoxHtml()}
-        ${createdBoxHtml()}
-        ${pendingBoxHtml()}
+        <div id="tagReviewBox">${reviewBoxHtml()}</div>
+        <div id="tagCreatedBox">${createdBoxHtml()}</div>
+        <div id="tagPendingBox">${pendingBoxHtml()}</div>
         <div class="form-inline">
           <input id="tagSearch" placeholder="搜标签名" maxlength="40" value="${esc(TAG_Q)}" />
           <select id="tagReviewFilter" title="按审核状态筛：没审过的就是作品关键词直接聚合上来的那批">
@@ -11555,12 +11744,12 @@
             <option value="followers"${TAG_SORT === 'followers' ? ' selected' : ''}>按关注数</option>
             <option value="name"${TAG_SORT === 'name' ? ' selected' : ''}>按名称</option>
           </select>
-          <span style="font-size:12px;color:var(--muted)">全站共 ${TAG_LIST.length} 个标签</span>
+          <span id="tagCountLabel" style="font-size:12px;color:var(--muted)">全站共 ${TAG_LIST.length} 个标签</span>
           <button class="btn btn-ghost btn-sm" id="tagReloadBtn">重新读取</button>
           <button class="btn btn-ghost btn-sm" id="tagScanBtn" title="先只统计不落库，看清数量后再决定要不要转待审">体检孤儿标签</button>
         </div>
         <div class="hint">标签主要来自作品关键词（含老作品自动算出来的词）；用户也能在标签广场申请新建，AI 通过后进广场，记录见上方。改名 / 删除会同步全站作品与关注关系，删掉的名字不能再启用；名单管理员只读。</div>
-        ${scanPreviewHtml()}
+        <div id="tagScanBox">${scanPreviewHtml()}</div>
         <div id="tagRows">${tagRowsHtml()}</div>`;
     }
     async function loadWorkTags() {
@@ -11655,7 +11844,7 @@
           toast(action === 'approve'
             ? `已通过「${r.name}」，标签广场现在能看到它了`
             : `已撤销「${r.name || ''}」${r.removedWorks ? `，从 ${r.removedWorks} 件作品上摘掉` : ''}${r.removedFollows ? `，清掉 ${r.removedFollows} 个关注` : ''}`);
-          loadWorkTags();
+          refreshTagBlocks();
         } catch (err) { toast(err.message); }
         return;
       }
@@ -11679,7 +11868,7 @@
           });
           TAG_SCAN = null; TAG_PLIMIT = 12;
           toast(`已把 ${r.added} 个孤儿标签转入待审，广场里不再展示；需要的话可以一键忽略或逐条通过`);
-          loadWorkTags();
+          refreshTagBlocks();
         } catch (err) { toast(err.message); }
         return;
       }
@@ -11692,7 +11881,7 @@
             body: JSON.stringify({ source: 'scan' })
           });
           toast(`已忽略 ${r.ignored} 个体检老词，作品关键词一个字没动${r.total ? `，还剩 ${r.total} 个待审` : ''}`);
-          loadWorkTags();
+          refreshTagBlocks();
         } catch (err) { toast(err.message); }
         return;
       }
@@ -11704,7 +11893,7 @@
             body: JSON.stringify({ key: e.target.dataset.papprove })
           });
           toast(`已通过「${r.name}」${r.works ? `，标签广场现在聚合 ${r.works} 件作品` : ''}${r.movedWorks ? `，同步了 ${r.movedWorks} 件作品的关键词` : ''}`);
-          TAG_MERGE = null; loadWorkTags();
+          TAG_MERGE = null; refreshTagBlocks();
         } catch (err) { toast(err.message); }
         return;
       }
@@ -11717,7 +11906,7 @@
             body: JSON.stringify({ key: e.target.dataset.pignore })
           });
           toast('已忽略：这个写法不再提示，也不会进标签广场');
-          TAG_MERGE = null; loadWorkTags();
+          TAG_MERGE = null; refreshTagBlocks();
         } catch (err) { toast(err.message); }
         return;
       }
@@ -11730,7 +11919,7 @@
             body: JSON.stringify({ key: e.target.dataset.pmergeok, target })
           });
           toast(`已合并到「${r.name}」${r.movedWorks ? `，${r.movedWorks} 件作品的关键词一起并过去` : ''}${r.movedFollows ? `，${r.movedFollows} 个关注一并迁移` : ''}`);
-          TAG_MERGE = null; loadWorkTags();
+          TAG_MERGE = null; refreshTagBlocks();
         } catch (err) { toast(err.message); }
         return;
       }
@@ -11748,7 +11937,7 @@
           });
           TAG_EDIT = null;
           toast(`已改名${r.movedWorks ? `，同步了 ${r.movedWorks} 件作品` : ''}${r.movedFollows ? `，迁移了 ${r.movedFollows} 个关注` : ''}`);
-          loadWorkTags();
+          refreshTagBlocks();
         } catch (err) { toast(err.message); }
         return;
       }
@@ -11761,7 +11950,7 @@
           });
           TAG_DEL = null;
           toast(`已删除${r.removedWorks ? `，从 ${r.removedWorks} 件作品上摘掉` : ''}${r.removedFollows ? `，清掉 ${r.removedFollows} 个关注` : ''}`);
-          loadWorkTags();
+          refreshTagBlocks();
         } catch (err) { toast(err.message); }
       }
     });

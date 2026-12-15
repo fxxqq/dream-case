@@ -1405,11 +1405,17 @@ function dmRenderChat(scrollToEnd) {
   const dmWork = dmCurrent.workContext && dmCurrent.workContext.title ? `关于《${dmCurrent.workContext.title}》` : '';
   $('dmPeerSub').textContent = [dmWork, dmStatus].filter(Boolean).join(' · ');
   const msgs = Array.isArray(dmCurrent.messages) ? dmCurrent.messages : [];
-  box.innerHTML = msgs.length ? msgs.map(m => `
+  // 2026-12-15：已读回执。服务端下发对方的已读水位；我方消息时间 ≤ 水位才标「已读」。
+  // 水位缺失（对方从没打开过这段对话）就不标，别把「没回执」显示成已读。
+  const peerReadTs = Date.parse(dmCurrent.peerReadAt || '') || 0;
+  box.innerHTML = msgs.length ? msgs.map(m => {
+    const read = !!m.mine && peerReadTs > 0 && (Date.parse(m.at) || 0) <= peerReadTs;
+    return `
     <div class="dm-msg${m.mine ? ' is-mine' : ''}" data-mid="${escapeHtml(m.id || '')}">
       <div class="dm-bubble">${escapeHtml(m.text)}</div>
-      <span class="dm-time">${fmtNoticeTime(m.at)}</span>
-    </div>`).join('')
+      <span class="dm-time">${fmtNoticeTime(m.at)}${read ? '<span class="dm-read">已读</span>' : ''}</span>
+    </div>`;
+  }).join('')
     : `<div class="dm-thread-empty"><p>还没有聊过，写下第一条吧${dmCurrent.canSend === false && dmCurrent.reason ? `<br><i>${escapeHtml(dmCurrent.reason)}</i>` : ''}</p></div>`;
   const can = dmCurrent.canSend !== false;
   input.disabled = !can;
@@ -1700,8 +1706,9 @@ async function dmPollOnce() {
     const d = await r.json().catch(() => ({}));
     if (!r.ok || !d) return;
     const before = (dmCurrent.messages || []).length;
+    const beforeRead = dmCurrent.peerReadAt || null;   // 2026-12-15：回执变了也要重绘，否则对方读过我消息后标记不会出现
     dmCurrent = { ...d, threadId: dmCurrent.threadId };
-    // 只有条数变了才重绘：否则每 6 秒把正在读的对话滚回底部
+    // 只有条数变了才滚到底重绘：否则每 6 秒把正在读的对话拽回底部
     if ((d.messages || []).length !== before) {
       dmRenderChat(true);
       await fetch('/api/dm/threads/' + encodeURIComponent(dmCurrent.threadId) + '/read', {
@@ -1709,6 +1716,11 @@ async function dmPollOnce() {
       }).catch(() => {});
       await loadDmThreads(true);
       loadNotices(true);
+    } else if ((d.peerReadAt || null) !== beforeRead) {
+      const scroller = $('dmThread');
+      const top = scroller ? scroller.scrollTop : 0;
+      dmRenderChat(false);
+      if (scroller) scroller.scrollTop = top;            // 只换已读标记，别把阅读位置顶走
     }
   } catch { /* 轮询失败下一轮再来，不打扰用户 */ }
 }
