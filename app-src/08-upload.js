@@ -1368,7 +1368,7 @@ function setupUploadForm() {
   }
 
   // 投稿承诺两套文案：新投稿完整承诺（服务端记 agreeAt），编辑轻量重申（服务端记 agreeAtEdited）
-  const AGREE_LABEL_NEW = '我已阅读并同意 <a href="/rules" target="_blank" rel="noopener">《作品规范》</a>，不放置个人微信、公众号、收款码、外链下载码等违规入口；确认这是本人创作或已获作者授权代发，截图与文字不侵犯他人著作权';
+  const AGREE_LABEL_NEW = '我已阅读并同意 <a href="/rules" target="_blank" rel="noopener">《作品规范》</a>，不放置个人微信、公众号、收款码、外链下载码等违规入口；确认这是本人创作或已获作者授权代发，截图与文字不侵犯他人著作权；同一款产品请只投一件作品，功能更新请编辑原作品';
   const AGREE_LABEL_EDIT = '继续遵守 <a href="/rules" target="_blank" rel="noopener">《作品规范》</a>，本次修改后的内容由我负责';
   function setAgreeMode(mode) {
     const label = document.querySelector('label[for="agreeRules"]');

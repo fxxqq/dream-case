@@ -9,7 +9,10 @@
  *  - /api、/admin、跨域请求：完全不拦截
  * 发版时把 VERSION 常量 +1，旧缓存会在 activate 阶段自动清理。
  */
-const VERSION = 'v96';   // v96: 发现页首屏直出带用户态，no-store/private 的导航响应不再落 SW 缓存，防换号串号
+const VERSION = 'v99';   // v99: 2026-12-16 消息打开即结算已读（app.js/app.min.js 更新）；bump 强制 activate 清旧缓存，避免老用户继续用缓存里的旧 app.min.js。
+                          // v98: 2026-12-16 页脚徽章行重写渲染（卡片由 JS 直接插成行内同级子元素）+ 首页 HTML 改为每次重校验；bump 强制 activate 清旧缓存，让老用户立刻拿到新 HTML/JS/CSS。
+                          // v97: 2026-12-16 站长反馈改版后电脑端一直是旧页面——SW stale-while-revalidate 首刷返回旧缓存、导航 ignoreSearch 绕过 URL 参数。bump 强制 activate 清旧缓存，让页脚徽章行等改动对老用户立即生效。
+                          // v96: 发现页首屏直出带用户态，no-store/private 的导航响应不再落 SW 缓存，防换号串号
 const SHELL_CACHE = `shell-${VERSION}`;
 const STATIC_CACHE = `static-${VERSION}`;
 const IMG_CACHE = `img-${VERSION}`;

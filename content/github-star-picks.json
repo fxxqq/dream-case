@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-14T14:05:43.140Z",
+  "at": "2026-12-15T07:31:54.304Z",
   "note": "造梦者书架「GitHub Star」榜：收录投稿到本站的开源作品里 GitHub star 达到 50 及以上的（2026-12-07 起从 100 下调并补全清单）。名单由人工维护，star 由服务端每天调用 GitHub API 自动核对一次，at 为最近一次核对时间（个别仓库 404 时保留旧值）；清单自带展示字段，本地旧作品库缺件时照常显示，服务端会按 id 过滤掉真正下架的作品。",
   "items": [
     {
@@ -10,7 +10,7 @@
       "image": "/uploads/1795659581354-6k3l01.png",
       "link": "https://n8n.io",
       "repo": "https://github.com/n8n-io/n8n",
-      "star": 214124
+      "star": 214280
     },
     {
       "id": "rdaxeng4gdjt",
@@ -20,7 +20,7 @@
       "image": "/uploads/1795658745450-ids2ie.png",
       "link": "https://github.com/harry0703/MoneyPrinterTurbo",
       "repo": "https://github.com/harry0703/MoneyPrinterTurbo",
-      "star": 149141
+      "star": 149310
     },
     {
       "id": "hzfbaqxgpgvn",
@@ -30,17 +30,7 @@
       "image": "/uploads/1795659578671-hfx7f7.png",
       "link": "https://excalidraw.com",
       "repo": "https://github.com/excalidraw/excalidraw",
-      "star": 137405
-    },
-    {
-      "id": "4rrycym7kgt7",
-      "title": "Immich 高性能自托管照片 / 视频管理，替代手机相册云端",
-      "author": "匿名",
-      "thumb": "/uploads/1795659581065-c856gq.png",
-      "image": "/uploads/1795659581065-c856gq.png",
-      "link": "https://immich.app",
-      "repo": "https://github.com/immich-app/immich",
-      "star": 121407
+      "star": 137507
     },
     {
       "id": "ewqh38caaujc",
@@ -50,7 +40,17 @@
       "image": "/uploads/1795659580645-iq48lq.png",
       "link": "https://voicestudio.sh",
       "repo": "https://github.com/debpalash/VoiceStudio",
-      "star": 127584
+      "star": 128593
+    },
+    {
+      "id": "4rrycym7kgt7",
+      "title": "Immich 高性能自托管照片 / 视频管理，替代手机相册云端",
+      "author": "匿名",
+      "thumb": "/uploads/1795659581065-c856gq.png",
+      "image": "/uploads/1795659581065-c856gq.png",
+      "link": "https://immich.app",
+      "repo": "https://github.com/immich-app/immich",
+      "star": 121574
     },
     {
       "id": "jqb3fgdh3vhr",
@@ -60,7 +60,7 @@
       "image": "/uploads/1795659581209-5qnvet.png",
       "link": "https://supabase.com",
       "repo": "https://github.com/supabase/supabase",
-      "star": 115962
+      "star": 116016
     },
     {
       "id": "3rgq3eukenm8",
@@ -70,7 +70,7 @@
       "image": "/uploads/1795658745906-vu2mk6.png",
       "link": "https://github.com/openai/whisper",
       "repo": "https://github.com/openai/whisper",
-      "star": 114711
+      "star": 114857
     },
     {
       "id": "dqs4rfbu7ffn",
@@ -80,7 +80,7 @@
       "image": "/uploads/1795659579577-3xx9w0.png",
       "link": "https://open-design.ai",
       "repo": "https://github.com/nexu-io/open-design",
-      "star": 112207
+      "star": 112383
     },
     {
       "id": "sttjkjgb7qtp",
@@ -90,7 +90,7 @@
       "image": "/uploads/1795659580254-ipyrb7.png",
       "link": "https://archify.si",
       "repo": "https://github.com/tt-a1i/archify",
-      "star": 110065
+      "star": 111095
     },
     {
       "id": "mwdgch3o3cpn",
@@ -100,7 +100,7 @@
       "image": "/uploads/1794482161030-cxic8e.jpg",
       "link": "https://mole.fit/?atp=Z8rgAb",
       "repo": "https://github.com/tw93/Mole",
-      "star": 78118
+      "star": 78240
     },
     {
       "id": "ymkr87jqedkk",
@@ -110,7 +110,37 @@
       "image": "/uploads/1795280043908-d85f8c.png",
       "link": "https://leetcode-solution.cn",
       "repo": "https://github.com/azl397985856/leetcode",
-      "star": 55696
+      "star": 55695
+    },
+    {
+      "id": "xsuftrcx87pp",
+      "title": "Sub2API",
+      "author": "Wei-Shaw",
+      "thumb": "/uploads/1796796152693-csn95q.svg",
+      "image": "/uploads/1796796152693-csn95q.svg",
+      "link": "https://github.com/Wei-Shaw/sub2api",
+      "repo": "wei-shaw/sub2api",
+      "star": 47474
+    },
+    {
+      "id": "w4jdnjdepbdx",
+      "title": "Prompt as Code | GPT-Image2 工业级提示词引擎与模板库，500+ 个案例逆向工程，20+ 套工业级模板",
+      "author": "苍何（freestylefly）",
+      "thumb": "/uploads/1796646532754-k06ksl.png",
+      "image": "/uploads/1796646532754-k06ksl.png",
+      "link": "https://gpt-image2.canghe.ai",
+      "repo": "freestylefly/awesome-gpt-image-2",
+      "star": 36682
+    },
+    {
+      "id": "cb4rzbzd3ysr",
+      "title": "DBX 支持 100+ 数据库的轻量跨平台客户端",
+      "author": "t8y2",
+      "thumb": "/uploads/1796610752535-f0nmq4.png",
+      "image": "/uploads/1796610752526-qkbqdf.png",
+      "link": "https://dbxio.com",
+      "repo": "t8y2/dbx",
+      "star": 33279
     },
     {
       "id": "xgc78qyr7nse",
@@ -120,7 +150,7 @@
       "image": "/uploads/1795659578893-0hblv3.png",
       "link": "https://univer.ai",
       "repo": "https://github.com/dream-num/univer",
-      "star": 32645
+      "star": 32662
     },
     {
       "id": "wzbkwu7nqdem",
@@ -130,7 +160,7 @@
       "image": "/uploads/1795659579945-ivno37.png",
       "link": "https://onlook.com",
       "repo": "https://github.com/onlook-dev/onlook",
-      "star": 28315
+      "star": 28340
     },
     {
       "id": "8j3eexvzmuh4",
@@ -140,7 +170,7 @@
       "image": "/uploads/1795659580424-pe90hd.jpg",
       "link": "https://zhouxiaoka.github.io/autoclip_intro/",
       "repo": "https://github.com/zhouxiaoka/autoclip",
-      "star": 24149
+      "star": 24279
     },
     {
       "id": "mw90fdlnaz83",
@@ -150,7 +180,57 @@
       "image": "/uploads/1794213394245-sofi9x.jpg",
       "link": "https://zhaoolee.com/ChineseBQB/",
       "repo": "https://github.com/zhaoolee/ChineseBQB",
-      "star": 16684
+      "star": 16689
+    },
+    {
+      "id": "tzegbadm84yf",
+      "title": "Douzy 免费开源的抖音批量下载工具",
+      "author": "jiji262",
+      "thumb": "/uploads/1796610835062-fstdct.webp",
+      "image": "/uploads/1796610835061-ow7any.webp",
+      "link": "https://godouzy.com",
+      "repo": "jiji262/douyin-downloader",
+      "star": 12868
+    },
+    {
+      "id": "pmcme7gchwjd",
+      "title": "陪读蛙 Read Frog 浏览器里的沉浸式翻译",
+      "author": "mengxi-ream",
+      "thumb": "/uploads/1797236935752-lnlcye.png",
+      "image": "/uploads/1797236935752-lnlcye.png",
+      "link": "https://www.readfrog.app/",
+      "repo": "mengxi-ream/read-frog",
+      "star": 10719
+    },
+    {
+      "id": "kt4aryvhewws",
+      "title": "PDFCraft 纯浏览器运行的 PDF 工具箱，90+ 工具",
+      "author": "PDFCraftTool",
+      "thumb": "/uploads/1796610803630-emqy2x.png",
+      "image": "/uploads/1796610803627-2mq0td.png",
+      "link": "https://pdfcraft.devtoolcafe.com",
+      "repo": "pdfcrafttool/pdfcraft",
+      "star": 9997
+    },
+    {
+      "id": "qefphcwvr4tr",
+      "title": "Awesome MCP ZH 中文 MCP 资源与指南精选",
+      "author": "云中江树",
+      "thumb": "/uploads/1797219493836-hlac58.jpg",
+      "image": "/uploads/1797219493836-hlac58.jpg",
+      "link": "https://github.com/yzfly/Awesome-MCP-ZH",
+      "repo": "yzfly/awesome-mcp-zh",
+      "star": 7917
+    },
+    {
+      "id": "vjchmv7nuubr",
+      "title": "CodexHost Codex 风格的桌面工作台：把本机已登录的 Codex、Claude Code、Antigravity、Grok 等 20+ 编码代理接进…",
+      "author": "BytePioneer-AI",
+      "thumb": "/uploads/1797217855664-vszuc7.jpg",
+      "image": "/uploads/1797217855663-nv2elu.jpg",
+      "link": "https://github.com/BytePioneer-AI/codex-host",
+      "repo": "bytepioneer-ai/codex-host",
+      "star": 4126
     },
     {
       "id": "mvyocs92eare",
@@ -160,7 +240,7 @@
       "image": "/uploads/1793588619763-oxuh12.jpg",
       "link": "",
       "repo": "https://github.com/metasequoiaime/msime-windows",
-      "star": 3763
+      "star": 3769
     },
     {
       "id": "djjuuc4ezmze",
@@ -170,7 +250,47 @@
       "image": "/uploads/1795752844805-7xagp8.png",
       "link": "https://passer-by.com/relationship/",
       "repo": "https://github.com/mumuy/relationship",
-      "star": 3744
+      "star": 3745
+    },
+    {
+      "id": "srgu7ghcq7rt",
+      "title": "TubeHaus 可自托管的 YouTube 客户端",
+      "author": "biolend83",
+      "thumb": "/uploads/1796736988829-ia2yf1.jpg",
+      "image": "/uploads/1796736988829-ia2yf1.jpg",
+      "link": "https://github.com/biolend83/tubehaus",
+      "repo": "biolend83/tubehaus",
+      "star": 3136
+    },
+    {
+      "id": "zkacznqymy7e",
+      "title": "NyaTerm 一体化远程终端工作区",
+      "author": "nyakang",
+      "thumb": "/uploads/1796610817641-mjmwh4.png",
+      "image": "/uploads/1796610817638-39zl8d.png",
+      "link": "https://nyaterm.app",
+      "repo": "nyakang/nyaterm",
+      "star": 2934
+    },
+    {
+      "id": "tcstdhez8vym",
+      "title": "Stream Tube 原生 YouTube 客户端",
+      "author": "Avaneesh-Inamdar",
+      "thumb": "/uploads/1796736986769-tg2fau.png",
+      "image": "/uploads/1796736986769-tg2fau.png",
+      "link": "https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop",
+      "repo": "avaneesh-inamdar/stream-tube-desktop",
+      "star": 2896
+    },
+    {
+      "id": "cv4kwjd4ydcy",
+      "title": "OpenUU 开源跨平台远程控制",
+      "author": "onekb",
+      "thumb": "/uploads/1796736989543-m108os.png",
+      "image": "/uploads/1796736989543-m108os.png",
+      "link": "https://github.com/onekb/OpenUU",
+      "repo": "onekb/openuu",
+      "star": 2845
     },
     {
       "id": "mvw1cpkj63ud",
@@ -180,7 +300,7 @@
       "image": "/uploads/1793429052779-oncx09.jpg",
       "link": "https://fc.awaw.cc/#download",
       "repo": "https://github.com/pdone/FreeControl",
-      "star": 2657
+      "star": 2660
     },
     {
       "id": "8zrytfg3dfrq",
@@ -190,7 +310,47 @@
       "image": "/uploads/1794728933180-ek8kwf.jpg",
       "link": "https://github.com/sqlpxc/airhand",
       "repo": "https://github.com/sqlpxc/airhand",
-      "star": 2557
+      "star": 2574
+    },
+    {
+      "id": "ztxswa3qfwuc",
+      "title": "Zedis Rust + GPUI 打造的原生 Redis 图形客户端",
+      "author": "vicanso",
+      "thumb": "/uploads/1796610804799-yzs70w.png",
+      "image": "/uploads/1796610804798-zr2390.png",
+      "link": "https://zedis.net/",
+      "repo": "vicanso/zedis",
+      "star": 2279
+    },
+    {
+      "id": "buaamfe3c8t3",
+      "title": "彩读 会给内容上色的本地 TXT 小说阅读器",
+      "author": "ssnangua",
+      "thumb": "/uploads/1796610814410-1mxmma.jpg",
+      "image": "/uploads/1796610814406-cl5dgq.jpg",
+      "link": "https://github.com/ssnangua/ColorTxt/releases",
+      "repo": "ssnangua/colortxt",
+      "star": 2086
+    },
+    {
+      "id": "ksdjq4hhhujc",
+      "title": "yft-design 开源在线设计工具，海报、电商图、长图、公众号封面在线制作",
+      "author": "wxD65fO0pb9k",
+      "thumb": "/uploads/1797305794281-wk1y5e.png",
+      "image": "/uploads/1797305794281-wk1y5e.png",
+      "link": "https://yft.design",
+      "repo": "dromara/yft-design",
+      "star": 1689
+    },
+    {
+      "id": "ugw3jjjnmke4",
+      "title": "屏译 无需 root 的安卓实时屏幕翻译",
+      "author": "ciddwd",
+      "thumb": "/uploads/1796610811704-2yrkcr.png",
+      "image": "/uploads/1796610811699-gtpunc.png",
+      "link": "https://github.com/ciddwd/overlay-translator/releases",
+      "repo": "ciddwd/overlay-translator",
+      "star": 1563
     },
     {
       "id": "mvykjd2mg85f",
@@ -200,7 +360,37 @@
       "image": "/uploads/1793582208224-j7at6y.jpg",
       "link": "https://vibeoffice.work",
       "repo": "https://github.com/tcchen2026/VibeOffice",
-      "star": 1505
+      "star": 1515
+    },
+    {
+      "id": "fyjvxjamwdqe",
+      "title": "短视频文案提取器 douyin-mcp-server 无水印视频下载 + AI 提取口播文案",
+      "author": "云中江树",
+      "thumb": "/uploads/1797219489827-usco8d.png",
+      "image": "/uploads/1797219489827-usco8d.png",
+      "link": "https://github.com/yzfly/douyin-mcp-server",
+      "repo": "yzfly/douyin-mcp-server",
+      "star": 1288
+    },
+    {
+      "id": "j7qdh74ppjf8",
+      "title": "麦门省钱精算师 麦当劳优惠券组合优化 Skill",
+      "author": "hujjun",
+      "thumb": "/uploads/1796736987347-q8ya7s.png",
+      "image": "/uploads/1796736987347-q8ya7s.png",
+      "link": "https://github.com/hujjun/mcd-saver-strategist",
+      "repo": "hujjun/mcd-saver-strategist",
+      "star": 1127
+    },
+    {
+      "id": "fyevybbtkhu3",
+      "title": "Ophel AI对话工作台 实时大纲+对话管理+提示词，畅聊34AI",
+      "author": "urzeye",
+      "thumb": "/uploads/1796736462105-rtihpn.jpg",
+      "image": "/uploads/1796736462102-i0vjmf.jpg",
+      "link": "https://chromewebstore.google.com/detail/ophel-atlas-ai-chat-organ/lpcohdfbomkgepfladogodgeoppclakd",
+      "repo": "urzeye/ophel",
+      "star": 1111
     },
     {
       "id": "hgrmb47heham",
@@ -210,7 +400,67 @@
       "image": "/uploads/1795348463995-bs3v2m.jpg",
       "link": "",
       "repo": "https://github.com/hehehai/VoxtMini",
-      "star": 955
+      "star": 957
+    },
+    {
+      "id": "wsy4fqnskaeh",
+      "title": "Open Apex Drama 跨平台红果短剧第三方客户端",
+      "author": "Sxuan-Coder",
+      "thumb": "/uploads/1796736981544-oa8zyk.jpg",
+      "image": "/uploads/1796736981544-oa8zyk.jpg",
+      "link": "https://github.com/Sxuan-Coder/open-apex-drama",
+      "repo": "sxuan-coder/open-apex-drama",
+      "star": 806
+    },
+    {
+      "id": "ehnhpjqf7wv7",
+      "title": "NinebotDash 九号电动车仪表跨平台投屏",
+      "author": "zyfzsi",
+      "thumb": "/uploads/1796736981193-ey8aza.jpg",
+      "image": "/uploads/1796736981193-ey8aza.jpg",
+      "link": "https://github.com/zyfzsi/NinebotDash",
+      "repo": "zyfzsi/ninebotdash",
+      "star": 783
+    },
+    {
+      "id": "yxytyyjn8877",
+      "title": "修狗TV Windows 桌面影视聚合播放器",
+      "author": "qfw66",
+      "thumb": "/uploads/1796736979729-9m31to.png",
+      "image": "/uploads/1796736979729-9m31to.png",
+      "link": "https://github.com/qfw66/xiugou-tv",
+      "repo": "qfw66/xiugou-tv",
+      "star": 651
+    },
+    {
+      "id": "prm4efrkq7nh",
+      "title": "iphone-control 让 AI 操作你的真 iPhone",
+      "author": "wxvhRV9W84w8",
+      "thumb": "/uploads/1797226786849-xawmhe.jpg",
+      "image": "/uploads/1797226786848-jw51yq.jpg",
+      "link": "https://github.com/Derrors/iphone-control",
+      "repo": "derrors/iphone-control",
+      "star": 606
+    },
+    {
+      "id": "8u4jdkz4q4wq",
+      "title": "Awesome AGI Agents AGI Agents 资源精选站",
+      "author": "云中江树",
+      "thumb": "/uploads/1797219493934-9nngzg.png",
+      "image": "/uploads/1797219493934-9nngzg.png",
+      "link": "https://github.com/yzfly/Awesome-AGI-Agents",
+      "repo": "yzfly/awesome-agi-agents",
+      "star": 579
+    },
+    {
+      "id": "b7pqunxnwc7u",
+      "title": "iOS Backup 自托管 iPhone/iPad 备份",
+      "author": "razeencheng",
+      "thumb": "/uploads/1796736993879-k4mw5n.png",
+      "image": "/uploads/1796736993879-k4mw5n.png",
+      "link": "https://github.com/razeencheng/iosbackup",
+      "repo": "razeencheng/iosbackup",
+      "star": 552
     },
     {
       "id": "mwbtzcjm5uuq",
@@ -220,7 +470,57 @@
       "image": "/uploads/1794384130866-ha5jza.jpg",
       "link": "https://github.com/wangmiaozero/pi-harness/releases",
       "repo": "https://github.com/wangmiaozero/pi-harness",
-      "star": 380
+      "star": 382
+    },
+    {
+      "id": "zweeadnmg4fx",
+      "title": "ScreenBench · 给 AI 编码助手一套照着做的设计系统 让 AI 写界面时不再「第一屏还行、到第三屏就散架」：29 套多屏设计系统（每套 4~14 屏完整代码 + tokens.css +",
+      "author": "xintu1314",
+      "thumb": "/uploads/1797170871852-6rwnmw.png",
+      "image": "/uploads/1797170871852-6rwnmw.png",
+      "link": "https://github.com/xintu1314/screenbench",
+      "repo": "xintu1314/screenbench",
+      "star": 377
+    },
+    {
+      "id": "t3vh43sxwes3",
+      "title": "Oil Slide 给 AI Agent 用的演示文稿 Skill",
+      "author": "oil-oil",
+      "thumb": "/uploads/1796736982064-6e1l2n.webp",
+      "image": "/uploads/1796736982064-6e1l2n.webp",
+      "link": "https://github.com/oil-oil/oil-slide",
+      "repo": "oil-oil/oil-slide",
+      "star": 335
+    },
+    {
+      "id": "7e7pfh4cttqz",
+      "title": "kite-desktop 一个基于 Wails v3 打造、面向桌面端的 K8S 多集群管理工具，支持Mac与Windows系统",
+      "author": "eryajf",
+      "thumb": "/uploads/1796739271205-sqjmsi.png",
+      "image": "/uploads/1796739271205-sqjmsi.png",
+      "link": "https://kite-desktop.eryajf.net/",
+      "repo": "eryajf/kite-desktop",
+      "star": 335
+    },
+    {
+      "id": "v74bfbfkck44",
+      "title": "RA2 VM 在浏览器里运行红警2与尤里的复仇",
+      "author": "ra2-games",
+      "thumb": "/uploads/1796650267090-f69103.jpg",
+      "image": "/uploads/1796650267085-6japka.jpg",
+      "link": "https://ra2.games",
+      "repo": "ra2-games/ra2",
+      "star": 325
+    },
+    {
+      "id": "cu43kxvg4eap",
+      "title": "FeedCraft 一站式 RSS 源处理中间件",
+      "author": "Colin-XKL",
+      "thumb": "/uploads/1796610808227-biir0k.png",
+      "image": "/uploads/1796610808227-djmc9g.png",
+      "link": "https://github.com/Colin-XKL/FeedCraft",
+      "repo": "colin-xkl/feedcraft",
+      "star": 316
     },
     {
       "id": "4uzet4aqrpft",
@@ -230,7 +530,27 @@
       "image": "/uploads/1795348520402-nuxfh8.jpg",
       "link": "",
       "repo": "https://github.com/hehehai/AudioSmith",
-      "star": 274
+      "star": 278
+    },
+    {
+      "id": "pn7fgpg4erk4",
+      "title": "yuyue 语阅 读书、听书的本地阅读器",
+      "author": "nowtin",
+      "thumb": "/uploads/1796734927834-8scrmq.jpg",
+      "image": "/uploads/1796734927831-864nvc.jpg",
+      "link": "https://yuyue-read.airhost.site/",
+      "repo": "inokoru/yuyue",
+      "star": 273
+    },
+    {
+      "id": "q3geujn4cuj3",
+      "title": "Lokii 专为 Mac 打造的亚毫秒级原生文件即时搜索工具",
+      "author": "huangy7",
+      "thumb": "/uploads/1796741690998-3uwaz9.jpg",
+      "image": "/uploads/1796741690998-3uwaz9.jpg",
+      "link": "https://lokii.huangy.top/",
+      "repo": "huangy7/lokii",
+      "star": 244
     },
     {
       "id": "qu3dxyvzez3j",
@@ -243,6 +563,26 @@
       "star": 238
     },
     {
+      "id": "bfnvbnvnzfhq",
+      "title": "Awesome Context Engineering 上下文工程资源、论文与工具精选",
+      "author": "云中江树",
+      "thumb": "/uploads/1797219494369-je8jrr.png",
+      "image": "/uploads/1797219494369-je8jrr.png",
+      "link": "https://github.com/yzfly/awesome-context-engineering",
+      "repo": "yzfly/awesome-context-engineering",
+      "star": 238
+    },
+    {
+      "id": "4pjgb8dn7qca",
+      "title": "GGEMU 在线玩经典复古游戏，无需下载，无需注册",
+      "author": "ezshine",
+      "thumb": "/uploads/1794513012062-f58nik.jpg",
+      "image": "/uploads/1794513012061-cje8d3.jpg",
+      "link": "https://ggemu.com",
+      "repo": "https://github.com/GGEMU-FAMILY/ggemu-shipfast",
+      "star": 247
+    },
+    {
       "id": "ucqqgzrtm8dk",
       "title": "构图AI 用AI一句话生成架构图、时序图、思维导图",
       "author": "wxbT2A2B7L4g",
@@ -250,7 +590,37 @@
       "image": "/uploads/1795097071778-hxq70e.jpg",
       "link": "https://draw.lzkz.top/draw",
       "repo": "https://github.com/co-pine/ai-excalidraw",
-      "star": 230
+      "star": 231
+    },
+    {
+      "id": "jwuzcqeymdyf",
+      "title": "Awesome Design HTML 115 个品牌主题 HTML 设计参考",
+      "author": "云中江树",
+      "thumb": "/uploads/1797219493272-rggelw.png",
+      "image": "/uploads/1797219493272-rggelw.png",
+      "link": "https://github.com/yzfly/awesome-design-html",
+      "repo": "yzfly/awesome-design-html",
+      "star": 215
+    },
+    {
+      "id": "mw667qr9e87d",
+      "title": "knovum 本地优先的 AI",
+      "author": "madebyzan",
+      "thumb": "/uploads/1794631413970-8u50dj.jpg",
+      "image": "/uploads/1794631413969-zlej9y.jpg",
+      "link": "https://github.com/madebyzan/knovum/releases/tag/v0.3.6",
+      "repo": "https://github.com/madebyzan/knovum",
+      "star": 219
+    },
+    {
+      "id": "4bc8dfcs8va7",
+      "title": "LightRead 轻阅 开源电子书与论文阅读器，支持 EPUB / MOBI",
+      "author": "云中江树",
+      "thumb": "/uploads/1797168112633-41yedt.png",
+      "image": "/uploads/1797168112633-41yedt.png",
+      "link": "https://github.com/yzfly/LightRead/releases/latest",
+      "repo": "yzfly/lightread",
+      "star": 211
     },
     {
       "id": "rpa38kntpmxz",
@@ -260,7 +630,17 @@
       "image": "/uploads/1794817956284-em8u2n.jpg",
       "link": "https://gosniffy.com/download/",
       "repo": "https://github.com/mintfog/sniffy",
-      "star": 201
+      "star": 206
+    },
+    {
+      "id": "czehpetntxyy",
+      "title": "Trace 自动记录时间花在哪个应用、窗口、文件与网页，数据只存本机",
+      "author": "WENBO",
+      "thumb": "/uploads/1796309913919-dma8sh.png",
+      "image": "/uploads/1796309913919-dma8sh.png",
+      "link": "https://github.com/lxyeternal/Trace",
+      "repo": "lxyeternal/trace",
+      "star": 188
     },
     {
       "id": "sjmgfrbyrcqa",
@@ -273,6 +653,26 @@
       "star": 167
     },
     {
+      "id": "bpaqk7fqrbsa",
+      "title": "ZenOps 用自然语言查询运维资源的工具",
+      "author": "eryajf",
+      "thumb": "/uploads/1796610806250-z0b6am.webp",
+      "image": "/uploads/1796610806246-xrd7xr.webp",
+      "link": "https://wiki.eryajf.net/pages/a908c5/",
+      "repo": "opsre/zenops",
+      "star": 165
+    },
+    {
+      "id": "wefkrk3x8vrc",
+      "title": "萤核智能文件夹 100%本地运行的AI智能文件管理与图文音视频语义搜索软件",
+      "author": "wxephNHfdRmM",
+      "thumb": "/uploads/1797167624434-s5b32b.png",
+      "image": "/uploads/1797167624434-s5b32b.png",
+      "link": "https://aifolder.iocn.cn/zh-CN/",
+      "repo": "leonard-li777/firefly-ai-folder-desktop",
+      "star": 164
+    },
+    {
       "id": "wbzzs3fvghtb",
       "title": "Zpad 原生跨平台文本编辑器，Golang 手搓，无 WebView 更轻快",
       "author": "xiaoz",
@@ -280,17 +680,17 @@
       "image": "/uploads/1795438999128-e5u4j7.jpg",
       "link": "",
       "repo": "https://github.com/helloxz/zpad",
-      "star": 161
+      "star": 162
     },
     {
-      "id": "mw667qr9e87d",
-      "title": "knovum 本地优先的 AI",
-      "author": "madebyzan",
-      "thumb": "/uploads/1794631413970-8u50dj.jpg",
-      "image": "/uploads/1794631413969-zlej9y.jpg",
-      "link": "https://github.com/madebyzan/knovum/releases/tag/v0.3.6",
-      "repo": "https://github.com/madebyzan/knovum",
-      "star": 211
+      "id": "naa3zzjvxewj",
+      "title": "Claude Code 终极平替指南 低成本用上 Claude Code 的完整教程",
+      "author": "云中江树",
+      "thumb": "/uploads/1797219495792-m3gawu.png",
+      "image": "/uploads/1797219495792-m3gawu.png",
+      "link": "https://github.com/yzfly/claude-code-deepseek-quickstart",
+      "repo": "yzfly/claude-code-deepseek-quickstart",
+      "star": 143
     },
     {
       "id": "upsw7arh8nez",
@@ -303,6 +703,16 @@
       "star": 135
     },
     {
+      "id": "qjcxrt4fdj3v",
+      "title": "涟漪鱼缸 纯前端 WebGL 水族箱，boids 鱼群与实时水面涟漪，代码开源",
+      "author": "SeanWong17",
+      "thumb": "/uploads/1796608393488-n9lscc.png",
+      "image": "/uploads/1796608393488-n9lscc.png",
+      "link": "https://seanwong17.github.io/RippleAquarium/",
+      "repo": "seanwong17/rippleaquarium",
+      "star": 129
+    },
+    {
       "id": "8nhqgeaqduhy",
       "title": "方块羊城 广州城市观光模拟器 无需出门",
       "author": "ns2250225",
@@ -311,6 +721,26 @@
       "link": "https://522e7c37.pinme.dev/",
       "repo": "https://github.com/ns2250225/guangzhou",
       "star": 123
+    },
+    {
+      "id": "tmkkds3aepm8",
+      "title": "MCP Python Interpreter 让大模型跑 Python、读写文件的 MCP 服务",
+      "author": "云中江树",
+      "thumb": "/uploads/1797219490511-1ojrih.png",
+      "image": "/uploads/1797219490511-1ojrih.png",
+      "link": "https://github.com/yzfly/mcp-python-interpreter",
+      "repo": "yzfly/mcp-python-interpreter",
+      "star": 104
+    },
+    {
+      "id": "jcgpwcffnqa4",
+      "title": "Cove 轻量纯 Go 原生多 Agent 工作台，手机随时远程操控",
+      "author": "murongg",
+      "thumb": "/uploads/1796978018395-yezckt.png",
+      "image": "/uploads/1796978018395-yezckt.png",
+      "link": "https://testflight.apple.com/join/egc2MqMT",
+      "repo": "murongg/cove",
+      "star": 97
     },
     {
       "id": "mw8v4o7k9649",
@@ -323,6 +753,26 @@
       "star": 95
     },
     {
+      "id": "ygp4arsb4qzm",
+      "title": "Excel MCP Server 用自然语言读写分析 Excel 的 MCP 服务",
+      "author": "云中江树",
+      "thumb": "/uploads/1797219490603-bny7eh.png",
+      "image": "/uploads/1797219490603-bny7eh.png",
+      "link": "https://github.com/yzfly/mcp-excel-server",
+      "repo": "yzfly/mcp-excel-server",
+      "star": 95
+    },
+    {
+      "id": "j3kbuxdremsj",
+      "title": "Awesome OKF 开放知识格式中文资料与工具链",
+      "author": "云中江树",
+      "thumb": "/uploads/1797219494607-87z6e4.png",
+      "image": "/uploads/1797219494607-87z6e4.png",
+      "link": "https://github.com/yzfly/awesome-okf",
+      "repo": "yzfly/awesome-okf",
+      "star": 94
+    },
+    {
       "id": "kpfwscnkeuum",
       "title": "朵拉音乐 你的专属音乐空间",
       "author": "dora",
@@ -331,6 +781,26 @@
       "link": "https://pgyer.com/doramusic",
       "repo": "https://github.com/dora4/DoraMusic",
       "star": 89
+    },
+    {
+      "id": "3wagsk73ar3t",
+      "title": "Pinnace Host 开源的 Mac 远程桌面服务端，端到端加密、协议开源可审计",
+      "author": "时光",
+      "thumb": "/uploads/1796312663966-0mfer4.jpg",
+      "image": "/uploads/1796312663964-4r4qta.jpg",
+      "link": "https://github.com/hiouttime/PinnaceHost",
+      "repo": "hiouttime/pinnacehost",
+      "star": 85
+    },
+    {
+      "id": "t3s3adem33gr",
+      "title": "Awesome Skills ZH 中文 Claude/Agent Skills 资源精选",
+      "author": "云中江树",
+      "thumb": "/uploads/1797219494272-5r05c5.jpg",
+      "image": "/uploads/1797219494272-5r05c5.jpg",
+      "link": "https://github.com/yzfly/awesome-skills-zh",
+      "repo": "yzfly/awesome-skills-zh",
+      "star": 76
     },
     {
       "id": "bu7qsnwsmg8c",
@@ -343,16 +813,6 @@
       "star": 75
     },
     {
-      "id": "4pjgb8dn7qca",
-      "title": "GGEMU 在线玩经典复古游戏，无需下载，无需注册",
-      "author": "ezshine",
-      "thumb": "/uploads/1794513012062-f58nik.jpg",
-      "image": "/uploads/1794513012061-cje8d3.jpg",
-      "link": "https://ggemu.com",
-      "repo": "https://github.com/GGEMU-FAMILY/ggemu-shipfast",
-      "star": 231
-    },
-    {
       "id": "undhhpvjxygj",
       "title": "FolderLock windodws系统的文件夹加锁工具",
       "author": "ns2250225",
@@ -363,6 +823,16 @@
       "star": 70
     },
     {
+      "id": "tcudardsqwp7",
+      "title": "ContextX 文档变项目的上下文驱动 AI 开发框架",
+      "author": "云中江树",
+      "thumb": "/uploads/1797219491680-zzx0o3.jpg",
+      "image": "/uploads/1797219491680-zzx0o3.jpg",
+      "link": "https://github.com/yzfly/ContextX",
+      "repo": "yzfly/contextx",
+      "star": 66
+    },
+    {
       "id": "nyveqwy4mr3v",
       "title": "TodoList 让待办回归纯粹。",
       "author": "TangIsLearning",
@@ -370,7 +840,47 @@
       "image": "/uploads/1794488844417-td39mv.jpg",
       "link": "",
       "repo": "https://github.com/TangIsLearning/TodoList",
+      "star": 63
+    },
+    {
+      "id": "7w8gyesge3js",
+      "title": "Mind-Cloning Engineering 用 LLM Agent Skills 做心智克隆",
+      "author": "云中江树",
+      "thumb": "/uploads/1797219492549-84joay.png",
+      "image": "/uploads/1797219492549-84joay.png",
+      "link": "https://github.com/yzfly/Mind-Cloning-Engineering",
+      "repo": "yzfly/mind-cloning-engineering",
       "star": 62
+    },
+    {
+      "id": "3yyex7tjwtwu",
+      "title": "全局软件计时器 Windows 版屏幕使用时间",
+      "author": "Awes0meE",
+      "thumb": "/uploads/1796736984661-nv5pmu.png",
+      "image": "/uploads/1796736984661-nv5pmu.png",
+      "link": "https://github.com/Awes0meE/Global-Software-Timer",
+      "repo": "awes0mee/global-software-timer",
+      "star": 60
+    },
+    {
+      "id": "zyqju8damd3m",
+      "title": "V2Pal 免费开源的 v2ex 第三方客户端，主题和小组件都能自己配",
+      "author": "lusfern",
+      "thumb": "/uploads/1797159093638-y1v3nx.png",
+      "image": "/uploads/1797159093638-y1v3nx.png",
+      "link": "https://apps.apple.com/app/id6843578318",
+      "repo": "lusfern/v2pal",
+      "star": 54
+    },
+    {
+      "id": "va3kbpwwtd3z",
+      "title": "Awesome Music Prompts AI 音乐生成提示词合集",
+      "author": "云中江树",
+      "thumb": "/uploads/1797219494721-8ljgmq.png",
+      "image": "/uploads/1797219494721-8ljgmq.png",
+      "link": "https://github.com/yzfly/awesome-music-prompts",
+      "repo": "yzfly/awesome-music-prompts",
+      "star": 53
     },
     {
       "id": "jacgrbb7argb",

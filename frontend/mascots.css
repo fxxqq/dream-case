@@ -257,3 +257,55 @@
 /* 点它：所有形象通用的一次扭腰（叠在各自的专属反应上面） */
 .site-bot.bot-hi .bot-svg { animation: botWiggle .55s ease; }
 @keyframes botWiggle { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-9deg); } 60% { transform: rotate(7deg); } }
+
+/* 圣诞松树灯光（2026-12-16）：3.2s 柔和呼吸，不做频闪。 */
+.site-bot .xt-light, .sk .xt-light, .claim-art .xt-light {
+  transform-box: fill-box; transform-origin: center;
+  animation: xmasLight 3.2s ease-in-out infinite;
+}
+@keyframes xmasLight { 0%, 100% { opacity: .48; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .site-bot .xt-light, .sk .xt-light, .claim-art .xt-light { animation: none; opacity: .8; }
+}
+
+/* 元旦·烟花 + 新春·醒狮（2026-12-16）：两枚节日期限形象，私有前缀 fw- / cn-。
+   烟花：礼花筒轻摇、星火一明一灭；醒狮：狮头轻晃、耳朵扇动、绒球跟着摆。点一下各有一次专属反应。 */
+.site-bot .fw-rock {
+  transform-box: fill-box; transform-origin: 50% 100%;
+  animation: fwRock 5.6s ease-in-out infinite;
+}
+@keyframes fwRock { 0%, 100% { transform: rotate(0); } 35% { transform: rotate(-2.4deg); } 70% { transform: rotate(2deg); } }
+.site-bot .fw-burst {
+  transform-box: view-box; transform-origin: 60px 44px;
+  animation: fwBreathe 3.8s ease-in-out infinite;
+}
+@keyframes fwBreathe { 0%, 100% { transform: scale(.97); } 50% { transform: scale(1.04); } }
+.site-bot .fw-spark {
+  transform-box: fill-box; transform-origin: center;
+  animation: fwTwinkle 2.6s ease-in-out infinite;
+}
+@keyframes fwTwinkle { 0%, 100% { opacity: .35; transform: scale(.6); } 50% { opacity: 1; transform: scale(1.12); } }
+.site-bot.bot-hi .fw-burst { animation: fwBurst .95s cubic-bezier(.3, 1.4, .5, 1); }
+@keyframes fwBurst { 0% { transform: scale(.9); } 40% { transform: scale(1.26); } 100% { transform: scale(1); } }
+
+.site-bot .cn-lion {
+  transform-box: fill-box; transform-origin: 50% 100%;
+  animation: cnSway 5s ease-in-out infinite;
+}
+@keyframes cnSway { 0%, 100% { transform: rotate(0); } 30% { transform: rotate(-2.2deg); } 65% { transform: rotate(2deg); } }
+.site-bot .cn-ear {
+  transform-box: fill-box; transform-origin: 50% 100%;
+  animation: cnEar 3.6s ease-in-out infinite;
+}
+@keyframes cnEar { 0%, 100% { transform: rotate(0); } 30% { transform: rotate(-8deg); } 65% { transform: rotate(6deg); } }
+.site-bot .cn-pom {
+  transform-box: fill-box; transform-origin: 50% 0%;
+  animation: cnPom 3.2s ease-in-out infinite;
+}
+@keyframes cnPom { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(7deg); } }
+.site-bot.bot-hi .cn-lion { animation: cnNod .9s ease-out; }
+@keyframes cnNod { 0% { transform: rotate(0) translateY(0); } 30% { transform: rotate(-5deg) translateY(-5px); } 60% { transform: rotate(4deg) translateY(-1px); } 100% { transform: rotate(0) translateY(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .site-bot .fw-rock, .site-bot .fw-burst, .site-bot .fw-spark,
+  .site-bot .cn-lion, .site-bot .cn-ear, .site-bot .cn-pom { animation: none; }
+}

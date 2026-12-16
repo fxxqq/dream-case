@@ -788,10 +788,55 @@ function searchFbContent(q) {
   return `【搜不准】搜索词：${q}\n\n想找的作品 / 不准的地方：`;
 }
 
+// 2026-12-15 站长：搜索结果列表「最后一行」的醒目反馈入口。之前这颗只藏在标题旁 / 零命中空态 /
+// 找找动作行里，有结果时列表末尾光秃秃，用户根本看不到——「做到别的地方就不明显，别人不一定会反馈」。
+// 复用 searchFbBtn 的 data-fb 全局委托和预填词，只把外观换成描边按钮，比标题旁的虚线链显眼。
+// extraCls 留给下拉的 sg-r-fb（互斥识别用），首页列表那颗不传。
+function searchTailFb(q, extraCls) {
+  const b = searchFbBtn(q, 'search-tail-fb' + (extraCls ? ' ' + extraCls : ''), '搜索结果不准？反馈');
+  b.classList.remove('list-dym');
+  b.classList.add('btn-ghost');
+  b.style.padding = '7px 16px';
+  b.style.fontSize = '12.5px';
+  return b;
+}
+
+// 2026-12-15 站长：首页搜索结果正文之后收一行醒目的「搜索结果不准？反馈」。
+// 原来这颗只在列表标题旁（虚线链，很小）+ 零命中空态里——有结果时列表末尾什么都没有，
+// 用户反馈「做到别的地方就不明显，别人不一定会反馈」。放 #gallery 之后而不是里面：
+// gallery 里有广告格 / 自荐卡 / 工具卡，还会分批 dm-deferred，塞进去会被 galleryCells
+// 计数、被 stageReveal 藏起来；搁外面就是列表末尾干净的一行。
+function syncGalleryTailFb() {
+  const gallery = $('gallery');
+  if (!gallery) return;
+  let fb = $('galleryTailFb');
+  if (!fb) {
+    fb = searchTailFb('');
+    fb.id = 'galleryTailFb';
+    gallery.insertAdjacentElement('afterend', fb);
+  }
+  const hasResults = !!state.q && galleryCells(gallery).length > 0;
+  // 有结果才露；block + auto margin 居中独占一行。用 display 不用 hidden 属性——
+  // 按钮样式可能盖掉 [hidden]，display:none 才稳。
+  fb.style.display = hasResults ? 'block' : 'none';
+  fb.style.margin = '10px auto 4px';
+  if (hasResults) {
+    fb.dataset.fbContent = searchFbContent(state.q);
+    // 标题旁那颗虚线链跟这颗功能重复：有这颗在就收起它，免得同屏两颗像 bug。
+    const head = $('listSearchFeedback');
+    if (head) head.hidden = true;
+  }
+}
+
 // 列表标题旁的「清空搜索」只在有搜索词时露出；标题在 loadWorks 里改写，那里也各调一次
 function syncSearchClearBtn() {
   const btn = $('listClearSearch');
   if (btn) btn.hidden = !state.q;
+  // 2026-12-15：非搜索态（清空搜索 / 切回逛逛等只走这里的分支）收起列表末尾那颗反馈按钮，
+  // 别让搜索态留下的按钮残留在「全部作品」列表下面。搜索态的重显由 loadWorks 里的
+  // syncGalleryTailFb() 负责（在本次调用之后执行，不会被这里盖掉）。
+  const tail = $('galleryTailFb');
+  if (tail && !state.q) tail.style.display = 'none';
   // 2026-12-11 站长：搜索结果旁加「结果不准？反馈」轻入口，复用意见反馈弹窗（见 setupFeedback）。
   let fbBtn = $('listSearchFeedback');
   if (btn && !fbBtn) {
@@ -1030,8 +1075,24 @@ function setupSearchSuggest() {
   // 并跟字面零命中那颗 .sg-r-fb 互斥——同一屏两颗同样功能的链看起来像 bug。
   const syncFindFb = () => {
     if (!findFbBtn) return;
-    findFbBtn.hidden = !!(resultsBox && resultsBox.querySelector('.sg-r-fb'));
+    // 2026-12-15：末尾那颗 sg-r-fb 改为「有结果也在」，所以这里不能再靠它判断隐藏——
+    // 末尾常驻后，找找动作行那颗始终冗余，干脆常隐；反馈统一走列表最后一行。
+    findFbBtn.hidden = true;
     findFbBtn.dataset.fbContent = searchFbContent(input.value.trim() || findKey);
+  };
+  // 2026-12-15 站长：下拉结果列表末尾的「搜索结果不准？反馈」，有命中也在、翻页后仍在最后一行。
+  // sg-r-fb 类名沿用（面板 click 委托已认它做「收起下拉」），预填词每次刷新。
+  const syncSgTailFb = (q) => {
+    if (!resultsBlock) return;
+    let fb = resultsBlock.querySelector('.sg-r-fb');
+    if (!fb) {
+      fb = searchTailFb(q, 'sg-r-fb');
+      // 2026-12-15：必须挂在滚动区 #sgResults 外面、紧接其后——里面 max-height:330px
+      // 会把它藏到要滚动才见，等于又「做到别的地方」。挂父块里就是固定可见的列表末尾。
+      if (resultsBox && resultsBox.nextElementSibling) resultsBox.nextElementSibling.before(fb);
+      else resultsBlock.appendChild(fb);
+    }
+    fb.dataset.fbContent = searchFbContent(q || '');
   };
   const askBlock = document.querySelector('.sg-ask');   // AI 块露出时把「说一句话」那行让出来，别重复引导
   let sugTimer = null, sugSeq = 0;
@@ -1293,9 +1354,8 @@ function setupSearchSuggest() {
           em.textContent = findVisible ? '字面没对上，看看下面找找翻到的'
             : '没找到，换个词试试，或让「找找」帮你翻';
           resultsBox.appendChild(em);
-          // 2026-12-12 站长：零命中的下拉最该有一句「搜不准」的出口（多数人就在这看结果），
-          // 词带进预填；点开走全局 data-fb 委托，跟列表标题旁那颗同一套。
-          resultsBox.appendChild(searchFbBtn(q, 'sg-r-fb'));
+          // 2026-12-15：零命中也在末尾留「搜不准」出口（有命中时同样有，见下方 syncSgTailFb）。
+          syncSgTailFb(q);
           paintFind();   // sgSeen 刚清空，按新集合重画，别沿用上一批的去重结果
           return;
         }
@@ -1317,6 +1377,9 @@ function setupSearchSuggest() {
         await requestPage(q, page + 1, true, seq);
         return;
       }
+      // 2026-12-15 站长：有命中结果也在列表最后一行收一颗「搜索结果不准？反馈」
+      //（放在 foot 之后，保证真的是最后一行；翻页由递归层末尾再移一次）。
+      syncSgTailFb(q);
     } catch {
       if (seq !== sugSeq || panel.hidden) return;
       clearSgFoot();
@@ -1331,6 +1394,8 @@ function setupSearchSuggest() {
         retry.textContent = append ? '没加载出来，点这里接着翻' : '网络不太顺，点这里重试';
         foot.appendChild(retry);
       }
+      // 报错态也留反馈出口：这颗本就是给「找不准」的人用的，别因为网络失败就没处说。
+      syncSgTailFb(q);
     } finally {
       if (seq === sugSeq) sgLoading = false;
     }
@@ -3307,7 +3372,7 @@ function setupInstall() {
   // 拉进浏览器缓存，点开时 iframe 直接命中，首屏也不会先出楷体再跳成马体。
   // 桌面才做：移动端没有 hover，不做无谓的 3MB 下载。真正没预取到也不影响，照常加载。
   // 2026-12-11 站长下架落笔成画与整站壁纸：入口已删，预取只认 .paint-open——
-  // 别再挂 .decor-btn，那颗按钮现在只剩「外观主题」，指着它预取 3MB 书法字体纯属浪费。
+  // 别再挂 .decor-btn：那颗圆钮 2026-12-15 起换成头栏搜索图标，指着它预取 3MB 书法字体纯属浪费。
   let paintPrefetched = false;
   const prefetchPaint = () => {
     if (paintPrefetched) return;
@@ -3327,33 +3392,14 @@ function setupInstall() {
   document.addEventListener('focusin', e => {
     if (e.target.closest && e.target.closest('.paint-open')) prefetchPaint();
   });
-  // 装扮菜单（2026-11-28）：落笔成画 + 整站壁纸合成一颗头栏按钮。
-  // 菜单项沿用原来的 .paint-open / #siteWallEntry，开纸和挑壁纸的逻辑都不动。
-  const decorWrap = $('decorWrap'), decorBtn = $('decorBtn'), decorMenu = $('decorMenu');
-  if (decorWrap && decorBtn && decorMenu) {
-    const setDecor = on => {
-      decorMenu.hidden = !on;
-      decorBtn.classList.toggle('is-open', on);
-      decorBtn.setAttribute('aria-expanded', String(on));
-    };
-    decorBtn.onclick = e => { e.stopPropagation(); setDecor(decorMenu.hidden); };
-    document.addEventListener('click', e => {
-      if (!decorMenu.hidden && !decorWrap.contains(e.target)) setDecor(false);
-    });
-    document.addEventListener('keydown', e => {
-      if (e.key === 'Escape' && !decorMenu.hidden) setDecor(false);
-    });
-    decorMenu.querySelectorAll('.decor-item').forEach(el => {
-      el.addEventListener('click', () => setDecor(false));
-    });
-  }
+  // 头栏快捷搜索（2026-12-15 站长定）：原调色板「外观主题」圆钮改挂搜索图标，点了直接开全站快捷搜索弹层
+  // （跟任意页面按 / 同一套，复用 #searchInput）。绑定不能待在 renderAuthBox 的登录分支里，
+  // 否则游客点了没反应；外观主题入口已移到 /settings 账号设置页。
+  const decorBtn = $('decorBtn');
+  if (decorBtn) decorBtn.onclick = () => openQuickSearch();
   // 整站壁纸入口：装扮菜单里第二项；游客点了去登录
   const siteWallEntry = $('siteWallEntry');
   if (siteWallEntry) siteWallEntry.onclick = () => openSiteWallpaperModal();
-  // 外观主题（2026-11-28 从头像菜单挪来）：按钮是静态的，绑定不能待在 renderAuthBox 的登录分支里，
-  // 否则游客点了没反应。主题只存在本机，不需要登录。
-  const themeBtn = $('themeBtn');
-  if (themeBtn) themeBtn.onclick = () => openThemeModal();
   if (paintLayer) {
     const paintFrame = $('paintFrame'), paintWp = $('paintWp'),
       paintUnwall = $('paintUnwall'), paintWall = $('paintWall');

@@ -805,8 +805,9 @@ async function openWork(id, push = true, opts = {}) {
     const entryAt = stats.length;
     const acts = w.actionStats || {};
     stats.push(statSeg('下载', acts.download, '点击下载 / 应用商店入口的次数，不代表安装成功'));
-    stats.push(statSeg('扫码打开', acts.scan, '通过作品短链真实扫码打开的次数'));
-    stats.push(statSeg('查看小程序码', acts.scanIntent, '查看或保存小程序码的次数，是扫码意图，不等于已打开小程序'));
+    // 2026-12-15 站长：详情页不再展示「扫码打开」「查看小程序码」两格——
+    // 前者与「打开网站」入口跳转高度重叠（都是去访问作品），后者只是点开看/存码的意图；
+    // 两类数字挤在一起只会让访客困惑，对 Web 作品尤其别扭。上报不动，作者数据页仍要用。
     stats.push(statSeg('分享带来访问', w.shareVisits, '作者分享这件作品后带来的有效访问次数'));
     // 活跃度：开源件有 pushed_at、或作者更新过，且明显晚于发布日期时才显示。
     const activity = w.lastActivity || '';
@@ -1257,8 +1258,8 @@ async function openWork(id, push = true, opts = {}) {
     }
 
     // 自己的作品：数据区下方显示高亮管理条（编辑 / 下架 / 删除）；别人的作品：登录后可屏蔽，有账号的作者可拉黑
-    // 站长账号看别人的作品：同样出这条（浅琥珀色），但只留「站长编辑」——
-    // 下架 / 删除走后台（那边有二次确认和完整上下文），前台不给一键删别人东西的口子
+    // 站长账号看别人的作品：同样出这条（浅琥珀色），给「编辑这件作品 + 删除」（2026-12-15 站长要求把删除放到卡上）。
+    // 下架仍留后台（可逆、要完整上下文）；删除虽有二次确认，服务端也按 isSiteOwner 再验一次并单独留审计。
     const canManage = !!w.owned;
     const siteEdit = w.adminEdit === true && !canManage;
     const ownerBar = $('ownerBar');
@@ -1266,9 +1267,14 @@ async function openWork(id, push = true, opts = {}) {
     ownerBar.classList.toggle('is-admin', siteEdit);
     const barText = $('ownerBarText');
     if (barText) barText.textContent = siteEdit ? '站长视角' : '这是你的作品';
-    // 站长视角补一行说明：说清「是在改别人的作品、改动立刻生效」，一行字一个按钮的条太空
+    // 站长视角补一行说明：说清「是在改别人的作品、改动立刻生效」。
+    // 2026-12-15 站长要把删除放到这张卡上，文案同步改成「下架走后台、删除点右边」，
+    // 别再写「删除请回后台」自相矛盾。只在 siteEdit 显示，改 JS 不动 index.html。
     const barSub = $('ownerBarSub');
-    if (barSub) barSub.style.display = siteEdit ? '' : 'none';
+    if (barSub) {
+      barSub.textContent = '改动保存即生效，下架请回后台，删除不可恢复、请谨慎';
+      barSub.style.display = siteEdit ? '' : 'none';
+    }
     // 自己的开源作品才给「更新 star」：详情页本来就有 star 徽章，入口放管理条里最顺手
     const dStarBtn = $('detailStarSync');
     if (dStarBtn) dStarBtn.style.display = (canManage && w.openSource === true) ? '' : 'none';
@@ -1281,7 +1287,9 @@ async function openWork(id, push = true, opts = {}) {
     // 站长模式把这些作者专属动作收起来；切回自己的作品时要还原（openWork 会被反复调用）
     $('editWork').innerHTML = `<i class="ico b-ico">${ic('edit')}</i> ${siteEdit ? '编辑这件作品' : '编辑作品'}`;
     hideBtn.style.display = siteEdit ? 'none' : '';
-    $('delWork').style.display = siteEdit ? 'none' : '';
+    // 删除按钮 2026-12-15 起站长视角也露出来（原来只给作者）：服务端 DELETE 同步放行 isSiteOwner，
+    // 走同一颗按钮、同一套 confirm 二次确认和审计，下架依旧只留后台。
+    $('delWork').style.display = '';
     // 站长编辑入口回到顶部管理条里（站长视角条的右侧）：浅琥珀「站长编辑」，和作者自己的「编辑作品」同一颗按钮、同一套编辑器
     $('editWork').style.display = '';
     const ownerSep = ownerBar.querySelector('.owner-bar-sep');

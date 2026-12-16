@@ -420,7 +420,11 @@ body{
   ids.sort(function(a, b){ return (a === DEFAULT ? -1 : b === DEFAULT ? 1 : 0); });
   // 前端隐藏（2026-11-23 站长口径）：mascots.js 里 hidden:true 的形象不进列表、不进随机池、不进计数；
   // 已领取/试用中的账号记录都还在（服务端不动），正用着的形象顶部照常显示，只是不在这页摆出来。
-  function isHidden(id){ return !!(M[id] && M[id].hidden); }
+  function isHidden(id){
+    if (M[id] && M[id].hidden) return true;
+    if (M[id] && M[id].seasonal && !(window.isMascotInSeason && window.isMascotInSeason(id)) && !ADMIN) return true;
+    return false;
+  }
   var visIds = ids.filter(function(id){ return !isHidden(id); });
   var counts = {};                    // 每个形象多少人领过：服务端 share.json 实时数出来的（机器人恒 0）
   var countsReady = false;            // 人数拿到没有：接口没回之前不画这一行，免得先闪一个错数

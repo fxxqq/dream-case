@@ -473,36 +473,73 @@ function crFollowBtnHtml(r) {
     (r.followers ? '<span class="fb-num">' + fmtStatNum(r.followers) + '</span>' : '') +
     '</button>';
 }
+// 2026-12-16 站长参照腾讯「专家」卡片改了作者卡：书架不再拿作品封面当主视觉，整张卡先认人——
+// 顶部是头像 + 名字（认证盾）+ 一行作品/访客数字，中间是作者简介（没写 bio 就用作品数兜一句），
+// 再下是方向标签（服务端从作品分类/关键词提炼，旧接口没 tags 时留空），底部才是获赞和关注。
+// 整张卡点进作者主页；作品不在卡面抢戏，只剩「单件最佳」排序下带一行代表作名当注脚。
+function crAvatarHtml(r) {
+  const name = String(r.name || '?').trim();
+  if (r.avatar) return '<span class="cr-u-av"><img src="' + escapeHtml(r.avatar) + '" alt="" loading="lazy" /></span>';
+  // 没头像（多数作者）：按名字算一个稳定色相，同一个人每次进来颜色一致，比统一灰底更像个人名片
+  let h = 0;
+  for (let k = 0; k < name.length; k++) h = (h * 31 + name.charCodeAt(k)) % 360;
+  return '<span class="cr-u-av is-ph" style="--av-h:' + h + '" aria-hidden="true">' + escapeHtml(name.slice(0, 1).toUpperCase()) + '</span>';
+}
 function crCardHtml(r, i) {
+  const isTop = crMode === 'top';
+  const tags = Array.isArray(r.tags) ? r.tags.slice(0, 3) : [];
+  // 没写 bio 的作者（绝大多数）：拿方向标签拟一句，别和下面那行数字重复报账
+  const bio = String(r.bio || '').trim() ||
+    (tags.length
+      ? '专注' + tags.slice(0, 2).join('、') + '，已发布 ' + r.works + ' 件作品。'
+      : '已发布 ' + r.works + ' 件作品，累计 ' + fmtStatNum(r.uv || 0) + ' 位访客到访。');
+  // 2026-12-16：卡面底部列一两件高赞作品（纯文字、可点进作品页）；「单件最佳」排序下把代表作提到最前
+  let wk = Array.isArray(r.worksTop) ? r.worksTop.slice(0, 2) : [];
+  if (isTop && r.topId) {
+    const k = wk.findIndex(x => x.id === r.topId);
+    if (k > 0) wk.unshift(wk.splice(k, 1)[0]);
+  }
+  const worksHtml = wk.length
+    ? '<div class="cr-u-works">' + wk.map(x =>
+        '<a class="cr-u-work" href="/w/' + encodeURIComponent(x.id) + '" data-nav title="' + escapeHtml(x.title) + '">' +
+          '<span class="cr-u-work-t">' + escapeHtml(x.title) + '</span>' +
+          (x.likes > 0 ? '<span class="cr-u-work-l">赞 ' + fmtStatNum(x.likes) + '</span>' : '') +
+        '</a>').join('') + '</div>'
+    : '';
+  // 整卡仍点进作者主页：外链改成铺满卡片的透明 <a>（z-index 1），
+  // 按钮与作品链接抬到 z-index 2，不能把 <a> 套 <a>（浏览器会拆坏 DOM）
+  const hit = r.path
+    ? '<a class="cr-u-hit" href="' + escapeHtml(r.path) + '" data-nav aria-label="去 ' + escapeHtml(r.name) + ' 的主页" title="去 ' + escapeHtml(r.name) + ' 的主页"></a>'
+    : '';
   const inner =
-    '<div class="cr-cover">' +
-      (r.cover ? '<img src="' + escapeHtml(r.cover) + '" alt="" loading="lazy" />' : '<span class="cr-ph">作品封面</span>') +
-      (i < 3 ? '<span class="cr-rank top">' + (i + 1) + '</span>' : '<span class="cr-rank">' + (i + 1) + '</span>') +
-      (crMode === 'top' && r.topTitle ? '<span class="cr-best" title="他访客数最高的单件作品">单件最佳 · ' + escapeHtml(r.topTitle) + '</span>' : '') +
+    hit +
+    (i < 3 ? '<span class="cr-rank top">' + (i + 1) + '</span>' : '<span class="cr-rank">' + (i + 1) + '</span>') +
+    '<div class="cr-u-hd">' +
+      crAvatarHtml(r) +
+      '<div class="cr-u-id">' +
+        '<div class="cr-u-name-row">' +
+          '<span class="cr-u-name">' + escapeHtml(r.name) + '</span>' +
+          (r.cert && r.cert.subject
+            ? '<span class="cr-cert-v" title="企业认证 · 已核验主体：' + escapeHtml(r.cert.subject) +
+              (r.cert.at ? '（' + escapeHtml(String(r.cert.at).slice(0, 10)) + ' 核验）' : '') + '">' + ic('shield') + '</span>'
+            : '') +
+        '</div>' +
+        '<div class="cr-u-sub">作品 <b>' + r.works + '</b><i></i>' +
+          (isTop
+            ? '单件 <b>' + fmtStatNum(r.topUv || 0) + '</b> 访客'
+            : '访客 <b>' + fmtStatNum(r.uv || 0) + '</b>') +
+        '</div>' +
+      '</div>' +
     '</div>' +
-    '<div class="cr-body">' +
-      '<div class="cr-who">' +
-        (r.avatar
-          ? '<img class="cr-av" src="' + escapeHtml(r.avatar) + '" alt="" loading="lazy" />'
-          : '<span class="cr-av-ph">' + escapeHtml(String(r.name || '?').slice(0, 1).toUpperCase()) + '</span>') +
-        '<span class="cr-name">' + escapeHtml(r.name) + '</span>' +
-        (r.cert && r.cert.subject
-          ? '<span class="cr-cert-v" title="企业认证 · 已核验主体：' + escapeHtml(r.cert.subject) +
-            (r.cert.at ? '（' + escapeHtml(String(r.cert.at).slice(0, 10)) + ' 核验）' : '') + '">' + ic('shield') + '</span>'
-          : '') +
-        crFollowBtnHtml(r) +
-      '</div>' +
-      '<div class="cr-stats">' +
-        '<span>作品 <b>' + r.works + '</b></span>' +
-        (crMode === 'top'
-          ? '<span class="cr-uv">单件 <b>' + (r.topUv || 0) + '</b></span>'
-          : '<span class="cr-uv">访客 <b>' + r.uv + '</b></span>') +
-        '<span>获赞 <b>' + r.likes + '</b></span>' +
-      '</div>' +
+    '<div class="cr-u-bio">' + escapeHtml(bio) + '</div>' +
+    '<div class="cr-u-tags">' + tags.map(t => '<span class="cr-u-tag">' + escapeHtml(t) + '</span>').join('') + '</div>' +
+    worksHtml +
+    '<div class="cr-u-foot">' +
+      '<span class="cr-u-foot-stats">获赞 <b>' + fmtStatNum(r.likes || 0) + '</b></span>' +
+      crFollowBtnHtml(r) +
     '</div>';
-  return r.path
-    ? '<a class="cr-card" href="' + escapeHtml(r.path) + '" data-nav title="去 ' + escapeHtml(r.name) + ' 的主页">' + inner + '</a>'
-    : '<div class="cr-card">' + inner + '</div>';
+  const cls = 'cr-card cr-ucard' + (isTop ? ' is-top' : '');
+  return '<div class="' + cls + '">' + inner + '</div>';
 }
 function crCurrentList() {
   return crMode === 'cert' ? crCertSorted() : (crMode === 'star' ? crStarSorted() : crSorted());
@@ -1899,6 +1936,22 @@ function bindWtagSettingRow() {
   if (btn) btn.onclick = () => { restoreWtagStrip(); renderSettingsPage(); };
 }
 
+// 外观主题入口行（2026-12-15 站长定）：头栏调色板圆钮换成搜索图标后，主题整块收进设置页。
+// 主题只存本机、不用登录，所以游客和登录态都给这一行；点行复用原来的主题弹窗，右侧显示当前配色名。
+function themeSettingRowHtml() {
+  const t = SITE_THEMES.find(x => x.key === currentSiteTheme()) || SITE_THEMES[0];
+  return '<button type="button" class="st-row" id="stTheme">'
+    + '<span class="st-ico">' + ic('palette', 18) + '</span>'
+    + '<span class="st-main"><b>外观主题</b><i>换一套配色，只在这台设备上生效</i></span>'
+    + '<span class="st-val" id="stThemeVal">' + escapeHtml(t.name) + '</span>'
+    + '<span class="st-more">›</span>'
+    + '</button>';
+}
+function bindThemeSettingRow() {
+  const btn = $('stTheme');
+  if (btn) btn.onclick = () => openThemeModal();
+}
+
 function renderSettingsPage() {
   const body = $('settingsBody');
   if (!state.user) {
@@ -1907,8 +1960,9 @@ function renderSettingsPage() {
         <p>登录后才能改昵称、密码、消息提示这些</p>
         <button type="button" class="btn-primary" id="settingsLoginBtn">先登录</button>
       </div>
-      <div class="st-list st-tag-strip-setting">${wtagSettingRowHtml()}</div>`;
+      <div class="st-list st-tag-strip-setting">${themeSettingRowHtml()}${wtagSettingRowHtml()}</div>`;
     $('settingsLoginBtn').onclick = () => openAuth('login');
+    bindThemeSettingRow();
     bindWtagSettingRow();
     return;
   }
@@ -1996,7 +2050,8 @@ function renderSettingsPage() {
       <span class="st-main"><b>屏蔽管理</b><i>屏蔽的作品和用户都在这里恢复</i></span>
       ${nBlocked ? `<span class="st-val">${nBlocked} 项</span>` : ''}
       <span class="st-more">›</span>
-    </button>`;
+    </button>
+    ${themeSettingRowHtml()}`;
   $('stAva').onclick = openAvaModal;
   $('stNick').onclick = openNickModal;
   $('stSlug').onclick = openSlugModal;
@@ -2008,6 +2063,7 @@ function renderSettingsPage() {
   $('stPubKey').onclick = openPubKeyModal;
   $('stMute').onclick = openNoticePrefsModal;
   $('stTagNotify').onclick = () => openTagNotifyModal();
+  bindThemeSettingRow();
   bindWtagSettingRow();
   const ghRow = $('stGh'); if (ghRow) ghRow.onclick = openGhModal;
   const gRow = $('stG'); if (gRow) gRow.onclick = openGModal;
@@ -3382,9 +3438,17 @@ function route() {
   if (path === '/guide') {
     showView('guideView');
     setTitle('外宣指南');
-    loadGuide();
     updateNavActive();
     restoreScroll();
+    // 平台清单的渲染函数在 grow 懒加载分包里（2026-12-12 拆包）。深链第一次进本页时
+    // 分包还没下载完，裸调 loadGuide 会 ReferenceError、中间清单永久空白；等分包就绪再渲染。
+    // 站内导航过来时分包通常已就绪，need() 会立即 resolve，不额外等待。（2026-12-15）
+    ZMLazy.need('grow').then(function () {
+      if (typeof loadGuide === 'function') loadGuide();
+    }).catch(function () {
+      var el = $('guideList');
+      if (el) el.innerHTML = '<div class="empty">平台清单加载失败，刷新再试</div>';
+    });
     return;
   }
   if (path === '/howto') {

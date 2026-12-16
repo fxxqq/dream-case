@@ -10112,6 +10112,9 @@ function normalizePublishAt(raw, stage, maxLead = SCHED_MAX_LEAD) {
 // hidden = 作者自主下架：数据保留、作者本人可见，但不进任何公开列表（区别于管理员 rejected）
 function isVisible(w) {
   if (isScheduledPending(w)) return false;   // 定时发布：还没到点，全站当它不存在
+  // 2026-12-16 仅英文站展示（enOnly）：中文面（含无请求上下文的定时任务）当它不存在，
+  // 英文面（/en 前缀或 x-zm-lang: en 头）照常可见。中文站列表/榜单/搜索/详情/sitemap 全走这里，一处收口。
+  if (w.enOnly && !isEnNow()) return false;
   return !w.hidden && (w.status || 'approved') === 'approved' && stageOf(w) === 'live';
 }
 
@@ -21817,9 +21820,10 @@ function mulberry32(seed) {
 //   排名本体按 15s 缓存：500 件作品时一次全量算要 0.1~0.3s，而首页 HTML 的预载
 //   和 /api/featured 都会调它，页面渲染再来一遍不值得。本周精选本来就是窗口榜口径，
 //   15 秒的时差看不出来；屏蔽过滤按人做，不进缓存。
-let featuredCache = { at: 0, rows: null };
+let featuredCache = { at: 0, rows: null, en: false };
 function featuredRankAll(agg) {
-  if (featuredCache.rows && Date.now() - featuredCache.at < 15000) return featuredCache.rows;
+  const en = isEnNow();
+  if (featuredCache.rows && featuredCache.en === en && Date.now() - featuredCache.at < 15000) return featuredCache.rows;
   const rows = works.filter(w => isVisible(w))
     .map(w => {
       const p = weekHotParts(w, agg);
@@ -21835,7 +21839,7 @@ function featuredRankAll(agg) {
     // 保证同一份数据任何时刻只有一种排法（不再靠洗牌制造变化）
     .sort((a, b) =>
       b.score - a.score || b.uv7 - a.uv7 || b.pvAll - a.pvAll || String(a.w.id).localeCompare(String(b.w.id)));
-  featuredCache = { at: Date.now(), rows };
+  featuredCache = { at: Date.now(), rows, en };
   return rows;
 }
 // 按人剔掉他自己屏蔽过的作品（匿名访客传 null 即可）。屏蔽是「我的列表」口径，
@@ -22413,10 +22417,11 @@ const HERO_REC_CAT_MIN = 2.0;   // 分类要 2 次行为（2 次点开 / 1 点 1
 const HERO_REC_KW_MIN = 0.55;   // 关键词沿用画像过线分，两个维度必须各自过线
 const HERO_REC_FRONT = 3;       // 随便逛逛最前面放几张
 // 标签覆盖率 60 秒缓存：一件作品改标题/标签不频繁，没必要每次取卡都全站扫一遍。
-let heroCoverCache = { at: 0, n: -1, cats: {}, types: {}, kws: {} };
+let heroCoverCache = { at: 0, n: -1, en: false, cats: {}, types: {}, kws: {} };
 function heroTagCoverage() {
   const now = Date.now();
-  if (heroCoverCache.at && now - heroCoverCache.at < 60000 && heroCoverCache.n === works.length) return heroCoverCache;
+  const en = isEnNow();
+  if (heroCoverCache.at && now - heroCoverCache.at < 60000 && heroCoverCache.n === works.length && heroCoverCache.en === en) return heroCoverCache;
   const cats = {}, types = {}, kws = {};
   const inc = (bag, k) => { bag[k] = (bag[k] || 0) + 1; };
   for (const w of visibleWorks()) {
@@ -22427,7 +22432,7 @@ function heroTagCoverage() {
       if (!RELATED_KW_SKIP.includes(kk)) inc(kws, kk);
     });
   }
-  heroCoverCache = { at: now, n: works.length, cats, types, kws };
+  heroCoverCache = { at: now, n: works.length, en, cats, types, kws };
   return heroCoverCache;
 }
 // 1/log2(2+n)：独有标签≈0.5、3 件共用 0.45、63 件共用 0.17，最低钳到 0.15 不归零。
@@ -26241,6 +26246,8 @@ app.get('/api/works/:id', (req, res) => {
   // 作者自主下架的作品：只有作者本人和管理员 / 站长能打开详情，其他人一律 404
   const isOwner = !!(user && w.userId && user.id === w.userId);
   if (w.hidden && !adminView && !isOwner) return res.status(404).json({ error: '作品不存在或未通过审核' });
+  // 2026-12-16 enOnly：仅英文站展示的作品，中文面接口按 id 直拉也 404（英文面带 x-zm-lang: en 或 /en 前缀）
+  if (w.enOnly && !isEnReq(req) && !adminView && !isOwner) return res.status(404).json({ error: '作品不存在或未通过审核' });
   // 定时发布：到点前只有作者本人 / 管理员能预览详情，别人拿到链接也先 404（避免提前流出）
   if (isScheduledPending(w) && !adminView && !isOwner) return res.status(404).json({ error: '这件作品还没到发布时间' });
   // 闭源/未标注的作品同样对外可访问（2026-11-04 起可见性不再按开源卡，开源只是徽章+筛选）
@@ -29015,6 +29022,90 @@ function hasQuickLook(w) {
   return !!String(w.positioning || '').trim() || n >= 2;
 }
 
+// ---------- 海外站自动判定（2026-12-15）----------
+// 站长口径：纯英文站，或者网站里能中英文切换的作品都算「海外」。
+// 以前全靠后台手勾 overseas，819 件里只勾了 43 件（2026-12-15 扫官网补标 146 件，合计 189 件）。
+// 之后新投稿 / 后台代投 / Markdown 导入 / 改官网时自动抓一次首页判定，命中就把 overseas 置 true 并记 overseasAuto；
+// 后台手勾优先：手动取消后记 overseasManualOff，自动判定不再翻回来。抓取失败 / 超时（境外站国内常连不上）返回 null 不硬猜。
+// 同一域名 10 分钟内只抓一次（muselabs.co 这种多件同站），队列并发封顶 4，不拖慢投稿响应。
+const OVERSEAS_SCAN_CACHE = new Map();
+const OVERSEAS_SCAN_TTL = 10 * 60 * 1000;
+const OVERSEAS_SCAN_QUEUE = [];
+let overseasScanRunning = 0;
+function overseasScanTarget(w) {
+  if (!w) return '';
+  const cands = [w.site, w.link].concat(w.links ? Object.values(w.links) : []);
+  for (const u of cands) {
+    const s = String(u || '').trim();
+    if (!/^https?:\/\//i.test(s)) continue;
+    let host = '';
+    try { host = new URL(s).hostname.replace(/^www\./, '').toLowerCase(); } catch { continue; }
+    // 仓库页 / 应用商店 / 公众号不算作品官网，不参与语言判定
+    if (host === 'github.com' || host === 'apps.apple.com' || host === 'mp.weixin.qq.com') continue;
+    return s;
+  }
+  return '';
+}
+async function scanOverseasSite(url) {
+  let host = '';
+  try { host = new URL(url).hostname.replace(/^www\./, '').toLowerCase(); } catch { return null; }
+  const hit = OVERSEAS_SCAN_CACHE.get(host);
+  if (hit && Date.now() - hit.at < OVERSEAS_SCAN_TTL) return hit.val;
+  let val = null;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 8000);
+  try {
+    const r = await fetch(url, {
+      redirect: 'follow', signal: ctl.signal,
+      headers: {
+        'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36',
+        'accept-language': 'zh-CN,zh;q=0.9,en;q=0.8'
+      }
+    });
+    if (r.ok) {
+      const ct = r.headers.get('content-type') || '';
+      if (/html/i.test(ct)) {
+        let html = await r.text();
+        if (html.length > 600000) html = html.slice(0, 600000);
+        const hl = [...html.matchAll(/hreflang\s*=\s*["']([a-zA-Z-]+)["']/gi)].map(m => m[1].toLowerCase());
+        const hasZh = hl.some(l => l === 'zh' || l.startsWith('zh-'));
+        const hasEn = hl.some(l => l === 'en' || l.startsWith('en-'));
+        const body = html.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ');
+        const cjk = (body.match(/[\u4e00-\u9fff]/g) || []).length;
+        const lat = (body.match(/[A-Za-z]/g) || []).length;
+        const ratio = cjk + lat > 0 ? cjk / (cjk + lat) : 1;
+        // 纯英文站（页面几乎没中文）或 hreflang 同时声明中英文的双语站
+        val = (lat > 200 && ratio < 0.05) || (hasZh && hasEn);
+      }
+    }
+  } catch { val = null; } finally { clearTimeout(timer); }
+  OVERSEAS_SCAN_CACHE.set(host, { at: Date.now(), val });
+  return val;
+}
+// 异步补标：只把 false → true，不自动取消；后台手改取消过（overseasManualOff）的跳过。不阻塞投稿响应。
+function autoFlagOverseas(w) {
+  if (!w || w.overseas === true || w.overseasManualOff === true) return;
+  const url = overseasScanTarget(w);
+  if (!url) return;
+  const id = w.id;
+  const job = () => {
+    scanOverseasSite(url).then(ok => {
+      if (!ok) return;
+      const cur = works.find(x => x.id === id);
+      if (!cur || cur.overseas === true || cur.overseasManualOff === true) return;
+      cur.overseas = true;
+      cur.overseasAuto = true;
+      saveWorks();
+    }).catch(() => {}).finally(() => {
+      overseasScanRunning--;
+      const next = OVERSEAS_SCAN_QUEUE.shift();
+      if (next) { overseasScanRunning++; next(); }
+    });
+  };
+  if (overseasScanRunning >= 4) OVERSEAS_SCAN_QUEUE.push(job);
+  else { overseasScanRunning++; job(); }
+}
+
 app.post('/api/works', (req, res) => {
   // AI 发布密钥：只在这一个接口认（见下方 userByPublishKey）。带了对的密钥就等同本人登录，
   // 但单独再限一次频、强制过 AI 初审，密钥泄露被人批量塞垃圾时损失可控。
@@ -29263,6 +29354,7 @@ app.post('/api/works', (req, res) => {
     const osBonusNow = stage === 'wip' ? 0 : grantOpenSourceBonus(work);
     saveWorks();
     announceWorkVisible(work, 'new-work');
+    autoFlagOverseas(work);   // 海外站自动判定（2026-12-15）：命中异步补 overseas 标记，不阻塞投稿响应
     // 草稿转正完成：只删草稿记录，图片文件已经归作品了，一个都不能删
     if (draft) {
       drafts = drafts.filter(x => x.id !== draft.id);
@@ -29377,6 +29469,7 @@ app.put('/api/works/:id', (req, res) => {
     const siteOwnerEdit = isSiteOwner(user) && w.userId !== user.id;
     if (w.userId !== user.id && !siteOwnerEdit) return res.status(403).json({ error: '只能编辑自己的作品' });
     const author = siteOwnerEdit ? (users.find(u => u.id === w.userId) || null) : user;
+    const siteLinkBefore = (w.site || '') + '|' + (w.link || '');   // 海外站自动判定用：只认这次真改了官网/链接（2026-12-15）
 
     // 新上传的图片过官方内容安全闸（编辑换图与投稿同一口径；没传图就直接放行，不烧配额）
     const imgCheck = await wechatImgCheckUploads(req);
@@ -29588,6 +29681,8 @@ app.put('/api/works/:id', (req, res) => {
       catch (e) { console.log('[follow] 更新通知失败：' + e.message); }
     }
     baiduPushWork(w, 'edit');   // 内容改了值得让百度重抓一次（24 小时内不重复推）
+    // 官网 / 链接换了才重新自动判一次海外（2026-12-15）：作者编辑改不到 overseas 字段
+    if (((w.site || '') + '|' + (w.link || '')) !== siteLinkBefore) autoFlagOverseas(w);
     res.json({
       ...publicWork(w, user), osBonus: osBonusNow, osDowngraded: osWas === true && w.openSource === false,
       // 关键词回执（2026-12-09）：新词在等站长确认，不影响作品展示
@@ -29597,15 +29692,37 @@ app.put('/api/works/:id', (req, res) => {
   });
 });
 
-// 删除自己的作品
+// 删除作品：作者本人，或站长在前台「站长视角」卡代删别人的作品。
+// 2026-12-15 站长要求把删除放到前台卡上；权限口径与 PUT /api/works/:id 的 siteOwnerEdit 一致
+// ——isSiteOwner 放行，普通用户仍只能删自己的。代删是不可逆操作且作品随后被抹掉，
+// 不像编辑那样能留 adminEditBy 在作品上，所以另写一笔 admin-audit.json，出事可倒查。
 app.delete('/api/works/:id', (req, res) => {
   const user = requireUser(req, res);
   if (!user) return;
   const idx = works.findIndex(x => x.id === req.params.id);
   if (idx === -1) return res.status(404).json({ error: '作品不存在' });
-  if (works[idx].userId !== user.id) return res.status(403).json({ error: '只能删除自己的作品' });
+  const ownerDel = works[idx].userId === user.id;
+  const siteOwnerDel = isSiteOwner(user) && !ownerDel;
+  if (!ownerDel && !siteOwnerDel) return res.status(403).json({ error: '只能删除自己的作品' });
 
   const [removed] = works.splice(idx, 1);
+  if (siteOwnerDel) {
+    // 这条路由不在 /api/admin 闸门下，全局审计不覆盖，这里单独补一笔（失败不影响删除主流程）
+    try {
+      const f = path.join(DATA_DIR, 'admin-audit.json');
+      let list = [];
+      try { list = JSON.parse(fs.readFileSync(f, 'utf-8')); } catch { /* 首次为空 */ }
+      if (!Array.isArray(list)) list = [];
+      list.push({
+        t: new Date().toISOString(), name: user.username || adminWho(req), method: 'DELETE',
+        url: '/api/works/' + removed.id,
+        what: '站长前台删除作品「' + String(removed.title || removed.id).slice(0, 40) + '」（连图一起删，原作者 ' + (removed.userId || '匿名') + '）',
+        ip: clientIp(req)
+      });
+      if (list.length > 2000) list = list.slice(-2000);
+      fs.writeFileSync(f, JSON.stringify(list));
+    } catch { /* 审计失败不影响删除主流程 */ }
+  }
   tombWorkSlug(removed);   // 2026-12-10：删掉的地址立碑，别让老名片指到以后的新作品上
   saveWorks();
   comments = comments.filter(c => c.workId !== removed.id); // 清理该作品的评论
@@ -29810,15 +29927,21 @@ app.get('/api/site-scale', (req, res) => {
   // 2026-12-14 站长：间距别拉那么宽、跟以前一致，改成多露几枚而不是铺开；上限 10→16，
   //   前端 04-home.js 同改；实际露几枚由 fitQueueThumbs() 按宽度自适应裁剪。
   // 定时件还没公开，这里只做预告展示、不给可点链接——点进未上架详情页会是空的。
+  // 2026-12-16 站长：7 天内带图标的候选不够 16 枚，从后面半年内的待上架作品里按上架时间顺序补位。
+  //   「N 件排队上架」的计数 queued7d 仍只算 7 天内（口径不变）；只有图标候选池放到 180 天。
+  // 2026-12-16 去重：同一张 favicon 只露一枚，防同一作者多件共用同一头像/通用图霸屏（本地预览曾出现 4 件同图）。
+  const queueIconUntil = nowMs + 180 * 86400e3;
   const queueCand = [];
+  const queueSeenFav = new Set();
   for (const w of works) {
     if (!isScheduledPending(w)) continue;
     const ms = Date.parse(w.publishAt);
-    if (!Number.isFinite(ms) || ms < nowMs || ms > queueUntil) continue;
+    if (!Number.isFinite(ms) || ms < nowMs || ms > queueIconUntil) continue;
     if (w.hidden || (w.status || 'approved') !== 'approved' || stageOf(w) !== 'live') continue;
-    queued7d++;
+    if (ms <= queueUntil) queued7d++;
     const favicon = String(w.favicon || '').trim();
-    if (!favicon) continue;
+    if (!favicon || queueSeenFav.has(favicon)) continue;
+    queueSeenFav.add(favicon);
     queueCand.push({
       id: w.id,
       name: String(w.titleName || w.title || '').slice(0, 24),
@@ -32833,6 +32956,7 @@ app.get('/api/admin/works', requireAdmin, (req, res) => {
     discHide: w.discHide === true,   // 发现页不展示（后台「操作」里切换，不影响到站内其它入口）
     offlineReason: w.offlineReason || '',
     offlineAt: w.offlineAt || '',
+    enOnly: w.enOnly === true,      // 2026-12-16 仅英文站展示（后台编辑回填）；不进 publicWork，前台不感知
     juryRemoved: !!w.juryRemoved,   // 众判下架：列表标签写「众判下架」而不是「管理员下架」
     // 后台表的「发布时间 / 更新时间」两列用；publicWork 不带时间，这里补上（2026-11-23）
     createdAt: w.createdAt || '',
@@ -33696,6 +33820,11 @@ app.post('/api/admin/works', requireAdmin, (req, res) => {
       return res.status(400).json({ error: '作品必须署名，不能再新建匿名作品' });
     }
     const authorName = cleanWorkAuthor(author) || DEFAULT_WORK_AUTHOR;
+    // 2026-12-16 仅英文站展示（enOnly）：必须同时有英文介绍，否则中文站隐藏 + 英文站也要 introEn 非空，两头落空
+    const enOnlyNew = ['1', 'true', true].includes(req.body.enOnly);
+    if (enOnlyNew && !String(req.body.introEn || '').trim()) {
+      return res.status(400).json({ error: '仅英文站展示的作品必须填写英文介绍（introEn）' });
+    }
     // 署名能对上站内账号就直接绑定归属：这样"指定作者"是绑账号，不是只写一个名字
     const authorAccount = users.find(u => u.username === authorName);
     const work = {
@@ -33708,6 +33837,8 @@ app.post('/api/admin/works', requireAdmin, (req, res) => {
       // 英文介绍（2026-12-03）：站点国际化的第一个数据字段，后台代录时随中文介绍一起存。
       // 不设默认值、不自动翻译：作者没交英文就留空，由前端回落中文原文。
       introEn: String(req.body.introEn || '').slice(0, 3000),
+      // 2026-12-16 仅英文站展示：true 时中文站全部公开出口当它不存在，只走 /en
+      ...(enOnlyNew ? { enOnly: true } : {}),
       // 英文标题/摘要（2026-12-03 /en）：英文面展示与 meta 用，同 introEn 的「没填留空」口径
       titleEn: String(req.body.titleEn || '').trim().slice(0, 100),
       summaryEn: String(req.body.summaryEn || '').trim().slice(0, 200),
@@ -33766,6 +33897,7 @@ app.post('/api/admin/works', requireAdmin, (req, res) => {
     payUploadRewardInstant(work);
     saveWorks();
     announceWorkVisible(work, 'admin-create');
+    autoFlagOverseas(work);   // 海外站自动判定（2026-12-15）：未手勾时按官网语言自动补标
     res.status(201).json({
       ...publicWork(work), status: work.status,
       pubTimeCustom: !!work.pubTimeCustom, createdAtReal: work.createdAtReal || '',   // 手填发布时间留档
@@ -34057,7 +34189,7 @@ app.post('/api/admin/works/import-md', requireAdmin, (req, res) => {
   });
 
   const now = new Date().toISOString();
-  const created = [], failed = [];
+  const created = [], failed = [], createdWorks = [];
   for (const it of parsed.items) {
     try {
       if (!String(it.wname || '').trim()) { failed.push({ line: it.line, name: it.wname, error: '没写名字' }); continue; }
@@ -34114,12 +34246,15 @@ app.post('/api/admin/works/import-md', requireAdmin, (req, res) => {
       if (claim.code) work.claimCode = claim.code;
       if (pubAt.iso) { work.createdAtReal = now; work.pubTimeCustom = true; }
       works.push(work);
+      createdWorks.push(work);
       created.push({ id: work.id, title: work.title, line: it.line, author: work.author, status: work.status });
     } catch (e) {
       failed.push({ line: it.line, name: it.wname, error: '建作品时出错：' + ((e && e.message) || '未知错误') });
     }
   }
   if (created.length) saveWorks();
+  // 海外站自动判定（2026-12-15）：批量导入逐件入队（同域名只抓一次，并发 4）
+  createdWorks.forEach(w => autoFlagOverseas(w));
   // 不逐条 announceWorkVisible：批量补录不该给关注者刷一屏站内信，也不发灯火奖励。
   res.status(created.length ? 201 : 400).json({
     ok: created.length, failed: failed, created: created, total: parsed.items.length,
@@ -34138,6 +34273,9 @@ app.put('/api/admin/works/:id', requireAdmin, (req, res) => {
     if (!w) return res.status(404).json({ error: '作品不存在' });
 
     const { title, prompt, category, link, type, author, status } = req.body;
+    const siteLinkBefore = (w.site || '') + '|' + (w.link || '');   // 海外站自动判定用（2026-12-15）
+    const overseasWas = w.overseas === true;
+    let overseasExplicitOff = false;   // 这次是站长主动取消的海外标记：拦掉自动判定，别再翻回来
     // 2026-12-09 编辑保存也不接受匿名；显式传匿名开关直接拒绝，避免旧表单把作品改回匿名。
     if (['1', 'true', true].includes(req.body.anonymous)) {
       return res.status(400).json({ error: '作品必须署名，不能设为匿名' });
@@ -34200,6 +34338,20 @@ app.put('/api/admin/works/:id', requireAdmin, (req, res) => {
       bonusTouch = true;
       bonusNext = b.bonus;
     }
+
+    // 2026-12-16 仅英文站展示（enOnly）：和 introEn 联动校验——最终要 enOnly 就必须有英文介绍。
+    // 校验放最前：出错时还没动任何字段（下面才会改内存里的 w）。
+    let enOnlyNext = null;
+    const willEnOnly = req.body.enOnly !== undefined ? ['1', 'true', true].includes(req.body.enOnly) : w.enOnly === true;
+    if (req.body.enOnly !== undefined) enOnlyNext = willEnOnly;
+    {
+      const enIntroNext = req.body.introEn !== undefined ? String(req.body.introEn || '').trim() : String(w.introEn || '').trim();
+      if (willEnOnly && !enIntroNext) {
+        return res.status(400).json({ error: '仅英文站展示的作品必须填写英文介绍（introEn）' });
+      }
+    }
+    if (enOnlyNext === true) w.enOnly = true;
+    else if (enOnlyNext === false) delete w.enOnly;
 
     if (title) w.title = String(title).slice(0, 100);
     applyTitleParts(w, req.body);   // 后台编辑：名字 / 一句话介绍分开存（清空介绍框则删掉旧介绍）
@@ -34273,7 +34425,14 @@ app.put('/api/admin/works/:id', requireAdmin, (req, res) => {
     const osWas = w.openSource;
     if (req.body.openSource !== undefined) w.openSource = parseOpenSource(req.body.openSource);
     // 海外站标记：后台表单始终带这个键（未勾选传 '0'），列表快捷操作不带就保持原样（2026-12-02）
-    if (req.body.overseas !== undefined) w.overseas = ['1', 'true', true].includes(req.body.overseas);
+    // 2026-12-15 自动判定上线：手勾 = 站长说了算，清掉自动标记；手取消记 overseasManualOff 防自动翻回
+    if (req.body.overseas !== undefined) {
+      const nextOv = ['1', 'true', true].includes(req.body.overseas);
+      w.overseas = nextOv;
+      delete w.overseasAuto;
+      if (overseasWas && !nextOv) { w.overseasManualOff = true; overseasExplicitOff = true; }
+      else if (nextOv) delete w.overseasManualOff;
+    }
     const repoBefore = w.repo;
     if (req.body.repo !== undefined) w.repo = normRepo(req.body.repo);
     if (w.openSource === true && !w.repo) return res.status(400).json({ error: '标注开源时请填写源码仓库地址' });
@@ -34331,6 +34490,8 @@ app.put('/api/admin/works/:id', requireAdmin, (req, res) => {
     payUploadRewardInstant(w);                   // 状态/归属这次都改完了，再补首件即时款
     saveWorks();
     baiduPushWork(w, 'admin-edit');
+    // 改了官网 / 链接、且站长这次没主动取消海外标记：自动重判一次（2026-12-15）
+    if (!overseasExplicitOff && ((w.site || '') + '|' + (w.link || '')) !== siteLinkBefore) autoFlagOverseas(w);
     res.json({
       ...publicWork(w), status: w.status || 'approved', osBonus: osBonusNow, osDowngraded,
       pubTimeCustom: !!w.pubTimeCustom, createdAtReal: w.createdAtReal || '',   // 手填发布时间留档
@@ -35301,6 +35462,23 @@ function creatorNameHit(raw, query) {
   if (q.length >= 2 && matchAbbr(units, q)) return true;
   return !!matchFull(units, q);
 }
+// 2026-12-16 创作者卡片改版：从作品分类/关键词/形态里提炼作者标签（最多 3 个），
+// 分类权重最高（作者主阵地）、关键词次之、形态兜底；剔掉泛词/过长词/作者自己的名字，
+// 也剔掉被已选标签包含的词（「AI」和「AI 绘画」不同时占两格）。
+const CREATOR_TAG_SKIP = new Set(['免费', '工具', '作品', '应用', '软件', '其他', '整理', '记录', '网站', '效率', '生活助手', '效率工具']);
+function pickCreatorTags(tagMap, name, loginName) {
+  const out = [];
+  const skip = v => !v || v.length < 2 || v.length > 8 || CREATOR_TAG_SKIP.has(v) || v === name || v === loginName;
+  const list = Array.from(tagMap.entries())
+    .filter(([t]) => !skip(t))
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh'));
+  for (const [t] of list) {
+    if (out.length >= 3) break;
+    if (out.some(o => o.includes(t) || t.includes(o))) continue;
+    out.push(t);
+  }
+  return out;
+}
 function creatorBoardData(period = 'all', query = '') {
   const days = CREATOR_PERIOD_DAYS[period] || 36500;
   // 2026-12-12：站长也是普通用户，正常参与创作者榜；q 仅用于检索过滤。
@@ -35334,6 +35512,10 @@ function creatorBoardData(period = 'all', query = '') {
       row = {
         name, loginName, uid: w.userId || '', slug: slugOf(u), works: 0, uv: 0, likes: 0, favs: 0,
         cover: '', topUv: 0, topTitle: '',
+        bio: u && u.bio ? String(u.bio).trim().slice(0, 140) : '',   // 作者主页写的个人介绍，没写就空（前台兜一句）
+        _tags: new Map(),                                           // 内部标签计分表，输出前转成 tags 数组
+        _works: [],                                                 // 2026-12-16：卡面要列一两件高赞作品（纯文字可点），输出前按赞取前 2
+        topId: '',
         cert: u && u.cert && u.cert.subject
           ? { subject: String(u.cert.subject), at: u.cert.at || '' } : null
       };
@@ -35343,8 +35525,21 @@ function creatorBoardData(period = 'all', query = '') {
     row.uv += uv;
     row.likes += (w.likes || 0);
     row.favs += (w.favs || 0);
+    // 2026-12-16：记下这件作品的文字信息，卡面底部列高赞作品用
+    { const wt = String(w.titleName || w.title || '').trim();
+      if (w.id && wt) row._works.push({ id: String(w.id), title: wt, likes: w.likes || 0, uv }); }
+    // 2026-12-16：顺带累计这位作者的标签分（分类 3 分、关键词 1 分、作品形态 0.6 分）
+    for (const c of (Array.isArray(w.categories) && w.categories.length ? w.categories : (w.category ? [w.category] : []))) {
+      const t = String(c || '').trim(); if (t) row._tags.set(t, (row._tags.get(t) || 0) + 3);
+    }
+    for (const k of (Array.isArray(w.keywords) ? w.keywords : [])) {
+      const t = String(k || '').trim(); if (t) row._tags.set(t, (row._tags.get(t) || 0) + 1);
+    }
+    for (const p of (Array.isArray(w.types) && w.types.length ? w.types : (w.type ? [w.type] : []))) {
+      const t = String(p || '').trim(); if (t) row._tags.set(t, (row._tags.get(t) || 0) + 0.6);
+    }
     // 单件最佳：这位作者访客数最高的一件作品（「按单件作品访客排名」的依据）
-    if (uv > row.topUv) { row.topUv = uv; row.topTitle = w.title || ''; }
+    if (uv > row.topUv) { row.topUv = uv; row.topTitle = w.title || ''; row.topId = w.id ? String(w.id) : ''; }
     const cover = w.thumb || w.image || '';
     if (cover && !row.cover) row.cover = cover;            // 代表作封面：取第一件有图的作品
   }
@@ -35365,6 +35560,12 @@ function creatorBoardData(period = 'all', query = '') {
       cover: r.cover,
       followers: r.uid ? followerCount(r.uid) : 0,         // 卡片上的关注按钮要显示粉丝数
       avatar: r.uid ? avatarUrlOf(usersById.get(r.uid)) : '',
+      bio: r.bio || '',
+      tags: pickCreatorTags(r._tags, r.name, r.loginName),
+      // 2026-12-16：卡面高赞作品（最多 2 件；同赞按访客多的在前），只吐卡面要用的字段
+      worksTop: r._works.slice().sort((a, b) => b.likes - a.likes || b.uv - a.uv).slice(0, 2)
+        .map(x => ({ id: x.id, title: x.title, likes: x.likes })),
+      topId: r.topId || '',
       cert: r.cert
     }));
   creatorBoardCache[cacheKey] = { at: Date.now(), data: rows };
@@ -37995,7 +38196,9 @@ function giftStatOf(actId) {
   const list = giftStore.codes.filter(c => c.activityId === actId);
   const used = list.reduce((n, c) => n + (c.usedBy || []).length, 0);
   const quota = list.reduce((n, c) => n + (c.maxUses || 1), 0);
-  return { codes: list.length, used, quota, left: Math.max(0, quota - used) };
+  // 2026-12-15：后台手动标记「已给人」的码数（只做站长对账，不参与兑换校验）
+  const given = list.filter(c => c.givenAt).length;
+  return { codes: list.length, used, quota, given, left: Math.max(0, quota - used) };
 }
 
 // 兑换码带渠道 key（活动上配的 fr）：给用户记来源，并计入该渠道的渠道统计。
@@ -38153,6 +38356,21 @@ app.delete('/api/admin/gift/:id', requireAdmin, (req, res) => {
   res.json({ ok: true });
 });
 
+// ---- 后台：手动标记某个码「已给人」（2026-12-15）----
+// 只给站长自己对账用：哪些码已经发出去了、哪些还在手里，不影响码的兑换资格。
+app.post('/api/admin/gift/:id/given', requireAdmin, (req, res) => {
+  const act = giftActOf(req.params.id);
+  if (!act) return res.status(404).json({ error: '活动不存在' });
+  const b = req.body || {};
+  const norm = normGiftCode(b.code);
+  const c = giftStore.codes.find(x => x.activityId === act.id && normGiftCode(x.code) === norm);
+  if (!norm || !c) return res.status(404).json({ error: '这个码不在该活动下' });
+  if (b.given) c.givenAt = new Date().toISOString();
+  else delete c.givenAt;
+  saveGiftSoon();
+  res.json({ ok: true, code: String(c.code || '').toLowerCase(), given: !!c.givenAt, givenAt: c.givenAt || '' });
+});
+
 // ---- 后台：某个活动的码明细（谁兑的、什么时候）----
 app.get('/api/admin/gift/:id/codes', requireAdmin, (req, res) => {
   const act = giftActOf(req.params.id);
@@ -38163,7 +38381,9 @@ app.get('/api/admin/gift/:id/codes', requireAdmin, (req, res) => {
     code: String(c.code || '').toLowerCase(),
     maxUses: c.maxUses || 1,
     used: (c.usedBy || []).length,
-    usedBy: (c.usedBy || []).map(u => ({ name: um.get(u.uid) || '(已注销账号)', at: u.at }))
+    usedBy: (c.usedBy || []).map(u => ({ name: um.get(u.uid) || '(已注销账号)', at: u.at })),
+    given: !!c.givenAt,
+    givenAt: c.givenAt || ''
   })));
 });
 
@@ -39191,7 +39411,8 @@ function workBySlug(key) {
 //   · token 没配（env BAIDU_PUSH_TOKEN 或 data/baidu-push-token.txt）就整体静默跳过；
 //   · 推送是「发出去就不管」的后台动作：不 await、不抛错、不挡任何响应，失败只写一行日志；
 //   · 推送只代表「告诉百度这里有个新链接」，收不收录、多久收录由百度决定，别对外承诺时效。
-const BAIDU_PUSH_ENDPOINT = String(process.env.BAIDU_PUSH_ENDPOINT || 'https://data.zz.baidu.com/urls').trim();
+// 2026-12-16：线上用 https 请求 data.zz.baidu.com 报证书域名不匹配，百度官方示例也是 http，改用 http
+const BAIDU_PUSH_ENDPOINT = String(process.env.BAIDU_PUSH_ENDPOINT || 'http://data.zz.baidu.com/urls').trim();
 const BAIDU_PUSH_TOKEN = (() => {
   const env = String(process.env.BAIDU_PUSH_TOKEN || '').trim();
   if (env) return env;
@@ -39201,8 +39422,16 @@ const BAIDU_PUSH_TOKEN = (() => {
 const BAIDU_PUSH_SITE = String(
   process.env.BAIDU_PUSH_SITE || process.env.SITE_ORIGIN || process.env.SITE_URL || SITE_ORIGIN_DEFAULT
 ).trim().replace(/\/+$/, '');
+// 2026-12-16：普通收录接口的 site 参数只认纯域名（zm94.com），带协议头会报 400 site init fail；
+// 拼接作品链接仍然要用带协议的 BAIDU_PUSH_SITE，所以这里单独拆一个 host。
+const BAIDU_PUSH_SITE_HOST = BAIDU_PUSH_SITE.replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
 const BAIDU_PUSH_COOLDOWN = 24 * 3600 * 1000;
 const BAIDU_PUSH_MAX_PER_CALL = 100;       // 单次最多 100 条：宁可多跑几次，也别一口气吃掉一天配额
+// 2026-12-16：存量作品分天补推。百度普通收录配额只有 10 条/天（备案核验通过前），
+// 2144 件存量一次性推不完，改成进程内每天定时推一小批；默认 8 条，留 2 条给新作品自动推送。
+// 0 = 关闭；可用环境变量 BAIDU_PUSH_DAILY / BAIDU_PUSH_HOUR 覆盖。
+const BAIDU_PUSH_DAILY = Math.max(0, Math.floor(Number(process.env.BAIDU_PUSH_DAILY || 8)) || 0);
+const BAIDU_PUSH_HOUR = Math.min(23, Math.max(0, Math.floor(Number(process.env.BAIDU_PUSH_HOUR || 9)) || 0));
 let baiduPushLog = readJSON('baidu-push.json', {});
 
 function baiduPushState() {
@@ -39235,7 +39464,7 @@ function baiduPushUrls(urls, { reason = '', force = false } = {}) {
   if (!list.length) return Promise.resolve({ ok: true, pushed: 0, skipped: 'cooldown' });
 
   const payload = list.join('\n');
-  const target = `${BAIDU_PUSH_ENDPOINT}?site=${encodeURIComponent(BAIDU_PUSH_SITE)}&token=${encodeURIComponent(BAIDU_PUSH_TOKEN)}`;
+  const target = `${BAIDU_PUSH_ENDPOINT}?site=${encodeURIComponent(BAIDU_PUSH_SITE_HOST)}&token=${encodeURIComponent(BAIDU_PUSH_TOKEN)}`;
   return new Promise(resolve => {
     let settled = false;
     const finish = out => { if (!settled) { settled = true; resolve(out); } };
@@ -39322,7 +39551,11 @@ app.get('/api/admin/baidu-push', requireAdmin, (req, res) => {
     failed: st.stats.failed || 0,
     last: st.stats.last || null,
     tracked: Object.keys(st.urls).length,
-    pendingHint: visibleWorks().length
+    pendingHint: visibleWorks().length,
+    dailyLimit: BAIDU_PUSH_DAILY,
+    dailyHour: BAIDU_PUSH_HOUR,
+    daily: st.daily || null,
+    backlogDone: Object.keys(st.backlog || {}).length
   });
 });
 app.post('/api/admin/baidu-push', requireAdmin, async (req, res) => {
@@ -39332,6 +39565,63 @@ app.post('/api/admin/baidu-push', requireAdmin, async (req, res) => {
   const out = await baiduPushUrls(urls, { reason: 'admin-manual', force });
   res.json({ ...out, candidate: urls.length });
 });
+
+// 2026-12-16：每日补推存量作品（进程内定时，不依赖外部 cron；进度落 data/baidu-push.json，重启不丢）。
+function baiduPushDayKey(d = new Date()) {
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+async function baiduPushDailyTick() {
+  if (!BAIDU_PUSH_TOKEN || !BAIDU_PUSH_DAILY) return;
+  const now = new Date();
+  if (now.getHours() < BAIDU_PUSH_HOUR) return;
+  const st = baiduPushState();
+  const day = baiduPushDayKey(now);
+  if (st.daily && st.daily.day === day) return;     // 今天已经处理过，重启也不重复跑
+  if (!st.backlog || typeof st.backlog !== 'object') st.backlog = {};
+  // 还没补推过的可见作品，按最新优先
+  const cand = byNewest(visibleWorks()).filter(w => {
+    if (st.backlog[w.id]) return false;
+    if (st.urls[baiduPushWorkUrl(w)]) return false; // 24 小时内刚推过，别浪费配额
+    return true;
+  });
+  // 先记下今天已尝试：即使配额被新作品占满也不在 10 分钟轮询里反复打接口
+  st.daily = { day, at: now.toISOString(), pushed: 0, note: '' };
+  if (!cand.length) { st.daily.note = 'backlog-empty'; saveBaiduPushState(); return; }
+  // 先探 1 条拿接口回传的 remain，再按实际剩余配额推，避免整批被拒
+  const probe = await baiduPushUrls([baiduPushWorkUrl(cand[0])], { reason: 'backlog-probe', force: true });
+  if (!probe.ok) {
+    st.daily.note = String(probe.error || probe.skipped || 'probe-failed').slice(0, 120);
+    saveBaiduPushState();
+    return;
+  }
+  st.backlog[cand[0].id] = day;
+  let pushed = 1;
+  let remain = Number.isFinite(probe.remain) ? probe.remain : 0;
+  const restN = Math.min(BAIDU_PUSH_DAILY - 1, remain, cand.length - 1);
+  if (restN > 0) {
+    const rest = cand.slice(1, 1 + restN).map(baiduPushWorkUrl);
+    const r2 = await baiduPushUrls(rest, { reason: 'backlog-daily', force: true });
+    if (r2.ok) {
+      cand.slice(1, 1 + r2.pushed).forEach(w => { st.backlog[w.id] = day; });
+      pushed += r2.pushed;
+      if (Number.isFinite(r2.remain)) remain = r2.remain;
+    } else {
+      st.daily.note = String(r2.error || '').slice(0, 120);
+    }
+  }
+  st.daily.pushed = pushed;
+  st.daily.remain = remain;
+  saveBaiduPushState();
+  console.log(`[baidu-push] 每日补推 ${day} 推了 ${pushed} 条，剩配额 ${remain}，待补 ${cand.length - pushed}`);
+}
+
+if (BAIDU_PUSH_TOKEN && BAIDU_PUSH_DAILY > 0) {
+  console.log(`[baidu-push] 每日补推已启用：每天 ${BAIDU_PUSH_HOUR} 点起最多补推 ${BAIDU_PUSH_DAILY} 条`);
+  setTimeout(() => { baiduPushDailyTick().catch(() => {}); }, 30 * 1000);
+  setInterval(() => { baiduPushDailyTick().catch(() => {}); }, 10 * 60 * 1000);
+}
 
 function notFoundBlock(base) {
   return `<div id="seoContent" class="seo-wrap">
@@ -39442,10 +39732,11 @@ function renderHomePage(req, res, opts) {
     }
   }
   // 首页 HTML 带当前访客口径的精选/广告（currentUser(req)），只能进浏览器私有缓存，不能给共享代理。
-  // 60 秒短缓存省掉每次访问的 304 往返；ETag 仍由 express 生成，提前刷新照旧能校验。
-  // Vary: Cookie 防止同一浏览器登录态切换后 60 秒内命中上一个人的缓存。
+  // 2026-12-16 站长：反复出现「改了但刷新还是旧页面」——原来的 max-age=60 会让刷新在 60 秒内直接
+  // 命中旧 HTML，看不出改动。改成 no-cache：每次都用 ETag 重新校验（没变就 304，很轻），不再有陈旧窗口。
+  // Vary: Cookie 防止同一浏览器登录态切换后命中上一个人的缓存。
   res.setHeader('Vary', 'Cookie');
-  sendHtml(res, shell(headHtml, '', block, boot), 200, 'private, max-age=60, must-revalidate');
+  sendHtml(res, shell(headHtml, '', block, boot), 200, 'private, no-cache, must-revalidate');
 }
 
 app.get('/', (req, res) => renderHomePage(req, res));
@@ -39636,10 +39927,23 @@ app.get('/w/:id', (req, res) => {
   }
 
   // 作者自主下架的作品：作者本人（含管理员）能打开，其他人一律按不存在处理（404 + noindex）
+  // 2026-12-15 定时件放行：定时未到点的作品详情页改成可以直接打开（认领邮件里的详情页认领链接要能
+  // 让作者看到自己的作品），但它仍不进列表/榜单/sitemap（那些走 isVisible，本就不收定时件），
+  // 且下方 noindex 会把它挡在搜索引擎外——"站内不展示、直链可打开、不被收录"三个口径互不冲突。
   {
     const viewer = currentUser(req);
     const isOwner = !!(viewer && raw.userId && viewer.id === raw.userId);
-    if ((raw.hidden || isScheduledPending(raw)) && !isAdmin(req) && !isOwner && !isSiteOwner(viewer)) {
+    // 2026-12-16 enOnly：仅英文站展示的作品，中文页面直链当不存在（/en/w/:id 才放行）
+    if (raw.enOnly && !isEnReq(req) && !isAdmin(req) && !isSiteOwner(viewer)) {
+      const headHtml = seo.head({
+        title: `页面不存在 - ${seo.SITE_NAME}`,
+        description: '该作品可能已下架或未通过审核。',
+        canonical: base + '/',
+        noindex: true
+      });
+      return sendHtml(res, shell(headHtml, notFoundBlock(base)), 404);
+    }
+    if (raw.hidden && !isAdmin(req) && !isOwner && !isSiteOwner(viewer)) {
       const headHtml = seo.head({
         title: `页面不存在 - ${seo.SITE_NAME}`,
         description: '该作品可能已下架或未通过审核。',
@@ -39708,8 +40012,10 @@ app.get('/w/:id', (req, res) => {
     // 恢复正文达标的作品页进索引（与首页/英文首页 24 内链、sitemap 同一 isThinWork 口径），
     // 真正的内容空壳（综合正文 <80 字）继续 noindex,follow——既补回搜索曝光，又不重蹈薄页覆辙。
     // 非 live 阶段（待审/定时未到/作者下架）一律 noindex，跟恢复前一致，不受分层影响。
+    // 2026-12-15：定时未到点的作品详情页现在可直开（认领链接要用），但仍 noindex 不收录，
+    // 保持"站内不展示"口径；到点后 isScheduledPending 转 false，自动进索引，无需再改代码。
     // follow 一直保留：爬虫仍顺着详情页走作者与分类链接，站内可见性完全不变。
-    noindex: !isLiveStage ? true : (seo.isThinWork(raw) ? 'follow' : false),
+    noindex: (!isLiveStage || isScheduledPending(raw)) ? true : (seo.isThinWork(raw, isEnReq(req) ? 'en' : '') ? 'follow' : false),
     jsonLd: [
       seo.workLd(base, withAuthorName(w), pageUrl),
       seo.breadcrumbLd(base, trail)
@@ -39988,6 +40294,9 @@ app.get('/stars', (req, res) => {
               </svg>`;
   const starsSideN = readAdDisplay().starsSide;
   const visibleForStars = visibleAdsFor(req);
+  // 2026-12-14 站长「滚动时用户自己投的产品定住」：自荐卡是 SSR 直出、不经过 .ad-slot，
+  // 单独包一层 .st-promo-sticky 才能跟榜单/酒馆一样整组吸顶；没有自荐单时不留空壳。
+  // 2026-12-15 修：这两行原写在 sideCol 模板字符串内，// 被当文本原样输出到页面右栏，移到代码区。
   const promoAds = visibleForStars.filter(a => adMatchesSlot(a, 'stars-promo')).slice(0, starsSideN);
   const sideCol = (sideAds.length || promoAds.length) ? `
   <aside class="st-side" aria-label="推广">
@@ -40015,8 +40324,6 @@ app.get('/stars', (req, res) => {
         data-st-close="${seo.esc(a.id)}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" /></svg></span>
     </a>`;
     }).join('')}
-    // 2026-12-14 站长「滚动时用户自己投的产品定住」：自荐卡是 SSR 直出、不经过 .ad-slot，
-    // 单独包一层 .st-promo-sticky 才能跟榜单/酒馆一样整组吸顶；没有自荐单时不留空壳。
     ${promoAds.length ? `<div class="st-promo-sticky">${promoAds.map(a => {
       const internal = !a.extUrl && /^\/w\//.test(String(a.url || ''));
       // 2026-12-08 站长：自荐卡跟榜单/酒馆右栏同一版式——「自荐 + 标题 + 按钮」同排、简介独占第二行。
@@ -40357,17 +40664,21 @@ app.get('/stars', (req, res) => {
   .st-page .st-cal-full svg{width:15px;height:15px;flex:0 0 auto}
   .st-page .st-cal-nav button:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
   .st-page .st-cal-view.st-cal-fake-fs{position:fixed;inset:0;z-index:9999}
-  .st-page .st-cal-view:fullscreen,.st-page .st-cal-view.st-cal-fake-fs{box-sizing:border-box;background:#fff;padding:20px clamp(16px,4vw,56px) 40px;overflow-y:auto}
-  .st-page .st-cal-view:fullscreen .st-cal-nav,.st-page .st-cal-view.st-cal-fake-fs .st-cal-nav{position:sticky;top:0;z-index:2;background:#fff;margin:0 0 14px;padding:8px 0 12px;border-bottom:1px solid var(--border)}
-  .st-page .st-cal-view:fullscreen .st-cal-cap,.st-page .st-cal-view.st-cal-fake-fs .st-cal-cap{font-size:19px;margin-bottom:14px}
-  .st-page .st-cal-view:fullscreen .st-cal,.st-page .st-cal-view.st-cal-fake-fs .st-cal{gap:9px}
-  .st-page .st-cal-view:fullscreen .st-cal-w,.st-page .st-cal-view.st-cal-fake-fs .st-cal-w{font-size:14px}
-  .st-page .st-cal-view:fullscreen .st-cal-d,.st-page .st-cal-view.st-cal-fake-fs .st-cal-d{min-height:175px;padding:10px 12px;gap:6px;font-size:13.5px}
-  .st-page .st-cal-view:fullscreen .st-cd-top,.st-page .st-cal-view.st-cal-fake-fs .st-cd-top{font-size:13px}
-  .st-page .st-cal-view:fullscreen .st-cd-top em,.st-page .st-cal-view.st-cal-fake-fs .st-cd-top em{font-size:11.5px}
-  .st-page .st-cal-view:fullscreen .st-cd-title,.st-page .st-cal-view.st-cal-fake-fs .st-cd-title{font-size:15px;-webkit-line-clamp:3}
-  .st-page .st-cal-view:fullscreen .st-cd-rank,.st-page .st-cal-view.st-cal-fake-fs .st-cd-rank{font-size:12.5px}
-  @media(max-width:640px){.st-page .st-cal-view:fullscreen,.st-page .st-cal-view.st-cal-fake-fs{padding:12px 10px 28px}.st-page .st-cal-view:fullscreen .st-cal,.st-page .st-cal-view.st-cal-fake-fs .st-cal{gap:4px}.st-page .st-cal-view:fullscreen .st-cal-d,.st-page .st-cal-view.st-cal-fake-fs .st-cal-d{min-height:120px;padding:5px 4px;gap:3px}.st-page .st-cal-view:fullscreen .st-cd-title,.st-page .st-cal-view.st-cal-fake-fs .st-cd-title{font-size:11.5px}.st-page .st-cal-view:fullscreen .st-cd-rank,.st-page .st-cal-view.st-cal-fake-fs .st-cd-rank{font-size:10px}}
+  /* 2026-12-15 站长反馈全屏日历一屏放不下：原来格子写死 min-height:175px、字号还放大，
+     5 行月份加起来超过屏高反而要滚。改为容器占满视口 + 网格行按剩余高度 1fr 平分，
+     格子 min-height:0 让行能收缩；字号回落到常规档，短屏/6 周月份也能整月同屏。 */
+  .st-page .st-cal-view:fullscreen,.st-page .st-cal-view.st-cal-fake-fs{box-sizing:border-box;background:#fff;padding:12px clamp(12px,3vw,40px) 16px;overflow:hidden;height:100vh;height:100dvh;display:flex;flex-direction:column}
+  .st-page .st-cal-view:fullscreen .st-cal-nav,.st-page .st-cal-view.st-cal-fake-fs .st-cal-nav{position:sticky;top:0;z-index:2;flex:0 0 auto;background:#fff;margin:0 0 8px;padding:6px 0 8px;border-bottom:1px solid var(--border)}
+  .st-page .st-cal-view:fullscreen .st-cal-month:not([hidden]),.st-page .st-cal-view.st-cal-fake-fs .st-cal-month:not([hidden]){flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+  .st-page .st-cal-view:fullscreen .st-cal-cap,.st-page .st-cal-view.st-cal-fake-fs .st-cal-cap{flex:0 0 auto;font-size:16px;margin-bottom:8px}
+  .st-page .st-cal-view:fullscreen .st-cal,.st-page .st-cal-view.st-cal-fake-fs .st-cal{flex:1 1 auto;min-height:0;gap:6px;grid-template-rows:auto;grid-auto-rows:minmax(0,1fr)}
+  .st-page .st-cal-view:fullscreen .st-cal-w,.st-page .st-cal-view.st-cal-fake-fs .st-cal-w{font-size:11.5px;padding:0 0 2px}
+  .st-page .st-cal-view:fullscreen .st-cal-d,.st-page .st-cal-view.st-cal-fake-fs .st-cal-d{min-height:0;padding:6px 8px;gap:3px;font-size:11.5px}
+  .st-page .st-cal-view:fullscreen .st-cd-top,.st-page .st-cal-view.st-cal-fake-fs .st-cd-top{font-size:11px}
+  .st-page .st-cal-view:fullscreen .st-cd-top em,.st-page .st-cal-view.st-cal-fake-fs .st-cd-top em{font-size:10px}
+  .st-page .st-cal-view:fullscreen .st-cd-title,.st-page .st-cal-view.st-cal-fake-fs .st-cd-title{font-size:12.5px;-webkit-line-clamp:2}
+  .st-page .st-cal-view:fullscreen .st-cd-rank,.st-page .st-cal-view.st-cal-fake-fs .st-cd-rank{font-size:10.5px}
+  @media(max-width:640px){.st-page .st-cal-view:fullscreen,.st-page .st-cal-view.st-cal-fake-fs{padding:8px 8px 10px}.st-page .st-cal-view:fullscreen .st-cal,.st-page .st-cal-view.st-cal-fake-fs .st-cal{gap:3px}.st-page .st-cal-view:fullscreen .st-cal-d,.st-page .st-cal-view.st-cal-fake-fs .st-cal-d{padding:4px 3px;gap:2px}.st-page .st-cal-view:fullscreen .st-cd-title,.st-page .st-cal-view.st-cal-fake-fs .st-cd-title{font-size:10.5px}.st-page .st-cal-view:fullscreen .st-cd-rank,.st-page .st-cal-view.st-cal-fake-fs .st-cd-rank{font-size:9px}}
   /* 窄屏四个按钮（上一月/月份/下一月/全屏）收一收，别把月份挤成两行 */
   @media(max-width:640px){.st-page .st-cal-nav{gap:6px}.st-page .st-cal-nav button{padding:5px 8px;font-size:12px}.st-page .st-cal-nav #stCalLabel{min-width:72px!important;font-size:12px!important}}
   .st-page .st-cal-month{width:100%}
@@ -44303,11 +44614,13 @@ function sendEnPage(res, headHtml, bodyBlock) {
 }
 
 app.get('/en', (req, res) => {
+  // 2026-12-16 取数前先标英文面：isVisible 的 enOnly 判定认 isEnNow()，等 sendEnPage 再打就晚了
+  req.isEnPath = true;
   const base = seo.baseUrl(req);
-  // 英文首页的「Latest works」只列有实质内容的作品（薄页口径与 sitemap 一致），
+  // 英文首页的「Latest works」只列有实质内容的作品（薄页口径按英文正文算，与 sitemap 一致），
   // 标题优先用作者提供的英文（titleEn），没有回落中文原名。
   // 2026-12-14 站长口径：英文面只列已补英文简介的作品（这里在 sendEnPage 打标记之前取数，显式过滤）。
-  const works = byNewest(visibleWorks()).filter(w => isEnWork(w) && !seo.isThinWork(w)).slice(0, 24);
+  const works = byNewest(visibleWorks()).filter(w => isEnWork(w) && !seo.isThinWork(w, 'en')).slice(0, 24);
   const headHtml = seo.head({
     title: `${seo.SITE_NAME_EN} - ${seo.SITE_TAGLINE_EN}`,
     description: seo.SITE_DESC_EN,

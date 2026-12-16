@@ -297,9 +297,13 @@ function monthOf(iso) {
 //   - 全量 489 件实测，综合正文 <80 字的 53 件（10.8%），比旧口径 41 件严格包含、只多拦 12 件真空壳页，0 误放行；
 //   - 站长口径是「作品页大体保留收录」，故不激进提到 100+（那会砍掉 ~15%，误伤正常作品）。
 // Markdown 标记不算字数；两处调用（详情页 noindex、sitemap 剔除）共用本函数，口径天然一致。
-function isThinWork(w) {
+function isThinWork(w, lang) {
   if (!w) return true;
-  const parts = [w.prompt, w.intro, w.introText, w.positioning, w.problem, w.audience, w.diff];
+  // 2026-12-16 仅英文站作品（enOnly）没有中文介绍，英文面按英文字段算正文厚度；
+  // 不传 lang 时保持中文口径一字不变（sitemap / 中文详情页 / 中文首页）。
+  const parts = lang === 'en'
+    ? [w.introEn, w.titleEn, w.summaryEn, w.positioning, w.problem, w.audience, w.diff]
+    : [w.prompt, w.intro, w.introText, w.positioning, w.problem, w.audience, w.diff];
   if (Array.isArray(w.steps)) parts.push(...w.steps);
   return md.plain(parts.join(' ')).length < 80;
 }

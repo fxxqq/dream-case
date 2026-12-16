@@ -47,11 +47,30 @@
     // 存 localStorage 不进账号——这是「我看站的方式」，跟作者主页那套「别人看到的我」是两回事。
     try {
       var t = localStorage.getItem('dm_theme');
-      // 夜色（2026-12-14）：dark 纳入白名单，样式加载前就设 data-theme，避免先浅后深闪一下。
-      if (t && /^(ink|amber|jade|dark)$/.test(t)) document.documentElement.setAttribute('data-theme', t);
+      // 节日主题（2026-12-15 圣诞定稿；2026-12-16 扩展出元旦/新春，三档同一套机制）：
+      // 按访客本地日期判断，只写 data-theme、绝不碰 localStorage 里的 dm_theme——
+      // 用户原主题（含夜色）原样留着，窗口一过这里不再注入，自然回落原主题。
+      // 三档窗口：圣诞 12/24–26 自动、12/16–26 可手动选；元旦 12/31–1/3 自动、12/30–1/3 可手动选；
+      // 新春 2/4–20 自动（2027 除夕 2/5、正月十五 2/20）、2/1–20 可手动选。手动窗口与 app.js 的 applySiteTheme 对齐。
+      var _fNow = new Date(), _fMd = (_fNow.getMonth() + 1) * 100 + _fNow.getDate();
+      var _fIn = function (a, b) { return a <= b ? (_fMd >= a && _fMd <= b) : (_fMd >= a || _fMd <= b); };
+      var _fest = '';
+      if (_fIn(1224, 1226)) _fest = 'christmas';
+      else if (_fIn(1231, 103)) _fest = 'yuandan';
+      else if (_fIn(204, 220)) _fest = 'chunjie';
+      else if (t === 'christmas' && _fIn(1216, 1226)) _fest = 'christmas';
+      else if (t === 'yuandan' && _fIn(1230, 103)) _fest = 'yuandan';
+      else if (t === 'chunjie' && _fIn(201, 220)) _fest = 'chunjie';
+      if (_fest) {
+        document.documentElement.setAttribute('data-theme', _fest);
+      } else if (t && /^(ink|amber|jade|dark)$/.test(t)) {
+        // 夜色（2026-12-14）：dark 纳入白名单，样式加载前就设 data-theme，避免先浅后深闪一下。
+        document.documentElement.setAttribute('data-theme', t);
+      }
       // 启动屏深底防闪白（2026-12-01 留接口，12-14 夜色启用）：两条路合一——
       // 只有夜色才给 splash 加深底；老 night 值一并兼容（历史留档，实际只有 dark 在用）。
-      if (t === 'dark' || t === 'night') document.documentElement.classList.add('splash-dark');
+      // 节日主题都是浅色皮肤，节日期间不加深底，即使原偏好是夜色也不闪黑。
+      if (!_fest && (t === 'dark' || t === 'night')) document.documentElement.classList.add('splash-dark');
     } catch (e) {}
     // 启动动画整会话只播一次（2026-12-01）：同一个标签页刷新/回退不重播，
     // 静态屏在样式层直接 display:none，不等 app.js 来撤，免得再闪一下。
@@ -320,22 +339,13 @@
        </div>
       </nav>
 
-      <!-- 装扮入口（2026-11-28）：跟铃铛同款收在头栏右侧，不再悬浮占位。
-           2026-12-11 站长定：「落笔成画」和「整站壁纸」两项先下架——两者都是整站背景大图，
-           首屏 LCP 与解码开销不划算，等壁纸重新设计后再加回。菜单只留纯配色的「外观主题」。 -->
+      <!-- 头栏快捷搜索（2026-12-15 站长定）：原调色板「外观主题」圆钮换成搜索图标，点了开全站快捷搜索弹层
+           （跟任意页面按 / 同一套，复用 #searchInput，不另做一套搜索）；主题入口已移到 /settings 账号设置页。
+           沿用 .decor-wrap / .decor-btn 的圆钮样式和位置，尺寸不变；≤720px 该钮照旧隐藏（手机端走头部 mSearchBtn）。 -->
       <div class="decor-wrap" id="decorWrap">
-        <button type="button" class="decor-btn" id="decorBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="decorMenu"
-                title="外观主题">
-          <i class="ico" data-ico="palette"></i>
+        <button type="button" class="decor-btn" id="decorBtn" title="搜索" aria-label="搜索">
+          <i class="ico" data-ico="search"></i>
         </button>
-        <div class="decor-menu" id="decorMenu" role="menu" aria-label="外观主题" hidden>
-          <!-- 外观主题（2026-11-28 从头像菜单挪来）：id 沿用 themeBtn，app.js 里原有的 openThemeModal 绑定不用动。 -->
-          <button type="button" class="decor-item" id="themeBtn" role="menuitem"
-                  title="换一套配色，只在这台设备上生效">
-            <span class="decor-ico di-theme"><i class="ico" data-ico="palette"></i></span>
-            <span class="decor-txt"><b>外观主题</b><em>换个配色，只在这台设备上生效</em></span>
-          </button>
-        </div>
       </div>
 
       <!-- 预置「登录 / 注册」按钮：游客刷新时首绘就有它，不用等 /api/me 回来才蹦出来；
@@ -607,6 +617,9 @@
            SSR 直出占位、#dm-boot 数据、app.js 接管逻辑全部原样（server.js 按 <!--SSR_FEATURED--> 注释替换，与位置无关）。 -->
       <div class="home-main-layout">
       <aside class="home-feat-side" id="homeFeatSide">
+        <!-- 2026-12-16 首页降密度：#adsHomeTop 从「本周精选」上方移到右栏最底部（见本 aside 末尾）。
+             第一眼先看到精选内容，不再被自适应广告压顶；节点本身不重建、id/class/slot 全部保留，
+             pushViewAds、ad-stats 记账、unfilled 收起逻辑都不受影响。 -->
         <!-- 预置等高骨架：精选数据回来前先占位，避免区块突然出现把下方内容推下去（抖动） -->
         <section class="featured-section" id="featuredSection">
         <div class="section-head featured-head">
@@ -717,20 +730,20 @@
         <span class="home-survey-body"><strong>功能体验问卷</strong><small>哪里好用、哪里想改？告诉我们</small></span>
         <span class="home-survey-go" aria-hidden="true">›</span>
       </a>
-      </aside>
-
-      <!-- 左栏：筛选行 + 列表头横幅（home-top）+ 作品列表（桌面双栏时占 minmax(0,1fr)，宽度跟着视口走；
-           列数断点改为量左栏可用宽，见 app-src/01-core.js maxGalleryCols 的双栏口径） -->
-      <div class="home-main-col">
-      <!-- AdSense 自适应单元：首页顶部通栏（2026-12-14 站长定：从固定 728×90 换成自适应铺满容器宽度）。
-           写法与页脚 adsFooterBar 一致：容器挂 adsense-auto-unit，ins 用 data-ad-format="auto" +
-           data-full-width-responsive="true"，按容器宽度出图，不再分 728/320 两个尺寸。slot 仍用 3262454437。
-           unfilled 时由 head 的监听整块收起；adsense-unit 类是给 app.js renderAdSlot 的排除标记。 -->
+      <!-- 2026-12-16 首页降密度：从右栏顶部搬到底部。写法/记账/unfilled 收起全部沿用原样，
+           id=adsHomeTop、.adsense-unit 排除标记、slot 3262454437 一字未动。 -->
       <div class="adsense-unit adsense-auto-unit" id="adsHomeTop">
         <ins class="adsense-auto" style="display:block"
              data-ad-client="ca-pub-5526491839331555" data-ad-slot="3262454437"
              data-ad-format="auto" data-full-width-responsive="true"></ins>
       </div>
+      </aside>
+
+      <!-- 左栏：筛选行 + 列表头横幅（home-top）+ 作品列表（桌面双栏时占 minmax(0,1fr)，宽度跟着视口走；
+           列数断点改为量左栏可用宽，见 app-src/01-core.js maxGalleryCols 的双栏口径） -->
+      <div class="home-main-col">
+      <!-- AdSense 自适应单元 #adsHomeTop 已于 2026-12-16 搬到右栏最顶部（本周精选上方，见 .home-feat-side）。
+           它本身是 width:100% 的自适应单元，不改宽高；左栏这里不再留位，别搬回来。 -->
 
       <!-- 「即将上线」版块 2026-11-13 撤出首页：还在做 / 等平台上架审核的作者常被这栏劝退
            （自己的作品排不进主列表，只在下面这条"预备区"里挂着）。
@@ -1809,7 +1822,7 @@
     <section id="settingsView" style="display:none">
       <div class="page-head">
         <h2 class="page-title"><i class="ico" data-ico="gear"></i> 账号设置</h2>
-        <p>昵称、密码、消息提示和第三方绑定，都集中在这一个页面</p>
+        <p>昵称、密码、消息提示、外观主题和第三方绑定，都集中在这一个页面</p>
       </div>
       <div class="st-list" id="settingsBody"></div>
     </section>
@@ -2224,9 +2237,13 @@
       <!-- 2026-11-30 新趣集收录徽章：固定展示位，不能塞进 #footerFriends（那段由 loadFooterFriends 整块覆盖 innerHTML）。
            紧邻友链区，打开「关于本站」弹窗克隆 .footer-inner 时也会一并带上。 -->
       <div class="footer-featured">
-        <!-- 2026-12-15 徽章图本地化：原 src 是境外 xinquji.com/badge，国内实测要 7.8 秒才返回，
-             拖慢页面 load。SVG 已原样下载到 /badges/，点击链接与 data-badge-track 埋点不变。 -->
-        <a href="https://xinquji.com" target="_blank" rel="noopener noreferrer" data-badge-track="xinquji"><img src="/badges/xinquji-featured.svg" alt="Featured on 新趣集" style="width:200px;height:54px;" width="200" height="54" loading="lazy" decoding="async" /></a>
+        <!-- 2026-12-03 换成和新趣集同结构的 200x54 徽章（base64 内嵌官方 logo，不依赖远程图片）：两枚并排视觉才齐。点击/曝光统计与 hover 简介仍走这层 a，没动。
+             2026-12-04 眉标改「推广合作」：这是返利广告位，不是被 CakeGrowth 收录；新集那枚是友链徽章，保留原文 -->
+        <a class="cf-badge" href="https://cakegrowth.cn/?partner=A8D0C5ED88F6" target="_blank" rel="noopener noreferrer" data-tip="个人小站赚取高额可持续佣金" aria-label="CakeGrowth — 个人小站赚取高额可持续佣金" data-badge-track="cakegrowth"><img src="/cakegrowth-badge.svg" alt="推广合作：CakeGrowth" style="width:200px;height:54px;" width="200" height="54" loading="lazy" decoding="async" /></a>
+        <!-- 页脚友链区徽章位（2026-12-01）：灯火兑换的产品位，和上面三枚固定徽章同排。
+             空池时整块隐藏（renderAdSlot 负责），不像招租卡那样占位——页脚天天被所有人看到，不该露「此位待售」。
+             2026-12-16 站长定序：CakeGrowth 第一、投放卡第二，新趣集 / Product Hunt 排末两位；投放卡紧跟 CakeGrowth，不再换行掉到左下角。 -->
+        <div class="ad-slot" data-ad-slot="footer-badge" data-ad-stack="1"></div>
         <!-- 2026-12-07 DreamCase 上架 Product Hunt 的官方 embed 徽章，站长给了现成代码照原样放。
              250×54 比另两枚略宽，徽章行本身 flex-wrap 自动折行，不用改 CSS。 -->
         <!-- 2026-12-08 补徽章埋点：原先这枚没带 data-badge-track，后台徽章统计漏了 Product Hunt；链接/图片按站长给的官方代码原样保留。 -->
@@ -2234,16 +2251,13 @@
              图经常裂。已原样下载到 /badges/；徽章上的 upvote 数变成下载时的静态快照（原来也基本是 0），
              点击链接与 data-badge-track 埋点不变。 -->
         <a href="https://www.producthunt.com/products/dreamcase?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-dreamcase" target="_blank" rel="noopener noreferrer" data-badge-track="producthunt"><img alt="DreamCase - Discover indie-made websites, apps and AI agents | Product Hunt" width="250" height="54" src="/badges/producthunt-featured.svg" loading="lazy" decoding="async" /></a>
-        <!-- 2026-12-03 换成和新趣集同结构的 200x54 徽章（base64 内嵌官方 logo，不依赖远程图片）：两枚并排视觉才齐。点击/曝光统计与 hover 简介仍走这层 a，没动。
-             2026-12-04 眉标改「推广合作」：这是返利广告位，不是被 CakeGrowth 收录；新集那枚是友链徽章，保留原文 -->
-        <a class="cf-badge" href="https://cakegrowth.cn/?partner=A8D0C5ED88F6" target="_blank" rel="noopener noreferrer" data-tip="个人小站赚取高额可持续佣金" aria-label="CakeGrowth — 个人小站赚取高额可持续佣金" data-badge-track="cakegrowth"><img src="/cakegrowth-badge.svg" alt="推广合作：CakeGrowth" style="width:200px;height:54px;" width="200" height="54" loading="lazy" decoding="async" /></a>
+        <!-- 2026-12-15 徽章图本地化：原 src 是境外 xinquji.com/badge，国内实测要 7.8 秒才返回，
+             拖慢页面 load。SVG 已原样下载到 /badges/，点击链接与 data-badge-track 埋点不变。 -->
+        <a href="https://xinquji.com" target="_blank" rel="noopener noreferrer" data-badge-track="xinquji"><img src="/badges/xinquji-featured.svg" alt="Featured on 新趣集" style="width:200px;height:54px;" width="200" height="54" loading="lazy" decoding="async" /></a>
         <!-- 也想展示自己的作品：不是广告，是给作者的邀请函，和推荐位上的「我也想推荐」同一条链路 -->
         <a class="footer-promo-join" href="/promote" data-join-promote title="用灯火给自己的作品换个推荐位"><span class="fpj-mark" aria-hidden="true">✦</span><span class="fpj-text">也想展示自己的作品</span><span class="fpj-arrow" aria-hidden="true">›</span></a>
         <!-- 2026-12-03 站长：徽章行加名录入口，和投放页里的入口指向同一页；不挂 data-join-promote，别被投放弹窗拦走。 -->
         <a class="footer-promo-join is-past" href="/advertisers" title="看看有哪些企业和个人在造梦橱窗投放过"><span class="fpj-mark" aria-hidden="true">◉</span><span class="fpj-text">查看已投放过的产品</span><span class="fpj-arrow" aria-hidden="true">›</span></a>
-        <!-- 页脚友链区徽章位（2026-12-01）：灯火兑换的产品位，和上面三枚固定徽章同排。
-             空池时整块隐藏（renderAdSlot 负责），不像招租卡那样占位——页脚天天被所有人看到，不该露「此位待售」。 -->
-        <div class="ad-slot" data-ad-slot="footer-badge" data-ad-stack="1"></div>
       </div>
     </div>
     <!-- 落款行：页脚最末一行。刻意放在 .footer-inner 外面——openSiteInfo() 会克隆 .footer-inner
@@ -2714,7 +2728,7 @@
         <div class="agree-box">
           <div class="agree-line">
             <input type="checkbox" id="agreeRules" name="agreeRules" value="1" />
-            <label for="agreeRules">我已阅读并同意 <a href="/rules" target="_blank" rel="noopener">《作品规范》</a>，不放置个人微信、公众号、收款码、外链下载码等违规入口；确认这是本人创作或已获作者授权代发，截图与文字不侵犯他人著作权</label>
+            <label for="agreeRules">我已阅读并同意 <a href="/rules" target="_blank" rel="noopener">《作品规范》</a>，不放置个人微信、公众号、收款码、外链下载码等违规入口；确认这是本人创作或已获作者授权代发，截图与文字不侵犯他人著作权；同一款产品请只投一件作品，功能更新请编辑原作品</label>
           </div>
         </div>
 
@@ -4640,7 +4654,17 @@
          星星罐（攒灯火/收灯火）、机器人（找工具）、八音盒（放音乐）；
          mascots.js 里标了 dev:true 的形象在 actBtn 那里就被拦下，到不了这里。
          下线的动作文案在 mascots.js 的行内注释里留了旧款说明。 */
+    /* 节日限时形象（2026-12-16）：三只（圣诞松树/烟花/醒狮）的拿手事都是打开「外观主题」弹层，
+       里面挂着各自的节日主题（只在节日窗口内可选，窗口外回落默认）。找不到入口就给一句人话。 */
+    function openFestTheme(name){
+      var entry = document.querySelector('[data-theme-open]');
+      if (entry){ entry.click(); return; }
+      actToast('可在设置页的外观主题里切换' + name + '模式');
+    }
     var ACTS = {
+      xmasTree: function(){ openFestTheme('圣诞'); },
+      firework: function(){ openFestTheme('元旦'); },
+      lion: function(){ openFestTheme('新春'); },
       /* 灯火：点一下立刻签到。doCheckin 自己处理「没登录 → 打开登录框」「今天签过了」；
          2026-11-18 起签到只有这一扇门（在线自动补签已按站长要求下掉，心跳不再碰签到）。 */
       lamp: function(){
@@ -4720,6 +4744,7 @@
     }
 
     function applySkin(id, remember){
+      if (M[id] && M[id].seasonal && (!window.isMascotInSeason || !window.isMascotInSeason(id))) id = DEFAULT_SKIN;
       if (!M[id]) id = M[DEFAULT_SKIN] ? DEFAULT_SKIN : Object.keys(M)[0];
       if (!M[id]) return;                       // mascots.js 没加载出来：保持 HTML 里的兜底机器人
       curSkin = id;
@@ -4752,7 +4777,8 @@
       } catch(e){ return null; }
     }
     function ownedHas(id, owned){
-      if (id === DEFAULT_SKIN) return true;
+      if (id === DEFAULT_SKIN || (M[id] && M[id].free)) return true;
+      if (M[id] && M[id].seasonal && (!window.isMascotInSeason || !window.isMascotInSeason(id))) return false;
       if (owned && owned.indexOf(id) >= 0) return true;
       return trialLeft(id) > 0;             // 试用期内跟领到的一个待遇（2026-11-18）
     }
@@ -4831,6 +4857,13 @@
     }
 
     var bootSkin = readSkin();
+    // 节日限时自动换肤（2026-12-16 起三档）：自动期与 head 里节日主题的自动期一致，不写 dm_mascot，
+    // 节后自然回到用户自己选的形象。圣诞松树 12/24–26、烟花（元旦）12/31–1/3、醒狮（新春）2/4–2/20。
+    var _fAuto = new Date(), _fAutoMd = (_fAuto.getMonth() + 1) * 100 + _fAuto.getDate();
+    var _fAutoIn = function (a, b) { return a <= b ? (_fAutoMd >= a && _fAutoMd <= b) : (_fAutoMd >= a || _fAutoMd <= b); };
+    if (_fAutoIn(1224, 1226)) bootSkin = 'xmasTree';
+    else if (_fAutoIn(1231, 103)) bootSkin = 'firework';
+    else if (_fAutoIn(204, 220)) bootSkin = 'lion';
     var bootOwned = readOwned();
     /* 本地存着的形象先用着——只有「缓存明确说这个不归我」时才一开始就落到默认形象上，
        免得先闪一下别人的形象。缓存是空的（新设备）就先信本地，接口回来再校正。 */

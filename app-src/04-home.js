@@ -13,7 +13,9 @@ const HERO_HOT_MAX = 22;
 // 角标档位：0 热（种子词）、1 新（真实搜过的词）、2 无角标（兜底补位词）
 const HOT_BADGE_RANK = { '热': 0, '新': 1, '': 2 };
 let heroHotLoaded = false;
-
+// 2026-12-16 回滚折叠：站长看了「更多 +11」后说「更多没必要，既然都更多了，不如直接把最新的展开」，
+// 14:00 撤回 12:2x 的 HERO_HOT_FOLD 折叠，22 枚全铺开；删掉 HERO_HOT_FOLD/heroHotExpanded/
+// heroHotItems 及「更多」按钮那套就地重渲染，恢复成 12-14 定的两行全出。词照常全量加载。
 function renderHeroHot(items) {
   const box = $('heroHotList'), wrap = $('heroHot');
   if (!box || !wrap) return;
@@ -1809,6 +1811,9 @@ async function loadWanderIntoGallery(reset = true, force = true) {
   } catch { /* 统计失败不影响页面 */ } finally {
     wanderBusy = false;
     listLoadingEnd(seq);   // 成功失败都收工：撤掉压暗，计数已被真实数字覆盖
+    // 默认首屏就是「随便逛逛」：等它落定后空闲预热「最新/最热」，
+    // 这样用户点那两个排序时数据已在内存、零等待（内部幂等，只真正预热一次）。
+    if (reset) warmWorksSorts();
     // 清空已看 / 从头再翻：入口都在列表底部，新一屏回来必须把视口带回第一屏，
     // 否则人盯着第二屏、还得自己拐回去（2026-11-18 用户反馈）。
     // 落地后重设首屏闸门：刚才那份是按底部位置算的，已经对不上；重设后口径和刷新出来的首屏一致
@@ -2538,6 +2543,67 @@ function renderAltCompare(alt) {
   box.querySelectorAll('.alt-item').forEach(el => { if (typeof bindCardNode === 'function') bindCardNode(el); });
 }
 
+// ---------- 作品列表内存缓存 + 空闲预热（2026-12-15）----------
+// 起因：站长反馈切「最热」等 5 秒以上。实测 /api/works?sort=hot 本身 P50 仅 0.34s、服务端排序 4ms，
+// 慢在首屏 25+ 并发请求拥塞时切换请求被排队。这里做两层：① 列表结果按查询参数内存缓存（短 TTL）；
+// ② 首屏稳定后在浏览器空闲时预热「最新/最热」第 1 页。点排序命中缓存＝零网络等待、直接渲染。
+// 只缓存/预热「全量 + 第 1 页」这类读多写少的组合；带筛选、搜索、翻页也能缓存，靠 TTL 兜新鲜度。
+const WORKS_CACHE_TTL = 60 * 1000;          // 60 秒：兼顾「切来切去秒开」与「新作品/点赞数别太旧」
+const worksCache = new Map();               // key -> { at, data }
+let worksWarmDone = false;                  // 首屏只预热一次，避免每次 loadWorks 都排队预热
+
+// 仅取影响「列表内容」的参数做 key。vid 只用于服务端记行为流水，不改列表，故意排除——
+// 否则同一筛选换设备/重开都算新 key，缓存永远命中不了。
+function worksCacheKey(params) {
+  return ['sort', 'type', 'category', 'page', 'pageSize', 'q', 'scene', 'os', 'range', 'payment']
+    .map(k => k + '=' + (params.get(k) || '')).join('&');
+}
+function worksCacheGet(key) {
+  const hit = worksCache.get(key);
+  if (!hit) return null;
+  if (Date.now() - hit.at > WORKS_CACHE_TTL) { worksCache.delete(key); return null; }
+  return hit.data;
+}
+function worksCacheSet(key, data) {
+  // 只留最近 24 组，防长期浏览把内存撑大（首页来回切根本用不到更多）
+  if (worksCache.size >= 24) worksCache.delete(worksCache.keys().next().value);
+  worksCache.set(key, { at: Date.now(), data });
+}
+
+// 空闲预热：首屏列表稳定后，把「最新 / 最热」当前筛选下的第 1 页悄悄取回来缓存。
+// 用 requestIdleCallback（无则退 setTimeout），绝不阻塞首屏；命中已有缓存就跳过。
+// 注意：预热请求照常带 vid（服务端行为流水口径不变），只是不进缓存 key。
+function warmWorksSorts() {
+  if (worksWarmDone || typeof fetch !== 'function') return;
+  worksWarmDone = true;
+  const run = () => {
+    const base = new URLSearchParams({
+      sort: 'hot', type: state.type, category: state.category,
+      page: '1', pageSize: String(pageSizeOf())
+    });
+    if (state.q) base.set('q', state.q);
+    if (state.scene !== '全部') base.set('scene', state.scene);
+    if (state.openSource === '开源') base.set('os', 'open');
+    else if (state.openSource === '闭源') base.set('os', 'closed');
+    const rangeParam = RANGE_PARAM[state.range];
+    if (rangeParam) base.set('range', rangeParam);
+    const paymentParam = PAYMENT_PARAM[state.payment];
+    if (paymentParam) base.set('payment', paymentParam);
+    base.set('vid', visitorId());
+    for (const sort of ['hot', 'latest']) {
+      const p = new URLSearchParams(base);
+      p.set('sort', sort);
+      const key = worksCacheKey(p);
+      if (worksCacheGet(key)) continue;         // 已经缓存过（比如用户已经点过）就不重复取
+      fetch('/api/works?' + p).then(r => r.json()).then(d => {
+        if (d && Array.isArray(d.items)) worksCacheSet(key, d);
+      }).catch(() => { /* 预热失败无感，用户点开时走正常请求 */ });
+    }
+  };
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 2500 });
+  else setTimeout(run, 1200);
+}
+
 async function loadWorks(reset = true) {
   applyGalleryCols();   // 先套上列数选择，下面量栅格列数才准（首屏在样式生效前也会走这里）
   // 2026-12-09：随便逛逛上方标签条的显隐跟着列表一起同步（搜索/筛选/换排序都会走这里，
@@ -2581,7 +2647,17 @@ async function loadWorks(reset = true) {
 
   try {
     // 收藏/点赞已收编成独立页面 /favs、/likes（2026-11-12），首页列表只管筛选与搜索
-    const data = await (await fetch('/api/works?' + params)).json();
+    // 内存缓存：重置加载（点排序/筛选/搜索）先查缓存，命中直接渲染、零网络等待；
+    // 翻页（reset=false）不读缓存，保证「加载更多」拿到的永远是最新的下一页。
+    const cKey = worksCacheKey(params);
+    let data = reset ? worksCacheGet(cKey) : null;
+    if (data) {
+      // 缓存命中：这次加载态刚开就收，别让「加载中…」闪一下（数据本就在本地）
+      if (reset) listLoadingEnd(loadSeq);
+    } else {
+      data = await (await fetch('/api/works?' + params)).json();
+      if (reset) worksCacheSet(cKey, data);   // 回填，下次切回来命中
+    }
     if (reset) renderAltCompare(state.q ? data.alt : null);
     // 英文模式海外优先（2026-12-03）：同一屏内把海外作品提到前面，其余相对顺序不动。
     // 用户明确搜了关键词时不动——那是「找某个具体东西」，不是「逛」，顶序会答非所问。
@@ -2636,6 +2712,9 @@ async function loadWorks(reset = true) {
       : (state.scene === '全部' ? catLabel : `${sceneNameOf(state.scene)} · ${catLabel}`);
     // expanded：原文零命中、是概念词近似找到的（2026-12-07 轻量语义搜索），标题直说，别让人以为搜错了。
     syncSearchClearBtn();   // 清空搜索按钮跟着标题走：只有搜索结果态才露出
+    // 2026-12-15 站长：搜索结果列表末尾收一行醒目的「搜不准？反馈」（有结果也在）。
+    // 翻页(reset=false)时这里也走，靠 syncGalleryTailFb 幂等 + 预填词刷新，按钮始终在列表末尾。
+    syncGalleryTailFb();
     // 「你是不是想搜」的落点：搜 jz 也能出结果，但用户心里想的是「记账」；打错字（记帐）同理。
     // 服务端只在「全靠拼音/同音白字才命中」时给 suggest（搜 ai 命中 AI 写作助手不会提示），
     // 点一下就是换成那个词重搜 —— 比让人从一堆结果里猜哪个是想要的省事。
@@ -2661,6 +2740,9 @@ async function loadWorks(reset = true) {
     showToast('加载失败，请检查网络或服务状态', undefined, 'err');
   } finally {
     if (reset) listLoadingEnd(loadSeq);   // 成功失败都收工，别让列表一直压着暗
+    // 首屏这页已经落定，空闲时预热「最新/最热」——用户下一步最可能点这两个排序。
+    // 内部有 worksWarmDone 幂等闸，多路径调用只会真正预热一次。
+    if (reset) warmWorksSorts();
   }
 }
 

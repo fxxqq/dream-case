@@ -1797,13 +1797,26 @@ const SITE_THEMES = [
   { key: 'amber', name: '暖橙', note: '温暖一些', sw: ['#9f654b', '#faf3ee'] },
   { key: 'jade', name: '青绿', note: '清爽一些', sw: ['#3f7a6d', '#eef5f2'] },
   // 夜色（2026-12-14）：真·深色主题，深底浅字，护眼。区别于「熄灯」那层压暗滤镜。
-  { key: 'dark', name: '夜色', note: '护眼', sw: ['#8577e8', '#1e1b2b'] }
+  { key: 'dark', name: '夜色', note: '护眼', sw: ['#8577e8', '#1e1b2b'] },
+  // 圣诞（2026-12-16）：12/16–12/26 可手动开启，12/24–12/26 自动开启。
+  { key: 'christmas', name: '圣诞', note: '12/26 前限时', sw: ['#1f7a5a', '#fbfaf5'] },
+  // 元旦（2026-12-16 设计）：12/30–1/3 可手动开启，12/31–1/3 自动开启（启新金）。
+  { key: 'yuandan', name: '元旦', note: '1/3 前限时', sw: ['#9b680f', '#fdfaf2'] },
+  // 新春（2026-12-16 设计）：2/1–2/20 可手动开启，2/4–2/20 自动开启（朱砂红 × 鎏金）。
+  { key: 'chunjie', name: '新春', note: '2/20 前限时', sw: ['#ca2a1e', '#fff9f0'] }
 ];
 const SITE_THEME_KEY = 'dm_theme';
 function currentSiteTheme() {
   return document.documentElement.getAttribute('data-theme') || '';
 }
 function applySiteTheme(key, quiet) {
+  const now = new Date();
+  if (key === 'christmas' && !(now.getMonth() === 11 && now.getDate() >= 16 && now.getDate() <= 26)) key = '';
+  // 元旦/新春（2026-12-16）：只在各自可手动窗口内认选（本地日期，口径同 index.html head 脚本）：
+  // 元旦 12/30–1/3（跨年：md>=1230 或 md<=103）；新春 2/1–2/20。窗口外选了也不生效，回落默认紫。
+  const _fMd = (now.getMonth() + 1) * 100 + now.getDate();
+  if (key === 'yuandan' && !(_fMd >= 1230 || _fMd <= 103)) key = '';
+  if (key === 'chunjie' && !(_fMd >= 201 && _fMd <= 220)) key = '';
   const k = SITE_THEMES.some(t => t.key === key) ? key : '';
   if (k) document.documentElement.setAttribute('data-theme', k);
   else document.documentElement.removeAttribute('data-theme');
@@ -1813,6 +1826,9 @@ function applySiteTheme(key, quiet) {
   else document.documentElement.classList.remove('splash-dark');
   try { k ? localStorage.setItem(SITE_THEME_KEY, k) : localStorage.removeItem(SITE_THEME_KEY); } catch (e) {}
   syncThemePick();
+  // 设置页那行的当前配色名跟着刷新（主题入口 2026-12-15 移到 /settings）
+  const stThemeVal = document.getElementById('stThemeVal');
+  if (stThemeVal) stThemeVal.textContent = (SITE_THEMES.find(t => t.key === k) || SITE_THEMES[0]).name;
   if (!quiet) showToast('已换成「' + (SITE_THEMES.find(t => t.key === k) || SITE_THEMES[0]).name + '」', 1600, 'ok');
 }
 let themeModalEl = null;
@@ -1897,8 +1913,39 @@ function goMyPromotions() {
 // ② 别人的主页按上次成功加载的结果决定（sessionStorage 记忆，刷新 / 换页都稳定）；
 // ③ 首次访问按「没有」处理：真有勋章时只会在第一次多一次扩栏，之后记忆生效不再跳。
 const RAIL_MEMO_KEY = 'dm_au_rail';
+// 2026-12-15：右栏里除了「作品数据 / 勋章墙」两张卡，还挂着 log-top / log-bottom 两个广告位。
+// 原口径 railNow = isMe || hasBadges，无勋章又没绑账号的作者（如团队署名）整列被收，
+// 广告跟着一起看不见（站长截图反馈阿里云 / 腾讯云广告缺失）。广告池仍按 renderAdSlot 同一套口径过滤。
+function authorSideAdPool() {
+  if (typeof ADS === 'undefined' || !Array.isArray(ADS) || !ADS.length) return [];
+  const closed = adClosedMap();
+  const clicked = adClickedMap();
+  return ADS.filter(a => {
+    if (a.slot !== 'log-top' && a.slot !== 'log-bottom') return false;
+    if (isAdClosed(a, closed) || isAdClickDone(a, clicked)) return false;
+    const wid = a.workId || String(a.url || '').split('/w/')[1] || '';
+    return !wid || !(state.blocked || []).includes(wid);
+  });
+}
+function authorSideHasAd() { return authorSideAdPool().length > 0; }
+// 当前作者页上下文：接口回来 / 广告到位 / 关掉广告时都要按同一份状态重算右栏显隐
+let authorRailCtx = null;
+function applyAuthorRail() {
+  if (!authorRailCtx) return;
+  const on = authorRailCtx.isMe || authorRailCtx.hasBadges || authorSideHasAd();
+  authorRailRemember(authorRailCtx.name, on);
+  if (on) authorRailShow(false); else authorRailHide();
+}
+// 广告数据刷新或单条关闭后由 03-cards-ads.js 调：只在作者页上重算，别的视图不用动
+function syncAuthorRailAds() {
+  if (!authorRailCtx) return;
+  if (typeof zmPath === 'function' && !zmPath().startsWith('/u/')) return;
+  applyAuthorRail();
+}
 function authorRailWillShow(isMine, name) {
   if (isMine) return true;
+  // 这一页有右栏广告要展示时同样先占位，避免数据 / 广告回来再扩栏
+  if (authorSideHasAd()) return true;
   try {
     const m = JSON.parse(sessionStorage.getItem(RAIL_MEMO_KEY) || '{}');
     return m[name] === true;
@@ -1927,6 +1974,7 @@ function authorRailHide() {
 async function loadAuthor(name) {
   // URL 现在传的是账号 id 或作者自设的个性地址（老链接是账号名）：三种都认，认出「这是不是我自己的主页」
   const isMine = !!(state.user && (state.user.id === name || state.user.username === name || state.user.slug === name));
+  authorRailCtx = null;   // 换人先清掉上一位的右栏上下文，避免广告回调误用旧作者状态
   authorTabState.ref = name;   // 「帖子」tab 拉 /api/authors/:ref/posts 时复用这把钥匙（id / 个性地址 / 老账号名都认）
   // 先渲染再拉数据：自己的页面直接显示昵称；别人的页面借首屏 SSR 里渲染好的 @昵称，
   // /u/<账号id> 直链打开时账号 id 不会再先闪一下才换成昵称
@@ -2099,15 +2147,13 @@ async function loadAuthor(name) {
     $('authorBadges').innerHTML = authorBadgesHtml(data.badges);
     // 右栏（2026-11-13）：勋章墙从档案卡挪到右边，「作品数据」入口卡的下面。
     // 作品数据卡仅本人可见；勋章墙人人可见（点亮过才显示）。
-    // 两张卡一张都没有时整个右栏收起来，别留一列空白
+    // 2026-12-15：右栏还挂着 log-top / log-bottom 广告位，有可展示的广告时也得把右栏撑起来。
     const hasBadges = Array.isArray(data.badges) && data.badges.length > 0;
-    const railNow = isMe || hasBadges;
-    authorRailRemember(name, railNow);
+    authorRailCtx = { name, isMe, hasBadges };
     $('creatorCard').style.display = isMe ? '' : 'none';
     $('authorMedalsCard').style.display = hasBadges ? '' : 'none';
-    // 占位判断（railOn）与实际（railNow）一致时这里零布局变化；只有首次访问别人的
-    // 有勋章页会扩栏一次，之后有记忆不再跳。没有就整页宽，别留一列空白
-    if (railNow) authorRailShow(false); else authorRailHide();
+    // 占位判断（railOn）与实际一致时这里零布局变化；首次访问别人的页多一次扩栏，之后有记忆不再跳
+    applyAuthorRail();
     // 别人的主页 + 作者绑定了账号：给「送灯火」直送入口（2026-11-13）。
     // 2026-12-04 送灯火全站下掉：canTip 恒 false、按钮常驻隐藏，onclick 与面板逻辑保留便于回滚。
     const tipBtn = $('authorTipBtn');
@@ -2214,11 +2260,19 @@ async function loadAuthor(name) {
     if (retryBtn) retryBtn.onclick = () => loadAuthor(name);
     // 右栏（2026-11-15）：失败不再无脑塌栏——塌了左栏就从两栏跳回整页宽，整页横跳一下。
     // 占了位的守住：本人的「作品数据」卡是纯静态的，直接亮出来顶住右栏；
-    // 别人的（上次见过勋章墙）用一行灰字占住位置。加载前没占位的才收。
-    if (railOn) {
-      $('creatorCard').style.display = isMine ? '' : 'none';
-      $('authorMedalsCard').style.display = isMine ? 'none' : '';
-      if (!isMine) $('authorBadges').innerHTML = '<div class="me-fav-empty">勋章墙没能加载出来</div>';
+    // 别人的（上次见过勋章墙）用一行灰字占住位置；只为右栏广告占的位就只留广告，别摆假勋章墙。
+    if (isMine) {
+      $('creatorCard').style.display = '';
+      $('authorMedalsCard').style.display = 'none';
+      authorRailShow(false);
+    } else if (authorSideHasAd()) {
+      $('creatorCard').style.display = 'none';
+      $('authorMedalsCard').style.display = 'none';
+      authorRailShow(false);
+    } else if (railOn) {
+      $('creatorCard').style.display = 'none';
+      $('authorMedalsCard').style.display = '';
+      $('authorBadges').innerHTML = '<div class="me-fav-empty">勋章墙没能加载出来</div>';
       authorRailShow(false);
     } else {
       authorRailHide();
@@ -2413,7 +2467,8 @@ function rankRowHtml(w, i) {
 // ---------- 切榜过渡（2026-12-12）----------
 // 站长反馈：切榜有时要好几秒，旧榜一动不动，然后整块突然换成另一张榜，还以为点漏了或者崩了。
 // H5（#rankListH5）和 PC（#rankList）共用一套：
-//   1) 切榜瞬间给列表打上 .is-swapping（CSS 里压暗 + 降饱和，旧榜还看得清但不能点）；
+//   1) 切榜瞬间给列表打上 .is-swapping（CSS 里压暗 + 降饱和，但 2026-12-16 起不再 pointer-events:none：
+//      高光榜冷缓存能等 3.5 秒，锁死点击会让站长以为详情页点不动了）；
 //   2) 列表上方插一行「正在切换到 xx…」+ 转圈（.rk-busy，是列表的兄弟节点，
 //      不在被 innerHTML 整体替换的容器里，换榜时不会被一起刷掉）；
 //   3) 新数据渲染完撤掉压暗、整块淡入 280ms，视觉上「换」这个动作才有着落。

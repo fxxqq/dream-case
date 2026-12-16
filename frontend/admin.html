@@ -2044,6 +2044,7 @@
                 <input type="text" name="summaryEn" maxlength="200" placeholder="One-line English summary" />
                 <label>英文介绍</label>
                 <textarea name="introEn" rows="3" maxlength="3000" placeholder="English introduction (Markdown supported)"></textarea>
+                <label class="en-toggle-label" style="margin-top:8px"><input type="checkbox" name="enOnly" id="adminEnOnly" /> 仅英文站展示<span class="en-toggle-sub">（2026-12-16：中文站隐藏，只在 /en 英文站出现；必须先填英文介绍）</span></label>
               </div>
             </div>
           </div>
@@ -8147,6 +8148,8 @@
       adminEnFieldsEl.hidden = !has;
       const set = (n, val) => { const el = workForm.elements[n]; if (el) el.value = val; };
       set('titleEn', v('titleEn')); set('summaryEn', v('summaryEn')); set('introEn', v('introEn'));
+      const enOnlyEl = workForm.elements.enOnly;
+      if (enOnlyEl) enOnlyEl.checked = !!(src && src.enOnly === true);
     }
     function adminResetEnFields() {
       if (!adminEnToggleEl || !adminEnFieldsEl) return;
@@ -8154,6 +8157,8 @@
       adminEnFieldsEl.hidden = true;
       const set = (n) => { const el = workForm.elements[n]; if (el) el.value = ''; };
       set('titleEn'); set('summaryEn'); set('introEn');
+      const enOnlyEl = workForm.elements.enOnly;
+      if (enOnlyEl) enOnlyEl.checked = false;
     }
 
     // 名字上限（2026-11-13 站长改）：最长 20，汉字/全角算 2、其他算 1。
@@ -9680,6 +9685,7 @@
           titleEn: (workForm.elements.titleEn ? workForm.elements.titleEn.value : ''),
           summaryEn: (workForm.elements.summaryEn ? workForm.elements.summaryEn.value : ''),
           introEn: (workForm.elements.introEn ? workForm.elements.introEn.value : ''),
+          enOnly: !!(workForm.elements.enOnly && workForm.elements.enOnly.checked),
           keywordsText: ($('workKeywords') ? $('workKeywords').value : ''),
           // 阶段 / 完成度 / 预计上线 + 一眼看懂五件套：后台草稿也要存全，
           // 不然关掉弹窗再打开，前台填过的这块白填
@@ -10013,6 +10019,8 @@
         const fd = new FormData(workForm);
         // 未勾选的 checkbox 不会进 FormData，显式补 0，让编辑时能取消海外标记（2026-12-02）
         fd.set('overseas', workForm.overseas.checked ? '1' : '0');
+        // 2026-12-16 仅英文站展示：未勾选不出现在 FormData，显式补 0 才能取消
+        fd.set('enOnly', (workForm.elements.enOnly && workForm.elements.enOnly.checked) ? '1' : '0');
         // 标题两框合一：名字 + 一句话介绍拼成一个 title 再上传（wname 有 required，空值到不了这里）。
         // wname / wtag 表单里本来就有，一起传给服务端存下来——卡片按这两个字段分两行，
         // 站长手切的「日影 / mac活动追踪器-31天免试用」这类英文介绍再也不用猜。
@@ -15971,7 +15979,7 @@
         <div class="row" data-gift="${esc(a.id)}">
           <div class="row-main">
             <div class="row-title">${esc(a.name)}${flags}</div>
-            <div class="row-meta">已兑 <b>${st.used}/${st.quota}</b> · 每人限兑 ${a.perUser || 1} 次 ·
+            <div class="row-meta">已兑 <b>${st.used}/${st.quota}</b> · 已给人 <b data-gift-given-count="${esc(a.id)}">${st.given || 0}</b> · 每人限兑 ${a.perUser || 1} 次 ·
               ${a.expiresAt ? `有效期至 ${esc(a.expiresAt)}` : '长期有效'} ·
               ${a.createdAt ? esc(fmtDate(a.createdAt)) : ''} 创建${a.note ? ` · ${esc(a.note)}` : ''}</div>
           </div>
@@ -15984,6 +15992,20 @@
           </div>
         </div>
         <div id="giftDetail-${esc(a.id)}" style="display:none;padding:0 18px 14px"></div>`;
+    }
+    // 2026-12-15：活动下的码明细（兑换明细 + 手动标记「已给人」）。
+    // 已经发出去的码由站长自己点一下标记，只用于对账，不限制兑换。
+    function giftCodesHtml(actId, list) {
+      return `<div style="border:1px solid var(--border);border-radius:10px;overflow:hidden">
+        ${list.map(c => `
+          <div style="display:flex;gap:10px;align-items:center;padding:8px 12px;border-bottom:1px solid #f2f2f8;font-size:12.5px${c.given ? ';background:#f6f8ff' : ''}">
+            <code style="font-family:ui-monospace,Menlo,monospace;min-width:120px">${esc(c.code)}</code>
+            <span style="color:var(--muted)">${c.used}/${c.maxUses} 已兑</span>
+            <span style="flex:1;color:var(--muted)">${c.usedBy.length ? c.usedBy.map(u => esc(u.name)).join('、') : '没人用'}</span>
+            ${c.given ? `<span class="tag ok" title="${c.givenAt ? '标记时间 ' + esc(fmtDate(c.givenAt)) : '已标记给人'}">已给人</span>` : ''}
+            <button class="btn btn-ghost btn-sm" data-gift-given="${esc(c.code)}" data-gift-act="${esc(actId)}" data-given-on="${c.given ? '1' : ''}">${c.given ? '取消已给人' : '标记已给人'}</button>
+          </div>`).join('')}
+      </div>`;
     }
 
     // 渠道候选：和投放链接 ?fr= 同一套 2 字母 key（服务端会归一：vx → v2ex、gz → wechat）
@@ -17214,15 +17236,26 @@
         if (box.style.display !== 'none') { box.style.display = 'none'; return; }
         try {
           const list = await api('/api/admin/gift/' + encodeURIComponent(id) + '/codes');
-          box.innerHTML = `<div style="border:1px solid var(--border);border-radius:10px;overflow:hidden">
-            ${list.map(c => `
-              <div style="display:flex;gap:10px;align-items:baseline;padding:8px 12px;border-bottom:1px solid #f2f2f8;font-size:12.5px">
-                <code style="font-family:ui-monospace,Menlo,monospace;min-width:120px">${esc(c.code)}</code>
-                <span style="color:var(--muted)">${c.used}/${c.maxUses} 已兑</span>
-                <span style="flex:1;color:var(--muted)">${c.usedBy.length ? c.usedBy.map(u => esc(u.name)).join('、') : '没人用'}</span>
-              </div>`).join('')}
-          </div>`;
+          box.innerHTML = giftCodesHtml(id, list);
           box.style.display = 'block';
+        } catch (err) { toast(err.message); }
+        return;
+      }
+      // 标记 / 取消「已给人」（2026-12-15）：只记站长对账状态，不动兑换资格
+      if (t.dataset.giftGiven) {
+        const actId = t.dataset.giftAct;
+        const given = !t.dataset.givenOn;
+        try {
+          await api('/api/admin/gift/' + encodeURIComponent(actId) + '/given', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ code: t.dataset.giftGiven, given })
+          });
+          const list = await api('/api/admin/gift/' + encodeURIComponent(actId) + '/codes');
+          const box = $('giftDetail-' + actId);
+          if (box) { box.innerHTML = giftCodesHtml(actId, list); box.style.display = 'block'; }
+          const cnt = document.querySelector(`[data-gift-given-count="${actId}"]`);
+          if (cnt) cnt.textContent = list.filter(c => c.given).length;
+          toast(given ? '已标记为已给人' : '已取消已给人标记');
         } catch (err) { toast(err.message); }
         return;
       }

@@ -1242,8 +1242,15 @@ html.dm-quiet .rv { opacity: 1 !important; translate: none !important; transitio
 .footer-featured .fb-badge-wrap .ad-cta { display: none; }
 /* 关闭按钮压在右上角，跟徽章行小卡的尺寸相称 */
 .footer-featured .fb-badge-wrap .ad-close { top: 2px; right: 2px; width: 18px; height: 18px; }
+/* 2026-12-16 站长：页脚徽章位的自荐卡不显示右上角 ×（站长称「错号」）。
+   这一位是和另外三枚固定徽章并排的常驻展示位，不该有可关闭的叉；其它广告位的关闭按钮不动。 */
+.footer-featured .fb-badge-wrap .ad-close { display: none; }
+/* 2026-12-16 站长：这一排的排法已经改成 JS 直接生成同级子元素（03-cards-ads.js renderAdSlot 的
+   footer-badge 分支）：每张自荐卡直接插成 .footer-featured 的直接子项，跟着 CakeGrowth / 想展示 /
+   查看投放 / Product Hunt / 新趣集 一起在默认的 flex-wrap 里按 DOM 顺序从左到右排，
+   .ad-slot 占位自己 display:none 不占位。所以这里不再需要 display:contents 之类的拆盒规则。 */
 @media (max-width: 640px) {
-  .footer-featured .fb-badge-wrap { width: 100%; }
+  .site-footer .footer-featured { display: none !important; }
 }
 
 /* 申请友情链接弹窗：规则区用浅底卡片，别让用户在表单里才看到要求 */
@@ -9978,27 +9985,29 @@ button.install-mini b { display: block; margin-top: 2px; color: var(--primary); 
    标题行带「还剩 N 次」角标，中间三格价目（已领涂黑 / 下一个描橙边 / 最后一档上暖黄），
    底下一根渐变大按钮。网页播不了激励视频，按钮点开仍是出码送去小程序那道门，
    回来靠 /api/me/checkin 的 adReward.used 自动认账，额度规则全在服务端。 */
+/* 2026-12-16 站长嫌这块占地方：整卡压扁（间距/内边距收紧，三格价目改横排一行），
+   字号不动保证好读，只省纵向空白——签到弹窗一屏能少滚一截。 */
 .ck-ad {
   background: linear-gradient(160deg, #fff7ec, #fffdf7);
-  border: 1px solid #ffe3c2; border-radius: 12px;
-  padding: 10px 12px 11px; margin: 9px 0 0;
+  border: 1px solid #ffe3c2; border-radius: 10px;
+  padding: 8px 10px 8px; margin: 8px 0 0;
 }
 .ck-ad-head { display: flex; align-items: center; gap: 6px; }
 .ck-ad-ico { flex: none; display: flex; color: #f07f1f; }
 .ck-ad-head b { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; color: #45301c; }
 .ck-ad-badge {
   flex: none; font-size: 10.5px; font-weight: 600; color: #c46a12;
-  background: #ffe9cf; border-radius: 999px; padding: 2px 8px;
+  background: #ffe9cf; border-radius: 999px; padding: 1px 7px;
 }
-.ck-ad-sub { font-size: 11px; color: #b08a63; line-height: 1.5; margin: 2px 0 8px; }
-.ck-ad-steps { display: flex; gap: 7px; margin: 0 0 9px; }
+.ck-ad-sub { font-size: 11px; color: #b08a63; line-height: 1.4; margin: 1px 0 5px; }
+.ck-ad-steps { display: flex; gap: 6px; margin: 0 0 6px; }
 .ck-ad-step {
-  flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 1px; border-radius: 8px; padding: 5px 4px; line-height: 1.2;
+  flex: 1; min-width: 0; display: flex; flex-direction: row; align-items: center; justify-content: center;
+  gap: 4px; border-radius: 8px; padding: 3px 4px; line-height: 1.2;
   background: #fff; border: 1px solid #f3e3cf;
 }
-.ck-ad-step b { font-size: 13px; font-weight: 700; color: #5a4632; }
-.ck-ad-step i { font-style: normal; font-size: 10px; color: #b99b77; }
+.ck-ad-step b { font-size: 13px; font-weight: 700; color: #5a4632; white-space: nowrap; }
+.ck-ad-step i { font-style: normal; font-size: 10px; color: #b99b77; white-space: nowrap; }
 .ck-ad-step.is-done { background: #4a4038; border-color: #4a4038; }
 .ck-ad-step.is-done b { color: #fff; }
 .ck-ad-step.is-done i { color: #cdbba7; }
@@ -10010,11 +10019,11 @@ button.install-mini b { display: block; margin-top: 2px; color: var(--primary); 
 .ck-ad-go {
   display: block; width: 100%; font-size: 13px; font-weight: 700; color: #fff; cursor: pointer;
   background: linear-gradient(90deg, #ffab4a, #ff7d2e); border: none; border-radius: 999px;
-  padding: 9px 12px; transition: filter .15s, opacity .15s;
+  padding: 6px 12px; transition: filter .15s, opacity .15s;
 }
 .ck-ad-go:hover:not(:disabled) { filter: brightness(1.05); }
 .ck-ad-go:disabled { background: #e8ddcf; color: #b3a48f; cursor: default; }
-.ck-ad-note { font-size: 10.5px; color: #c2a37c; text-align: center; line-height: 1.5; margin: 7px 0 0; }
+.ck-ad-note { font-size: 10.5px; color: #c2a37c; text-align: center; line-height: 1.4; margin: 5px 0 0; }
 .ck-ad.is-done { background: #faf7f2; border-color: #ece4d8; }
 .ck-ad.is-done .ck-ad-head b { color: var(--muted); }
 .ck-ad.is-done .ck-ad-badge { color: #a89a86; background: #f0eae0; }
@@ -13402,7 +13411,11 @@ button.me-fav-empty { width: 100%; cursor: pointer; }
    压暗只动 opacity/filter，不占位不跳高；忙碌条是列表的兄弟节点（见 rankBusyBar），
    不会被 innerHTML 整体替换带走。 */
 .rank-swap { transition: opacity .22s ease, filter .22s ease; }
-.rank-swap.is-swapping { opacity: .32; filter: saturate(.4); pointer-events: none; }
+/* 2026-12-16 站长反馈：切榜/进榜加载期间整块榜单点不动，详情页打不开。
+   根因是这里原本带 pointer-events: none，把旧榜整块锁死；高光榜冷缓存要 3.5 秒，
+   这段时间里点击全穿透到 .rank-main 上没任何反应。现在只压暗降饱和做过渡提示，
+   旧榜照常可点（点到的仍是用户眼前看到的那一行）；忙碌条负责告诉用户正在切换。 */
+.rank-swap.is-swapping { opacity: .32; filter: saturate(.4); }
 .rk-busy {
   display: flex; align-items: center; gap: 8px;
   padding: 7px 10px 9px; color: var(--muted); font-size: 12.5px; line-height: 1.4;
@@ -15827,6 +15840,77 @@ a.br-name:hover { color: var(--primary); text-decoration: underline; }
   .cr-stats > span + span::before { margin: 0 6px; }
   .cr-cert-desc { font-size: 11.5px; }
   .cr-cert-foot { font-size: 10.5px; }
+}
+
+/* ===== 造梦者书架·作者卡（2026-12-16 改版：参照腾讯「专家」卡片，整张卡先认人）=====
+   老作者卡以作品封面当主视觉（.cr-cover + .cr-body），现在头像/名字在上、简介与方向标签居中、
+   数据与关注收在底部。.cr-cover 仍归 GitHub Star 作品卡用，别删。 */
+.cr-ucard { position: relative; padding: 15px 14px 12px; display: flex; flex-direction: column; }
+.cr-ucard .cr-rank { left: auto; right: 10px; top: 10px; }
+.cr-u-hd { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.cr-u-av {
+  flex: 0 0 auto; width: 48px; height: 48px; border-radius: 50%; overflow: hidden;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--tk96); box-shadow: 0 0 0 2px var(--card), 0 0 0 3px var(--tk92);
+}
+.cr-u-av img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
+.cr-u-av.is-ph {
+  color: #fff; font-size: 20px; font-weight: 700; letter-spacing: 0; text-shadow: 0 1px 2px rgba(0, 0, 0, .18);
+  background: linear-gradient(135deg, hsl(var(--av-h), 58%, 68%), hsl(var(--av-h), 52%, 52%));
+}
+.cr-u-id { min-width: 0; flex: 1 1 auto; }
+.cr-u-name-row { display: flex; align-items: center; gap: 5px; min-width: 0; padding-right: 34px; }
+.cr-u-name { font-size: 15px; font-weight: 700; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cr-u-sub { margin-top: 4px; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cr-u-sub b { color: var(--text); font-weight: 600; }
+.cr-u-sub i { display: inline-block; width: 1px; height: 10px; background: var(--tk90); margin: 0 7px; vertical-align: -1px; }
+.cr-u-bio {
+  margin-top: 12px; min-height: 2.95em; font-size: 12.5px; line-height: 1.55; color: var(--muted);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.cr-u-best { margin-top: 6px; font-size: 11px; color: #9aa0b3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cr-u-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 11px 0 12px; min-height: 22px; }
+.cr-u-tag {
+  font-size: 11px; line-height: 1; padding: 5px 8px; border-radius: 6px;
+  background: var(--tk96); color: var(--muted); white-space: nowrap; max-width: 100%;
+  overflow: hidden; text-overflow: ellipsis; transition: background .18s, color .18s;
+}
+.cr-ucard:hover .cr-u-tag { background: var(--tk92); color: var(--primary); }
+.cr-u-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; padding-top: 10px; border-top: 1px dashed var(--tk92); }
+/* 2026-12-16：整卡跳转改透明铺底 <a>（卡片里要塞作品链接，不能再 <a> 套 <a>） */
+.cr-u-hit { position: absolute; inset: 0; z-index: 1; border-radius: inherit; }
+.cr-ucard .cr-follow { position: relative; z-index: 2; }
+.cr-u-works { display: flex; flex-direction: column; gap: 2px; margin: 0 0 9px; }
+.cr-u-work {
+  position: relative; z-index: 2; display: flex; align-items: center; gap: 8px;
+  margin: 0 -6px; padding: 4px 6px; border-radius: 7px;
+  font-size: 11.5px; line-height: 1.4; color: var(--muted); text-decoration: none;
+  transition: background .16s, color .16s;
+}
+.cr-u-work:hover { background: var(--tk96); color: var(--primary); }
+.cr-u-work-t { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cr-u-work-l { flex: 0 0 auto; font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cr-u-work:hover .cr-u-work-l { color: var(--primary); }
+.cr-u-foot-stats { min-width: 0; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cr-u-foot-stats b { color: var(--text); font-weight: 600; }
+.cr-u-foot .cr-follow { padding: 5px 10px; font-size: 11.5px; }
+@media (max-width: 640px) {
+  .cr-ucard { padding: 12px 11px 10px; }
+  .cr-u-hd { gap: 8px; }
+  .cr-u-av { width: 40px; height: 40px; }
+  .cr-u-name-row { padding-right: 24px; }
+  .cr-u-av.is-ph { font-size: 16px; }
+  .cr-u-name { font-size: 13.5px; }
+  .cr-u-sub { font-size: 10.5px; }
+  .cr-u-sub i { margin: 0 5px; }
+  .cr-u-bio { margin-top: 9px; font-size: 11.5px; min-height: 2.9em; }
+  .cr-u-best { font-size: 10.5px; }
+  .cr-u-tags { gap: 5px; margin: 9px 0 10px; min-height: 20px; }
+  .cr-u-tag { font-size: 10.5px; padding: 4px 7px; }
+  .cr-u-foot { padding-top: 8px; gap: 6px; }
+  .cr-u-foot-stats { font-size: 10.5px; }
+  .cr-u-foot .cr-follow { padding: 4px 8px; font-size: 10.5px; }
+  .cr-ucard .cr-rank { top: 8px; right: 8px; min-width: 22px; height: 22px; font-size: 11px; }
 }
 
 /* ============================================================
@@ -18556,7 +18640,9 @@ html.splash-dark .app-splash-name { color: #f2eefb; }
 .detail-aside .owner-bar.is-admin { flex-wrap: wrap; gap: 10px; }
 .detail-aside .owner-bar.is-admin .owner-bar-label { flex: 1 1 auto; }
 .detail-aside .owner-bar.is-admin .owner-bar-acts { width: 100%; }
-.detail-aside .owner-bar.is-admin .owner-btn.is-edit { width: 100%; }
+/* 2026-12-15 站长视角卡加删除：编辑/删除等宽并排，别让编辑的 width:100% 把删除挤到第二行 */
+.detail-aside .owner-bar.is-admin .owner-btn.is-edit { width: auto; flex: 1 1 auto; }
+.detail-aside .owner-bar.is-admin .owner-btn.is-danger { flex: 1 1 auto; }
 /* 2) 左操作条去底色：跟酒馆详情页一致——容器不套白卡，只有按钮自己带卡片。
        保留 sticky 定位与宽度，去掉容器的背景/描边/阴影和内边距。 */
 body.on-work #detailModal .detail-rail {
@@ -21544,7 +21630,9 @@ body.rd-immersive.on-bar-post .rd-immersive-tools { display: flex; }
      并让主内容 .st-top-main 单独占第一列第一行。 */
   .st-page:has(.st-promo-sticky) > .st-top { display: contents; }
   .st-page:has(.st-promo-sticky) .st-top-main { grid-column: 1; grid-row: 1; }
-  .st-page:has(.st-promo-sticky) > :is(.st-view-sw, .st-cal-view, .st-list-view, .seo-more) { grid-column: 1; }
+  /* 2026-12-15 修：.st-top 变 contents 后，登台榜三节点也成了 .st-page 直接子项。
+     原白名单漏了它们→被自动排进第 2 列 300px，四栏挤成 63px 竖排；补进白名单锁回第 1 列通栏。 */
+  .st-page:has(.st-promo-sticky) > :is(.st-view-sw, .st-cal-view, .st-list-view, .st-board-h, .st-board-sub, .st-boards, .seo-more) { grid-column: 1; }
   .st-page:has(.st-promo-sticky) > .st-top > .st-side {
     grid-column: 2;
     grid-row: 1 / span 5;
@@ -21573,3 +21661,487 @@ body.rd-immersive.on-bar-post .rd-immersive-tools { display: flex; }
 @media (min-width:1024px) {
   #homeView .hero > .hero-stats { width: 100%; }
 }
+
+
+/* ================================================================
+   圣诞主题（2026-12-15 站长定）：只在 12/24–12/26 由 index.html head 脚本按日期注入
+   data-theme="christmas"，不写 localStorage，节后自动回落用户原主题。
+   为什么走主题系统而不是单独节日横幅：色阶整组接管，首页/榜单/详情/我的/设置
+   全站一次覆盖，切走零残留，也复用既有防闪机制，不新增任何 JS 与图片请求。
+   红绿金三色重映射 29 档色阶：tk58 仍是主色锚点（圣诞红，白字对比 4.9:1），
+   tk94/96/98 浅底档重映射为暖白雪底。绿只做点缀（--xmas-green），不进主色阶，
+   免得整站发绿晃眼。装饰全部纯 CSS 伪元素，零图片、零运行时 JS。
+   ================================================================ */
+html[data-theme="christmas"] {
+  --glow-rgb: 200, 62, 58;
+  --grad-end: #b8862f;
+  --primary: #c0392b;
+  --primary-dark: #a03024;
+  --brand-strong: #a03024;
+  --bg: #fdf7f5;
+  --border: #f0ded8;
+  --xmas-green: #1f7a5a;
+  --xmas-gold: #b8862f;
+  --tk42: #8e2b22;
+  --tk42-rgb: 142, 43, 34;
+  --tk44: #993027;
+  --tk44-rgb: 153, 48, 39;
+  --tk46: #a4352b;
+  --tk48: #ae3a2f;
+  --tk50: #b83f34;
+  --tk52: #be4438;
+  --tk52-rgb: 190, 68, 56;
+  --tk54: #c54b3e;
+  --tk54-rgb: 197, 75, 62;
+  --tk56: #c95244;
+  --tk56-rgb: 201, 82, 68;
+  --tk58: #c0392b;
+  --tk58-rgb: 192, 57, 43;
+  --tk60: #c96b60;
+  --tk62: #ce786c;
+  --tk62-rgb: 206, 120, 108;
+  --tk64: #d68a7e;
+  --tk64-rgb: 214, 138, 126;
+  --tk66: #dd9b90;
+  --tk66-rgb: 221, 155, 144;
+  --tk68: #e3ada3;
+  --tk68-rgb: 227, 173, 163;
+  --tk70: #e9beb6;
+  --tk70-rgb: 233, 190, 182;
+  --tk72: #e5c9c4;
+  --tk74: #ecd5d0;
+  --tk76: #f0dfda;
+  --tk76-rgb: 240, 223, 218;
+  --tk78: #f4e8e3;
+  --tk78-rgb: 244, 232, 227;
+  --tk80: #f7efeb;
+  --tk82: #f3e8e3;
+  --tk84: #f8ede8;
+  --tk84-rgb: 248, 237, 232;
+  --tk86: #faf1ed;
+  --tk86-rgb: 250, 241, 237;
+  --tk88: #fbf5f1;
+  --tk90: #fcf8f5;
+  --tk92: #fdfaf7;
+  --tk94: #fdf5f1;
+  --tk96: #fcf0eb;
+  --tk98: #fffaf7;
+  --tk98-rgb: 255, 250, 247;
+}
+
+/* 圣诞浅色主题：body 底跟随主题色板（默认 body 没写 background 简写，这里只需护住底色）。 */
+html[data-theme="christmas"] body { background-color: var(--bg); color: var(--text); }
+
+/* ---- 节日装饰：站头彩带 + hero 节日徽标 + 全屏轻雪花。全部纯 CSS，不动 DOM。 ----
+   性能三条红线：① 不加载任何图片/字体/JS；② 雪花层 pointer-events:none + 固定定位、
+   只动画 transform（合成层，不触发重排重绘）；③ prefers-reduced-motion 与窄屏降级。 */
+
+/* 站头底部一条红绿金细彩带，压在 sticky 头部下沿，1px 不占位。 */
+html[data-theme="christmas"] .site-header {
+  background-image: linear-gradient(90deg,
+    var(--xmas-green) 0%, var(--xmas-gold) 33%, var(--primary) 66%, var(--xmas-green) 100%);
+  background-size: 100% 3px;
+  background-position: left bottom;
+  background-repeat: no-repeat;
+}
+
+/* hero 顶部一个节日徽标：绝对定位在 hero 内，不占布局、不推动任何现有元素。
+   只放桌面可见，窄屏让位给内容。hero 有 isolation:isolate，z-index:3 稳在光晕之上。 */
+html[data-theme="christmas"] .hero::before {
+  content: '✦ 圣诞快乐 · Merry Christmas ✦';
+  position: absolute;
+  top: 14px; left: 0; right: 0;
+  z-index: 3;
+  pointer-events: none;
+  text-align: center;
+  font-size: 13px;
+  letter-spacing: .12em;
+  color: var(--xmas-green);
+  font-weight: 600;
+}
+
+/* 全屏轻雪花：单个 fixed 伪元素，radial-gradient 画十档大小的雪花点。
+   无缝循环做法：伪元素高 200vh、背景按 100vh 一份平铺，translateY 0→100vh，
+   滚动一整份后画面与起点完全重合，循环无跳变；全程只动 transform（合成层，
+   不触发重排重绘）。z-index 8 低于 header(10)、低于所有弹窗(90+)，
+   pointer-events:none 不挡任何点击。 */
+html[data-theme="christmas"] body::before {
+  content: '';
+  position: fixed;
+  top: -100vh; left: 0; right: 0;
+  height: 200vh;
+  z-index: 8;
+  pointer-events: none;
+  background-image:
+    radial-gradient(2px 2px at 12% 8%, rgba(255,255,255,.95), transparent 60%),
+    radial-gradient(3px 3px at 34% 22%, rgba(255,255,255,.8), transparent 62%),
+    radial-gradient(1.5px 1.5px at 58% 14%, rgba(255,255,255,.9), transparent 60%),
+    radial-gradient(2.5px 2.5px at 76% 30%, rgba(255,255,255,.75), transparent 60%),
+    radial-gradient(2px 2px at 88% 10%, rgba(255,255,255,.9), transparent 60%),
+    radial-gradient(1.5px 1.5px at 22% 46%, rgba(255,255,255,.8), transparent 60%),
+    radial-gradient(2px 2px at 46% 58%, rgba(255,255,255,.85), transparent 60%),
+    radial-gradient(3px 3px at 68% 72%, rgba(255,255,255,.7), transparent 60%),
+    radial-gradient(2px 2px at 8% 84%, rgba(255,255,255,.85), transparent 60%),
+    radial-gradient(1.5px 1.5px at 92% 88%, rgba(255,255,255,.9), transparent 60%);
+  background-size: 100% 100vh;
+  background-repeat: repeat;
+  animation: xmas-snow 24s linear infinite;
+  will-change: transform;
+}
+@keyframes xmas-snow {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(0, 100vh, 0); }
+}
+
+/* 降级：系统开了「减少动态效果」就停雪花；窄屏（≤640）也停——
+   小屏字靠前，飘雪只会盖字，得不偿失。徽标窄屏隐藏。 */
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme="christmas"] body::before { animation: none; display: none; }
+}
+@media (max-width: 640px) {
+  html[data-theme="christmas"] body::before { display: none; }
+  html[data-theme="christmas"] .hero::before { display: none; }
+}
+
+/* 圣诞精致版（2026-12-16）：松柏绿 + 暖白，红色只留在形象装饰点；
+   雪花改为六角枝杈 SVG、缩小并降透明度，避免浅底上出现大块白点。 */
+html[data-theme="christmas"] {
+  --primary: #1f7a5a; --primary-dark: #155c43; --brand-strong: #155c43;
+  --grad-end: #b8862f; --glow-rgb: 31, 122, 90;
+  --bg: #fbfaf5; --border: #e2e9e2;
+  --tk42: #123f30; --tk42-rgb: 18, 63, 48;
+  --tk44: #16513d; --tk46: #1a6149; --tk48: #1d7052; --tk50: #1f7a5a;
+  --tk52: #268464; --tk52-rgb: 38, 132, 100;
+  --tk54: #2d8e6d; --tk54-rgb: 45, 142, 109;
+  --tk56: #359876; --tk56-rgb: 53, 152, 118;
+  --tk58: #3da27f; --tk58-rgb: 61, 162, 127;
+  --tk60: #55ad8e; --tk62: #6db89d; --tk62-rgb: 109, 184, 157;
+  --tk64: #85c3ad; --tk66: #9dcebd; --tk68: #b5d9cc; --tk70: #cce3db;
+  --tk72: #dce9e3; --tk74: #e6eee9; --tk76: #eef3ef; --tk76-rgb: 238, 243, 239;
+  --tk78: #f3f7f4; --tk78-rgb: 243, 247, 244;
+  --tk80: #f6f9f7; --tk82: #f7faf8; --tk84: #f9fbf9; --tk84-rgb: 249, 251, 249;
+  --tk86: #fafcfb; --tk88: #fbfdfc; --tk90: #fcfdfc; --tk92: #fdfefd;
+  --tk94: #fefffe; --tk96: #f7fbf8; --tk98: #f9fcfa; --tk98-rgb: 249, 252, 250;
+}
+html[data-theme="christmas"] body::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='360' viewBox='0 0 360 360'%3E%3Cdefs%3E%3Cg id='s' stroke='%23ffffff' stroke-width='2.2' stroke-linecap='round' fill='none'%3E%3Cpath d='M0-11V11M-11 0H11M-7.8-7.8L7.8 7.8M7.8-7.8L-7.8 7.8'/%3E%3Cpath d='M0-11L-3-7M0-11L3-7M0 11L-3 7M0 11L3 7M-11 0L-7-3M-11 0L-7 3M11 0L7-3M11 0L7 3M-7.8-7.8L-3-8M-7.8-7.8L-8-3M7.8 7.8L3 8M7.8 7.8L8 3M7.8-7.8L3-8M7.8-7.8L8-3M-7.8 7.8L-3 8M-7.8 7.8L-8 3' stroke-width='1.5'/%3E%3C/g%3E%3Cfilter id='f' x='-80%25' y='-80%25' width='260%25' height='260%25'%3E%3CfeDropShadow dx='0' dy='1' stdDeviation='1.2' flood-color='%237aa8c7' flood-opacity='.75'/%3E%3C/filter%3E%3C/defs%3E%3Cg filter='url(%23f)'%3E%3Cuse href='%23s' transform='translate(42 48) scale(1.25)'/%3E%3Cuse href='%23s' transform='translate(126 112) scale(.7)'/%3E%3Cuse href='%23s' transform='translate(226 42) scale(.9)'/%3E%3Cuse href='%23s' transform='translate(314 138) scale(1.15)'/%3E%3Cuse href='%23s' transform='translate(72 222) scale(.8)'/%3E%3Cuse href='%23s' transform='translate(178 268) scale(1.2)'/%3E%3Cuse href='%23s' transform='translate(282 324) scale(.65)'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 320px 320px;
+  opacity: .32;
+}
+html[data-theme="christmas"] .hero::before { content: none; }
+@media (max-width: 640px) {
+  html[data-theme="christmas"] body::before { display: block; opacity: .22; }
+}
+
+
+/* ================================================================
+   元旦主题「启新金」（2026-12-16 设计）：12/31–1/3 由 index.html head 脚本按访客本地日期
+   注入 data-theme="yuandan"，与圣诞同一套节日期限主题机制——只写 data-theme、不写
+   localStorage，节后自动回落用户原主题（夜色原样保留）。
+   为什么是金：跨年零点＝焰火＋破晓。tk58 仍是主色锚点（#9b680f，白字对比 4.79:1，
+   金要压沉才托得住整站按钮与链接），靛蓝（--yd-night）与玫红（--yd-rose）只做烟花点缀，
+   不进主色阶；tk94/96/98 浅底档重映射为暖米白。装饰全部纯 CSS 伪元素：站头金线、
+   hero 徽标「新年快乐」、标题后淡金放射光芒、全屏缓缓上升的星火。零图片、零运行时 JS。
+   ================================================================ */
+html[data-theme="yuandan"] {
+  --glow-rgb: 214, 164, 74;
+  --grad-end: #d9a441;
+  --primary: #9b680f;
+  --primary-dark: #83560b;
+  --brand-strong: #83560b;
+  --bg: #fdfaf2;
+  --border: #efe3cb;
+  --yd-night: #26305e;
+  --yd-gold: #c8962f;
+  --yd-rose: #c8574a;
+  --tk42: #6c4913;
+  --tk42-rgb: 108, 73, 19;
+  --tk44: #795214;
+  --tk44-rgb: 121, 82, 20;
+  --tk46: #835814;
+  --tk48: #8d6113;
+  --tk50: #966613;
+  --tk52: #9d6d13;
+  --tk52-rgb: 157, 109, 19;
+  --tk54: #a57212;
+  --tk54-rgb: 165, 114, 18;
+  --tk56: #b07b11;
+  --tk56-rgb: 176, 123, 17;
+  --tk58: #9b680f;
+  --tk58-rgb: 155, 104, 15;
+  --tk60: #cd9e37;
+  --tk62: #d1a952;
+  --tk62-rgb: 209, 169, 82;
+  --tk64: #d4b468;
+  --tk64-rgb: 212, 180, 104;
+  --tk66: #d8bd7d;
+  --tk66-rgb: 216, 189, 125;
+  --tk68: #ddc692;
+  --tk68-rgb: 221, 198, 146;
+  --tk70: #e2d0a7;
+  --tk70-rgb: 226, 208, 167;
+  --tk72: #e5d9bd;
+  --tk74: #e9dfc9;
+  --tk76: #eee6d3;
+  --tk76-rgb: 238, 230, 211;
+  --tk78: #f1eada;
+  --tk78-rgb: 241, 234, 218;
+  --tk80: #f4eddf;
+  --tk82: #f4efe3;
+  --tk84: #f7f3e8;
+  --tk84-rgb: 247, 243, 232;
+  --tk86: #f9f5ed;
+  --tk86-rgb: 249, 245, 237;
+  --tk88: #faf7ef;
+  --tk90: #fbf8f3;
+  --tk92: #fcfaf6;
+  --tk94: #fbf8f1;
+  --tk96: #fcfaf5;
+  --tk98: #fefdfa;
+  --tk98-rgb: 254, 253, 250;
+}
+
+/* 浅色节日主题：body 底跟随主题色板（默认 body 没写 background 简写，这里只护住底色）。 */
+html[data-theme="yuandan"] body { background-color: var(--bg); color: var(--text); }
+
+/* 站头底部 3px 金线：两端靛蓝、中间亮金，压在 sticky 头下沿不占位。 */
+html[data-theme="yuandan"] .site-header {
+  background-image: linear-gradient(90deg,
+    var(--yd-night) 0%, var(--yd-gold) 26%, #f0c75e 50%, var(--yd-gold) 74%, var(--yd-night) 100%);
+  background-size: 100% 3px;
+  background-position: left bottom;
+  background-repeat: no-repeat;
+}
+
+/* hero 顶部节日徽标：与圣诞同位（绝对定位、不占布局、不推动现有元素），窄屏隐藏让位给内容。 */
+html[data-theme="yuandan"] .hero::before {
+  content: '✦ 新年快乐 · Happy New Year ✦';
+  position: absolute;
+  top: 14px; left: 0; right: 0;
+  z-index: 3;
+  pointer-events: none;
+  text-align: center;
+  font-size: 13px;
+  letter-spacing: .12em;
+  color: #8a5a10;
+  font-weight: 600;
+}
+
+/* 标题背后的淡金放射光芒（破晓/焰火）：repeating-conic-gradient 细线 + 径向遮罩只留中段一圈。
+   z-index:1 压在点阵光晕之上、hero 内容（z-index:2）之下，不碰任何交互。 */
+html[data-theme="yuandan"] .hero::after {
+  content: '';
+  position: absolute;
+  left: 50%; top: -52px;
+  width: min(820px, 94vw); height: 380px;
+  transform: translateX(-50%);
+  z-index: 1;
+  pointer-events: none;
+  background: repeating-conic-gradient(from 0deg at 50% 50%,
+    rgba(200, 150, 47, .17) 0deg 1.2deg, transparent 1.2deg 11deg);
+  -webkit-mask-image: radial-gradient(closest-side, transparent 16%, #000 50%, transparent 100%);
+  mask-image: radial-gradient(closest-side, transparent 16%, #000 50%, transparent 100%);
+}
+
+/* 全屏上升的星火（跨年焰火的余烬）：与圣诞雪花同一套无缝循环——伪元素高 200vh、
+   自视口下方向上平移 100vh，背景按 100vh 一份平铺、首尾重合不跳帧；只动 transform（合成层，
+   不触发重排重绘），pointer-events:none 不挡点击，z-index 8 在头部(10)与弹窗(90+)之下。 */
+html[data-theme="yuandan"] body::before {
+  content: '';
+  position: fixed;
+  top: 100vh; left: 0; right: 0;
+  height: 200vh;
+  z-index: 8;
+  pointer-events: none;
+  background-image:
+    radial-gradient(2px 2px at 10% 12%, rgba(240, 190, 90, .85), transparent 60%),
+    radial-gradient(2.5px 2.5px at 26% 34%, rgba(255, 226, 160, .8), transparent 62%),
+    radial-gradient(1.5px 1.5px at 44% 8%, rgba(214, 164, 74, .9), transparent 60%),
+    radial-gradient(2px 2px at 62% 44%, rgba(226, 92, 76, .5), transparent 60%),
+    radial-gradient(2.5px 2.5px at 78% 20%, rgba(240, 190, 90, .8), transparent 62%),
+    radial-gradient(1.5px 1.5px at 90% 58%, rgba(96, 112, 186, .5), transparent 60%),
+    radial-gradient(2px 2px at 16% 70%, rgba(255, 226, 160, .75), transparent 60%),
+    radial-gradient(1.5px 1.5px at 54% 82%, rgba(214, 164, 74, .8), transparent 60%),
+    radial-gradient(2px 2px at 72% 74%, rgba(255, 226, 160, .7), transparent 60%),
+    radial-gradient(1.5px 1.5px at 36% 92%, rgba(226, 92, 76, .45), transparent 60%);
+  background-size: 100% 100vh;
+  background-repeat: repeat;
+  animation: yuandan-rise 26s linear infinite;
+  will-change: transform;
+}
+@keyframes yuandan-rise {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(0, -100vh, 0); }
+}
+
+/* 降级：系统开了「减少动态效果」停星火；窄屏（≤640）也停（小屏字靠前，星火盖字不划算）；徽标窄屏隐藏。 */
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme="yuandan"] body::before { animation: none; display: none; }
+}
+@media (max-width: 640px) {
+  html[data-theme="yuandan"] body::before { display: none; }
+  html[data-theme="yuandan"] .hero::before { display: none; }
+}
+
+
+/* ================================================================
+   新春主题「朱砂红 × 鎏金」（2026-12-16 设计）：2/4–2/20（2027 除夕 2/5、正月十五 2/20）
+   由 index.html head 脚本注入 data-theme="chunjie"，与圣诞/元旦同一套节日期限主题机制——
+   只写 data-theme、不写 localStorage，节后自动回落用户原主题。
+   配色：tk58=#ca2a1e（白字对比 5.44:1，比圣诞的砖红更亮更正），
+   鎏金（--cn-gold）只做装饰不进主色阶；浅底 94/96/98 换成暖米纸色。和圣诞的区分：
+   圣诞靠松绿+雪，新春靠灯笼+鎏金。装饰：站头金红线、hero 徽标「新春大吉」、
+   左右两盏挂灯笼（内联 SVG 背景，零网络请求、零运行时 JS）、全屏飘落的金色光点。
+   ================================================================ */
+html[data-theme="chunjie"] {
+  --glow-rgb: 226, 92, 76;
+  --grad-end: #d4a437;
+  --primary: #ca2a1e;
+  --primary-dark: #a61f17;
+  --brand-strong: #a61f17;
+  --bg: #fff9f0;
+  --border: #f2ddc8;
+  --cn-gold: #d4a437;
+  --cn-gold-deep: #9a6a10;
+  --cn-red-deep: #8a1a12;
+  --cn-lantern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'%3E%3Cg transform='scale(.72)'%3E%3Cdefs%3E%3CradialGradient id='ga' cx='.38' cy='.32' r='.78'%3E%3Cstop offset='0' stop-color='%23ef5a48'/%3E%3Cstop offset='.6' stop-color='%23d0332a'/%3E%3Cstop offset='1' stop-color='%23b01f17'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cpath d='M32 0v9' stroke='%23b8862f' stroke-width='2.4'/%3E%3Crect x='21' y='8' width='22' height='8' rx='2.5' fill='%23d4a437'/%3E%3Cellipse cx='32' cy='43' rx='24' ry='28' fill='url(%23ga)'/%3E%3Cpath d='M32 15c-12 12-12 44 0 56M32 15c12 12 12 44 0 56M32 15v56' stroke='%23f3c977' stroke-width='1.4' fill='none' opacity='.42'/%3E%3Cellipse cx='23' cy='33' rx='4.6' ry='9' fill='%23fff' opacity='.2'/%3E%3Cg transform='translate(32 43)'%3E%3Cpath d='M0-9c1.6 6.9 1.6 6.9 8.4 8.5-6.8 1.6-6.8 1.6-8.4 8.5-1.6-6.9-1.6-6.9-8.4-8.5 6.8-1.6 6.8-1.6 8.4-8.5z' fill='%23f9dc94'/%3E%3C/g%3E%3Crect x='23' y='68' width='18' height='8' rx='2.5' fill='%23d4a437'/%3E%3Ccircle cx='32' cy='80' r='3.2' fill='%23f3c977'/%3E%3Cpath d='M32 83v8M32 91l-4.5 11M32 91v12M32 91l4.5 11' stroke='%23d4a437' stroke-width='2' stroke-linecap='round' fill='none'/%3E%3Cpath d='M27.5 102l-1 5M32 103v5M36.5 102l1 5' stroke='%23e0564a' stroke-width='1.8' stroke-linecap='round'/%3E%3C/g%3E%3Cg transform='translate(51 13) scale(.6)'%3E%3Cdefs%3E%3CradialGradient id='gb' cx='.38' cy='.32' r='.78'%3E%3Cstop offset='0' stop-color='%23ef5a48'/%3E%3Cstop offset='.6' stop-color='%23d0332a'/%3E%3Cstop offset='1' stop-color='%23b01f17'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cpath d='M32 0v9' stroke='%23b8862f' stroke-width='2.4'/%3E%3Crect x='21' y='8' width='22' height='8' rx='2.5' fill='%23d4a437'/%3E%3Cellipse cx='32' cy='43' rx='24' ry='28' fill='url(%23gb)'/%3E%3Cpath d='M32 15c-12 12-12 44 0 56M32 15c12 12 12 44 0 56M32 15v56' stroke='%23f3c977' stroke-width='1.4' fill='none' opacity='.42'/%3E%3Cellipse cx='23' cy='33' rx='4.6' ry='9' fill='%23fff' opacity='.2'/%3E%3Cg transform='translate(32 43)'%3E%3Cpath d='M0-9c1.6 6.9 1.6 6.9 8.4 8.5-6.8 1.6-6.8 1.6-8.4 8.5-1.6-6.9-1.6-6.9-8.4-8.5 6.8-1.6 6.8-1.6 8.4-8.5z' fill='%23f9dc94'/%3E%3C/g%3E%3Crect x='23' y='68' width='18' height='8' rx='2.5' fill='%23d4a437'/%3E%3Ccircle cx='32' cy='80' r='3.2' fill='%23f3c977'/%3E%3Cpath d='M32 83v8M32 91l-4.5 11M32 91v12M32 91l4.5 11' stroke='%23d4a437' stroke-width='2' stroke-linecap='round' fill='none'/%3E%3Cpath d='M27.5 102l-1 5M32 103v5M36.5 102l1 5' stroke='%23e0564a' stroke-width='1.8' stroke-linecap='round'/%3E%3C/g%3E%3C/svg%3E");
+  --tk42: #771f18;
+  --tk42-rgb: 119, 31, 24;
+  --tk44: #852019;
+  --tk44-rgb: 133, 32, 25;
+  --tk46: #8f2119;
+  --tk48: #98231b;
+  --tk50: #a2231a;
+  --tk52: #ad261c;
+  --tk52-rgb: 173, 38, 28;
+  --tk54: #ba261c;
+  --tk54-rgb: 186, 38, 28;
+  --tk56: #c3281d;
+  --tk56-rgb: 195, 40, 29;
+  --tk58: #ca2a1e;
+  --tk58-rgb: 202, 42, 30;
+  --tk60: #d74c3c;
+  --tk62: #da6758;
+  --tk62-rgb: 218, 103, 88;
+  --tk64: #dd7d6e;
+  --tk64-rgb: 221, 125, 110;
+  --tk66: #e09185;
+  --tk66-rgb: 224, 145, 133;
+  --tk68: #e4a59a;
+  --tk68-rgb: 228, 165, 154;
+  --tk70: #e7b5ab;
+  --tk70-rgb: 231, 181, 171;
+  --tk72: #e9c8be;
+  --tk74: #ecd3ca;
+  --tk76: #f2ddd4;
+  --tk76-rgb: 242, 221, 212;
+  --tk78: #f5e4db;
+  --tk78-rgb: 245, 228, 219;
+  --tk80: #f7e9e1;
+  --tk82: #f7ebe6;
+  --tk84: #f9f0eb;
+  --tk84-rgb: 249, 240, 235;
+  --tk86: #fbf3ee;
+  --tk86-rgb: 251, 243, 238;
+  --tk88: #fcf5f1;
+  --tk90: #fcf7f4;
+  --tk92: #fdf9f7;
+  --tk94: #fcf6f0;
+  --tk96: #fdf8f3;
+  --tk98: #fefcf9;
+  --tk98-rgb: 254, 252, 249;
+}
+
+html[data-theme="chunjie"] body { background-color: var(--bg); color: var(--text); }
+
+/* 站头底部 3px 金红线：两端鎏金、中段朱砂红。 */
+html[data-theme="chunjie"] .site-header {
+  background-image: linear-gradient(90deg,
+    var(--cn-gold) 0%, var(--cn-gold-deep) 22%, var(--primary) 50%, var(--cn-gold-deep) 78%, var(--cn-gold) 100%);
+  background-size: 100% 3px;
+  background-position: left bottom;
+  background-repeat: no-repeat;
+}
+
+/* hero 顶部节日徽标：与圣诞/元旦同位，窄屏隐藏。 */
+html[data-theme="chunjie"] .hero::before {
+  content: '✦ 新春大吉 · 万事顺意 ✦';
+  position: absolute;
+  top: 14px; left: 0; right: 0;
+  z-index: 3;
+  pointer-events: none;
+  text-align: center;
+  font-size: 13px;
+  letter-spacing: .12em;
+  color: var(--primary-dark);
+  font-weight: 600;
+}
+
+/* 左上两盏高低错落的挂灯笼（一张内联 SVG 背景，零网络请求）：挂在新春 hero 的左上空白走廊——
+   标题（左对齐）与居中徽标之间，z-index:1 在点阵光晕之上、hero 内容（z-index:2）之下，不挡点击。
+   位置用 max(300px, calc(50% - 310px)) 跟随 hero 中轴移动，1024 宽时离标题仍有余量；≤1023 收掉。 */
+html[data-theme="chunjie"] .hero::after {
+  content: '';
+  position: absolute;
+  top: -2px;
+  left: max(300px, calc(50% - 310px));
+  width: 96px;
+  height: 96px;
+  z-index: 1;
+  pointer-events: none;
+  background: var(--cn-lantern) no-repeat left top / 96px 96px;
+}
+
+/* 全屏飘落的金色光点（少量朱红点缀）：与圣诞雪花同一套无缝循环——
+   伪元素自 viewport 上方 100vh 起向下平移 100vh，200vh 高、按 100vh 平铺，
+   首尾重合不跳帧；只动 transform（合成层），pointer-events:none，z-index 8 压在头部/弹窗之下。 */
+html[data-theme="chunjie"] body::before {
+  content: '';
+  position: fixed;
+  top: -100vh; left: 0; right: 0;
+  height: 200vh;
+  z-index: 8;
+  pointer-events: none;
+  background-image:
+    radial-gradient(2px 2px at 8% 10%, rgba(226, 176, 74, .85), transparent 60%),
+    radial-gradient(2.5px 2.5px at 24% 26%, rgba(246, 208, 120, .8), transparent 62%),
+    radial-gradient(1.5px 1.5px at 40% 14%, rgba(212, 164, 55, .9), transparent 60%),
+    radial-gradient(2px 2px at 56% 34%, rgba(226, 92, 76, .42), transparent 60%),
+    radial-gradient(2.5px 2.5px at 72% 18%, rgba(240, 196, 100, .82), transparent 62%),
+    radial-gradient(1.5px 1.5px at 86% 46%, rgba(212, 164, 55, .85), transparent 60%),
+    radial-gradient(2px 2px at 14% 62%, rgba(246, 208, 120, .75), transparent 60%),
+    radial-gradient(1.5px 1.5px at 34% 78%, rgba(212, 164, 55, .8), transparent 60%),
+    radial-gradient(2px 2px at 64% 70%, rgba(240, 196, 100, .72), transparent 60%),
+    radial-gradient(1.5px 1.5px at 92% 84%, rgba(226, 92, 76, .4), transparent 60%);
+  background-size: 100% 100vh;
+  background-repeat: repeat;
+  animation: chunjie-fall 28s linear infinite;
+  will-change: transform;
+}
+@keyframes chunjie-fall {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(0, 100vh, 0); }
+}
+
+/* 降级：减少动态效果停光点；窄屏（≤640）停光点并藏徽标；≤1023 收灯笼。 */
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme="chunjie"] body::before { animation: none; display: none; }
+}
+@media (max-width: 1023px) {
+  html[data-theme="chunjie"] .hero::after { display: none; }
+}
+@media (max-width: 640px) {
+  html[data-theme="chunjie"] body::before { display: none; }
+  html[data-theme="chunjie"] .hero::before { display: none; }
+}
+
+/* ========== 2026-12-16 首屏降密度补丁（14:0x 站长定了两处回滚）==========
+   背景：站长反馈首屏挂着一个大 Google 自适应广告太抢戏、信息密度太大。
+   广告由 index.html 移到右栏底部——保留。
+   12:2x 曾把热搜压成一行 +「更多」展开、数据条 5→3 格；14:0x 站长看了截图改口：
+   「更多没必要，不如直接把最新的展开」「原先 5 条数据挺好的，你怎么给删了」——
+   故热搜恢复两行全出（04-home.js 同步去掉折叠，「更多」按钮样式留着但不再渲染），
+   数据条恢复 5 格（撤掉 .hs-scale 隐藏规则）。这两处只删规则、不碰 DOM/接口。 */
+/* 右栏广告沉底后跟问卷卡拉开一点呼吸，避免贴在一起 */
+.home-feat-side > #adsHomeTop { margin-top: 16px; }
+/* ========== 首屏降密度补丁结束 ========== */

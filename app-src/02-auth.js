@@ -99,7 +99,7 @@ function renderAuthBox() {
     $('pointsBtn').onclick = () => openStats('points');
     // 推荐直达：点「推荐」直接弹兑换弹窗，不再先进推荐面板绕一层
     $('promoBtn').onclick = () => openRedeem();
-    // 外观主题入口已挪进头栏装扮菜单（静态按钮，游客也能点），绑定统一放在那里
+    // 外观主题入口 2026-12-15 起移到 /settings 账号设置页（renderSettingsPage），不再在头栏
     // 签到独立成弹窗：签到卡 + 签到累计榜，不再和推荐混在一个弹窗里
     $('checkinBtn').onclick = () => openStats('checkin');
     $('noticeBtn').onclick = openNotices;
@@ -784,6 +784,8 @@ function applyAuthProviders() {
 let noticeTimer = null;
 let noticeItems = [];
 let noticeUnreadSeen = -1;
+let noticeLoadSeq = 0;                 // 已读结算开始时作废在途刷新，避免旧未读回刷
+let noticeReadChain = Promise.resolve(); // 连续切栏时串行结算，避免两次请求互相覆盖本地状态
 let noticeCat = 'all';                 // 当前分栏
 let noticeCounts = {};                 // { [cat]: { n, u } } 条数与未读数
 
@@ -947,8 +949,10 @@ function openNoticePrefsModal() {
 
 async function loadNotices(silent) {
   if (!state.user) { noticeItems = []; return null; }
+  const seq = ++noticeLoadSeq;
   try {
     const d = await (await fetch('/api/me/notices')).json();
+    if (seq !== noticeLoadSeq) return null; // 已读结算已更新状态，丢掉这次在途的旧结果
     noticeItems = Array.isArray(d.items) ? d.items : [];
     const unread = Number(d.unread || 0);
     // 分栏未读以服务端为准（它算的是全部消息，不受列表截断影响）
@@ -1252,30 +1256,47 @@ function openDmToOwner() {
   setTimeout(() => input.focus(), 50);
 }
 
-// 标记一个分栏已读（'all' = 全读）。接口和本地状态一起改：
-// 只改本地不改服务端，下次轮询（60 秒）会把未读又刷回来。
-async function markNoticeRead(cat) {
+// 标记一个分栏已读（'all' = 全读）。接口确认后再改本地：
+// 接口失败不能假装已读，否则下一轮轮询会把红点重新刷回来。
+function markNoticeRead(cat) {
   const scope = cat && cat !== 'all' ? cat : 'all';
-  try {
-    await fetch('/api/me/notices/read', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ cat: scope })
-    });
-  } catch { /* 接口挂了也先把本地收干净，轮询会再对齐 */ }
-  noticeItems = noticeItems.map(n =>
-    (scope === 'all' || noticeCatOf(n) === scope) ? { ...n, read: true } : n);
-  noticeCounts = noticeCountsOf(noticeItems);
-  state.user.unreadNotices = noticeCounts.all.u;
-  // 弹窗提示的基准是「没被屏蔽的未读」，读完了要一起回落，否则下一轮会重弹
-  noticeUnreadSeen = noticeItems.filter(x => !x.read && !x.muted).length;
-  renderNoticeBadge(noticeCounts.all.u);
-  renderNoticeTabs();
-  renderNoticeList();
+  const run = async () => {
+    ++noticeLoadSeq; // 作废已经开始但还没返回的旧刷新
+    try {
+      const res = await fetch('/api/me/notices/read', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cat: scope })
+      });
+      if (!res.ok) throw new Error('read failed');
+      const d = await res.json().catch(() => ({}));
+      noticeItems = noticeItems.map(n =>
+        (scope === 'all' || noticeCatOf(n) === scope) ? { ...n, read: true } : n);
+      // 未读数以服务端返回的 changed 为准，不能只数当前加载的 60 条。
+      noticeCounts = noticeCountsOf(noticeItems);
+      if (noticeCounts.all) {
+        noticeCounts.all.u = Math.max(0, (noticeCounts.all.u || 0) - (Number(d.changed) || 0));
+        if (scope !== 'all' && noticeCounts[scope]) {
+          noticeCounts[scope].u = Math.max(0, (noticeCounts[scope].u || 0) - (Number(d.changed) || 0));
+        }
+      }
+      state.user.unreadNotices = noticeCounts.all.u;
+      // 弹窗提示的基准是「没被屏蔽的未读」，读完了要一起回落，否则下一轮会重弹
+      noticeUnreadSeen = noticeItems.filter(x => !x.read && !x.muted).length;
+      renderNoticeBadge(noticeCounts.all.u);
+      renderNoticeTabs();
+      renderNoticeList();
+      return true;
+    } catch {
+      showToast('消息已读状态同步失败，请稍后重试', undefined, 'err');
+      return false;
+    }
+  };
+  const task = noticeReadChain.then(run, run);
+  noticeReadChain = task.catch(() => {});
+  return task;
 }
 
-// 关窗结算已读：把「你正在看的这一栏」标掉（停在「全部」就是全读）。
-// 不在打开时立刻全标掉——那样分栏角标一闪就没，用户根本来不及看「哪一类有新消息」。
-// 关窗才结算还有个好处：看完顺手关掉，红点自然消失，和旧版「打开即已读」的体感一致。
+// 关窗兜底再结算一次；正常情况下打开消息时已经标好已读。
 function closeNoticePanel() {
   const mask = $('noticeMask');
   if (!mask || mask.style.display === 'none') return;
@@ -1295,16 +1316,17 @@ async function openNotices() {
     $('noticeInbox').style.display = beta ? '' : 'none';
     $('noticeInbox').onclick = () => { closeNoticePanel(); openInbox(); };
   }
-  // 分栏切换：只切列表，不结算已读（已读统一在关窗时结）
+  // 2026-12-16：点进哪栏就结算哪栏，避免列表已看但角标一直亮着；切栏同样即时结算。
   const tabs = $('noticeTabs');
   if (tabs) {
     tabs.querySelectorAll('.nt-tab').forEach(btn => {
-      btn.onclick = () => {
+      btn.onclick = async () => {
         const next = btn.dataset.cat || 'all';
         if (next === noticeCat) return;
         noticeCat = next;
         renderNoticeTabs();
         renderNoticeList();
+        await markNoticeRead(next);
       };
     });
   }
@@ -1325,6 +1347,7 @@ async function openNotices() {
   const d = await loadNotices();
   renderNoticeTabs();
   renderNoticeList();
+  if (d) await markNoticeRead(noticeCat); // 列表已经展示，服务端确认后红点立即消失
 }
 
 // ---------- 用户私信（一对一） ----------

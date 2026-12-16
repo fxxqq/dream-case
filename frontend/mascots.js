@@ -27,7 +27,9 @@
  *     名单要和服务端 MASCOT_IDS 一致：加一项这里，server.js 那边也要加，否则领不了。
  *   - 通用动效类名：.m-float 悬浮 / .m-shadow 影子 / .m-eye 眨眼
  *   - 皮肤私有类名前缀：lam- 灯火、jar- 星星罐、moo- 月亮、bf- 梦蝶、door- 小门、quill- 羽毛笔、
- *     bt- 纸船、cl- 云枕、lt- 梦信、mb- 八音盒、ct- 梦猫
+ *     bt- 纸船、cl- 云枕、lt- 梦信、mb- 八音盒、ct- 梦猫、xt- 圣诞松树、fw- 烟花、cn- 醒狮
+ *   - 节日期限形象（2026-12-16）：标 seasonal:'christmas'|'yuandan'|'chunjie' + free:true，
+ *     窗口表在 window.MASCOT_SEASONS，不写 localStorage，到季自动换上、节后自动退回原形象
  *   - 加新形象只要在这里加一项，切换器会自动多出一格（顺序＝这个对象的键顺序）
  */
 /* 「功能开发中」的统一占位（2026-11-17）：dev:true 让首页面板点了只给一句提示，
@@ -38,7 +40,209 @@ var DEV_ACT = { label: '功能开发中', ico: 'clock', dev: true, hint: '这个
    先不在 /mascots 列表里展示。hidden:true 只管前端展示——数据本身、服务端 MASCOT_IDS、
    已领取/试用中的账号记录都保留（正用着的形象照常显示，只是不摆进列表）；
    功能想好了把对应项的 hidden:true 删掉就回来了，别删整段数据。 */
+/* 限时形象的节日窗口（2026-12-16 扩展为三档）：按访客本地日期判断，不写 localStorage，
+   窗口一过 isMascotInSeason 自动变 false，形象退回用户原来那只。
+   圣诞 12/16–12/26、元旦 12/31–1/3（跨年窗口按「跨月」判断：md>=a 或 md<=b）、新春 2/4–2/20
+   （2027 除夕 2/5、正月十五 2/20）。新增节日只往这里加一行，再把形象挂到对应 seasonal 上。 */
+window.MASCOT_SEASONS = {
+  christmas: { from: [12, 16], to: [12, 26] },
+  yuandan:   { from: [12, 31], to: [1, 3] },
+  chunjie:   { from: [2, 4],  to: [2, 20] }
+};
+window.mascotSeasonNow = function () {
+  var now = new Date(), md = (now.getMonth() + 1) * 100 + now.getDate();
+  var keys = Object.keys(window.MASCOT_SEASONS || {});
+  for (var i = 0; i < keys.length; i++) {
+    var s = window.MASCOT_SEASONS[keys[i]];
+    var a = s.from[0] * 100 + s.from[1], b = s.to[0] * 100 + s.to[1];
+    if (a <= b ? (md >= a && md <= b) : (md >= a || md <= b)) return keys[i];
+  }
+  return '';
+};
+window.isMascotInSeason = function (id) {
+  var m = window.MASCOTS && window.MASCOTS[id];
+  if (!m || !m.seasonal) return true;
+  return window.mascotSeasonNow() === m.seasonal;
+};
 window.MASCOTS = {
+
+  /* 圣诞松树（2026-12-16）：圣诞期限时形象，12/24–12/26 自动出现，节后自动退回原形象。
+     灯光只做 3.2s 一次的柔和呼吸，不用频闪；减少动态效果时由 mascots.css 统一停下。 */
+  xmasTree: {
+    name: '圣诞松树',
+    free: true,
+    seasonal: 'christmas',
+    act: { label: '圣诞模式', ico: 'sparkle', hint: '切换圣诞外观，12 月 24–26 日自动开启' },
+    bubble: '圣诞快乐，灯火为你亮着',
+    msg: '圣诞期间我会换上这身松树。愿你今年的努力，都长出一点新芽。',
+    svg: `<svg class="bot-svg" viewBox="0 0 120 132" aria-hidden="true">
+  <defs>
+    <linearGradient id="xtB" x1="0" y1="0" x2=".3" y2="1"><stop offset="0" stop-color="#278566"/><stop offset="1" stop-color="#155c43"/></linearGradient>
+    <radialGradient id="xtG"><stop offset="0" stop-color="#fff3b0" stop-opacity=".95"/><stop offset="1" stop-color="#f3c969" stop-opacity="0"/></radialGradient>
+  </defs>
+  <ellipse class="m-shadow" cx="60" cy="126" rx="23" ry="4" fill="rgba(31,122,90,.16)"/>
+  <g class="m-float">
+    <rect x="54" y="105" width="12" height="17" rx="3" fill="#8a5a3b"/>
+    <path d="M60 17 82 54H70l20 29H74l19 25H17l19-25H26l20-29H38Z" fill="url(#xtB)"/>
+    <path d="M60 17 49 54h11l-9 29h18l-9 25h18L69 83h9L60 54h11Z" fill="#3a9676" opacity=".55"/>
+    <path d="m60 7 2.3 4.7L67 14l-4.7 2.3L60 21l-2.3-4.7L53 14l4.7-2.3Z" fill="#e2bd67"/>
+    <g class="xt-light" style="animation-delay:0s"><circle cx="60" cy="38" r="8" fill="url(#xtG)"/><circle cx="60" cy="38" r="2.8" fill="#ffe6a0"/></g>
+    <g class="xt-light" style="animation-delay:.8s"><circle cx="45" cy="65" r="7" fill="url(#xtG)"/><circle cx="45" cy="65" r="2.5" fill="#e7a3a0"/></g>
+    <g class="xt-light" style="animation-delay:1.6s"><circle cx="74" cy="72" r="8" fill="url(#xtG)"/><circle cx="74" cy="72" r="2.8" fill="#ffe6a0"/></g>
+    <g class="xt-light" style="animation-delay:2.4s"><circle cx="52" cy="94" r="7" fill="url(#xtG)"/><circle cx="52" cy="94" r="2.5" fill="#e7a3a0"/></g>
+    <g class="xt-light" style="animation-delay:3s"><circle cx="78" cy="98" r="6" fill="url(#xtG)"/><circle cx="78" cy="98" r="2.2" fill="#ffe6a0"/></g>
+  </g>
+</svg>`
+  },
+
+
+  /* 元旦·烟花（2026-12-16）：元旦期限时形象，12/31–1/3 自动出现，节后自动退回原形象。
+     2026-12-16 站长反馈旧版直筒像杯子：改为上宽下尖的斜纹圆锥礼花筒＋深色筒口，筒口喷出
+     金/玫红/靛蓝三条卷曲彩带与纸屑；星火只做柔闪不频闪。 */
+  firework: {
+    name: '烟花',
+    free: true,
+    seasonal: 'yuandan',
+    act: { label: '元旦模式', ico: 'sparkle', hint: '换上新年的启新金外观，12 月 31 日–1 月 3 日自动开启' },
+    bubble: '新年好，一起放朵烟花',
+    msg: '跨年这几天我会换上一身烟花。旧的一年辛苦了，新的一年慢慢来。',
+    svg: `<svg class="bot-svg" viewBox="0 0 120 132" aria-hidden="true">
+  <defs>
+    <linearGradient id="fwC" x1=".15" y1="0" x2=".85" y2="1"><stop offset="0" stop-color="#ffe392"/><stop offset=".5" stop-color="#f3b84a"/><stop offset="1" stop-color="#dd9a2b"/></linearGradient>
+    <linearGradient id="fwIn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#35190b"/><stop offset="1" stop-color="#6b3a16"/></linearGradient>
+    <clipPath id="fwClip"><path d="M38.5 77 58.5 122.2Q60 124.8 61.5 122.2L81.5 77Z"/></clipPath>
+  </defs>
+  <ellipse class="m-shadow" cx="60" cy="126" rx="21" ry="4" fill="rgba(38,48,94,.14)"/>
+  <g class="m-float">
+    <g class="fw-rock">
+      <path d="M38.5 77 58.5 122.2Q60 124.8 61.5 122.2L81.5 77Z" fill="url(#fwC)"/>
+      <g clip-path="url(#fwClip)" fill="none" stroke="#d8483b" stroke-width="5.6">
+        <path d="M20 53 100 105M20 64 100 116M20 75 100 127M20 86 100 138M20 97 100 149M20 108 100 160"/>
+      </g>
+      <ellipse cx="60" cy="99" rx="12" ry="8.6" fill="#fff1c9" opacity=".92"/>
+      <ellipse class="m-eye" cx="54" cy="96.5" rx="2.1" ry="2.7" fill="#6a3d0c"/>
+      <ellipse class="m-eye" cx="66" cy="96.5" rx="2.1" ry="2.7" fill="#6a3d0c"/>
+      <ellipse cx="52" cy="101.6" rx="2.4" ry="1.4" fill="#e2604f" opacity=".55"/>
+      <ellipse cx="68" cy="101.6" rx="2.4" ry="1.4" fill="#e2604f" opacity=".55"/>
+      <path d="M56.6 102.2c1.9 2 4.9 2 6.8 0" stroke="#6a3d0c" stroke-width="1.6" fill="none" stroke-linecap="round" opacity=".85"/>
+      <ellipse cx="60" cy="77" rx="21.5" ry="7.5" fill="#f6cf6e" stroke="#c98a22" stroke-width="1.3"/>
+      <ellipse cx="60" cy="76.6" rx="16.8" ry="5.2" fill="url(#fwIn)"/>
+      <circle cx="51.5" cy="77.6" r="1.9" fill="#e0564a"/>
+      <circle cx="59" cy="79" r="1.8" fill="#f0b23c"/>
+      <circle cx="67.5" cy="77.2" r="1.8" fill="#5b6bb0"/>
+      <g class="fw-burst">
+        <g fill="none" stroke-linecap="round">
+          <path d="M46 76 C 38 66 24 68 22 56 C 20 46 32 44 34 34 C 36 26 28 24 24 30" stroke="#e0564a" stroke-width="3.2"/>
+          <path d="M74 76 C 82 66 96 68 98 56 C 100 46 88 44 86 34 C 84 26 92 24 96 30" stroke="#4a5a9c" stroke-width="3.2"/>
+          <path d="M60 74 C 57 62 66 56 62 46 C 59 38 66 32 64 24" stroke="#e8a733" stroke-width="3"/>
+        </g>
+        <g>
+          <rect x="-2.1" y="-3" width="4.2" height="6" rx="1" fill="#e0564a" transform="translate(12 64) rotate(-28)"/>
+          <rect x="-2.1" y="-3" width="4.2" height="6" rx="1" fill="#f0b23c" transform="translate(11 42) rotate(22)"/>
+          <rect x="-2.1" y="-3" width="4.2" height="6" rx="1" fill="#4a5a9c" transform="translate(22 16) rotate(-22)"/>
+          <rect x="-2.1" y="-3" width="4.2" height="6" rx="1" fill="#e0564a" transform="translate(38 12) rotate(32)"/>
+          <rect x="-2.1" y="-3" width="4.2" height="6" rx="1" fill="#f0b23c" transform="translate(82 12) rotate(-24)"/>
+          <rect x="-2.1" y="-3" width="4.2" height="6" rx="1" fill="#4a5a9c" transform="translate(100 16) rotate(26)"/>
+          <rect x="-2.1" y="-3" width="4.2" height="6" rx="1" fill="#f0b23c" transform="translate(106 42) rotate(14)"/>
+          <rect x="-2.1" y="-3" width="4.2" height="6" rx="1" fill="#e0564a" transform="translate(106 64) rotate(-26)"/>
+          <rect x="-2.1" y="-3" width="4.2" height="6" rx="1" fill="#4a5a9c" transform="translate(46 52) rotate(38)"/>
+          <rect x="-2.1" y="-3" width="4.2" height="6" rx="1" fill="#f0b23c" transform="translate(76 54) rotate(-34)"/>
+          <circle cx="33" cy="64" r="1.8" fill="#4a5a9c"/>
+          <circle cx="88" cy="64" r="1.8" fill="#e0564a"/>
+          <circle cx="60" cy="58" r="1.8" fill="#e0564a"/>
+          <circle cx="30" cy="28" r="1.8" fill="#f0b23c"/>
+          <circle cx="92" cy="44" r="1.6" fill="#4a5a9c"/>
+        </g>
+        <g class="fw-spark" style="animation-delay:0s"><g transform="translate(60 12) scale(1.15)"><path d="M0-5.4c.95 4.4.95 4.4 5.4 5.4-4.45 1-4.45 1-5.4 5.4-.95-4.4-.95-4.4-5.4-5.4 4.45-1 4.45-1 5.4-5.4z" fill="#f0b23c"/></g></g>
+        <g class="fw-spark" style="animation-delay:.6s"><g transform="translate(90 26) scale(.85)"><path d="M0-5c.9 4.1.9 4.1 5 5-4.1.9-4.1.9-5 5-.9-4.1-.9-4.1-5-5 4.1-.9 4.1-.9 5-5z" fill="#e0564a"/></g></g>
+        <g class="fw-spark" style="animation-delay:1.2s"><g transform="translate(28 18) scale(.8)"><path d="M0-4.6c.82 3.8.82 3.8 4.6 4.6-3.78.8-3.78.8-4.6 4.6-.82-3.8-.82-3.8-4.6-4.6 3.78-.8 3.78-.8 4.6-4.6z" fill="#4a5a9c"/></g></g>
+        <g class="fw-spark" style="animation-delay:1.8s"><g transform="translate(104 52) scale(.7)"><path d="M0-5c.9 4.1.9 4.1 5 5-4.1.9-4.1.9-5 5-.9-4.1-.9-4.1-5-5 4.1-.9 4.1-.9 5-5z" fill="#f0b23c"/></g></g>
+        <g class="fw-spark" style="animation-delay:2.2s"><g transform="translate(14 54) scale(.65)"><path d="M0-4.6c.82 3.8.82 3.8 4.6 4.6-3.78.8-3.78.8-4.6 4.6-.82-3.8-.82-3.8-4.6-4.6 3.78-.8 3.78-.8 4.6-4.6z" fill="#e0564a"/></g></g>
+      </g>
+    </g>
+  </g>
+</svg>`
+  },
+
+  /* 新春·醒狮（2026-12-16）：新春期限时形象，2/4–2/20（2027 除夕 2/5、正月十五 2/20）自动出现。
+     2026-12-16 站长反馈旧版圆脸像花：按醒狮头特征重画——奶白绒边、金角、额心圆镜、环形大眼、
+     红鼻球、宽嘴金牙；耳朵轻轻扇、绒球跟着摆；点它抬头一抖，像醒狮睁眼。 */
+  lion: {
+    name: '醒狮',
+    free: true,
+    seasonal: 'chunjie',
+    act: { label: '新春模式', ico: 'sparkle', hint: '换上新春的朱砂红外观，2 月 4 日–2 月 20 日（腊月廿八到正月十五）自动开启' },
+    bubble: '新春大吉，万事顺意',
+    msg: '过年这几天我舞着醒狮来守橱窗。愿你新的一年，想做的事都开个好头。',
+    svg: `<svg class="bot-svg" viewBox="0 0 120 132" aria-hidden="true">
+  <defs>
+    <linearGradient id="cnR" x1=".2" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="#e5483a"/><stop offset="1" stop-color="#c4281f"/></linearGradient>
+    <linearGradient id="cnG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe7a6"/><stop offset="1" stop-color="#e6ae42"/></linearGradient>
+    <linearGradient id="cnF" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffaf0"/><stop offset="1" stop-color="#ffe2ad"/></linearGradient>
+  </defs>
+  <ellipse class="m-shadow" cx="60" cy="126" rx="25" ry="4.4" fill="rgba(166,31,23,.14)"/>
+  <g class="m-float">
+    <g class="cn-lion">
+      <g fill="url(#cnF)" stroke="#eed29a" stroke-width=".9">
+        <circle cx="60" cy="33.5" r="11"/>
+        <circle cx="77.75" cy="38.26" r="11"/>
+        <circle cx="90.74" cy="51.25" r="11"/>
+        <circle cx="95.5" cy="69" r="11"/>
+        <circle cx="90.74" cy="86.75" r="11"/>
+        <circle cx="77.75" cy="99.74" r="11"/>
+        <circle cx="60" cy="104.5" r="11"/>
+        <circle cx="42.25" cy="99.74" r="11"/>
+        <circle cx="29.26" cy="86.75" r="11"/>
+        <circle cx="24.5" cy="69" r="11"/>
+        <circle cx="29.26" cy="51.25" r="11"/>
+        <circle cx="42.25" cy="38.26" r="11"/>
+      </g>
+      <g class="cn-ear"><circle cx="21" cy="42" r="10.5" fill="#d0352a"/><circle cx="21" cy="42" r="5" fill="#fff2d2"/></g>
+      <g class="cn-ear"><circle cx="99" cy="42" r="10.5" fill="#d0352a"/><circle cx="99" cy="42" r="5" fill="#fff2d2"/></g>
+      <ellipse cx="60" cy="33.5" rx="10.5" ry="4.2" fill="#f6c964" stroke="#b8862f" stroke-width="1"/>
+      <path d="M60 9 C 63.5 15 68 25 69.5 34 Q60 37.5 50.5 34 C 52 25 56.5 15 60 9Z" fill="url(#cnG)" stroke="#c48a2a" stroke-width=".9"/>
+      <path d="M54.6 19 Q60 21.6 65.4 19M52.4 26.4 Q60 29.4 67.6 26.4" stroke="#d4952e" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+      <circle cx="60" cy="9" r="3.4" fill="#fff0b8" stroke="#d4952e" stroke-width=".9"/>
+      <ellipse cx="60" cy="62" rx="31" ry="27" fill="url(#cnR)"/>
+      <ellipse cx="60" cy="91" rx="24" ry="15.5" fill="#d0362a"/>
+      <circle cx="60" cy="45" r="7.4" fill="#f6c964" stroke="#b8862f" stroke-width=".8"/>
+      <circle cx="60" cy="45" r="5" fill="#2f8a5c"/>
+      <circle cx="60" cy="45" r="2.7" fill="#e5483a"/>
+      <circle cx="57.8" cy="42.8" r="1.2" fill="#fff" opacity=".85"/>
+      <circle cx="45" cy="40" r="1.4" fill="#ffd98a"/>
+      <circle cx="75" cy="40" r="1.4" fill="#ffd98a"/>
+      <path d="M29 55 C 30 44 42 41 52 48" stroke="#fff2d2" stroke-width="6.4" stroke-linecap="round" fill="none"/>
+      <path d="M91 55 C 90 44 78 41 68 48" stroke="#fff2d2" stroke-width="6.4" stroke-linecap="round" fill="none"/>
+      <circle cx="43" cy="65" r="10.6" fill="#fff8ea" stroke="#e9b44c" stroke-width="1.2"/>
+      <circle cx="77" cy="65" r="10.6" fill="#fff8ea" stroke="#e9b44c" stroke-width="1.2"/>
+      <circle cx="43" cy="65" r="8.2" fill="#f2b23c"/>
+      <circle cx="77" cy="65" r="8.2" fill="#f2b23c"/>
+      <circle cx="43" cy="65" r="6" fill="#e5483a"/>
+      <circle cx="77" cy="65" r="6" fill="#e5483a"/>
+      <ellipse class="m-eye" cx="43" cy="65.6" rx="4.5" ry="4.9" fill="#241412"/>
+      <ellipse class="m-eye" cx="77" cy="65.6" rx="4.5" ry="4.9" fill="#241412"/>
+      <circle cx="41" cy="63.4" r="1.8" fill="#fff"/>
+      <circle cx="75" cy="63.4" r="1.8" fill="#fff"/>
+      <circle cx="44.8" cy="67.8" r=".8" fill="#fff" opacity=".7"/>
+      <circle cx="78.8" cy="67.8" r=".8" fill="#fff" opacity=".7"/>
+      <ellipse cx="60" cy="79.6" rx="6.8" ry="4.8" fill="url(#cnG)" stroke="#c48a2a" stroke-width=".9"/>
+      <circle cx="60" cy="79.6" r="2" fill="#e5483a"/>
+      <circle cx="53.2" cy="80" r="5.4" fill="#a8351f"/>
+      <circle cx="66.8" cy="80" r="5.4" fill="#a8351f"/>
+      <ellipse cx="51.4" cy="78" rx="1.8" ry="1.1" fill="#e8896b" opacity=".8"/>
+      <ellipse cx="65" cy="78" rx="1.8" ry="1.1" fill="#e8896b" opacity=".8"/>
+      <path d="M37.5 88.6 Q60 85 82.5 88.6 C 82 97.5 72.5 103 60 103 C 47.5 103 38 97.5 37.5 88.6Z" fill="#6e1712"/>
+      <rect x="45" y="88" width="30" height="4.4" rx="2.2" fill="#fff8ea"/>
+      <ellipse cx="60" cy="99.4" rx="7.6" ry="3.4" fill="#ef6b5c"/>
+      <path d="M42 99 C 48 107.6 72 107.6 78 99" stroke="#f6c964" stroke-width="3.8" fill="none" stroke-dasharray="3 1.5"/>
+      <path d="M35.8 88.5 C 28.5 87.5 24.5 83.5 24 77" stroke="#fff2d2" stroke-width="4.8" stroke-linecap="round" fill="none"/>
+      <path d="M84.2 88.5 C 91.5 87.5 95.5 83.5 96 77" stroke="#fff2d2" stroke-width="4.8" stroke-linecap="round" fill="none"/>
+      <g class="cn-pom"><path d="M20.5 52.5V66" stroke="#d4a437" stroke-width="2" stroke-linecap="round"/><circle cx="19" cy="72.5" r="6.4" fill="#f6c964" stroke="#d4952e" stroke-width=".8"/><circle cx="17" cy="70.5" r="2.1" fill="#fff3cf"/></g>
+      <g class="cn-pom"><path d="M99.5 52.5V66" stroke="#d4a437" stroke-width="2" stroke-linecap="round"/><circle cx="101" cy="72.5" r="6.4" fill="#f6c964" stroke="#d4952e" stroke-width=".8"/><circle cx="99" cy="70.5" r="2.1" fill="#fff3cf"/></g>
+    </g>
+  </g>
+</svg>`
+  },
 
   /* A 灯火小精灵：纸灯笼 + 火苗里的一双眼。站内积分就叫灯火，形象与货币同一个词。 */
   lamp: {

@@ -1777,6 +1777,15 @@ function renderRedeem() {
     // 2026-12-03 网页位「看效果 ↗」：跟左栏位置卡同款入口，投放前就能开真实页面看落点
     const peek = s.platform !== 'mini'
       ? `<span class="calc-qr" data-adspot="${escapeHtml(s.key)}" role="button" tabindex="0" title="新开页面，红框圈出这一位在哪儿露出；当前没人投就圈出空槽说明">看效果 ↗</span>` : '';
+    // 2026-12-15 站长：包段位原来的「日均」容易被读成整个位的总量。页脚徽章位是 3 枚并排、
+    // 数字是其中 1 枚的日均；站头横幅一天只挂 1 条，走的是有记录以来的日均。两处悬停说明分开写，
+    // 别再统一说成「近 7 天」（横幅账没有 7 天窗口）。
+    const d7Tip = s.d7avg
+      ? (s.key === 'footer-badge'
+        ? '页脚 3 枚徽章并排展示；这里是其中 1 枚近 7 天的日均曝光与点击人次。'
+        : '站头横幅一天只挂 1 条；这里是它从有记录以来的日均曝光与点击人次。')
+      : '这个位置最近 7 天的曝光与点击人次，口径与后台「各推广位数据」一致';
+    const d7Label = s.d7avg ? '每个位置每天' : '近7天';
     return `<button type="button" class="calc-pill${on ? ' is-on' : ''}${soon ? ' is-soon' : ''}" data-rslot="${escapeHtml(s.key)}"${soon ? ' disabled aria-disabled="true"' : ''}${busy || soon ? ` title="${soon ? (s.pendingNote || '内测中，暂未开放') : '有人在投，下单即排队'}"` : ''}>
         <span class="cp-top">
           <b>${escapeHtml(s.name)}</b>${hot ? '<i class="calc-hot">热门</i>' : ''}${qr}${peek}
@@ -1784,7 +1793,7 @@ function renderRedeem() {
         </span>
         <small class="cp-price">${soon ? (s.pendingLabel || '内测中') : priceText}</small>
         <small class="calc-pill-actors${actors ? ' is-live' : ''}">${actors ? `${actors} 人在投` : '虚位以待'}${randomUsers ? ` · ${randomUsers} 人随机中` : ''}</small>
-        <small class="calc-pill-d7" title="${s.d7avg ? '这个位置平时展示固定内容，这是它每天平均带来的曝光与点击人次（近 7 天日均）' : '这个位置最近 7 天的曝光与点击人次，口径与后台「各推广位数据」一致'}">${s.d7avg ? '日均' : '近7天'} <b>${d7nf(s.d7pv)}</b> 曝光 · <b>${d7nf(s.d7clk)}</b> 点击</small>
+        <small class="calc-pill-d7" title="${d7Tip}">${d7Label} <b>${d7nf(s.d7pv)}</b> 曝光 · <b>${d7nf(s.d7clk)}</b> 点击</small>
         ${s.key === 'random-web' ? '<small class="calc-pill-random">六个 2 盏位随机落一个</small>' : ''}
       </button>`;
   };

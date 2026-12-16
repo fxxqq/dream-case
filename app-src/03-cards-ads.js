@@ -1199,6 +1199,10 @@ function closeAd(id) {
   if (a.slot === 'discover-first') mountDiscoverPromo();
   // 一盏位：叉掉后从剩下的里再随机挑一条，仍然落在第二排（位置可能换一格）
   if (a.slot === 'discover-lamp') mountDiscoverLamp();
+  // 2026-12-15：作者主页右栏两条广告（log-top / log-bottom）被关掉后，右栏可能该跟着收起或缩内容
+  if (a.slot === 'log-top' || a.slot === 'log-bottom') {
+    if (typeof syncAuthorRailAds === 'function') syncAuthorRailAds();
+  }
   showToast('已关闭这条广告，之后不再显示');
 }
 
@@ -1861,20 +1865,39 @@ function renderAdSlot(el, slot, opts = {}) {
     // 广告位摆 5 枚会盖过主人，也把页脚撑到第三行；收紧到 3 枚，第二行刚好对齐三枚。
     // 注意 maxActive 不是这个上限——那是「同一用户全站同时在投」的闸，别拿它当库存。
     // 复用 adHtml（曝光/点击/关闭/署名全套都在里面），每枚各自独立计曝光，不另写一套。
+    // 2026-12-16 站长：这块换了几轮 CSS 都没稳住（容器包卡、display:contents 都试过），重写渲染——
+    // 不再把卡片塞进 .ad-slot 里再让 CSS 拆盒子，而是把每张卡直接插成 .footer-featured 的一等子元素
+    // （紧跟占位 div 之后）：DOM 顺序即视觉顺序，跟着 CakeGrowth / 想展示 / 查看投放 / Product Hunt / 新趣集
+    // 一起在同一个 flex 行里从左到右排，放不下自然折行。.ad-slot 自己留空壳 display:none 不占位。
     const FB_BADGE_MAX = 3;
     const preview = myAdPreview(slot, list);
     // 刚投完的那条排最前，作者一眼能看到自己；其余保持服务端给的权重顺序
     const shown = (preview ? [preview].concat(list.filter(a => a.id !== preview.id)) : list).slice(0, FB_BADGE_MAX);
-    if (!shown.length) {
-      el.innerHTML = '';
-      el.style.display = 'none';
-      return;
+    const row = el.closest('.footer-featured');
+    // 重绘幂等：先把上一轮插进这一行的自荐卡清掉
+    if (row) row.querySelectorAll('.fb-badge-wrap').forEach(w => w.remove());
+    el.innerHTML = '';
+    el.style.display = 'none';
+    if (!shown.length) return;
+    const wraps = shown.map(a => {
+      const w = document.createElement('div');
+      w.className = 'fb-badge-wrap';
+      w.innerHTML = adHtml(a, { compact: true, footerIcon: true });
+      return w;
+    });
+    if (row) {
+      // 逐张紧跟占位之后插入，保持 shown 的顺序（anchor 依次后移）
+      let anchor = el;
+      wraps.forEach(w => { anchor.after(w); anchor = w; });
+      markTruncAds(row);
+      observeAds(row);
+    } else {
+      // 兜底：万一找不到行容器，退回旧样子塞回占位里，别把卡丢了
+      el.style.display = 'flex';
+      wraps.forEach(w => el.appendChild(w));
+      markTruncAds(el);
+      observeAds(el);
     }
-    // 注意：这个位在 style.css 里默认 display:none，这里必须显式给 flex——
-    // 早先写的是 ''（清空 inline），会落回 CSS 的 none，等于整块不显示。
-    el.style.display = 'flex';
-    el.innerHTML = shown.map(a => `<div class="fb-badge-wrap">${adHtml(a, { compact: true, footerIcon: true })}</div>`).join('');
-    markTruncAds(el);
   } else if (slot === 'footer' && list.every(a => a.kind === 'text')) {
     // 页脚：纯文字广告一行并排，最多 3 格；没卖满时不再补「招租」占位（见 AD_RENT_CARD 口径），
     // 有几条就排几条，没卖出去的那格空着就空着——真实投放的广告照常展示。
@@ -1920,6 +1943,8 @@ function renderAllAdSlots() {
     if (onSalesPage && el.dataset.adSlot === 'footer') return;
     renderAdSlot(el, el.dataset.adSlot);
   });
+  // 2026-12-15：广告数据到位 / 刷新后，作者主页右栏的显隐跟着重算（右栏广告在 #authorSide 里）
+  if (typeof syncAuthorRailAds === 'function') syncAuthorRailAds();
 }
 
 // ---------- 首页第一格：推荐卡（独占位，用原生卡片而不是横幅） ----------
