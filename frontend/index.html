@@ -636,12 +636,13 @@
         </section>
         <!-- 2026-12-16 站长定：「找工具」从「昨日之星／本周精选」之间上移到创作者入口卡正下方（红箭头位置）。
              复用 11-social.js 现有的 [data-home-find] 委托（点击调 openFindBot），不新增 JS/绑定；手机端隐藏不变。 -->
-        <!-- 2026-12-17 站长定：入口拆成并排两颗按钮——「搜工具」走关键词搜索弹层（openQuickSearch），
+        <!-- 2026-12-17 站长定：入口拆成并排两颗按钮——关键词搜索走 openQuickSearch，
              「AI 找工具」走找找对话框（openFindBot）；分别由 [data-home-quick] / [data-home-find] 委托接管。
-             手机端隐藏不变。 -->
+             手机端隐藏不变。2026-12-17 晚 站长定：文案「搜工具」→「/ 搜作品」，
+             前置斜杠提示真实存在的 / 快捷聚焦（11-social.js keydown），「作品」比「工具」更贴合站点收录范围。 -->
         <div class="home-findtool" id="homeFindTool">
-          <button type="button" class="hft-btn" data-home-quick aria-label="搜工具：按关键词搜作品">
-            <i class="ico" data-ico="search"></i><span>搜工具</span>
+          <button type="button" class="hft-btn" data-home-quick aria-label="/ 搜作品：按斜杠键或点击，用关键词搜作品">
+            <i class="ico" data-ico="search"></i><span>/ 搜作品</span>
           </button>
           <button type="button" class="hft-btn hft-ai" data-home-find aria-label="AI 找工具：说一句想要的，让 AI 帮你找">
             <i class="ico" data-ico="sparkle"></i><span>AI 找工具</span>
@@ -743,6 +744,17 @@
           <span class="hbh-more live-pulse" aria-hidden="true"><i></i>实时</span>
         </div>
         <div class="live-list" id="homeLiveList"></div>
+      </section>
+      <!-- 2026-12-17 站长：此刻站里下方加「即将上架的作品」图标墙——把未来待上架作品的 favicon 铺两行。
+           为什么独立成卡：顶部数据条那排 icon 是按宽度裁的预告、宽度随文案变，站长要一个固定两行的方块阵，
+           看得见「后面还有一批东西要上」。数据复用 /api/site-scale 的 queuePreview（后端已去重、按上架时间排），
+           前端取前 12 枚铺 6×2；没有 favicon 候选就整块 hidden，不占空位。定时件未公开，图标只做预告不给点击。 -->
+      <section class="home-upcoming" id="homeUpcoming" hidden>
+        <div class="section-head hbh-head">
+          <h2><i class="ico" data-ico="sparkle"></i> 即将上架</h2>
+          <span class="hbh-more upcoming-more">排队中</span>
+        </div>
+        <div class="upcoming-grid" id="homeUpcomingGrid"></div>
       </section>
       <!-- 2026-12-08 热门合集：公开合集按收录作品数排，给用户自建清单一个被逛到的入口。
            没有公开合集时整块隐藏；点卡片进 /list/:id。 -->

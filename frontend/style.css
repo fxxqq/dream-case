@@ -20250,6 +20250,24 @@ body.on-work #detailModal .dc-identity .detail-stats {
 }
 .live-item:hover .live-title { color: var(--primary); }
 
+/* 2026-12-17 站长：此刻站里下方的「即将上架」图标墙——6 列×2 行铺 12 枚 favicon。
+   为什么独立成块：顶部数据条那排 icon 是按宽度裁的预告，这里要固定两行方块阵，宽度不随文案变。
+   只用精确类名，不碰 .card-img 之类通用类；图标只做预告不做点击，也不给 hover 抬起/手型等「能点」暗示。 */
+.home-upcoming { margin-top: 24px; }
+.home-upcoming[hidden] { display: none !important; }
+.upcoming-more { color: var(--muted); font-size: 11.5px; }
+.upcoming-grid {
+  display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px;
+  background: #fff; border: 1px solid var(--border); border-radius: 12px;
+  padding: 10px 8px;
+}
+/* 纯预告不可点：不做 hover 抬起（抬起是「能点」的暗示，会让人以为能进详情），保持静态展示 */
+.upcoming-cell {
+  aspect-ratio: 1 / 1; min-width: 0; display: flex; align-items: center; justify-content: center;
+  border-radius: 9px; background: var(--tk94); overflow: hidden;
+}
+.upcoming-cell img { width: 100%; height: 100%; object-fit: contain; padding: 5px; box-sizing: border-box; display: block; }
+
 /* 热门合集：右栏卡片，三张封面叠层 */
 .home-coll { margin-top: 24px; }
 .home-coll[hidden] { display: none !important; }
@@ -20296,7 +20314,7 @@ body.on-work #detailModal .dc-identity .detail-stats {
 
 @media (max-width: 640px) {
   /* 首页右栏整块隐藏时一起收起（跟精选/酒馆最热同口径）；数据条保留 */
-  .home-live, .home-coll { display: none !important; }
+  .home-live, .home-coll, .home-upcoming { display: none !important; }
   /* 窄屏：四格收窄，排队预告放不下就自然换到第二行（左对齐，不居中不跳动） */
   .hero-stats { gap: 6px 10px; padding: 7px 10px; border-radius: 10px; }
   .hs-cell { min-width: 48px; padding: 0 7px; }
@@ -23143,6 +23161,7 @@ html #homeView .hero.hero-content-first .hero-stats[hidden] { display: none; }
   }
   .hero-content-first ~ .home-main-layout .live-list { gap: 4px; padding: 0 4px; }
   .hero-content-first ~ .home-main-layout .live-item { padding: 8px; }
+  .hero-content-first ~ .home-main-layout .upcoming-grid { background: transparent; border: 0; padding: 4px 0 0; }
   .hero-content-first ~ .home-main-layout .ops-card-body { padding: 10px 12px; }
   .hero-content-first ~ .home-main-layout .ops-total { border-bottom: 0; }
   /* 2026-12-16 站长：右栏各模块标题后的「去酒馆/往期/实时/我的合集」等尾标加点留白，
@@ -23157,6 +23176,7 @@ html #homeView .hero.hero-content-first .hero-stats[hidden] { display: none; }
   .hero-content-first ~ .home-main-layout .home-bar-hot,
   .hero-content-first ~ .home-main-layout .home-star,
   .hero-content-first ~ .home-main-layout .home-live,
+  .hero-content-first ~ .home-main-layout .home-upcoming,
   .hero-content-first ~ .home-main-layout .home-ops-card {
     background: var(--card);
     /* 2026-12-16 站长明确：本周精选的白底无边框最好看，右栏模块统一照它做。 */
@@ -23504,6 +23524,12 @@ html #homeView .hero.hero-content-first > .hero-search-row { display: none !impo
 .spotlight-title::before { content: "✦"; margin-right: 5px; color: var(--tk48); font-size: 13px; }
 .spotlight-more { flex: none; font-size: 11.5px; font-weight: 600; color: var(--tk48); text-decoration: none; white-space: nowrap; }
 .spotlight-more:hover { color: var(--primary); text-decoration: underline; }
+/* 2026-12-17 站长：昨日之星的「往期」尾标与上方梦友推荐「点亮我的作品」右对齐并统一字号/字重/配色。
+   为什么：两处同在右栏卡片头，一个贴右一个贴标题看着不齐；只作用于 home-star，
+   别把酒馆/实时/我的合集等其他 hbh-head 尾标一起推走（12-16 那批刻意贴标题留白）。 */
+.home-star .hbh-head { justify-content: space-between; }
+.home-star .hbh-more { font-size: 11.5px; font-weight: 600; color: var(--tk48); }
+.home-star .hbh-more:hover { color: var(--primary); }
 .spotlight-sub { margin: 2px 0 8px; font-size: 11px; line-height: 1.4; color: var(--muted); }
 .spotlight-grid { display: flex; flex-direction: column; gap: 2px; }
 .spotlight-cell { position: relative; min-width: 0; }

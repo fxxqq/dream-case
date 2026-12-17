@@ -1534,7 +1534,8 @@ function decorateWanderCard(html, w, isRow, revisit = !!(w && w.revisit)) {
   if (isRow) {
     const chips = [];
     if (rank) chips.push(`<span class="row-rank rk-${rank.kind}">${rank.text}</span>`);
-    if (isWanderNew(w)) chips.push('<span class="row-new">新</span>');
+    // 2026-12-17 站长：单字「新」含义不清，改写「新上架」；列表行与网格卡口径一致
+    if (isWanderNew(w)) chips.push('<span class="row-new">新上架</span>');
     else if (revisit) chips.push('<span class="row-re">打开过</span>');
     if (!chips.length) return html;
     return html.replace('<div class="row-title">', '<div class="row-title">' + chips.join(''));
@@ -1546,8 +1547,9 @@ function decorateWanderCard(html, w, isRow, revisit = !!(w && w.revisit)) {
   // 两个角标都 pointer-events:none（别挡卡片点击），所以不挂 title——hover 不到等于没有
   const below = isComing(w) ? ' is-below' : '';
   // 2026-12-13：文案「看过」→「打开过」，明说这个标是「点进详情页看过」，跟排序的「已看」区分
+  // 2026-12-17 站长：单字「新」含义不清，网格角标改写「新上架」（与列表行同口径）
   const badge = (isNew || revisit)
-    ? (isNew ? `<span class="wander-new${below}">新</span>` : `<span class="wander-re${below}">打开过</span>`)
+    ? (isNew ? `<span class="wander-new${below}">新上架</span>` : `<span class="wander-re${below}">打开过</span>`)
     : '';
   // 2026-12-17：榜单角标占右上第一枚，新/打开过由 CSS 往下让一行（style.css「随便逛逛榜单名次角标」段）
   const rankHtml = rank ? `<span class="wander-rank rk-${rank.kind}">${rank.text}</span>` : '';
@@ -2384,7 +2386,10 @@ async function loadSiteStats(force) {
     // 2026-12-10：排队预告后面挂几枚即将上架的图标（后端已按上架时间排好、只给有 favicon 的）
     // 2026-12-11：先让数据条可见再画图标——fitQueueThumbs 要量行高，藏着的容器量出来是 0。
     box.hidden = false;
-    renderQueueThumbs(Array.isArray(d.queuePreview) ? d.queuePreview : []);
+    const qp = Array.isArray(d.queuePreview) ? d.queuePreview : [];
+    renderQueueThumbs(qp);
+    // 2026-12-17 站长：此刻站里下方的「即将上架」图标墙，复用同一份 queuePreview，取前 12 枚铺 6×2。
+    renderUpcomingGrid(qp);
   } catch {
     box.hidden = true;
     homeStatsAt = 0;   // 网络抖动也允许下次立刻重试（2026-12-10）
@@ -2420,6 +2425,26 @@ function renderQueueThumbs(items) {
   }).join('');
   box.hidden = false;
   fitQueueThumbs();
+}
+
+// 2026-12-17 站长要的「即将上架作品图标墙」：此刻站里下方铺两行 favicon。
+// 复用 renderQueueThumbs 的 queuePreview（后端已按上架时间排序、同一 favicon 去重、只给有图标的），
+// 这里固定取前 12 枚铺 6×2，跟宽度无关。定时件还没公开，图标只做预告、不做点击入口，只给 title 报名字。
+// favicon 是可选字段，后端已过滤；加载失败就丢掉那一枚，绝不留破图；一枚都没有整块收起。
+const UPCOMING_GRID_MAX = 12;
+function renderUpcomingGrid(items) {
+  const sec = $('homeUpcoming');
+  const box = $('homeUpcomingGrid');
+  if (!sec || !box) return;
+  const list = (items || []).filter(it => it && it.favicon).slice(0, UPCOMING_GRID_MAX);
+  if (!list.length) { sec.hidden = true; box.innerHTML = ''; return; }
+  box.innerHTML = list.map(it => {
+    const name = String(it.name || '新作品');
+    return `<span class="upcoming-cell" title="${escapeHtml(name)} 即将上架">` +
+      `<img src="${escapeHtml(imgUrl(it.favicon, 400))}" alt="${escapeHtml(name)}" loading="lazy" decoding="async" onerror="this.parentNode.remove()" />` +
+      `</span>`;
+  }).join('');
+  sec.hidden = false;
 }
 
 // 2026-12-11：图标只排在「数据条最后一行」的右侧空位里，绝不自己占一行。

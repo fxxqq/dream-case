@@ -1787,9 +1787,15 @@ function renderRedeem() {
         : `${s.clickPoints || s.extClickPoints || 0} 盏 / 次点击`);
     const qr = s.platform === 'mini' && selWork
       ? `<span class="calc-qr" data-slotqr="${escapeHtml(s.key)}" role="button" tabindex="0" title="扫码直达这个小程序页面，亲眼看看你的广告长什么样">${ic('eye', 13)}预览</span>` : '';
-    // 2026-12-03 网页位「看效果 ↗」：跟左栏位置卡同款入口，投放前就能开真实页面看落点
+    // 2026-12-03 网页位「看效果 ↗」：跟左栏位置卡同款入口，投放前就能开真实页面看落点。
+    // 2026-12-17 站长：梦友推荐·点亮一天整个功能都在内测，这一位的「看效果」也只轻提示「功能内测中」，
+    // 不跳真实预览（和首页「点亮我的作品」同口径）；其它正式投放位照常开预览，不受影响。
+    // 走 [data-beta-toast] 全局捕获委托，别挂 data-adspot，免得触发 openAdspotPreview。
     const peek = s.platform !== 'mini'
-      ? `<span class="calc-qr" data-adspot="${escapeHtml(s.key)}" role="button" tabindex="0" title="新开页面，红框圈出这一位在哪儿露出；当前没人投就圈出空槽说明">看效果 ↗</span>` : '';
+      ? (s.key === 'spotlight'
+        ? `<span class="calc-qr" data-beta-toast="功能内测中" role="button" tabindex="0" title="功能内测中">看效果 ↗</span>`
+        : `<span class="calc-qr" data-adspot="${escapeHtml(s.key)}" role="button" tabindex="0" title="新开页面，红框圈出这一位在哪儿露出；当前没人投就圈出空槽说明">看效果 ↗</span>`)
+      : '';
     // 2026-12-15 站长：包段位原来的「日均」容易被读成整个位的总量。页脚徽章位是 3 枚并排、
     // 数字是其中 1 枚的日均；站头横幅一天只挂 1 条，走的是有记录以来的日均。两处悬停说明分开写，
     // 别再统一说成「近 7 天」（横幅账没有 7 天窗口）。

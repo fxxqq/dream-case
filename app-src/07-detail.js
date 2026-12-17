@@ -19,6 +19,53 @@ let pfTimer = 0;
 let pfIO = null;
 let pfStarted = false;
 
+// 外链预取（2026-12-17）：/out 只是一次 302，但慢网下仍多一次握手；详情页先异步校验真实地址，
+// 点击时直接新开目标页，再用 sendBeacon 补记点击。未命中预取时仍走 /out，安全和旧链接都不丢。
+const OUT_LINK_TTL = 60000;
+const OUT_LINK_MAX = 64;
+const outLinkCache = new Map();       // href -> { url, at }
+const outLinkInflight = new Map();    // href -> Promise
+function outLinkQuery(a) {
+  const u = new URL(a.href, location.origin);
+  const q = new URLSearchParams();
+  q.set('workId', u.pathname.split('/').pop() || '');
+  q.set('k', u.searchParams.get('k') || '');
+  return q;
+}
+function outLinkHit(a) {
+  const key = a.getAttribute('href');
+  const hit = outLinkCache.get(key);
+  if (!hit) return null;
+  if (Date.now() - hit.at > OUT_LINK_TTL) { outLinkCache.delete(key); return null; }
+  return hit;
+}
+async function prefetchOutLink(a) {
+  const key = a.getAttribute('href');
+  if (!key || outLinkHit(a) || outLinkInflight.has(key)) return;
+  const p = (async () => {
+    try {
+      const res = await fetch('/api/out/resolve?' + outLinkQuery(a).toString(), { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data || !/^https?:\/\//i.test(String(data.url || ''))) return;
+      outLinkCache.set(key, { url: data.url, at: Date.now() });
+      while (outLinkCache.size > OUT_LINK_MAX) outLinkCache.delete(outLinkCache.keys().next().value);
+    } catch (_) { /* 预取失败静默，点击时回落 /out */ }
+  })();
+  outLinkInflight.set(key, p);
+  try { await p; } finally { outLinkInflight.delete(key); }
+}
+function reportOutLinkClick(a) {
+  const url = '/api/out/click?' + outLinkQuery(a).toString();
+  try {
+    if (navigator.sendBeacon) {
+      const ok = navigator.sendBeacon(url, new Blob(['1'], { type: 'text/plain' }));
+      if (ok) return;
+    }
+  } catch (_) { /* 回落 fetch */ }
+  fetch(url, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'text/plain' }, body: '1' }).catch(() => {});
+}
+
 function workUserKey() {
   return state.user ? ('u:' + (state.user.id || state.user.username || '')) : 'anon';
 }
@@ -1079,12 +1126,22 @@ async function openWork(id, push = true, opts = {}) {
       dlinks.style.flexShrink = '1';
       dlinks.style.minWidth = '0';
     }
-    // 点击埋点绑在真实跳转上：先上报再放行，锚点默认行为不动
+    // 点击埋点绑在真实跳转上；命中预取就直接开目标页，未命中仍让锚点走 /out 兜底。
     dlinks.querySelectorAll('.btn-link[data-act]').forEach(a => {
-      a.addEventListener('click', () => {
+      const idle = window.requestIdleCallback || (fn => setTimeout(fn, 200));
+      idle(() => prefetchOutLink(a));
+      a.addEventListener('pointerenter', () => prefetchOutLink(a), { passive: true });
+      a.addEventListener('focus', () => prefetchOutLink(a), { passive: true });
+      a.addEventListener('click', e => {
         trackAction(w.id, a.dataset.act, a.dataset.atype);
         // 2026-12-17 站长要实时：点完外链 /out 立刻记账，隔一下重拉详情把「其中 N 人去了官网」就地刷新
         scheduleDetailStatsRefresh(w.id);
+        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        const hit = outLinkHit(a);
+        if (!hit) return;
+        e.preventDefault();
+        reportOutLinkClick(a);
+        window.open(hit.url, '_blank', 'noopener');
       });
     });
     // 解锁按钮：未登录先去登录；余额不足只提示怎么攒；够就直接扣（二次确认写清「全额转给作者」）

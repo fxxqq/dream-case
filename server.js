@@ -15657,27 +15657,53 @@ function outUtmUrl(url) {
     return u.toString();
   } catch { return url; }
 }
-app.get('/out/:workId', (req, res) => {
-  if (!rateLimit('out:' + clientIp(req), 240, 3600e3)) return res.status(429).type('html').send(outMissingPage('请求太频繁，稍后再试'));
-  const id = String(req.params.workId || '').slice(0, 40);
+// 2026-12-17：把「校验真实地址」和「记录点击」拆开。详情页可提前解析并在点击后异步上报，
+// 用户不必先等 /out 的 302；旧 /out 保留作兼容与未预取时的兜底。
+function resolveOutLink(req) {
+  const id = String((req.params && req.params.workId || req.query.workId) || '').slice(0, 40);
   const k = String(req.query.k || '').trim().slice(0, 30);
   const w = works.find(x => x.id === id);
-  if (!w || !isVisible(w)) return res.status(404).type('html').send(outMissingPage('作品不存在或还没上线'));
+  if (!w || !isVisible(w)) return { status: 404, msg: '作品不存在或还没上线' };
   let url = '';
   if (k === 'repo') url = w.repo || '';
   else if (k === 'site') url = w.site || '';
   else if (k === 'link') url = w.link || '';
   else if (k && w.links) url = w.links[k] || '';
   url = String(url || '').trim();
-  if (!/^https?:\/\//i.test(url)) return res.status(404).type('html').send(outMissingPage('这个链接不存在或已失效'));
+  if (!/^https?:\/\//i.test(url)) return { status: 404, msg: '这个链接不存在或已失效' };
   let host = '';
-  try { host = new URL(url).hostname; } catch { return res.status(404).type('html').send(outMissingPage('这个链接不存在或已失效')); }
-  if (outHostBad(host)) return res.status(403).type('html').send(outMissingPage('这个链接已被拦截，如果你认为它没问题请联系站长'));
+  try { host = new URL(url).hostname; } catch { return { status: 404, msg: '这个链接不存在或已失效' }; }
+  if (outHostBad(host)) return { status: 403, msg: '这个链接已被拦截，如果你认为它没问题请联系站长' };
+  return { status: 200, id, k, host, url: outUtmUrl(url) };
+}
+function outLinkError(res, r) {
+  return res.status(r.status).type('html').send(outMissingPage(r.msg));
+}
+// 预取接口：只校验并返回最终地址，不记点击；结果必须现场取，作者改链接后下一次预取就生效。
+app.get('/api/out/resolve', (req, res) => {
+  if (!rateLimit('out-resolve:' + clientIp(req), 600, 3600e3)) return res.status(429).json({ error: '请求太频繁，稍后再试' });
+  const r = resolveOutLink(req);
+  if (r.status !== 200) return res.status(r.status).json({ error: r.msg });
+  res.set('Cache-Control', 'no-store');
+  res.json({ url: r.url });
+});
+// 点击上报接口：sendBeacon 异步调用，不阻塞新窗口打开；仍按原机器人闸过滤统计。
+app.post('/api/out/click', (req, res) => {
+  if (!rateLimit('out:' + clientIp(req), 240, 3600e3)) return res.status(429).end();
+  const r = resolveOutLink(req);
+  if (r.status !== 200) return res.status(r.status).end();
+  if (outClickIsHuman(req)) outClickLog({ ts: new Date().toISOString(), workId: r.id, k: r.k, host: r.host, v: outVisitorKey(req) });
+  res.status(204).end();
+});
+app.get('/out/:workId', (req, res) => {
+  if (!rateLimit('out:' + clientIp(req), 240, 3600e3)) return outLinkError(res, { status: 429, msg: '请求太频繁，稍后再试' });
+  const r = resolveOutLink(req);
+  if (r.status !== 200) return outLinkError(res, r);
   // 只给真人留痕；机器人照常 302，但不再污染作者/站长的外链点击看板。
   // v 从 2026-12-11 起写入：飙升榜「官网点击」要按人去重，老日志没有这个字段（按行计一次，见 outClickIndex）。
-  if (outClickIsHuman(req)) outClickLog({ ts: new Date().toISOString(), workId: id, k, host, v: outVisitorKey(req) });
+  if (outClickIsHuman(req)) outClickLog({ ts: new Date().toISOString(), workId: r.id, k: r.k, host: r.host, v: outVisitorKey(req) });
   res.set('Cache-Control', 'no-store');
-  res.redirect(302, outUtmUrl(url));
+  res.redirect(302, r.url);
 });
 
 // ---------- 后台「外链点击」看板 ----------
@@ -18629,8 +18655,9 @@ function visibleAdsFor(req) {
     'discover-first': 1,
     'discover-lamp': 1,   // 一盏：发现页第二排每页最多展示一条，多条在投时前端随机挑
     'discover-line': 1,
-    // 梦友推荐·点亮一天：首页右栏独立区块同屏最多 6 条，服务端下发 6 条供前端上下排列展示。
-    spotlight: 6,
+    // 梦友推荐·点亮一天：首页右栏独立区块同屏最多 5 条，服务端下发 5 条供前端上下排列展示。
+    // 2026-12-17 站长定：上限由 6 收到 5（右栏 300px 六条偏挤），与前端 SPOTLIGHT_MAX 同步。
+    spotlight: 5,
     detail: disp.detailSide,
     'list-first': 1,
     'home-top': 2,

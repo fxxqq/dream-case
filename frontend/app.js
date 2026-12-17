@@ -6951,12 +6951,13 @@ function isPlainListView() {
 // 前端不再做「7 天看 3 次本机」那套旧过滤——否则两套规则叠加、与「每天」口径冲突。
 // 2026-11-19 修：这里以前是「服务端排好序后 slice(0,5) 再抽」——在投超过 5 条时，排在后面的单子
 // 梦友推荐·点亮一天（2026-12-17）：首页右栏「梦友推荐」区域，展示被灯火点亮的 24h 作品。
-// 数据在服务端按 slot=spotlight 下发（visibleAdsFor 的 need 表给到 6 条），这里筛掉访客已关闭 /
-// 已屏蔽的作品，最多取 6 件。2026-12-17 晚站长定：从主栏（作品数据条与列表之间）挪到首页右栏，
-// 右栏只有 300px，原来套大卡 cardHtml 三张并排塞不下，改成紧凑作品条（左封面 + 右标题/简介/作者·浏览）；
+// 数据在服务端按 slot=spotlight 下发（visibleAdsFor 的 need 表给到 5 条），这里筛掉访客已关闭 /
+// 已屏蔽的作品，最多取 5 件。2026-12-17 站长定上限 5 条（原 6 条右栏偏挤，与服务端 need 表同步）：
+// 从主栏（作品数据条与列表之间）挪到首页右栏，右栏只有 300px，原来套大卡 cardHtml 三张并排塞不下，
+// 改成紧凑作品条（左封面 + 右标题/简介/作者·浏览）；
 // 仍保留「今日点亮 · 剩 X 小时」角标——买断位必须能看出是付费推广且有时效（《互联网广告可识别性执法指南》）。
 // 没有 in 广告单元：这一块本身就是付费位，曝光/点击走 adTrack 埋点，和首格自荐卡同一套。
-const SPOTLIGHT_MAX = 6;
+const SPOTLIGHT_MAX = 5;
 function spotlightAds() {
   const closed = adClosedMap();
   const blocked = state.blocked || [];
@@ -9204,7 +9205,8 @@ function decorateWanderCard(html, w, isRow, revisit = !!(w && w.revisit)) {
   if (isRow) {
     const chips = [];
     if (rank) chips.push(`<span class="row-rank rk-${rank.kind}">${rank.text}</span>`);
-    if (isWanderNew(w)) chips.push('<span class="row-new">新</span>');
+    // 2026-12-17 站长：单字「新」含义不清，改写「新上架」；列表行与网格卡口径一致
+    if (isWanderNew(w)) chips.push('<span class="row-new">新上架</span>');
     else if (revisit) chips.push('<span class="row-re">打开过</span>');
     if (!chips.length) return html;
     return html.replace('<div class="row-title">', '<div class="row-title">' + chips.join(''));
@@ -9216,8 +9218,9 @@ function decorateWanderCard(html, w, isRow, revisit = !!(w && w.revisit)) {
   // 两个角标都 pointer-events:none（别挡卡片点击），所以不挂 title——hover 不到等于没有
   const below = isComing(w) ? ' is-below' : '';
   // 2026-12-13：文案「看过」→「打开过」，明说这个标是「点进详情页看过」，跟排序的「已看」区分
+  // 2026-12-17 站长：单字「新」含义不清，网格角标改写「新上架」（与列表行同口径）
   const badge = (isNew || revisit)
-    ? (isNew ? `<span class="wander-new${below}">新</span>` : `<span class="wander-re${below}">打开过</span>`)
+    ? (isNew ? `<span class="wander-new${below}">新上架</span>` : `<span class="wander-re${below}">打开过</span>`)
     : '';
   // 2026-12-17：榜单角标占右上第一枚，新/打开过由 CSS 往下让一行（style.css「随便逛逛榜单名次角标」段）
   const rankHtml = rank ? `<span class="wander-rank rk-${rank.kind}">${rank.text}</span>` : '';
@@ -10054,7 +10057,10 @@ async function loadSiteStats(force) {
     // 2026-12-10：排队预告后面挂几枚即将上架的图标（后端已按上架时间排好、只给有 favicon 的）
     // 2026-12-11：先让数据条可见再画图标——fitQueueThumbs 要量行高，藏着的容器量出来是 0。
     box.hidden = false;
-    renderQueueThumbs(Array.isArray(d.queuePreview) ? d.queuePreview : []);
+    const qp = Array.isArray(d.queuePreview) ? d.queuePreview : [];
+    renderQueueThumbs(qp);
+    // 2026-12-17 站长：此刻站里下方的「即将上架」图标墙，复用同一份 queuePreview，取前 12 枚铺 6×2。
+    renderUpcomingGrid(qp);
   } catch {
     box.hidden = true;
     homeStatsAt = 0;   // 网络抖动也允许下次立刻重试（2026-12-10）
@@ -10090,6 +10096,26 @@ function renderQueueThumbs(items) {
   }).join('');
   box.hidden = false;
   fitQueueThumbs();
+}
+
+// 2026-12-17 站长要的「即将上架作品图标墙」：此刻站里下方铺两行 favicon。
+// 复用 renderQueueThumbs 的 queuePreview（后端已按上架时间排序、同一 favicon 去重、只给有图标的），
+// 这里固定取前 12 枚铺 6×2，跟宽度无关。定时件还没公开，图标只做预告、不做点击入口，只给 title 报名字。
+// favicon 是可选字段，后端已过滤；加载失败就丢掉那一枚，绝不留破图；一枚都没有整块收起。
+const UPCOMING_GRID_MAX = 12;
+function renderUpcomingGrid(items) {
+  const sec = $('homeUpcoming');
+  const box = $('homeUpcomingGrid');
+  if (!sec || !box) return;
+  const list = (items || []).filter(it => it && it.favicon).slice(0, UPCOMING_GRID_MAX);
+  if (!list.length) { sec.hidden = true; box.innerHTML = ''; return; }
+  box.innerHTML = list.map(it => {
+    const name = String(it.name || '新作品');
+    return `<span class="upcoming-cell" title="${escapeHtml(name)} 即将上架">` +
+      `<img src="${escapeHtml(imgUrl(it.favicon, 400))}" alt="${escapeHtml(name)}" loading="lazy" decoding="async" onerror="this.parentNode.remove()" />` +
+      `</span>`;
+  }).join('');
+  sec.hidden = false;
 }
 
 // 2026-12-11：图标只排在「数据条最后一行」的右侧空位里，绝不自己占一行。
@@ -18580,6 +18606,53 @@ let pfTimer = 0;
 let pfIO = null;
 let pfStarted = false;
 
+// 外链预取（2026-12-17）：/out 只是一次 302，但慢网下仍多一次握手；详情页先异步校验真实地址，
+// 点击时直接新开目标页，再用 sendBeacon 补记点击。未命中预取时仍走 /out，安全和旧链接都不丢。
+const OUT_LINK_TTL = 60000;
+const OUT_LINK_MAX = 64;
+const outLinkCache = new Map();       // href -> { url, at }
+const outLinkInflight = new Map();    // href -> Promise
+function outLinkQuery(a) {
+  const u = new URL(a.href, location.origin);
+  const q = new URLSearchParams();
+  q.set('workId', u.pathname.split('/').pop() || '');
+  q.set('k', u.searchParams.get('k') || '');
+  return q;
+}
+function outLinkHit(a) {
+  const key = a.getAttribute('href');
+  const hit = outLinkCache.get(key);
+  if (!hit) return null;
+  if (Date.now() - hit.at > OUT_LINK_TTL) { outLinkCache.delete(key); return null; }
+  return hit;
+}
+async function prefetchOutLink(a) {
+  const key = a.getAttribute('href');
+  if (!key || outLinkHit(a) || outLinkInflight.has(key)) return;
+  const p = (async () => {
+    try {
+      const res = await fetch('/api/out/resolve?' + outLinkQuery(a).toString(), { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data || !/^https?:\/\//i.test(String(data.url || ''))) return;
+      outLinkCache.set(key, { url: data.url, at: Date.now() });
+      while (outLinkCache.size > OUT_LINK_MAX) outLinkCache.delete(outLinkCache.keys().next().value);
+    } catch (_) { /* 预取失败静默，点击时回落 /out */ }
+  })();
+  outLinkInflight.set(key, p);
+  try { await p; } finally { outLinkInflight.delete(key); }
+}
+function reportOutLinkClick(a) {
+  const url = '/api/out/click?' + outLinkQuery(a).toString();
+  try {
+    if (navigator.sendBeacon) {
+      const ok = navigator.sendBeacon(url, new Blob(['1'], { type: 'text/plain' }));
+      if (ok) return;
+    }
+  } catch (_) { /* 回落 fetch */ }
+  fetch(url, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'text/plain' }, body: '1' }).catch(() => {});
+}
+
 function workUserKey() {
   return state.user ? ('u:' + (state.user.id || state.user.username || '')) : 'anon';
 }
@@ -19640,12 +19713,22 @@ async function openWork(id, push = true, opts = {}) {
       dlinks.style.flexShrink = '1';
       dlinks.style.minWidth = '0';
     }
-    // 点击埋点绑在真实跳转上：先上报再放行，锚点默认行为不动
+    // 点击埋点绑在真实跳转上；命中预取就直接开目标页，未命中仍让锚点走 /out 兜底。
     dlinks.querySelectorAll('.btn-link[data-act]').forEach(a => {
-      a.addEventListener('click', () => {
+      const idle = window.requestIdleCallback || (fn => setTimeout(fn, 200));
+      idle(() => prefetchOutLink(a));
+      a.addEventListener('pointerenter', () => prefetchOutLink(a), { passive: true });
+      a.addEventListener('focus', () => prefetchOutLink(a), { passive: true });
+      a.addEventListener('click', e => {
         trackAction(w.id, a.dataset.act, a.dataset.atype);
         // 2026-12-17 站长要实时：点完外链 /out 立刻记账，隔一下重拉详情把「其中 N 人去了官网」就地刷新
         scheduleDetailStatsRefresh(w.id);
+        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        const hit = outLinkHit(a);
+        if (!hit) return;
+        e.preventDefault();
+        reportOutLinkClick(a);
+        window.open(hit.url, '_blank', 'noopener');
       });
     });
     // 解锁按钮：未登录先去登录；余额不足只提示怎么攒；够就直接扣（二次确认写清「全额转给作者」）
