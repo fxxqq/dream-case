@@ -88,7 +88,7 @@ function typeBadges(w) {
 const LINK_LABELS = {
   'Web': '🌐 打开产品主页', 'iOS': '🍎 App Store 下载', 'Android': '🤖 前往下载',
   'macOS': '💻 下载 Mac 版', 'Windows': '🪟 下载 Windows 版', 'Linux': '🐧 下载 Linux 版',
-  // 小程序的 link 是介绍页/官网，点开是网页，不能标「微信扫码打开」；真入口是详情页的小程序码
+  // 小程序的 link 是介绍页/产品主页，点开是网页，不能标「微信扫码打开」；真入口是详情页的小程序码
   '小程序': '了解详情', '浏览器插件': '🧩 前往安装', '机器人': '🦾 体验机器人', 'API': '🔌 查看文档'
 };
 function linkLabelOf(w) {
@@ -441,9 +441,12 @@ function imgDimOf(src) {
 function workArticle(base, w, trail, related = [], opts = {}) {
   const miniOnly = isMiniOnly(w);
   // 小程序没有可点的外链，按钮不能写成「打开小程序」—— 那是网页，会骗人
-  const linkLabel = miniOnly ? '了解详情' : linkLabelOf(w);
+  // 2026-12-18：下载位误填的产品主页搬去 site 后 link 为空的作品，SSR 主按钮改指 site、算访问（不算下载），
+  // 免得页面丢了主入口、或又把产品主页标成「下载 Mac 版」
+  const siteOnlyLink = !w.link && String(w.site || '').trim();
+  const linkLabel = siteOnlyLink ? '产品主页' : (miniOnly ? '了解详情' : linkLabelOf(w));
   // 按钮图标：按作品形态给（iOS 给苹果标、Web 给浏览器窗口），纯小程序给链接图标
-  const linkIco = miniOnly ? 'link' : (TYPE_SVG[typesOf(w)[0]] || 'link');
+  const linkIco = siteOnlyLink ? 'globe' : (miniOnly ? 'link' : (TYPE_SVG[typesOf(w)[0]] || 'link'));
   const full = !!opts.full;
   const suffix = full ? '?full=1' : '';
 
@@ -565,7 +568,7 @@ function workArticle(base, w, trail, related = [], opts = {}) {
     <!-- 2026-12-03 B 方案：作品页不再供搜索收录，但保留 follow；这里给真人/爬虫一条明确去原创内容的路。 -->
     <p class="seo-more">想看编辑实际用过的软件清单？<a class="btn-ghost" href="/column">去精选专栏 →</a>&nbsp;&nbsp;<a class="btn-ghost" href="/open">开源好物 →</a></p>
     <div class="seo-actions">
-      ${w.link ? `<a class="${miniOnly ? 'btn-ghost' : 'btn-primary'}" href="/out/${esc(w.id)}?k=link" target="_blank" rel="ugc nofollow noopener" ${actAttr}>${svgIco(linkIco)} ${linkLabel}</a>` : ''}
+      ${(w.link || siteOnlyLink) ? `<a class="${miniOnly ? 'btn-ghost' : 'btn-primary'}" href="/out/${esc(w.id)}?k=${siteOnlyLink ? 'site' : 'link'}" target="_blank" rel="ugc nofollow noopener" ${siteOnlyLink ? 'data-act="visit" data-atype="产品主页"' : actAttr}>${svgIco(linkIco)} ${linkLabel}</a>` : ''}
       ${w.repo ? `<a class="btn-ghost" href="/out/${esc(w.id)}?k=repo" target="_blank" rel="ugc nofollow noopener">${svgIco('folder')} 源码仓库</a>` : ''}
       ${w.category ? `<a class="btn-ghost" href="/c/${encodeURIComponent(w.category)}">更多${esc(w.category)}作品</a>` : ''}
       <a class="btn-ghost" href="/">返回首页</a>
@@ -678,7 +681,7 @@ function workFaq(w) {
     : (w.paidModel === 'paid' ? '作者标注为含付费内容，具体以作品页说明为准'
     : '造梦橱窗的详情页可免费浏览');
   const entryBits = [paidDesc];
-  if (w.link) entryBits.push('作品页提供官网直达链接');
+  if (w.link || w.site) entryBits.push('作品页提供产品主页直达链接');
   if (w.repo) entryBits.push('附源码仓库地址');
   if (w.qrcode || w.qrSrc) entryBits.push('可用微信扫码打开');
   qa.push({ q: `${title}免费吗，在哪打开？`, a: entryBits.join('；') + '。' });

@@ -428,7 +428,7 @@ function crCertCardHtml(t, i) {
     const foot = t.partner ? '合作推广' : '站方核验';
     return '<a class="cr-card cr-cert-card" data-cert-id="' + escapeHtml(t.id || '') + '"' +
       ' href="' + escapeHtml(t.url) + '" target="_blank" rel="noopener nofollow sponsored"' +
-      ' title="查看《' + escapeHtml(t.name) + '》官网">' +
+      ' title="查看《' + escapeHtml(t.name) + '》产品主页">' +
       '<div class="cr-cert-cover">' + rank + mark + '<span class="cr-cert-logo">' + letter + '</span></div>' +
       '<div class="cr-body">' +
         '<div class="cr-cert-name" title="' + escapeHtml(t.name) + '">' + escapeHtml(t.name) + '</div>' +
@@ -993,6 +993,8 @@ async function loadDiscover() {
     b.onclick = () => {
       if (b.dataset.discTab === discTab) return;
       discTab = b.dataset.discTab;
+      // Umami 发现页偏好（2026-12-18）：H5 专栏 tab
+      trackUmami('discover_action', { action: 'tab', key: discTab, surface: 'h5' });
       saveDiscSel('m');
       drawChips();
       loadDiscover();
@@ -1109,7 +1111,7 @@ function syncDiscRemember() {
 }
 // 平台专区（2026-11-18）：侧栏固定一组按平台逛的入口，与顶部平台胶囊共用 discPcState.type，两处联动高亮。
 // 专区哨兵（type 不在 TYPES 平台白名单里，走各自的判定函数）：'appstore' 只认官方商店链接，
-// 'ios-notstore' 是它的补集——iOS 作品但下载链接不在 apps.apple.com（TestFlight / 蒲公英 / 官网直链等）；
+// 'ios-notstore' 是它的补集——iOS 作品但下载链接不在 apps.apple.com（TestFlight / 蒲公英 / 产品主页直链等）；
 // 'oss' 与开源徽章同口径（openSource === true）。
 // 'overseas'（2026-12-02 站长要的「海外」专区）：纯英文站 + 网站里能中外文切换的都算海外。
 //   口径靠后台逐件核实后勾「海外站标记」，存进作品的 overseas 字段；发现页只认字段，不再写死名单。
@@ -1124,7 +1126,7 @@ const DISC_PC_ZONES = [
   { type: 'appstore', label: 'App Store', ico: 'ios', color: '#2f7cf6', title: 'App Store 专区',
     desc: '已上架 App Store 的 iPhone 应用：只认 apps.apple.com 官方商店链接，点详情页「下载」直达。' },
   { type: 'ios-notstore', label: 'iOS（非商店）', ico: 'ios', color: '#5ac8fa', title: 'iOS 非商店专区',
-    desc: '没走 App Store 的 iPhone 作品：TestFlight、蒲公英、官网直链都算，点详情页拿安装入口。' },
+    desc: '没走 App Store 的 iPhone 作品：TestFlight、蒲公英、产品主页直链都算，点详情页拿安装入口。' },
   { type: '小程序', label: '小程序', ico: 'mini', color: '#07c160', title: '小程序专区',
     desc: '在微信里打开的小程序作品，详情页备好了小程序码，扫码即用。' },
   { type: 'Windows', label: 'Windows', ico: 'win', color: '#0078d4', title: 'Windows 专区',
@@ -1800,6 +1802,8 @@ function discPcScrollMainTop() {
     const b = e.target.closest('[data-dcat]');
     if (!b) return;
     discPcState.cat = b.dataset.dcat || '';
+    // Umami 发现页偏好（2026-12-18）：PC 侧栏分类
+    trackUmami('discover_action', { action: 'cat', key: discPcState.cat, surface: 'pc' });
     saveDiscSel('pc');      // 记住开关开着时，每改一次就地落盘（关着时 saveDiscSel 自己 early return）
     discPcRenderCats();
     discPcRefreshFilter();
@@ -1857,6 +1861,7 @@ function discPcScrollMainTop() {
     // 胶囊条收起后「全部平台」够不着了：再点一次已选中的专区 = 取消，回到全部并让胶囊回来
     discPcState.type = (discPcState.type === b.dataset.dzone) ? '' : b.dataset.dzone;
     discPcFromZone = !!discPcState.type;
+    trackUmami('discover_action', { action: 'zone', key: discPcState.type, surface: 'pc' });
     saveDiscSel('pc');
     syncDiscPcChips();
     discPcRenderZones();
@@ -1869,6 +1874,7 @@ function discPcScrollMainTop() {
     if (!b) return;
     discPcState.type = b.dataset.dtype || '';
     discPcFromZone = false;
+    trackUmami('discover_action', { action: 'type', key: discPcState.type, surface: 'pc' });
     saveDiscSel('pc');
     syncDiscPcChips();
     discPcRenderZones();
@@ -1876,7 +1882,12 @@ function discPcScrollMainTop() {
     discPcScrollMainTop();
   });
   const sort = $('discPcSort');
-  if (sort) sort.addEventListener('change', () => { discPcState.sort = sort.value; saveDiscSel('pc'); discPcRefreshFilter(); });
+  if (sort) sort.addEventListener('change', () => {
+    discPcState.sort = sort.value;
+    trackUmami('discover_action', { action: 'sort', key: discPcState.sort, surface: 'pc' });
+    saveDiscSel('pc');
+    discPcRefreshFilter();
+  });
   // 记住开关：勾上立刻把当前三项存下来（不用再点一次筛选），取消勾选连存档一起删——
   // 下次打开是真·没记忆，不是「关着但还留着旧选择」。PC 和手机两个勾选框共用一套状态。
   ['discPcRemember', 'discMRemember'].forEach(id => {

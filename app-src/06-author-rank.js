@@ -211,7 +211,7 @@ const AU_TAB_LOAD = { favs: '正在加载收藏…', likes: '正在加载点赞�
 
 // 功能入口（编辑主页 / 四个图标）只有本人有；tab 两方都显示，只是私人的那几个对访客隐藏。
 // ---------- 嵌入我的网站（2026-12-08，仅本人，「我的名片」tab 里）----------
-// 把作者名片贴到自己官网 / GitHub README：SVG 由服务端 /card/:name.svg 直出，
+// 把作者名片贴到自己产品主页 / GitHub README：SVG 由服务端 /card/:name.svg 直出，
 // 外面套一层 <a href="主页?ref=uid">，别人点了走 captureRef → /api/ref/visit → +1 灯火；
 // 他注册 +100、累计满 5 人再 +2000、此后每满 5 人 +3000（不封顶）、上架首件作品再 +1000（server.js 原口径）。
 // 三种格式同源同图，切格式只换外壳，预览始终指向那张 SVG（所见即所得）。
@@ -1829,6 +1829,8 @@ function applySiteTheme(key, quiet) {
   // 设置页那行的当前配色名跟着刷新（主题入口 2026-12-15 移到 /settings）
   const stThemeVal = document.getElementById('stThemeVal');
   if (stThemeVal) stThemeVal.textContent = (SITE_THEMES.find(t => t.key === k) || SITE_THEMES[0]).name;
+  // Umami 外观偏好（2026-12-18）：quiet 为启动恢复主题，只记用户亲手点选
+  if (!quiet) trackUmami('view_change', { kind: 'theme', value: k || 'default' });
   if (!quiet) showToast('已换成「' + (SITE_THEMES.find(t => t.key === k) || SITE_THEMES[0]).name + '」', 1600, 'ok');
 }
 let themeModalEl = null;
@@ -2360,6 +2362,10 @@ function renderRankFilterBarH5() {
       const b = e.target.closest('.rk-seg-item');
       if (!b || rankH5.period === b.dataset.period) return;
       rankH5.period = b.dataset.period;
+      // Umami 榜单偏好（2026-12-18）：H5 周期分段器
+      trackUmami('rank_period_click', {
+        action: 'period', period: rankH5.period, by: rankH5.by, surface: 'h5'
+      });
       renderRankFilterBarH5();
       loadRankListH5(true);
     };
@@ -2393,6 +2399,10 @@ function renderRankFilterBarH5() {
       const b = e.target.closest('.rk-dim');
       if (!b || rankH5.by === b.dataset.by) return;
       rankH5.by = b.dataset.by;
+      // Umami 榜单偏好（2026-12-18）：H5 维度胶囊
+      trackUmami('rank_period_click', {
+        action: 'by', period: rankH5.period, by: rankH5.by, surface: 'h5'
+      });
       renderRankFilterBarH5();
       loadRankListH5(true);
     };
@@ -2458,7 +2468,7 @@ function rankRowHtml(w, i) {
         <div class="rk-title-line">${entry}${live}<span class="rk-title">${escapeHtml(rkName)}</span>${age}${star}${isNew}${boost}</div>
         ${rkIntro ? `<div class="rk-intro">${escapeHtml(rkIntro)}</div>` : ''}
         <div class="rk-meta-line"><span class="rk-sub">${escapeHtml(w.authorName || '匿名')} · ${escapeHtml(w.type || '')}</span><span class="rk-tags"><span class="rk-tag">${escapeHtml(w.category)}</span>${feat}</span></div>
-        ${rankH5.period === 'all' && w.outClicks ? `<div class="rk-clicks-line"><span class="rk-tag rk-tag-clicks" title="详情页里点「跳转官网 / 源码 / 下载」这类按钮、真的跳出本站去看了，累计 ${w.outClicks} 次：点一次记一次，同一个人点十次就是十次，同一件作品挂了两个链接各算一次。这一项只做展示，不进总榜综合分——小程序不允许跳到站外，小程序作品天生拿不到这一项，算进总分等于给网页作品白送分">↗ 跳转 ${w.outClicks} 次</span></div>` : ''}
+        ${rankH5.period === 'all' && w.outClicks ? `<div class="rk-clicks-line"><span class="rk-tag rk-tag-clicks" title="详情页里点「跳转产品主页 / 源码 / 下载」这类按钮、真的跳出本站去看了，累计 ${w.outClicks} 次：点一次记一次，同一个人点十次就是十次，同一件作品挂了两个链接各算一次。这一项只做展示，不进总榜综合分——小程序不允许跳到站外，小程序作品天生拿不到这一项，算进总分等于给网页作品白送分">↗ 跳转 ${w.outClicks} 次</span></div>` : ''}
       </div>
       <div class="rk-metric">
         <span class="rk-metric-text">${rankMetricText(rankH5.by, w)}</span>
@@ -2731,7 +2741,7 @@ function byLegend(by, period) {
     if (by === 'uv') return '按最佳窗口内的独立访客数排序，同一人只算 1 个';
   }
   if (period === 'all') {
-    if (by === 'hot') return '综合分 = 获赞×2 + 收藏×3 + 评论×3 + 访客人数×1（超 40 人部分按 0.4 折算）+ 跳转人数×0.1（按人去重）+ 回访加分（回访次数×0.01，同一人最多再 +0.1）。总榜排序对上架 14 天内的新作有加成：首 7 天 ×1.3、8–14 天 ×1.15，只影响排序，行上显示的仍是真实综合分；行尾「日均」= 综合分 ÷ 在站天数（不足 7 天按 7 天算），只做参考，不参与排序；行尾「跳转」= 有人点详情页那颗「跳转官网 / 源码 / 下载」按钮、真的跳出去看了多少次（点一次记一次，同一人点十次也算十次），只做展示——综合分里计的是按人去重后的跳转人数×0.1，权重故意放轻：小程序不能跳到站外、天生拿不到这一项';
+    if (by === 'hot') return '综合分 = 获赞×2 + 收藏×3 + 评论×3 + 访客人数×1（超 40 人部分按 0.4 折算）+ 跳转人数×0.1（按人去重）+ 回访加分（回访次数×0.01，同一人最多再 +0.1）。总榜排序对上架 14 天内的新作有加成：首 7 天 ×1.3、8–14 天 ×1.15，只影响排序，行上显示的仍是真实综合分；行尾「日均」= 综合分 ÷ 在站天数（不足 7 天按 7 天算），只做参考，不参与排序；行尾「跳转」= 有人点详情页那颗「跳转产品主页 / 源码 / 下载」按钮、真的跳出去看了多少次（点一次记一次，同一人点十次也算十次），只做展示——综合分里计的是按人去重后的跳转人数×0.1，权重故意放轻：小程序不能跳到站外、天生拿不到这一项';
     return BY_LEGEND[by] || BY_LEGEND.hot;
   }
   return BY_LEGEND[by] || BY_LEGEND.hot;
@@ -2922,8 +2932,8 @@ async function loadRank(period, by, limit, type, cat) {
       //   总榜 → 「N 次」＝累计跳出次数，点一次记一次，纯展示不进分（原因见 title：小程序跳不出去，算分不公平）；
       //   计分榜 → 「N 人」＝同一人一个窗口只算 1 个、多形态合并，综合分里那一项就是 N×0.1，行上的数能对得上分数。
       const clkSpan = rankState.period === 'all'
-        ? (w.outClicks ? `<span class="rank-outclicks" title="详情页里点「跳转官网 / 源码 / 下载」这类按钮、真的跳出本站去看了，累计 ${w.outClicks} 次：点一次记一次，同一个人点十次就是十次，同一件作品挂了两个链接各算一次。累计次数只做展示；综合分里计的是按人去重后的跳转人数×0.1（故意放轻：小程序不允许跳到站外、小程序作品天生拿不到这一项）。">↗ 跳转 ${w.outClicks} 次</span>` : '')
-        : (w.outClickUv ? `<span class="rank-outclicks" title="本周期有 ${w.outClickUv} 个人点开过这件作品的「跳转官网 / 源码 / 下载」按钮、真的跳出本站去看了：一个人只算 1 个，同一件作品的多个形态链接合并算 1 个。综合分里这一项就是 ${w.outClickUv}×0.1 = ${Math.round(w.outClickUv * 0.1 * 10) / 10} 分${rankState.period === 'week' || rankState.period === 'month' ? '（本榜显示的是它除以在站天数之后的日均）' : ''}">↗ 跳转 ${w.outClickUv} 人</span>` : '');
+        ? (w.outClicks ? `<span class="rank-outclicks" title="详情页里点「跳转产品主页 / 源码 / 下载」这类按钮、真的跳出本站去看了，累计 ${w.outClicks} 次：点一次记一次，同一个人点十次就是十次，同一件作品挂了两个链接各算一次。累计次数只做展示；综合分里计的是按人去重后的跳转人数×0.1（故意放轻：小程序不允许跳到站外、小程序作品天生拿不到这一项）。">↗ 跳转 ${w.outClicks} 次</span>` : '')
+        : (w.outClickUv ? `<span class="rank-outclicks" title="本周期有 ${w.outClickUv} 个人点开过这件作品的「跳转产品主页 / 源码 / 下载」按钮、真的跳出本站去看了：一个人只算 1 个，同一件作品的多个形态链接合并算 1 个。综合分里这一项就是 ${w.outClickUv}×0.1 = ${Math.round(w.outClickUv * 0.1 * 10) / 10} 分${rankState.period === 'week' || rankState.period === 'month' ? '（本榜显示的是它除以在站天数之后的日均）' : ''}">↗ 跳转 ${w.outClickUv} 人</span>` : '');
       // 综合分那一格的标签跟着周期走（2026-12-13 改汉字后才需要）：以前只有一个 ⚡ 图标，
       // 数字是什么分全靠图例解释；现在写成汉字，就得跟小程序一样说实话——
       // 近7日 / 近30日行上是「日均」，日榜是「今日」，飙升榜是「飙升」，高光是「高光」，总榜才是「综合」。

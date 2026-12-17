@@ -404,7 +404,7 @@ function register(deps) {
       </div>
       <div class="adv-swap-card">
         <h3>你要交的东西变了</h3>
-        <p>不用出设计稿：一段产品故事（为什么做它）、三句卖点、几张截图和一个官网链接就够了，
+        <p>不用出设计稿：一段产品故事（为什么做它）、三句卖点、几张截图和一个产品主页链接就够了，
         排版我们来。原型机、参数表、团队照片这些想放也放得下。</p>
       </div>
       <div class="adv-swap-card">
@@ -414,7 +414,7 @@ function register(deps) {
       </div>
     </section>
     <div class="adv-swap-cta">
-      <button type="button" class="btn-primary adv-btn" data-fb="品牌橱窗" data-fb-title="品牌橱窗页咨询" data-fb-hint="说一下你的产品、官网链接、想投哪个位置和大概档期；产品故事有现成的就发一份，没有的话聊两句我们帮你理。">我想做一页品牌橱窗</button>
+      <button type="button" class="btn-primary adv-btn" data-fb="品牌橱窗" data-fb-title="品牌橱窗页咨询" data-fb-hint="说一下你的产品、产品主页链接、想投哪个位置和大概档期；产品故事有现成的就发一份，没有的话聊两句我们帮你理。">我想做一页品牌橱窗</button>
       <span>横幅让人看见，页面让人看懂。</span>
     </div>
     <p class="adv-foot-note">产品确实做得好、只是暂时不想花钱买位置的，走另一条路：

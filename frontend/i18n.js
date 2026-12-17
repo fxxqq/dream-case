@@ -648,6 +648,13 @@
       if (!b) return;
       var v = b.getAttribute('data-lang');
       if (v === lang) return;
+      // Umami 语言偏好（2026-12-18）：i18n.js 也用于独立页，这里不依赖 app.js 的 trackUmami；
+      // Umami 上报带 keepalive，紧接着整页 reload 也不会丢。
+      try {
+        if (window.umami && typeof window.umami.track === 'function') {
+          window.umami.track('lang_switch', { from: lang, to: v, path: location.pathname });
+        }
+      } catch (e) { /* 统计失败不影响切换 */ }
       // 2026-12-14 英文站口径：英文面只展示英文作品、详情正文也要切英文。
       // 以前非 /en 页无刷新换 DOM 只翻界面，已渲染的中文作品卡/中文正文会留在屏上；
       // 改为一律整页重载：地址切到 /en/...（或去掉 /en）后，服务端和接口按新语言重新出内容。

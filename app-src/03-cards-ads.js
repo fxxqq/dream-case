@@ -2362,7 +2362,7 @@ function openToolDetail(t) {
     : `<p>${escapeHtml(t.desc || '')}</p>`;
   const go = $('tdGo');
   go.href = t.url || '#';
-  go.textContent = `去 ${t.name || '官网'} 看看 ↗`;
+  go.textContent = `去 ${t.name || '产品主页'} 看看 ↗`;
   showModal(toolModal);
 }
 function closeToolDetail() {

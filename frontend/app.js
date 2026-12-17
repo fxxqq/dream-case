@@ -72,6 +72,14 @@ const ZMLazy = (function () {
   };
 })();
 
+// Umami 自定义事件埋点（2026-12-18）：服务端账本只管作品位置/广告/外链点击，
+// 搜索与注册投稿这类行为转成漏斗得靠 Umami；bot 闸后脚本异步注入，没加载就安静跳过。
+function trackUmami(name, data) {
+  try {
+    if (window.umami && typeof window.umami.track === 'function') window.umami.track(name, data || {});
+  } catch (e) { /* 统计失败不影响页面 */ }
+}
+
 // ---------- 英文面：给 API 请求带语言标记（2026-12-14）----------
 // 为什么要包装 fetch：前端所有作品接口都是裸 /api/xxx，服务端看不到语言（/en 前缀只在页面路由上，
 // fetch 不会带）。不告诉服务端，英文站的列表就会把中文作品一起吐出来。
@@ -988,8 +996,8 @@ const MOBILE_TYPES = ['小程序', 'iOS', 'Android'];
 const LINK_LABEL = {
   'Web': '🌐 打开产品主页', 'iOS': '🍎 App Store', 'Android': '🤖 Android 版',
   'macOS': '💻 Mac 版', 'Windows': '🪟 Windows 版', 'Linux': '🐧 Linux 版',
-  // 小程序形态的链接是介绍页/官网，点开的是网页，不能标「微信扫码打开」；
-  // 真要进小程序，用详情页下方那张小程序码（11-27 站长反馈：按钮写着扫码打开，点开却是官网）
+  // 小程序形态的链接是介绍页/产品主页，点开的是网页，不能标「微信扫码打开」；
+  // 真要进小程序，用详情页下方那张小程序码（11-27 站长反馈：按钮写着扫码打开，点开却是产品主页）
   '小程序': '了解详情', '浏览器插件': '🧩 前往安装', '机器人': '🦾 体验机器人', 'API': '🔌 查看文档'
 };
 // 收费形式（标注「需要付费」时可选）→ 中文标签
@@ -1003,9 +1011,9 @@ const TYPE_LINK_FIELD = {
   '小程序': { link: false, qr: true },
   'iOS':   { link: false, qr: false, label: '下载链接（选填）', ph: 'https://App Store / 下载页链接' },
   'Android': { link: false, qr: false, label: '下载链接（选填）', ph: 'https://下载页 / 应用商店链接' },
-  'macOS': { link: false, qr: false, label: '下载链接（选填）', ph: 'https://官网下载页 / 安装包链接' },
-  'Windows': { link: false, qr: false, label: '下载链接（选填）', ph: 'https://官网下载页 / 安装包链接' },
-  'Linux': { link: false, qr: false, label: '下载链接（选填）', ph: 'https://官网下载页 / 安装包链接' },
+  'macOS': { link: false, qr: false, label: '下载链接（选填）', ph: 'https://下载页 / 安装包链接' },
+  'Windows': { link: false, qr: false, label: '下载链接（选填）', ph: 'https://下载页 / 安装包链接' },
+  'Linux': { link: false, qr: false, label: '下载链接（选填）', ph: 'https://下载页 / 安装包链接' },
   '浏览器插件': { link: false, qr: false, label: '安装链接（选填）', ph: 'https://Chrome / Edge 商店链接' },
   '机器人': { link: false, qr: false, label: '体验链接（选填）', ph: 'https://机器人对话页链接' },
   'API':   { link: false, qr: false, label: '文档链接（选填）', ph: 'https://API 文档地址' }
@@ -1058,7 +1066,7 @@ function typeTextHtml(w) {
   }).join(' · ');
 }
 function linkLabelOf(types) {
-  // 按固定优先级取，不按形态勾选顺序：小程序常被填在 Web 前头，但它那条 link 是介绍页/官网，
+  // 按固定优先级取，不按形态勾选顺序：小程序常被填在 Web 前头，但它那条 link 是介绍页/产品主页，
   // 点开是网页。让 Web 等真实网页形态先出「打开网站」，和 SSR 页（seo.js）口径一致；
   // 只有小程序形态时才落「了解详情」，真要进小程序用下面的小程序码。
   for (const t of ['Web', 'iOS', 'Android', 'macOS', 'Windows', 'Linux', '小程序', '浏览器插件', '机器人', 'API']) {
@@ -1066,8 +1074,8 @@ function linkLabelOf(types) {
   }
   return '访问作品';
 }
-// 按钮去重用的链接指纹（2026-11-17）：投稿里官网常写 https://x.com、Web 链接写 https://x.com/，
-// 字符串不等但其实是同一个地址，会并排冒出「官网」+「打开网站」两颗按钮。
+// 按钮去重用的链接指纹（2026-11-17）：投稿里产品主页常写 https://x.com、Web 链接写 https://x.com/，
+// 字符串不等但其实是同一个地址，会并排冒出「产品主页」+「打开网站」两颗按钮。
 // 只抹平末尾斜杠 / 协议主机大小写 / 默认端口；query、hash 保留，免得把不同下载页误判成同一个。
 function canonLinkKey(u) {
   const s = String(u || '').trim();
@@ -1078,7 +1086,7 @@ function canonLinkKey(u) {
   } catch { return s.replace(/\/+$/, ''); }
 }
 // 官方下载地址识别（2026-11-18 口径收紧）：只有下载链接落在官方应用商店（App Store / Google Play
-// 这类商店白名单）才缀「官方」小标签。作者官网同域、网盘、蒲公英 / fir 等私人分发链接一律不标。
+// 这类商店白名单）才缀「官方」小标签。作者产品主页同域、网盘、蒲公英 / fir 等私人分发链接一律不标。
 const OFFICIAL_STORE_HOSTS = [
   'apps.apple.com',              // App Store（iOS / macOS 应用共用）
   'testflight.apple.com',        // TestFlight 内测
@@ -2382,7 +2390,11 @@ async function refreshMeViewIfActive() {
   renderMePage();
 }
 
-async function afterAuth(data) {
+async function afterAuth(data, via) {
+  // Umami 转化事件（2026-12-18）：注册/登录是漏斗关键节点，服务端只记账号表、不留行为来源。
+  trackUmami(via === 'register' ? 'signup_success' : 'login_success', {
+    via: via === 'register' ? 'register' : (data.created ? 'wxscan_new' : 'login')
+  });
   state.user = {
     id: data.id || '', username: data.username, nickname: data.nickname || '',
     // 登录响应里可能没有头像（走 afterAuth 的接口不止 /api/me），缺了就当首字母，
@@ -3925,7 +3937,7 @@ function setupCodeRegister() {
         throw new Error(msg);
       }
       if (codeRegChannel === 'phone') smsForgetSent(contact);
-      afterAuth(data);
+      afterAuth(data, 'register');
       if (data.nickAdjusted && data.nickname) showToast(`「${payload.nickname}」刚被别人用了，给你换成了「${data.nickname}」`, undefined, 'ok');
       else if (data.regContact) showToast(`以后用「${data.regContact} + 密码」登录`, 5000, 'ok');
     } catch (err) { showToast(err.message, undefined, 'err'); }
@@ -4024,7 +4036,7 @@ function showLoginUpgrade(username, password, remember) {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || '注册失败');
-      afterAuth(data);
+      afterAuth(data, 'register');
     } catch (err) { showToast(err.message, undefined, 'err'); }
     finally { btn.disabled = false; btn.textContent = '一键注册并登录'; }
   };
@@ -4063,7 +4075,7 @@ function showLoginUpgrade(username, password, remember) {
         throw new Error(msg);
       }
       smsForgetSent(payload.phone);    // 注册成功 = 这个码已经消费掉，别再提示还能用
-      afterAuth(data);
+      afterAuth(data, 'register');
       // 预填的随机名刚好被别人占了：服务端换了一个，告诉用户一声（名字变了别以为是 bug）
       if (data.nickAdjusted && data.nickname) showToast(`「${payload.nickname}」刚被别人用了，给你换成了「${data.nickname}」`, undefined, 'ok');
     } catch (err) { showToast(err.message, undefined, 'err'); }
@@ -7329,7 +7341,7 @@ function openToolDetail(t) {
     : `<p>${escapeHtml(t.desc || '')}</p>`;
   const go = $('tdGo');
   go.href = t.url || '#';
-  go.textContent = `去 ${t.name || '官网'} 看看 ↗`;
+  go.textContent = `去 ${t.name || '产品主页'} 看看 ↗`;
   showModal(toolModal);
 }
 function closeToolDetail() {
@@ -8667,7 +8679,7 @@ function setupHeroShowcase() {
     pause('click');
     const id = el.dataset.id, ad = el.dataset.ad, ext = el.dataset.ext;
     if (ad) adTrack(ad, 'click');
-    // 自荐位买了外链去向的：跳作品自己登记的官网/下载页；否则开作品详情
+    // 自荐位买了外链去向的：跳作品自己登记的产品主页/下载页；否则开作品详情
     if (ext) window.open(ext, '_blank', 'noopener,noreferrer');
     else openWork(id);
     resume('click');
@@ -9025,6 +9037,8 @@ function wanderNewNonce() {
   // 把人带回第一屏，否则新卡渲染在脚下，还得自己拐回去（2026-11-18 用户反馈）
   wanderWantTop = true;
   wanderSaveState();
+  // Umami 排序偏好（2026-12-18）：「随便翻翻 / 从头再翻」也算用户亲手选了随便逛逛
+  trackUmami('home_sort_click', { sort: 'wander', source: 'wander_again' });
 }
 
 // 一屏张数：后端不感知列数（spec §3.3），按列表分页口径算满页条数（4 列 16 / 5 列 20）。
@@ -9048,6 +9062,8 @@ function wanderGoSort(sort) {
   state.sort = sort;
   saveSort(sort);
   syncSortToggle();
+  // Umami 排序偏好（2026-12-18）：空态「去最新 / 去看最热」出口
+  trackUmami('home_sort_click', { sort: sort, source: 'empty_btn' });
   loadWorks();
   const head = $('worksHead');
   if (head && head.scrollIntoView) head.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -10527,6 +10543,15 @@ async function loadWorks(reset = true) {
     // 搜索 0 结果：字面命中的死胡同，这里接一句「让找找用一句话找」——
     // 用户往往只是说法和作者的用词不一样（搜「录音」而作品写的是「语音转文字」）
     const noHitSearch = !!state.q && !galleryCells(gallery).length;
+    // Umami 搜索事件（2026-12-18）：自有账本不记搜索词，关键词/结果数/零结果/近似命中/纠错提示
+    // 一次带全，才能看出大家想找什么、哪些词搜不到；只在搜索态首屏加载(reset)上报，翻页不重复记。
+    if (reset && state.q) trackUmami('search_submit', {
+      keyword: String(state.q).slice(0, 60),
+      total: Number(data.total) || 0,
+      zero: noHitSearch ? 1 : 0,
+      expanded: data.expanded ? 1 : 0,
+      suggest: data.suggest && data.suggest.text ? 1 : 0
+    });
     if (emptyP) {
       emptyP.className = '';
       emptyP.textContent = noHitSearch ? '字面对不上，可能只是说法不一样' : '没有找到作品，换个关键词或分类试试？';
@@ -10688,6 +10713,8 @@ function mountFilterBar(wrap, conf, onPick) {
     const v = chip.dataset.v;
     close();
     if (!c || String(c.current()) === v) return;   // 点已选项＝没变化，不重载列表
+    // Umami 筛选偏好（2026-12-18）：排序另走 home_sort_click，避免同一动作双记
+    if (c.kind !== 'sort') trackUmami('filter_change', { kind: c.kind, value: v, surface: 'h5' });
     c.apply(v);
     onPick();
   };
@@ -10829,6 +10856,8 @@ function renderFiltersPC() {
           state.scene = hit ? hit.key : '全部';
         }
         else { state.category = opt.dataset.v; }
+        // Umami 筛选偏好（2026-12-18）：PC 下拉的形态/场景/分类
+        trackUmami('filter_change', { kind: kind, value: opt.dataset.v, surface: 'pc' });
         // 随便逛逛不认筛选：以前电脑上只有场景会切回最新，形态/分类/开源/时间点了像没生效。
         // 各项统一切回最新（与手机端一致），再落筛选记忆，刷新后筛选才真能按记忆生效。
         wanderBreakoutLatest();
@@ -10845,6 +10874,8 @@ function renderFiltersPC() {
         if (chip.dataset.more === 'os') state.openSource = chip.dataset.v;
         else if (chip.dataset.more === 'payment') state.payment = chip.dataset.v;
         else state.range = chip.dataset.v;
+        // Umami 筛选偏好（2026-12-18）：更多筛选里的开源/时间/付费
+        trackUmami('filter_change', { kind: chip.dataset.more, value: chip.dataset.v, surface: 'pc_more' });
         wanderBreakoutLatest();
         saveFilters();
         closeAllDD();
@@ -10918,7 +10949,11 @@ function renderFiltersH5() {
       text: () => state.sort === 'hot' ? '最热' : state.sort === 'wander' ? '随便逛逛' : '最新',
       options: () => SORT_OPTS,
       // H5 的排序 tab 也是「用户亲手点的」：同样记在本机，跟 PC 的按钮共用同一条记忆
-      apply: v => { state.sort = v; saveSort(v); }
+      apply: v => {
+        state.sort = v; saveSort(v);
+        // Umami 排序偏好（2026-12-18）：H5 筛选栏里的排序 tab
+        trackUmami('home_sort_click', { sort: v, source: 'h5_tab' });
+      }
     }
   ];
   mountFilterBar(wrap, conf, () => { renderFilters(); loadWorks(); });
@@ -11405,7 +11440,7 @@ function crCertCardHtml(t, i) {
     const foot = t.partner ? '合作推广' : '站方核验';
     return '<a class="cr-card cr-cert-card" data-cert-id="' + escapeHtml(t.id || '') + '"' +
       ' href="' + escapeHtml(t.url) + '" target="_blank" rel="noopener nofollow sponsored"' +
-      ' title="查看《' + escapeHtml(t.name) + '》官网">' +
+      ' title="查看《' + escapeHtml(t.name) + '》产品主页">' +
       '<div class="cr-cert-cover">' + rank + mark + '<span class="cr-cert-logo">' + letter + '</span></div>' +
       '<div class="cr-body">' +
         '<div class="cr-cert-name" title="' + escapeHtml(t.name) + '">' + escapeHtml(t.name) + '</div>' +
@@ -11970,6 +12005,8 @@ async function loadDiscover() {
     b.onclick = () => {
       if (b.dataset.discTab === discTab) return;
       discTab = b.dataset.discTab;
+      // Umami 发现页偏好（2026-12-18）：H5 专栏 tab
+      trackUmami('discover_action', { action: 'tab', key: discTab, surface: 'h5' });
       saveDiscSel('m');
       drawChips();
       loadDiscover();
@@ -12086,7 +12123,7 @@ function syncDiscRemember() {
 }
 // 平台专区（2026-11-18）：侧栏固定一组按平台逛的入口，与顶部平台胶囊共用 discPcState.type，两处联动高亮。
 // 专区哨兵（type 不在 TYPES 平台白名单里，走各自的判定函数）：'appstore' 只认官方商店链接，
-// 'ios-notstore' 是它的补集——iOS 作品但下载链接不在 apps.apple.com（TestFlight / 蒲公英 / 官网直链等）；
+// 'ios-notstore' 是它的补集——iOS 作品但下载链接不在 apps.apple.com（TestFlight / 蒲公英 / 产品主页直链等）；
 // 'oss' 与开源徽章同口径（openSource === true）。
 // 'overseas'（2026-12-02 站长要的「海外」专区）：纯英文站 + 网站里能中外文切换的都算海外。
 //   口径靠后台逐件核实后勾「海外站标记」，存进作品的 overseas 字段；发现页只认字段，不再写死名单。
@@ -12101,7 +12138,7 @@ const DISC_PC_ZONES = [
   { type: 'appstore', label: 'App Store', ico: 'ios', color: '#2f7cf6', title: 'App Store 专区',
     desc: '已上架 App Store 的 iPhone 应用：只认 apps.apple.com 官方商店链接，点详情页「下载」直达。' },
   { type: 'ios-notstore', label: 'iOS（非商店）', ico: 'ios', color: '#5ac8fa', title: 'iOS 非商店专区',
-    desc: '没走 App Store 的 iPhone 作品：TestFlight、蒲公英、官网直链都算，点详情页拿安装入口。' },
+    desc: '没走 App Store 的 iPhone 作品：TestFlight、蒲公英、产品主页直链都算，点详情页拿安装入口。' },
   { type: '小程序', label: '小程序', ico: 'mini', color: '#07c160', title: '小程序专区',
     desc: '在微信里打开的小程序作品，详情页备好了小程序码，扫码即用。' },
   { type: 'Windows', label: 'Windows', ico: 'win', color: '#0078d4', title: 'Windows 专区',
@@ -12777,6 +12814,8 @@ function discPcScrollMainTop() {
     const b = e.target.closest('[data-dcat]');
     if (!b) return;
     discPcState.cat = b.dataset.dcat || '';
+    // Umami 发现页偏好（2026-12-18）：PC 侧栏分类
+    trackUmami('discover_action', { action: 'cat', key: discPcState.cat, surface: 'pc' });
     saveDiscSel('pc');      // 记住开关开着时，每改一次就地落盘（关着时 saveDiscSel 自己 early return）
     discPcRenderCats();
     discPcRefreshFilter();
@@ -12834,6 +12873,7 @@ function discPcScrollMainTop() {
     // 胶囊条收起后「全部平台」够不着了：再点一次已选中的专区 = 取消，回到全部并让胶囊回来
     discPcState.type = (discPcState.type === b.dataset.dzone) ? '' : b.dataset.dzone;
     discPcFromZone = !!discPcState.type;
+    trackUmami('discover_action', { action: 'zone', key: discPcState.type, surface: 'pc' });
     saveDiscSel('pc');
     syncDiscPcChips();
     discPcRenderZones();
@@ -12846,6 +12886,7 @@ function discPcScrollMainTop() {
     if (!b) return;
     discPcState.type = b.dataset.dtype || '';
     discPcFromZone = false;
+    trackUmami('discover_action', { action: 'type', key: discPcState.type, surface: 'pc' });
     saveDiscSel('pc');
     syncDiscPcChips();
     discPcRenderZones();
@@ -12853,7 +12894,12 @@ function discPcScrollMainTop() {
     discPcScrollMainTop();
   });
   const sort = $('discPcSort');
-  if (sort) sort.addEventListener('change', () => { discPcState.sort = sort.value; saveDiscSel('pc'); discPcRefreshFilter(); });
+  if (sort) sort.addEventListener('change', () => {
+    discPcState.sort = sort.value;
+    trackUmami('discover_action', { action: 'sort', key: discPcState.sort, surface: 'pc' });
+    saveDiscSel('pc');
+    discPcRefreshFilter();
+  });
   // 记住开关：勾上立刻把当前三项存下来（不用再点一次筛选），取消勾选连存档一起删——
   // 下次打开是真·没记忆，不是「关着但还留着旧选择」。PC 和手机两个勾选框共用一套状态。
   ['discPcRemember', 'discMRemember'].forEach(id => {
@@ -15519,7 +15565,7 @@ const AU_TAB_LOAD = { favs: '正在加载收藏…', likes: '正在加载点赞�
 
 // 功能入口（编辑主页 / 四个图标）只有本人有；tab 两方都显示，只是私人的那几个对访客隐藏。
 // ---------- 嵌入我的网站（2026-12-08，仅本人，「我的名片」tab 里）----------
-// 把作者名片贴到自己官网 / GitHub README：SVG 由服务端 /card/:name.svg 直出，
+// 把作者名片贴到自己产品主页 / GitHub README：SVG 由服务端 /card/:name.svg 直出，
 // 外面套一层 <a href="主页?ref=uid">，别人点了走 captureRef → /api/ref/visit → +1 灯火；
 // 他注册 +100、累计满 5 人再 +2000、此后每满 5 人 +3000（不封顶）、上架首件作品再 +1000（server.js 原口径）。
 // 三种格式同源同图，切格式只换外壳，预览始终指向那张 SVG（所见即所得）。
@@ -17137,6 +17183,8 @@ function applySiteTheme(key, quiet) {
   // 设置页那行的当前配色名跟着刷新（主题入口 2026-12-15 移到 /settings）
   const stThemeVal = document.getElementById('stThemeVal');
   if (stThemeVal) stThemeVal.textContent = (SITE_THEMES.find(t => t.key === k) || SITE_THEMES[0]).name;
+  // Umami 外观偏好（2026-12-18）：quiet 为启动恢复主题，只记用户亲手点选
+  if (!quiet) trackUmami('view_change', { kind: 'theme', value: k || 'default' });
   if (!quiet) showToast('已换成「' + (SITE_THEMES.find(t => t.key === k) || SITE_THEMES[0]).name + '」', 1600, 'ok');
 }
 let themeModalEl = null;
@@ -17668,6 +17716,10 @@ function renderRankFilterBarH5() {
       const b = e.target.closest('.rk-seg-item');
       if (!b || rankH5.period === b.dataset.period) return;
       rankH5.period = b.dataset.period;
+      // Umami 榜单偏好（2026-12-18）：H5 周期分段器
+      trackUmami('rank_period_click', {
+        action: 'period', period: rankH5.period, by: rankH5.by, surface: 'h5'
+      });
       renderRankFilterBarH5();
       loadRankListH5(true);
     };
@@ -17701,6 +17753,10 @@ function renderRankFilterBarH5() {
       const b = e.target.closest('.rk-dim');
       if (!b || rankH5.by === b.dataset.by) return;
       rankH5.by = b.dataset.by;
+      // Umami 榜单偏好（2026-12-18）：H5 维度胶囊
+      trackUmami('rank_period_click', {
+        action: 'by', period: rankH5.period, by: rankH5.by, surface: 'h5'
+      });
       renderRankFilterBarH5();
       loadRankListH5(true);
     };
@@ -17766,7 +17822,7 @@ function rankRowHtml(w, i) {
         <div class="rk-title-line">${entry}${live}<span class="rk-title">${escapeHtml(rkName)}</span>${age}${star}${isNew}${boost}</div>
         ${rkIntro ? `<div class="rk-intro">${escapeHtml(rkIntro)}</div>` : ''}
         <div class="rk-meta-line"><span class="rk-sub">${escapeHtml(w.authorName || '匿名')} · ${escapeHtml(w.type || '')}</span><span class="rk-tags"><span class="rk-tag">${escapeHtml(w.category)}</span>${feat}</span></div>
-        ${rankH5.period === 'all' && w.outClicks ? `<div class="rk-clicks-line"><span class="rk-tag rk-tag-clicks" title="详情页里点「跳转官网 / 源码 / 下载」这类按钮、真的跳出本站去看了，累计 ${w.outClicks} 次：点一次记一次，同一个人点十次就是十次，同一件作品挂了两个链接各算一次。这一项只做展示，不进总榜综合分——小程序不允许跳到站外，小程序作品天生拿不到这一项，算进总分等于给网页作品白送分">↗ 跳转 ${w.outClicks} 次</span></div>` : ''}
+        ${rankH5.period === 'all' && w.outClicks ? `<div class="rk-clicks-line"><span class="rk-tag rk-tag-clicks" title="详情页里点「跳转产品主页 / 源码 / 下载」这类按钮、真的跳出本站去看了，累计 ${w.outClicks} 次：点一次记一次，同一个人点十次就是十次，同一件作品挂了两个链接各算一次。这一项只做展示，不进总榜综合分——小程序不允许跳到站外，小程序作品天生拿不到这一项，算进总分等于给网页作品白送分">↗ 跳转 ${w.outClicks} 次</span></div>` : ''}
       </div>
       <div class="rk-metric">
         <span class="rk-metric-text">${rankMetricText(rankH5.by, w)}</span>
@@ -18039,7 +18095,7 @@ function byLegend(by, period) {
     if (by === 'uv') return '按最佳窗口内的独立访客数排序，同一人只算 1 个';
   }
   if (period === 'all') {
-    if (by === 'hot') return '综合分 = 获赞×2 + 收藏×3 + 评论×3 + 访客人数×1（超 40 人部分按 0.4 折算）+ 跳转人数×0.1（按人去重）+ 回访加分（回访次数×0.01，同一人最多再 +0.1）。总榜排序对上架 14 天内的新作有加成：首 7 天 ×1.3、8–14 天 ×1.15，只影响排序，行上显示的仍是真实综合分；行尾「日均」= 综合分 ÷ 在站天数（不足 7 天按 7 天算），只做参考，不参与排序；行尾「跳转」= 有人点详情页那颗「跳转官网 / 源码 / 下载」按钮、真的跳出去看了多少次（点一次记一次，同一人点十次也算十次），只做展示——综合分里计的是按人去重后的跳转人数×0.1，权重故意放轻：小程序不能跳到站外、天生拿不到这一项';
+    if (by === 'hot') return '综合分 = 获赞×2 + 收藏×3 + 评论×3 + 访客人数×1（超 40 人部分按 0.4 折算）+ 跳转人数×0.1（按人去重）+ 回访加分（回访次数×0.01，同一人最多再 +0.1）。总榜排序对上架 14 天内的新作有加成：首 7 天 ×1.3、8–14 天 ×1.15，只影响排序，行上显示的仍是真实综合分；行尾「日均」= 综合分 ÷ 在站天数（不足 7 天按 7 天算），只做参考，不参与排序；行尾「跳转」= 有人点详情页那颗「跳转产品主页 / 源码 / 下载」按钮、真的跳出去看了多少次（点一次记一次，同一人点十次也算十次），只做展示——综合分里计的是按人去重后的跳转人数×0.1，权重故意放轻：小程序不能跳到站外、天生拿不到这一项';
     return BY_LEGEND[by] || BY_LEGEND.hot;
   }
   return BY_LEGEND[by] || BY_LEGEND.hot;
@@ -18230,8 +18286,8 @@ async function loadRank(period, by, limit, type, cat) {
       //   总榜 → 「N 次」＝累计跳出次数，点一次记一次，纯展示不进分（原因见 title：小程序跳不出去，算分不公平）；
       //   计分榜 → 「N 人」＝同一人一个窗口只算 1 个、多形态合并，综合分里那一项就是 N×0.1，行上的数能对得上分数。
       const clkSpan = rankState.period === 'all'
-        ? (w.outClicks ? `<span class="rank-outclicks" title="详情页里点「跳转官网 / 源码 / 下载」这类按钮、真的跳出本站去看了，累计 ${w.outClicks} 次：点一次记一次，同一个人点十次就是十次，同一件作品挂了两个链接各算一次。累计次数只做展示；综合分里计的是按人去重后的跳转人数×0.1（故意放轻：小程序不允许跳到站外、小程序作品天生拿不到这一项）。">↗ 跳转 ${w.outClicks} 次</span>` : '')
-        : (w.outClickUv ? `<span class="rank-outclicks" title="本周期有 ${w.outClickUv} 个人点开过这件作品的「跳转官网 / 源码 / 下载」按钮、真的跳出本站去看了：一个人只算 1 个，同一件作品的多个形态链接合并算 1 个。综合分里这一项就是 ${w.outClickUv}×0.1 = ${Math.round(w.outClickUv * 0.1 * 10) / 10} 分${rankState.period === 'week' || rankState.period === 'month' ? '（本榜显示的是它除以在站天数之后的日均）' : ''}">↗ 跳转 ${w.outClickUv} 人</span>` : '');
+        ? (w.outClicks ? `<span class="rank-outclicks" title="详情页里点「跳转产品主页 / 源码 / 下载」这类按钮、真的跳出本站去看了，累计 ${w.outClicks} 次：点一次记一次，同一个人点十次就是十次，同一件作品挂了两个链接各算一次。累计次数只做展示；综合分里计的是按人去重后的跳转人数×0.1（故意放轻：小程序不允许跳到站外、小程序作品天生拿不到这一项）。">↗ 跳转 ${w.outClicks} 次</span>` : '')
+        : (w.outClickUv ? `<span class="rank-outclicks" title="本周期有 ${w.outClickUv} 个人点开过这件作品的「跳转产品主页 / 源码 / 下载」按钮、真的跳出本站去看了：一个人只算 1 个，同一件作品的多个形态链接合并算 1 个。综合分里这一项就是 ${w.outClickUv}×0.1 = ${Math.round(w.outClickUv * 0.1 * 10) / 10} 分${rankState.period === 'week' || rankState.period === 'month' ? '（本榜显示的是它除以在站天数之后的日均）' : ''}">↗ 跳转 ${w.outClickUv} 人</span>` : '');
       // 综合分那一格的标签跟着周期走（2026-12-13 改汉字后才需要）：以前只有一个 ⚡ 图标，
       // 数字是什么分全靠图例解释；现在写成汉字，就得跟小程序一样说实话——
       // 近7日 / 近30日行上是「日均」，日榜是「今日」，飙升榜是「飙升」，高光是「高光」，总榜才是「综合」。
@@ -19515,17 +19571,17 @@ function detailStatsHtml(w, tlArg, linkEntriesArg) {
       seenKind.add(k);
       const n = num(outKinds[k]);
       if (n <= 0) return;
-      const label = e.site ? '跳转官网'
+      const label = e.site ? '跳转产品主页'
         : e.t ? String(LINK_LABEL[e.t] || '访问作品').replace(/^[^A-Za-z\u4e00-\u9fa5]+/, '')
         : linkLabelOf(tl);
-      // 2026-12-16 站长：网站入口（显示文案「打开网站」或「跳转官网」）接在「X 人浏览了 Y 次」后面
-      // 说成「其中 Z 人去了官网」——只留人数（次数常与人数相等、摆出来是冗余），人数口径仍是按访客去重；
+      // 2026-12-16 站长：网站入口（显示文案「打开网站」或「跳转产品主页」）接在「X 人浏览了 Y 次」后面
+      // 说成「其中 Z 人去了产品主页」——只留人数（次数常与人数相等、摆出来是冗余），人数口径仍是按访客去重；
       // App Store / Android 等其他形态入口维持原样。按最终 label 判断，Web 作品（截图那种）也能命中。
       // 2026-12-17 站长：网站入口按钮文案「打开网站」改成「打开产品主页」（口径同 seo.js），统计行判断跟着改
-      if (label === '打开产品主页' || label === '跳转官网') {
+      if (label === '打开产品主页' || label === '跳转产品主页') {
         const u = num(outUvByKind[k]);
-        // 2026-12-17 站长：按钮叫「打开产品主页」，统计行也跟着说「打开了产品主页」；跳转官网入口仍说「去了官网」
-        const tail = label === '打开产品主页' ? '打开了产品主页' : '去了官网';
+        // 2026-12-17 站长：按钮叫「打开产品主页」，统计行也跟着说「打开了产品主页」；跳转产品主页入口仍说「去了产品主页」
+        const tail = label === '打开产品主页' ? '打开了产品主页' : '去了产品主页';
         if (u > 0) entrySegs.push(`<span class="detail-stat-seg" title="${escapeHtml('其中 ' + u + ' 人从网站入口真实跳转出去（同一人只算 1 人） / 累计跳出 ' + n + ' 次')}">其中 <b>${u.toLocaleString('zh-CN')}</b> 人${tail}</span>`);
       } else {
         // 2026-12-14 站长：其他入口项显示「多少人打开 / 打开了多少次」，与「看过 / 浏览」同口径。
@@ -19758,7 +19814,7 @@ async function openWork(id, push = true, opts = {}) {
       .map(t => ({ t, k: t, url: (w.links && w.links[t]) || '' }))
       .filter(e => e.url);
     if (!linkEntries.length && w.link) linkEntries.push({ t: null, k: 'link', url: w.link, miniIntro: miniOnly });
-    // 官网按钮：填了官网且没有和某个平台链接重复时，放在最前面。
+    // 产品主页按钮：填了产品主页且没有和某个平台链接重复时，放在最前面。
     // 末尾斜杠这种写法差异不算两个链接（canonLinkKey），重复时只留形态按钮（打开网站）
     const siteUrl = String(w.site || '').trim();
     const siteKey = canonLinkKey(siteUrl);
@@ -19769,7 +19825,7 @@ async function openWork(id, push = true, opts = {}) {
     // 外链卡片副标题（2026-12-08）：点开前先说清去哪儿，比光一颗按钮更有用。
     // 按形态给一句，取不到回落通用文案；它只是提示，真实跳转仍走 /out 网关。
     const OUT_SUB = {
-      'site': '打开官方网站 / 项目主页', 'Web': '在浏览器里打开',
+      'site': '打开产品主页 / 项目主页', 'Web': '在浏览器里打开',
       'iOS': '前往 App Store 下载', 'Android': '下载 Android 版',
       'macOS': '下载 Mac 版', 'Windows': '下载 Windows 版', 'Linux': '下载 Linux 版',
       '小程序': '在手机上查看详情', '浏览器插件': '前往插件商店安装',
@@ -19780,11 +19836,11 @@ async function openWork(id, push = true, opts = {}) {
     // href 仍是 /out 网关——真实地址、黑名单、点击留痕都在服务端，卡片只是展示层。
     let linksHtml = linkEntries.map(e => {
       const act = actionOfType(e.t, e.site);
-      const atype = e.site ? '官网' : (e.t || '作品链接');
-      // 官方下载标注：只认官方应用商店；官网按钮本身就是官方入口不用重复标；小程序「了解详情」兜底也不是下载地址
+      const atype = e.site ? '产品主页' : (e.t || '作品链接');
+      // 官方下载标注：只认官方应用商店；产品主页按钮本身就是官方入口不用重复标；小程序「了解详情」兜底也不是下载地址
       const official = !e.site && !e.miniIntro && officialStoreOk(e.url);
       const officialTag = official ? '<span class="official-flag" title="来自官方应用商店">官方</span>' : '';
-      const name = e.site ? '官网' : e.miniIntro ? '了解详情' : e.t ? escapeHtml((LINK_LABEL[e.t] || '访问作品').replace(/^[^A-Za-z\u4e00-\u9fa5]+/, '')) : escapeHtml(linkLabelOf(tl));
+      const name = e.site ? '产品主页' : e.miniIntro ? '了解详情' : e.t ? escapeHtml((LINK_LABEL[e.t] || '访问作品').replace(/^[^A-Za-z\u4e00-\u9fa5]+/, '')) : escapeHtml(linkLabelOf(tl));
       const sub = e.site ? OUT_SUB.site : (e.t ? (OUT_SUB[e.t] || '访问作品链接') : (e.miniIntro ? OUT_SUB['小程序'] : '访问作品链接'));
       return `<a class="btn-link out-link-card" target="_blank" rel="ugc nofollow noopener" href="/out/${encodeURIComponent(w.id)}?k=${encodeURIComponent(e.k || '')}" data-act="${act}" data-atype="${escapeHtml(atype)}" title="站外链接：${escapeHtml(atype)} · 在新窗口打开">
         <span class="olc-ico" aria-hidden="true">${ic(e.site ? 'globe' : (e.t && LINK_ICON[e.t]) || 'link')}</span>
@@ -19837,7 +19893,7 @@ async function openWork(id, push = true, opts = {}) {
       a.addEventListener('focus', () => prefetchOutLink(a), { passive: true });
       a.addEventListener('click', e => {
         trackAction(w.id, a.dataset.act, a.dataset.atype);
-        // 2026-12-17 站长要实时：点完外链 /out 立刻记账，隔一下重拉详情把「其中 N 人去了官网」就地刷新
+        // 2026-12-17 站长要实时：点完外链 /out 立刻记账，隔一下重拉详情把「其中 N 人去了产品主页」就地刷新
         scheduleDetailStatsRefresh(w.id);
         if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         const hit = outLinkHit(a);
@@ -19947,22 +20003,22 @@ async function openWork(id, push = true, opts = {}) {
     // 以及系统自动生成的短链码（扫码先落到 /go/xxx，服务端能记到真实次数）
     const qrSrc = w.qrSrc || w.qrcode || '';
     const qrReal = !!w.qrReal;
-    // 自动码：每个入口形态一张（官网 / iOS / Android…），扫码分别计数，作者能看到「哪个平台真被扫了」
+    // 自动码：每个入口形态一张（产品主页 / iOS / Android…），扫码分别计数，作者能看到「哪个平台真被扫了」
     const qrList = (qrReal && Array.isArray(w.qrTargets) ? w.qrTargets : []).filter(t => t && t.src);
     if (qrSrc) {
       // 标签和提示文案按入口定制：直接套按钮文案会拼出「前往 打开网站」这种怪句子
       const QR_LABEL = {
-        'site': '官网', 'Web': '网页版', 'iOS': 'App Store', 'Android': 'Android 版',
+        'site': '产品主页', 'Web': '网页版', 'iOS': 'App Store', 'Android': 'Android 版',
         'macOS': 'Mac 版', 'Windows': 'Windows 版', 'Linux': 'Linux 版',
         '浏览器插件': '浏览器插件', '机器人': '机器人', 'API': 'API 文档'
       };
       const shortLabel = t => QR_LABEL[t] || String((LINK_LABEL[t] || t).replace(/^[^A-Za-z\u4e00-\u9fa5]+/, ''));
-      const tipOf = t => t === 'site' ? '手机扫码打开官网'
+      const tipOf = t => t === 'site' ? '手机扫码打开产品主页'
         : t === 'Web' ? '手机扫码在手机上打开'
         : t === 'API' ? '手机扫码查看文档'
         : `手机扫码前往 ${shortLabel(t)}`;
       // 有下载链接（App Store / 安卓 / 桌面安装包）时，默认就停在那张码上：
-      // 想装 App 的人远多于想看官网的人，停在「官网」等于让他多点一次
+      // 想装 App 的人远多于想看产品主页的人，停在「产品主页」等于让他多点一次
       const DL_TYPES = ['iOS', 'Android', 'macOS', 'Windows', 'Linux'];
       const dlIdx = qrList.findIndex(t => DL_TYPES.includes(t.t));
       const defIdx = (qrList.length > 1 && dlIdx > 0) ? dlIdx : 0;
@@ -22685,6 +22741,13 @@ async function fbAsk(text) {
     const d = await r.json();
     if (thinking) thinking.remove();
     if (!r.ok) { fbMsg('bot', d.error || '找找这会儿不在，先用上面的搜索框试试'); return; }
+    // Umami 找找提问（2026-12-18）：服务端行为流水只记 vid 与后续点击，没有提问词和命中数
+    trackUmami('findbot_ask', {
+      q: q.slice(0, 60),
+      hits: Array.isArray(d.items) ? d.items.length : 0,
+      empty: d.empty ? 1 : 0,
+      solid: d.solid ? 1 : 0
+    });
     fbMsg('bot', d.reply || '');
     if (d.items && d.items.length) fbRenderItems(d.items, d.q);
     const chips = d.chips && d.chips.length ? d.chips : (d.empty ? FIND_FALLBACK_CHIPS : []);
@@ -22828,6 +22891,8 @@ function setupHeader() {
       state.sort = btn.dataset.sort;
       saveSort(state.sort);
       syncSortToggle();
+      // Umami 排序偏好（2026-12-18）：PC 首页「随便逛逛 / 最新 / 最热」按钮
+      trackUmami('home_sort_click', { sort: state.sort, source: 'pc_toggle' });
       if (zmPath() !== '/') navigate('/'); else loadWorks();
     };
   });
@@ -22850,6 +22915,8 @@ function setupHeader() {
       if (state.view === btn.dataset.view) return;
       state.view = btn.dataset.view;
       localStorage.setItem('dm_view', state.view);
+      // Umami 展示偏好（2026-12-18）：卡片/列表视图与每行 4/5/6 列
+      trackUmami('view_change', { kind: 'layout', value: state.view });
       document.querySelectorAll('#viewToggle .vt-btn').forEach(b =>
         b.classList.toggle('active', b === btn));
       syncColsToggle();   // 列数开关只在卡片视图出现（2026-11-18 站长）
@@ -22867,6 +22934,7 @@ function setupHeader() {
       if (n === state.cols) return;
       state.cols = n;
       localStorage.setItem('dm_cols', String(n));
+      trackUmami('view_change', { kind: 'cols', value: n });
       applyGalleryCols();
       syncColsToggle();
       if (zmPath() === '/') loadWorks();
@@ -22935,6 +23003,12 @@ function setupHeader() {
       loadRank(t.dataset.period || null, t.dataset.by || null,
         t.dataset.limit ? Number(t.dataset.limit) : null, t.dataset.type || null,
         t.dataset.cat || null);
+      // Umami 榜单偏好（2026-12-18）：loadRank 开头同步更新 rankState，这里带上最终口径
+      if (attr === 'period' || attr === 'by') {
+        trackUmami('rank_period_click', {
+          action: attr, period: rankState.period, by: rankState.by, surface: 'pc'
+        });
+      }
       saveRankSel();   // 2026-12-10：只记用户亲手点的这五项，期刊跳转等程序改榜不写存档
     });
   });

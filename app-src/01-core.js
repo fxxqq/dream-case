@@ -72,6 +72,14 @@ const ZMLazy = (function () {
   };
 })();
 
+// Umami 自定义事件埋点（2026-12-18）：服务端账本只管作品位置/广告/外链点击，
+// 搜索与注册投稿这类行为转成漏斗得靠 Umami；bot 闸后脚本异步注入，没加载就安静跳过。
+function trackUmami(name, data) {
+  try {
+    if (window.umami && typeof window.umami.track === 'function') window.umami.track(name, data || {});
+  } catch (e) { /* 统计失败不影响页面 */ }
+}
+
 // ---------- 英文面：给 API 请求带语言标记（2026-12-14）----------
 // 为什么要包装 fetch：前端所有作品接口都是裸 /api/xxx，服务端看不到语言（/en 前缀只在页面路由上，
 // fetch 不会带）。不告诉服务端，英文站的列表就会把中文作品一起吐出来。
@@ -988,8 +996,8 @@ const MOBILE_TYPES = ['小程序', 'iOS', 'Android'];
 const LINK_LABEL = {
   'Web': '🌐 打开产品主页', 'iOS': '🍎 App Store', 'Android': '🤖 Android 版',
   'macOS': '💻 Mac 版', 'Windows': '🪟 Windows 版', 'Linux': '🐧 Linux 版',
-  // 小程序形态的链接是介绍页/官网，点开的是网页，不能标「微信扫码打开」；
-  // 真要进小程序，用详情页下方那张小程序码（11-27 站长反馈：按钮写着扫码打开，点开却是官网）
+  // 小程序形态的链接是介绍页/产品主页，点开的是网页，不能标「微信扫码打开」；
+  // 真要进小程序，用详情页下方那张小程序码（11-27 站长反馈：按钮写着扫码打开，点开却是产品主页）
   '小程序': '了解详情', '浏览器插件': '🧩 前往安装', '机器人': '🦾 体验机器人', 'API': '🔌 查看文档'
 };
 // 收费形式（标注「需要付费」时可选）→ 中文标签
@@ -1003,9 +1011,9 @@ const TYPE_LINK_FIELD = {
   '小程序': { link: false, qr: true },
   'iOS':   { link: false, qr: false, label: '下载链接（选填）', ph: 'https://App Store / 下载页链接' },
   'Android': { link: false, qr: false, label: '下载链接（选填）', ph: 'https://下载页 / 应用商店链接' },
-  'macOS': { link: false, qr: false, label: '下载链接（选填）', ph: 'https://官网下载页 / 安装包链接' },
-  'Windows': { link: false, qr: false, label: '下载链接（选填）', ph: 'https://官网下载页 / 安装包链接' },
-  'Linux': { link: false, qr: false, label: '下载链接（选填）', ph: 'https://官网下载页 / 安装包链接' },
+  'macOS': { link: false, qr: false, label: '下载链接（选填）', ph: 'https://下载页 / 安装包链接' },
+  'Windows': { link: false, qr: false, label: '下载链接（选填）', ph: 'https://下载页 / 安装包链接' },
+  'Linux': { link: false, qr: false, label: '下载链接（选填）', ph: 'https://下载页 / 安装包链接' },
   '浏览器插件': { link: false, qr: false, label: '安装链接（选填）', ph: 'https://Chrome / Edge 商店链接' },
   '机器人': { link: false, qr: false, label: '体验链接（选填）', ph: 'https://机器人对话页链接' },
   'API':   { link: false, qr: false, label: '文档链接（选填）', ph: 'https://API 文档地址' }
@@ -1058,7 +1066,7 @@ function typeTextHtml(w) {
   }).join(' · ');
 }
 function linkLabelOf(types) {
-  // 按固定优先级取，不按形态勾选顺序：小程序常被填在 Web 前头，但它那条 link 是介绍页/官网，
+  // 按固定优先级取，不按形态勾选顺序：小程序常被填在 Web 前头，但它那条 link 是介绍页/产品主页，
   // 点开是网页。让 Web 等真实网页形态先出「打开网站」，和 SSR 页（seo.js）口径一致；
   // 只有小程序形态时才落「了解详情」，真要进小程序用下面的小程序码。
   for (const t of ['Web', 'iOS', 'Android', 'macOS', 'Windows', 'Linux', '小程序', '浏览器插件', '机器人', 'API']) {
@@ -1066,8 +1074,8 @@ function linkLabelOf(types) {
   }
   return '访问作品';
 }
-// 按钮去重用的链接指纹（2026-11-17）：投稿里官网常写 https://x.com、Web 链接写 https://x.com/，
-// 字符串不等但其实是同一个地址，会并排冒出「官网」+「打开网站」两颗按钮。
+// 按钮去重用的链接指纹（2026-11-17）：投稿里产品主页常写 https://x.com、Web 链接写 https://x.com/，
+// 字符串不等但其实是同一个地址，会并排冒出「产品主页」+「打开网站」两颗按钮。
 // 只抹平末尾斜杠 / 协议主机大小写 / 默认端口；query、hash 保留，免得把不同下载页误判成同一个。
 function canonLinkKey(u) {
   const s = String(u || '').trim();
@@ -1078,7 +1086,7 @@ function canonLinkKey(u) {
   } catch { return s.replace(/\/+$/, ''); }
 }
 // 官方下载地址识别（2026-11-18 口径收紧）：只有下载链接落在官方应用商店（App Store / Google Play
-// 这类商店白名单）才缀「官方」小标签。作者官网同域、网盘、蒲公英 / fir 等私人分发链接一律不标。
+// 这类商店白名单）才缀「官方」小标签。作者产品主页同域、网盘、蒲公英 / fir 等私人分发链接一律不标。
 const OFFICIAL_STORE_HOSTS = [
   'apps.apple.com',              // App Store（iOS / macOS 应用共用）
   'testflight.apple.com',        // TestFlight 内测

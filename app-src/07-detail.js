@@ -812,17 +812,17 @@ function detailStatsHtml(w, tlArg, linkEntriesArg) {
       seenKind.add(k);
       const n = num(outKinds[k]);
       if (n <= 0) return;
-      const label = e.site ? '跳转官网'
+      const label = e.site ? '跳转产品主页'
         : e.t ? String(LINK_LABEL[e.t] || '访问作品').replace(/^[^A-Za-z\u4e00-\u9fa5]+/, '')
         : linkLabelOf(tl);
-      // 2026-12-16 站长：网站入口（显示文案「打开网站」或「跳转官网」）接在「X 人浏览了 Y 次」后面
-      // 说成「其中 Z 人去了官网」——只留人数（次数常与人数相等、摆出来是冗余），人数口径仍是按访客去重；
+      // 2026-12-16 站长：网站入口（显示文案「打开网站」或「跳转产品主页」）接在「X 人浏览了 Y 次」后面
+      // 说成「其中 Z 人去了产品主页」——只留人数（次数常与人数相等、摆出来是冗余），人数口径仍是按访客去重；
       // App Store / Android 等其他形态入口维持原样。按最终 label 判断，Web 作品（截图那种）也能命中。
       // 2026-12-17 站长：网站入口按钮文案「打开网站」改成「打开产品主页」（口径同 seo.js），统计行判断跟着改
-      if (label === '打开产品主页' || label === '跳转官网') {
+      if (label === '打开产品主页' || label === '跳转产品主页') {
         const u = num(outUvByKind[k]);
-        // 2026-12-17 站长：按钮叫「打开产品主页」，统计行也跟着说「打开了产品主页」；跳转官网入口仍说「去了官网」
-        const tail = label === '打开产品主页' ? '打开了产品主页' : '去了官网';
+        // 2026-12-17 站长：按钮叫「打开产品主页」，统计行也跟着说「打开了产品主页」；跳转产品主页入口仍说「去了产品主页」
+        const tail = label === '打开产品主页' ? '打开了产品主页' : '去了产品主页';
         if (u > 0) entrySegs.push(`<span class="detail-stat-seg" title="${escapeHtml('其中 ' + u + ' 人从网站入口真实跳转出去（同一人只算 1 人） / 累计跳出 ' + n + ' 次')}">其中 <b>${u.toLocaleString('zh-CN')}</b> 人${tail}</span>`);
       } else {
         // 2026-12-14 站长：其他入口项显示「多少人打开 / 打开了多少次」，与「看过 / 浏览」同口径。
@@ -1055,7 +1055,7 @@ async function openWork(id, push = true, opts = {}) {
       .map(t => ({ t, k: t, url: (w.links && w.links[t]) || '' }))
       .filter(e => e.url);
     if (!linkEntries.length && w.link) linkEntries.push({ t: null, k: 'link', url: w.link, miniIntro: miniOnly });
-    // 官网按钮：填了官网且没有和某个平台链接重复时，放在最前面。
+    // 产品主页按钮：填了产品主页且没有和某个平台链接重复时，放在最前面。
     // 末尾斜杠这种写法差异不算两个链接（canonLinkKey），重复时只留形态按钮（打开网站）
     const siteUrl = String(w.site || '').trim();
     const siteKey = canonLinkKey(siteUrl);
@@ -1066,7 +1066,7 @@ async function openWork(id, push = true, opts = {}) {
     // 外链卡片副标题（2026-12-08）：点开前先说清去哪儿，比光一颗按钮更有用。
     // 按形态给一句，取不到回落通用文案；它只是提示，真实跳转仍走 /out 网关。
     const OUT_SUB = {
-      'site': '打开官方网站 / 项目主页', 'Web': '在浏览器里打开',
+      'site': '打开产品主页 / 项目主页', 'Web': '在浏览器里打开',
       'iOS': '前往 App Store 下载', 'Android': '下载 Android 版',
       'macOS': '下载 Mac 版', 'Windows': '下载 Windows 版', 'Linux': '下载 Linux 版',
       '小程序': '在手机上查看详情', '浏览器插件': '前往插件商店安装',
@@ -1077,11 +1077,11 @@ async function openWork(id, push = true, opts = {}) {
     // href 仍是 /out 网关——真实地址、黑名单、点击留痕都在服务端，卡片只是展示层。
     let linksHtml = linkEntries.map(e => {
       const act = actionOfType(e.t, e.site);
-      const atype = e.site ? '官网' : (e.t || '作品链接');
-      // 官方下载标注：只认官方应用商店；官网按钮本身就是官方入口不用重复标；小程序「了解详情」兜底也不是下载地址
+      const atype = e.site ? '产品主页' : (e.t || '作品链接');
+      // 官方下载标注：只认官方应用商店；产品主页按钮本身就是官方入口不用重复标；小程序「了解详情」兜底也不是下载地址
       const official = !e.site && !e.miniIntro && officialStoreOk(e.url);
       const officialTag = official ? '<span class="official-flag" title="来自官方应用商店">官方</span>' : '';
-      const name = e.site ? '官网' : e.miniIntro ? '了解详情' : e.t ? escapeHtml((LINK_LABEL[e.t] || '访问作品').replace(/^[^A-Za-z\u4e00-\u9fa5]+/, '')) : escapeHtml(linkLabelOf(tl));
+      const name = e.site ? '产品主页' : e.miniIntro ? '了解详情' : e.t ? escapeHtml((LINK_LABEL[e.t] || '访问作品').replace(/^[^A-Za-z\u4e00-\u9fa5]+/, '')) : escapeHtml(linkLabelOf(tl));
       const sub = e.site ? OUT_SUB.site : (e.t ? (OUT_SUB[e.t] || '访问作品链接') : (e.miniIntro ? OUT_SUB['小程序'] : '访问作品链接'));
       return `<a class="btn-link out-link-card" target="_blank" rel="ugc nofollow noopener" href="/out/${encodeURIComponent(w.id)}?k=${encodeURIComponent(e.k || '')}" data-act="${act}" data-atype="${escapeHtml(atype)}" title="站外链接：${escapeHtml(atype)} · 在新窗口打开">
         <span class="olc-ico" aria-hidden="true">${ic(e.site ? 'globe' : (e.t && LINK_ICON[e.t]) || 'link')}</span>
@@ -1134,7 +1134,7 @@ async function openWork(id, push = true, opts = {}) {
       a.addEventListener('focus', () => prefetchOutLink(a), { passive: true });
       a.addEventListener('click', e => {
         trackAction(w.id, a.dataset.act, a.dataset.atype);
-        // 2026-12-17 站长要实时：点完外链 /out 立刻记账，隔一下重拉详情把「其中 N 人去了官网」就地刷新
+        // 2026-12-17 站长要实时：点完外链 /out 立刻记账，隔一下重拉详情把「其中 N 人去了产品主页」就地刷新
         scheduleDetailStatsRefresh(w.id);
         if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         const hit = outLinkHit(a);
@@ -1244,22 +1244,22 @@ async function openWork(id, push = true, opts = {}) {
     // 以及系统自动生成的短链码（扫码先落到 /go/xxx，服务端能记到真实次数）
     const qrSrc = w.qrSrc || w.qrcode || '';
     const qrReal = !!w.qrReal;
-    // 自动码：每个入口形态一张（官网 / iOS / Android…），扫码分别计数，作者能看到「哪个平台真被扫了」
+    // 自动码：每个入口形态一张（产品主页 / iOS / Android…），扫码分别计数，作者能看到「哪个平台真被扫了」
     const qrList = (qrReal && Array.isArray(w.qrTargets) ? w.qrTargets : []).filter(t => t && t.src);
     if (qrSrc) {
       // 标签和提示文案按入口定制：直接套按钮文案会拼出「前往 打开网站」这种怪句子
       const QR_LABEL = {
-        'site': '官网', 'Web': '网页版', 'iOS': 'App Store', 'Android': 'Android 版',
+        'site': '产品主页', 'Web': '网页版', 'iOS': 'App Store', 'Android': 'Android 版',
         'macOS': 'Mac 版', 'Windows': 'Windows 版', 'Linux': 'Linux 版',
         '浏览器插件': '浏览器插件', '机器人': '机器人', 'API': 'API 文档'
       };
       const shortLabel = t => QR_LABEL[t] || String((LINK_LABEL[t] || t).replace(/^[^A-Za-z\u4e00-\u9fa5]+/, ''));
-      const tipOf = t => t === 'site' ? '手机扫码打开官网'
+      const tipOf = t => t === 'site' ? '手机扫码打开产品主页'
         : t === 'Web' ? '手机扫码在手机上打开'
         : t === 'API' ? '手机扫码查看文档'
         : `手机扫码前往 ${shortLabel(t)}`;
       // 有下载链接（App Store / 安卓 / 桌面安装包）时，默认就停在那张码上：
-      // 想装 App 的人远多于想看官网的人，停在「官网」等于让他多点一次
+      // 想装 App 的人远多于想看产品主页的人，停在「产品主页」等于让他多点一次
       const DL_TYPES = ['iOS', 'Android', 'macOS', 'Windows', 'Linux'];
       const dlIdx = qrList.findIndex(t => DL_TYPES.includes(t.t));
       const defIdx = (qrList.length > 1 && dlIdx > 0) ? dlIdx : 0;

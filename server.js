@@ -3394,7 +3394,7 @@ function redeemCfg(slot) {
 // 买断位（梦友推荐·点亮一天）：固定价包 24h，不按展示额度扣费、到期不退款、不限曝光次数。
 // 集中在这一处判断，免得 trackAdShow / redeemAdAlive / refundRedemption 各写一份字面量 'spotlight'。
 function isFlatSlot(slot) { return !!(REDEEM_SLOTS.find(s => s.key === slot) || {}).flat; }
-// 作品自己登记的官网/下载链接（投稿/编辑时填的）：外链推广只允许跳这些地址，
+// 作品自己登记的产品主页/下载链接（投稿/编辑时填的）：外链推广只允许跳这些地址，
 // 跳出去的每个链接都是投稿时过过目的，不接受下单时随手填第三方地址
 function workLinksOf(w) {
   const links = w && w.links && typeof w.links === 'object' ? Object.values(w.links) : [];
@@ -3406,8 +3406,8 @@ function workSiteMatch(w, link) {
   const norm = u => String(u || '').trim().replace(/\/+$/, '').toLowerCase();
   return workLinksOf(w).find(u => norm(u) === norm(link)) || '';
 }
-// 带形态标签的链接清单（推荐面板「官网/下载链接」去向的候选列表）：
-// 官网在最前（不与形态链接重复时），其后按作品勾选的形态顺序各列各的下载/安装链接。
+// 带形态标签的链接清单（推荐面板「产品主页/下载链接」去向的候选列表）：
+// 产品主页在最前（不与形态链接重复时），其后按作品勾选的形态顺序各列各的下载/安装链接。
 // 和 workLinksOf 是同一批地址（都来自投稿/编辑时登记的 site / links / link），只是多了「哪个形态」的标签，
 // 推荐面板据此渲染成可点选的候选——作品填了多个地址时，让作者自己挑点广告后落到哪一个
 function workLinkEntriesOf(w) {
@@ -3419,7 +3419,7 @@ function workLinkEntriesOf(w) {
     seen.add(u);
     out.push({ t: t || '', url: u });
   };
-  push('', w && w.site);                                   // 官网（标签空 → 前端显示「官网」）
+  push('', w && w.site);                                   // 产品主页（标签空 → 前端显示「产品主页」）
   const links = w && w.links && typeof w.links === 'object' ? w.links : {};
   const types = Array.isArray(w && w.types) && w.types.length ? w.types : (w && w.type ? [w.type] : []);
   types.forEach(t => push(t, links[t]));                   // 按勾选的形态顺序列各形态自己的链接
@@ -4207,7 +4207,7 @@ const REF_MERGE = [
   [/^(?:[\w-]+\.)*xiaohongshu\.com$/i, '小红书'],
 ];
 
-// 来源名 → 跳转地址（后台来源榜点名字直达）。合并过的渠道名不是域名，得单独给个官网；
+// 来源名 → 跳转地址（后台来源榜点名字直达）。合并过的渠道名不是域名，得单独给个产品主页；
 // 没进这张表的名字当普通域名处理（https:// + 名字）。给不出地址的返回空串，前端就不做链接。
 const REF_SITE_URL = {
   'baidu.com': 'https://www.baidu.com',
@@ -5624,8 +5624,8 @@ function bumpWorkAction(workId, action, type) {
   const dk = dateKey();
   const day = rec.days[dk] || (rec.days[dk] = {});
   day[action] = (day[action] || 0) + 1;
-  // 记下入口形态（iOS / Android / 官网…），键带动作前缀（scan:iOS / visit:官网）——
-  // 不带前缀的话「官网 3」分不清是点开的还是扫进来的，作者看不出哪个渠道真有人用
+  // 记下入口形态（iOS / Android / 产品主页…），键带动作前缀（scan:iOS / visit:产品主页）——
+  // 不带前缀的话「产品主页 3」分不清是点开的还是扫进来的，作者看不出哪个渠道真有人用
   const t = String(type || '').slice(0, 20);
   if (t) {
     const k = action + ':' + t;
@@ -5658,7 +5658,7 @@ function workActionStats(workId, days) {
     return {
       visit: rec.visit || 0, download: rec.download || 0,
       scan: rec.scan || 0, scan_intent: rec.scan_intent || 0,
-      // 入口构成（官网 / iOS / Android…各被点了几次），给作者看「哪个形态真有人用」
+      // 入口构成（产品主页 / iOS / Android…各被点了几次），给作者看「哪个形态真有人用」
       byType: Object.assign({}, rec.byType || {})
     };
   }
@@ -6916,7 +6916,7 @@ function hotSearches(limit = 12) {
 function shortCodeOf(workId, t) {
   return crypto.createHash('sha1').update(workId + '|' + (t || 'auto')).digest('hex').slice(0, 10);
 }
-// 扫码目标：官网优先，然后每个填了链接的形态各一个（顺序和详情页按钮一致）
+// 扫码目标：产品主页优先，然后每个填了链接的形态各一个（顺序和详情页按钮一致）
 function qrTargetsOf(w) {
   const out = [];
   const site = String(w.site || '').trim();
@@ -6933,7 +6933,7 @@ function qrTargetsOf(w) {
   return out;
 }
 // 详情页要展示的码：作者自己上传的码优先（小程序只能用它）；否则用自动短链码，扫码可数。
-// targets：每个入口形态各一张码（官网/iOS/Android…），详情页可以切换——
+// targets：每个入口形态各一张码（产品主页/iOS/Android…），详情页可以切换——
 // 只给第一个入口出码的话，其余形态的扫码永远数不到，等于白做
 function workQrOf(w) {
   if (w.qrcode) return { src: w.qrcode, real: false, mini: true, targets: [] };
@@ -6947,7 +6947,7 @@ function workQrOf(w) {
 }
 // 分享卡片默认落在「本站详情页」：仍然走 /go 短链（扫码人数和分享者灯火都靠这一跳），
 // 只是 302 的目标换成 /w/<id>，不把扫码的人直接送去作者的外部站点。
-// 单独用 'detail' 这个 t，别和详情页自己的入口码（官网/iOS/Android）混用，否则同一个 code 两个落地目标。
+// 单独用 'detail' 这个 t，别和详情页自己的入口码（产品主页/iOS/Android）混用，否则同一个 code 两个落地目标。
 function detailCodeOf(w) {
   return shortCodeOf(w.id, 'detail');
 }
@@ -9746,7 +9746,7 @@ function normMiniLink(raw) {
   return '';
 }
 
-// 官网（作品的主页/官方网站，所有形态通用，选填）
+// 产品主页（作品的主页/官方网站，所有形态通用，选填）
 function normSite(raw) {
   let s = String(raw || '').trim();
   if (!s) return '';
@@ -15424,7 +15424,7 @@ app.post('/api/track', (req, res) => {
   // 模块展示没开（阶段 1）也照常记录：先攒数据，阶段 2 开权重时才有 CTR 可算。
   if (action === 'expo') return res.json(recordExpo(req, body));
   if (action === 'expoClick') return res.json(recordExpoClick(req, body));
-  // 小程序「一键直达」点击计入跳转（2026-12-14 站长定）：和官网 /out 跳转写同一本账
+  // 小程序「一键直达」点击计入跳转（2026-12-14 站长定）：和产品主页 /out 跳转写同一本账
   // （outlink-clicks.log，k='miniLink'），自动进榜单按人去重 ×0.1 计分与「跳转次数」统计。
   // 访客键用 expoPersonKey（登录 u: > 小程序 deviceId d:），不走 outVisitorKey 的 IP 兜底——
   // 小程序用户都在运营商 NAT 后，按 IP 会把一堆真人并成一个，deviceId 才是这个端的人。
@@ -15500,14 +15500,14 @@ function scanLanding(req, res, code) {
   })();
   // 灯火解锁的作品：短链不能当免费入口——扫码一律回站内详情页，页面上有解锁按钮
   if (w.paidModel === 'lamp') {
-    recordScan(req, w, hit.t === 'detail' ? '详情页' : (hit.t === 'site' ? '官网' : hit.t), ref);
+    recordScan(req, w, hit.t === 'detail' ? '详情页' : (hit.t === 'site' ? '产品主页' : hit.t), ref);
     if (refCk) res.setHeader('Set-Cookie', refCk);
     return res.redirect(302, siteOrigin(req) + workPathOf(w));   // 2026-12-10：扫码落点用固定链接
   }
   // 'detail' 是分享卡片的默认落地点：扫码的人先看站内详情页，别直接送出站。
   // 仍记一次扫码（人数 + 分享者灯火），ref 继续往详情页带，注册归因那条链才不断。
   const isDetail = hit.t === 'detail';
-  recordScan(req, w, isDetail ? '详情页' : (hit.t === 'site' ? '官网' : hit.t), ref);
+  recordScan(req, w, isDetail ? '详情页' : (hit.t === 'site' ? '产品主页' : hit.t), ref);
   if (isDetail) {
     if (refCk) res.setHeader('Set-Cookie', refCk);
     return res.redirect(302, siteOrigin(req) + workPathOf(w));   // 2026-12-10：扫码落点用固定链接
@@ -15620,7 +15620,7 @@ function outClickIsHuman(req) {
     return !!refHost && !!selfHost && refHost === selfHost;
   } catch { return false; }
 }
-// 外链点击的访客键（2026-12-11）：官网点击从今天起参与「7日飙升」计分，必须按人认、按作品去重——
+// 外链点击的访客键（2026-12-11）：产品主页点击从今天起参与「7日飙升」计分，必须按人认、按作品去重——
 // 同一个人在一件多形态作品上把 Web / macOS / 源码挨个点一遍，只能算 1 次，否则多链接作品天然多拿分。
 // 键的语义与 trackWorkVisit 完全一致：登录 u: / 小程序 d: / 网页本机 v:（dm_vid）/ IP 兜底。
 // 这里只做归并，不参与 UV 计数，也不改任何现有统计口径。
@@ -15700,7 +15700,7 @@ app.get('/out/:workId', (req, res) => {
   const r = resolveOutLink(req);
   if (r.status !== 200) return outLinkError(res, r);
   // 只给真人留痕；机器人照常 302，但不再污染作者/站长的外链点击看板。
-  // v 从 2026-12-11 起写入：飙升榜「官网点击」要按人去重，老日志没有这个字段（按行计一次，见 outClickIndex）。
+  // v 从 2026-12-11 起写入：飙升榜「产品主页点击」要按人去重，老日志没有这个字段（按行计一次，见 outClickIndex）。
   if (outClickIsHuman(req)) outClickLog({ ts: new Date().toISOString(), workId: r.id, k: r.k, host: r.host, v: outVisitorKey(req) });
   res.set('Cache-Control', 'no-store');
   res.redirect(302, r.url);
@@ -15763,7 +15763,7 @@ function loadOutClicks() {
   } catch { /* 读不出来就按已有数据出页面，跳转本身不受影响 */ }
   return outLog.rows;
 }
-// ---------- 官网点击聚合（2026-12-11，给榜单计分用） ----------
+// ---------- 产品主页点击聚合（2026-12-11，给榜单计分用） ----------
 // 一次遍历把日志建成「北京自然日 → 作品 → 访客集合」的索引，30 秒缓存：
 //   · 日榜要「某一天」的点击，飙升榜要「近 7 天」的点击，两处共用一份索引，不各扫一遍 20 万行；
 //   · 同一访客对同一作品在一个窗口里只算 1 次（多形态作品点 Web 再点 macOS 不算两次）；
@@ -15821,7 +15821,7 @@ function outClickAgg(days = 7) {
   outClickAggCaches.set(days, { idxAt: outClickIdxCache.at, win: counts });
   return counts;
 }
-// 官网点击的「累计」视图（2026-12-12）：新作 7日/30日榜的日均分和飙升榜同一套权重
+// 产品主页点击的「累计」视图（2026-12-12）：新作 7日/30日榜的日均分和飙升榜同一套权重
 // （2026-12-17 起 score() 自己已含「跳转人数×0.1」，这里不再另加；此前是 score() 不含、日均另加×6）。
 // 所以这里单独给一份「按人跨天去重」的累计点击表：一个人这周点过、下周再点，累计只算 1 个，
 // 与榜单「一人一票」的前提一致。跟着日志索引缓存走，30 秒最多重建一次。
@@ -15844,7 +15844,7 @@ function outClickTotals() {
   outClickTotalCache = { idxAt: outClickIdxCache.at, map: counts };
   return counts;
 }
-// 总榜行右侧「官网点击」展示用（2026-12-12 站长要）：这里数的是**跳出次数**，点一次记一次，
+// 总榜行右侧「产品主页点击」展示用（2026-12-12 站长要）：这里数的是**跳出次数**，点一次记一次，
 // 不按人去重——和计分用的 outClickTotals()（人×0.1）故意分开：一个回答「被点开几次」，
 // 一个回答「多少人点过」。总榜综合分不含点击，这一项纯展示，别拿它去改排序。
 // 跟着日志索引缓存走（30 秒），避免在列表循环里反复扫 20 万行。
@@ -15858,7 +15858,7 @@ function outClickRawTotals() {
   return totals;
 }
 // k 的取值来自作品 links 的键名（作者自己起的名，如 Web / 小程序）或固定键 repo/site/link
-const OUT_KIND_LABEL = { repo: '源码仓库', site: '官网', link: '作品链接', miniLink: '小程序直达' };
+const OUT_KIND_LABEL = { repo: '源码仓库', site: '产品主页', link: '作品链接', miniLink: '小程序直达' };
 const outKindLabel = k => OUT_KIND_LABEL[k] || (k || '未标注');
 
 // 详情页要按链接类型取真实跳出次数（2026-12-12）。榜单索引只存访客集合、不存 k，
@@ -16282,7 +16282,10 @@ app.get('/api/bar/board', (req, res) => {
 // 2026-12-02：从 200 放宽到 1000 —— 酒馆新增独立写作页 /bar/new（大编辑区），
 // 侧栏小框仍保留发短句；信息流里超过 240 字的正文先折叠，点「看全文」进帖子页，
 // 别让一条长帖把整条时间线撑爆。前后端上限必须一起改，否则前端放得开、服务端静默截断。
-const BAR_POST_TEXT_MAX = 1000;
+// 2026-12-18 站长：要发长文（Sideidea 长访谈整理），1000 字放开到 20000。
+// 不直接取消校验：正文会整段进 feed、进微信/AI 内容检测（各取前 2500/3500 字），留个天花板防灌水。
+// 同值三处必须一起改：这里、app-src/09-bar.js 的 BAR_CHAT_TEXT_MAX、index.html #chatInput maxlength。
+const BAR_POST_TEXT_MAX = 20000;
 const BAR_POST_TITLE_MAX = 60;   // 2026-12-08：标题与正文分开存，列表只展示标题；老帖无标题时由前端截正文兜底
 const BAR_POST_REPLY_MAX = 140;
 const BAR_POST_KEEP_MAX = 3000;
@@ -20835,7 +20838,7 @@ function redeemPayload(user) {
         types: Array.isArray(w.types) && w.types.length ? w.types : (w.type ? [w.type] : []),
         // 发布时刻：前端据此算「刚发布多久」，用来决定要不要提醒「它本来就在首页第一屏」
         createdAt: w.createdAt || '',
-        // 带形态标签的外链候选：作品填了多个地址（官网 / iOS / Android…）时，前端列成可点选的候选
+        // 带形态标签的外链候选：作品填了多个地址（产品主页 / iOS / Android…）时，前端列成可点选的候选
         links: workLinkEntriesOf(w) })) : [],
     mine: user ? myRedemptionList(user) : []
   };
@@ -21046,7 +21049,7 @@ function createRedeemCore(user, body, opts) {
     }
   }
 
-  // 外链去向校验：只能跳作品自己登记的官网/下载链接（投稿时过过目的），格式顺手再查一道
+  // 外链去向校验：只能跳作品自己登记的产品主页/下载链接（投稿时过过目的），格式顺手再查一道
   let extLink = '';
   if (link) {
     if (!/^https?:\/\/[^\s]+$/i.test(link)) {
@@ -21054,11 +21057,11 @@ function createRedeemCore(user, body, opts) {
     }
     extLink = workSiteMatch(work, link);
     if (!extLink) {
-      return { error: '外链点击只能跳这件作品自己填的官网 / 下载链接（可在编辑作品里补一个），不能填别的地址' };
+      return { error: '外链点击只能跳这件作品自己填的产品主页 / 下载链接（可在编辑作品里补一个），不能填别的地址' };
     }
     // 外链必须按点击买：曝光包没有点击额度，点击不计价，等于白送外链跳转（见 REDEEM_SLOTS 上面的计价说明）
     if (views > 0) {
-      return { error: '跳官网 / 下载链接只能买点击包：曝光包不按点击计费，不能用来带外链流量。想跳外链请选一个点击包' };
+      return { error: '跳产品主页 / 下载链接只能买点击包：曝光包不按点击计费，不能用来带外链流量。想跳外链请选一个点击包' };
     }
   }
 
@@ -21131,7 +21134,7 @@ function createRedeemCore(user, body, opts) {
     desc: truncateText(work.titleTag || work.prompt || work.desc || '', 60),
     image: img,
     url: extLink || ('/w/' + encodeURIComponent(work.id)),
-    extUrl: !!extLink,        // 推荐 + 外链：点击跳作品登记的官网/下载地址
+    extUrl: !!extLink,        // 推荐 + 外链：点击跳作品登记的产品主页/下载地址
     link: extLink,            // 原样存登记的链接（撤下/退款/后台排查用）
     workId: work.id,
     cta: extLink ? '打开链接 ↗' : '看看这个作品',
@@ -23420,7 +23423,7 @@ function viewPartOf(uv, revisitCap) {
 // 访客分封顶（2026-12-11 站长定）：窗口内访客超过 40 人后，超出部分按 0.4 折算。
 // 为什么封顶：一件被外链或搜索结果推了一把的作品，一周能拿几百个访客，
 // 它靠这个把真正有互动的作品压死——那是「被导流」，不是「被认可」。
-// 封顶后点赞（5）、收藏（8）、官网点击（6）才有分量；40 是起步值，改这一个常量就能调。
+// 封顶后点赞（5）、收藏（8）、产品主页点击（6）才有分量；40 是起步值，改这一个常量就能调。
 // 只用于榜单计分（日榜 / 飙升榜），总榜和高光榜的累计分不动，口径分开。
 const VIEW_UV_CAP = 40;
 function viewUvEff(uv) {
@@ -23442,7 +23445,7 @@ function weekHotParts(w, agg) {
   }
   if (cmts < 0) cmts = 0;
   const m = workPvUv(w.id, agg.days || WEEKHOT_DAYS);   // 访问账本按窗口天数取，与互动账同窗口
-  const clicks = outClickAgg(agg.days || WEEKHOT_DAYS)[w.id] || 0;   // 官网点击（按人去重、多形态合并到作品）
+  const clicks = outClickAgg(agg.days || WEEKHOT_DAYS)[w.id] || 0;   // 产品主页点击（按人去重、多形态合并到作品）
   const parts = {
     likes: agg.likes[w.id] || 0,
     favs: agg.favs[w.id] || 0,
@@ -23454,7 +23457,7 @@ function weekHotParts(w, agg) {
     revisitCap: m.revisitCap
   };
   // 2026-12-17 站长定新权重：喜欢×2 + 收藏×3 + 评论×3 + 访客×1（封顶 40 人，超出按 0.4 折算）
-  // + 官网/下载跳转人数×0.1（按人去重，作轻维度；系数小是因小程序跳不出站外拿不到这项）
+  // + 产品主页/下载跳转人数×0.1（按人去重，作轻维度；系数小是因小程序跳不出站外拿不到这项）
   // + 回访加分（回访次数×0.01，每人最多 10 次 → 同一人最多再 +0.1）。
   parts.score = Math.round((parts.likes * 2 + parts.favs * 3 + parts.cmts * 3 + parts.clicks * 0.1
     + viewPartOf(viewUvEff(parts.uv), parts.revisitCap)) * 10) / 10;
@@ -23472,7 +23475,7 @@ function weekHotActive(w, agg) {
   const engage = (agg.likes[w.id] || 0) + (agg.favs[w.id] || 0) + (agg.cmts[w.id] || 0)
     + (agg.tippers[w.id] ? agg.tippers[w.id].size : 0);
   if (engage > 0) return true;
-  // 2026-12-11：有官网点击也算有动静——点击前必然打开过详情页，正常情况下 UV 已经能兜住；
+  // 2026-12-11：有产品主页点击也算有动静——点击前必然打开过详情页，正常情况下 UV 已经能兜住；
   // 这里多一道是因为访问账有设备闸（同一出口设备数超限只计 PV），别让真有转化的作品被闸在榜外。
   if (outClickAgg(days)[w.id]) return true;
   if (!VIEW_SCORE_PER_UV) return false;
@@ -24772,7 +24775,7 @@ app.get('/api/rank', (req, res) => {
   }
   // 勋章登记：只有「综合榜 + 没加形态/分类筛选」时，第一名才是那一榜的第一名（切到点赞榜不算）
   if (!filtered && by === 'hot') recordChampion(period, sorted);
-  // 总榜行尾「官网/作品链接」：累计跳出次数，纯展示（综合分不含），只给总榜下发，别让别的榜多出一份对不上的数
+  // 总榜行尾「产品主页/作品链接」：累计跳出次数，纯展示（综合分不含），只给总榜下发，别让别的榜多出一份对不上的数
   const clickTotalsAll = period === 'all' ? outClickRawTotals() : null;
   // 计分榜行尾「跳转 N 人」（2026-12-13 站长定）：N 必须就是分数里「跳转人数×0.1」（2026-12-17 起）的那个数，作者才能自己对上账。
   // 三处数据源跟计分完全一致：飙升榜用窗口聚合（outClickAgg，按天数分槽缓存）、
@@ -26168,7 +26171,7 @@ function score(w) {
 function dailyScoreOf(w, capDays, floorDays) {
   const t = new Date(w.createdAt).getTime();
   const age = t ? (Date.now() - t) / 86400000 : capDays;
-  // 2026-12-12 补官网点击（当时 ×6；2026-12-17 统一为「跳转人数×0.1」并并入 score()）：
+  // 2026-12-12 补产品主页点击（当时 ×6；2026-12-17 统一为「跳转人数×0.1」并并入 score()）：
   // 新作没有历史积累，点赞收藏稀薄，点击是可用信号。
   // 分子只用 score(w)，它自己已含「跳转人数×0.1」，这里不再另加，避免重复计分。
   // 2026-12-17 起 score(w) 自己已含「跳转人数×0.1」，这里不再另加，避免重复计分
@@ -26178,7 +26181,7 @@ function dailyScoreOf(w, capDays, floorDays) {
 const weekDailyOf = w => dailyScoreOf(w, 7, 3);
 const monthDailyOf = w => dailyScoreOf(w, 30, 7);
 // 总榜的「日均」（2026-12-12 站长定）：只做展示，不参与排序。
-// 为什么分子不像上面那样加官网点击：总榜行的分数就是 score(w)（历史累计，不含点击），
+// 为什么分子不像上面那样加产品主页点击：总榜行的分数就是 score(w)（历史累计，不含点击），
 // 日均若掺进点击，会出现「日均 × 天数 ≠ 行上的累计分」，作者一眼就觉得算错了。
 // 分母下限 7 天：上架两三天的作品按真实天数除会把 1 个赞放大成榜首，7 天与近30日榜同一档。
 function allAvgOf(w) {
@@ -26791,7 +26794,7 @@ function workDetailPayload(w, req, user) {
   out.viewsUv = workPvUv(w.id, 36500).uv;
   // 详情页体验指标（2026-12-12）：只给单件详情下发，列表不背这些字段。
   // visit/download 是按钮点击次数，scan 是短链真实扫码，scan_intent 是查看/保存小程序码；
-  // 官网跳出只认 /out 网关 k=site 的真实跳转，和「访问按钮点过」是两本账。
+  // 产品主页跳出只认 /out 网关 k=site 的真实跳转，和「访问按钮点过」是两本账。
   const detailActions = workActionStats(w.id);
   out.actionStats = {
     visit: detailActions.visit || 0,
@@ -27140,7 +27143,7 @@ function dailyRankRows(day, by) {
     .map(w => {
       const v = agg.visits[w.id] || { pv: 0, uv: 0, revisitCap: 0 };
       const cmts = Math.max(0, (agg.cmts[w.id] || 0) - (agg.selfCmts[w.id] || 0));
-      const clk = outClickCount(w.id, day);   // 2026-12-11：官网点击与飙升榜同口径（按人去重、按作品合并）
+      const clk = outClickCount(w.id, day);   // 2026-12-11：产品主页点击与飙升榜同口径（按人去重、按作品合并）
       return {
         w, likes: agg.likes[w.id] || 0, favs: agg.favs[w.id] || 0, cmts, clicks: clk,
         pv: v.pv, uv: v.uv, s: Math.round(((agg.likes[w.id] || 0) * 2 + (agg.favs[w.id] || 0) * 3
@@ -27568,7 +27571,7 @@ const parseCache = new Map();
 // 形态同义词：只对内置形态给词表，后台自定义形态按自身名字命中。
 // 命中后仍要过 WORK_TYPES 白名单，保证后台删掉的形态不会被重新塞回表单。
 const PARSE_TYPE_WORDS = {
-  Web: ['网站', '网页', 'web', '官网', 'h5', 'saas', '在线工具'],
+  Web: ['网站', '网页', 'web', '官网', '产品主页', 'h5', 'saas', '在线工具'],
   iOS: ['ios', 'iphone', 'ipad', 'app store', '苹果端'],
   Android: ['android', '安卓', 'apk', '谷歌商店'],
   macOS: ['macos', 'mac 版', 'mac 应用', 'mac 客户端'],
@@ -28848,7 +28851,7 @@ async function fetchCover(imageUrl) {
   } catch { return null; }
 }
 // App Store 应用链接（2026-11-18）：apps.apple.com/<国家>/app/<名字>/id数字（名字段可省）。
-// 页面 HTML 本身可读，但应用名/简介/官网/图标用 iTunes Lookup API 拿 JSON 更稳更全，
+// 页面 HTML 本身可读，但应用名/简介/产品主页/图标用 iTunes Lookup API 拿 JSON 更稳更全，
 // 不用碰页面那堆多语言 schema。只认 apps.apple.com 的应用详情页，正则写死域名。
 const APPSTORE_URL_RE = /^https?:\/\/apps\.apple\.com\/([a-z]{2})\/app\/(?:[^/]+\/)?id(\d{6,12})(?:[/?#].*)?$/i;
 
@@ -28939,7 +28942,7 @@ app.post('/api/work/parse-url', async (req, res) => {
   if (cached && Date.now() - cached.at < URL_CACHE_TTL) return res.json({ ...cached.data, cached: true });
 
   // ---- App Store 应用链接：走 iTunes Lookup 读应用信息，不走普通网页抓取 ----
-  // 形态勾 iOS、官网取开发者网站、图标拿 artworkUrl512 当封面候选。
+  // 形态勾 iOS、产品主页取开发者网站、图标拿 artworkUrl512 当封面候选。
   // 接口挂了 / 没查到 → 落回下面的普通网页读取，apps.apple.com 页面本身也能抓。
   const asInfo = appStoreUrlInfo(url);
   if (asInfo) {
@@ -28954,7 +28957,7 @@ app.post('/api/work/parse-url', async (req, res) => {
         app.primaryGenreName && '应用类别：' + app.primaryGenreName,
         (Array.isArray(app.genres) && app.genres.length) && '类别标签：' + app.genres.join('、'),
         desc && '应用描述：' + desc,
-        app.sellerUrl && '开发者官网：' + app.sellerUrl,
+        app.sellerUrl && '开发者产品主页：' + app.sellerUrl,
         app.formattedPrice && '价格：' + app.formattedPrice
       ].filter(Boolean).join('\n').slice(0, PARSE_TEXT_MAX);
       const plainText = [name, desc.slice(0, 600)].filter(Boolean).join('\n');
@@ -28965,7 +28968,7 @@ app.post('/api/work/parse-url', async (req, res) => {
       const out = parsed.out;
       if (out.source === 'rules') out.summary = '';
       out.summary = String(out.summary || '').split('\n')
-        .filter(l => !/^(App Store 应用|应用类别|类别标签|应用描述|开发者官网|价格)\s*[:：]/.test(l.trim()))
+        .filter(l => !/^(App Store 应用|应用类别|类别标签|应用描述|开发者产品主页|价格)\s*[:：]/.test(l.trim()))
         .join('\n').trim();
       if (!out.name) out.name = name;
       if (!out.summary) out.summary = parseClean(desc, 500);
@@ -28980,7 +28983,7 @@ app.post('/api/work/parse-url', async (req, res) => {
         site: { url: String(app.trackViewUrl || url), title: name, description: desc, siteName: '', ogImage: artUrl },
         officialSite: String(app.sellerUrl || '').trim(),
         cover: await fetchCover(artUrl),
-        notice: '已按 App Store 信息回填，形态勾了 iOS；介绍截自应用描述，官网取开发者网站。同时有安卓 / 网页版的话，形态和各平台链接请手动补'
+        notice: '已按 App Store 信息回填，形态勾了 iOS；介绍截自应用描述，产品主页取开发者网站。同时有安卓 / 网页版的话，形态和各平台链接请手动补'
       };
       urlCache.set(key, { at: Date.now(), data });
       if (urlCache.size > 60) urlCache.delete(urlCache.keys().next().value);
@@ -29582,8 +29585,8 @@ function hasQuickLook(w) {
 
 // ---------- 海外站自动判定（2026-12-15）----------
 // 站长口径：纯英文站，或者网站里能中英文切换的作品都算「海外」。
-// 以前全靠后台手勾 overseas，819 件里只勾了 43 件（2026-12-15 扫官网补标 146 件，合计 189 件）。
-// 之后新投稿 / 后台代投 / Markdown 导入 / 改官网时自动抓一次首页判定，命中就把 overseas 置 true 并记 overseasAuto；
+// 以前全靠后台手勾 overseas，819 件里只勾了 43 件（2026-12-15 扫产品主页补标 146 件，合计 189 件）。
+// 之后新投稿 / 后台代投 / Markdown 导入 / 改产品主页时自动抓一次首页判定，命中就把 overseas 置 true 并记 overseasAuto；
 // 后台手勾优先：手动取消后记 overseasManualOff，自动判定不再翻回来。抓取失败 / 超时（境外站国内常连不上）返回 null 不硬猜。
 // 同一域名 10 分钟内只抓一次（muselabs.co 这种多件同站），队列并发封顶 4，不拖慢投稿响应。
 const OVERSEAS_SCAN_CACHE = new Map();
@@ -29598,7 +29601,7 @@ function overseasScanTarget(w) {
     if (!/^https?:\/\//i.test(s)) continue;
     let host = '';
     try { host = new URL(s).hostname.replace(/^www\./, '').toLowerCase(); } catch { continue; }
-    // 仓库页 / 应用商店 / 公众号不算作品官网，不参与语言判定
+    // 仓库页 / 应用商店 / 公众号不算作品产品主页，不参与语言判定
     if (host === 'github.com' || host === 'apps.apple.com' || host === 'mp.weixin.qq.com') continue;
     return s;
   }
@@ -30065,7 +30068,7 @@ app.put('/api/works/:id', (req, res) => {
     const siteOwnerEdit = isSiteOwner(user) && w.userId !== user.id;
     if (w.userId !== user.id && !siteOwnerEdit) return res.status(403).json({ error: '只能编辑自己的作品' });
     const author = siteOwnerEdit ? (users.find(u => u.id === w.userId) || null) : user;
-    const siteLinkBefore = (w.site || '') + '|' + (w.link || '');   // 海外站自动判定用：只认这次真改了官网/链接（2026-12-15）
+    const siteLinkBefore = (w.site || '') + '|' + (w.link || '');   // 海外站自动判定用：只认这次真改了产品主页/链接（2026-12-15）
 
     // 新上传的图片过官方内容安全闸（编辑换图与投稿同一口径；没传图就直接放行，不烧配额）
     const imgCheck = await wechatImgCheckUploads(req);
@@ -30134,7 +30137,7 @@ app.put('/api/works/:id', (req, res) => {
       if (lv && !/^https?:\/\//i.test(lv)) lv = 'https://' + lv;
       w.link = lv.slice(0, 500);
     }
-    if (req.body.site !== undefined) w.site = normSite(req.body.site); // 官网：传了就更新（可清空）
+    if (req.body.site !== undefined) w.site = normSite(req.body.site); // 产品主页：传了就更新（可清空）
     // 小程序直达链接：传了就整组覆盖（空串＝作者清空），不传保持原样。
     // 编辑器始终带这个字段（含空值），所以作者把链接删掉能真正清掉。
     if (req.body.miniLink !== undefined) w.miniLink = normMiniLink(req.body.miniLink);
@@ -30277,7 +30280,7 @@ app.put('/api/works/:id', (req, res) => {
       catch (e) { console.log('[follow] 更新通知失败：' + e.message); }
     }
     baiduPushWork(w, 'edit');   // 内容改了值得让百度重抓一次（24 小时内不重复推）
-    // 官网 / 链接换了才重新自动判一次海外（2026-12-15）：作者编辑改不到 overseas 字段
+    // 产品主页 / 链接换了才重新自动判一次海外（2026-12-15）：作者编辑改不到 overseas 字段
     if (((w.site || '') + '|' + (w.link || '')) !== siteLinkBefore) autoFlagOverseas(w);
     res.json({
       ...publicWork(w, user), osBonus: osBonusNow, osDowngraded: osWas === true && w.openSource === false,
@@ -30606,7 +30609,7 @@ app.get('/api/activity', (req, res) => {
   }
   // 访问产品主页 / 下载（2026-12-17 站长）：不是站内详情页浏览（那只是点开卡片、量太大必刷屏），
   // 而是 /out 网关记下的真人外跳（outlink-clicks.log：{ts,workId,k,host,v}）：
-  //   「访问了产品主页」= 点官网(site) / Web 形态(Web) / 旧单一链接(link)；
+  //   「访问了产品主页」= 点产品主页(site) / Web 形态(Web) / 旧单一链接(link)；
   //   「下载了」= 点下载类形态（iOS / Android / macOS / Windows / Linux / 浏览器插件，与前端 actionOfType 同口径）。
   // 站长定：同一作品、同一个动作，今天超过 3 个不同的人才进流（不足 4 人的零散点击不占版面）。
   // 人键直接用网关写下的 v（u:/v:/d:/ip:），同人当天重复点只算 1；作者自己点自己的外链不算「有人」。
@@ -33471,7 +33474,7 @@ app.post('/api/admin/starsync', requireAdmin, async (req, res) => {
 });
 
 // 相似作品软提示（2026-12-14）：后台代录时提醒「站内可能已有相似作品」，绝不拦截提交。
-// 只认强信号——官网/链接/仓库归一化相等，或标题归一化完全相同；标题互相包含只在异作者时提示，
+// 只认强信号——产品主页/链接/仓库归一化相等，或标题归一化完全相同；标题互相包含只在异作者时提示，
 // 避免同人系列作品（「XX 清单」和「XX 清单 Pro」）被误伤。
 // 返佣参数（ps_ref / cps_key 等）只在这里剥掉用于比对，存储仍按站长给的链接原样保留（参数就是收入）。
 function dupNormUrl(raw) {
@@ -33506,7 +33509,7 @@ app.get('/api/admin/similar-works', requireAdmin, (req, res) => {
     if (isOffline(w)) continue;   // 已下架 / 隐藏件不拿来骚扰站长
     let reason = '', score = 0;
     const ws = dupNormUrl(w.site), wl = dupNormUrl(w.link), wr = dupNormRepo(w.repo);
-    if (us && ws && us === ws) { reason = '官网相同'; score = 3; }
+    if (us && ws && us === ws) { reason = '产品主页相同'; score = 3; }
     else if (ul && wl && ul === wl) { reason = '作品链接相同'; score = 3; }
     else if (ur && wr && ur === wr) { reason = '源码仓库相同'; score = 3; }
     else {
@@ -34593,7 +34596,7 @@ app.post('/api/admin/works', requireAdmin, (req, res) => {
     payUploadRewardInstant(work);
     saveWorks();
     announceWorkVisible(work, 'admin-create');
-    autoFlagOverseas(work);   // 海外站自动判定（2026-12-15）：未手勾时按官网语言自动补标
+    autoFlagOverseas(work);   // 海外站自动判定（2026-12-15）：未手勾时按产品主页语言自动补标
     res.status(201).json({
       ...publicWork(work), status: work.status,
       pubTimeCustom: !!work.pubTimeCustom, createdAtReal: work.createdAtReal || '',   // 手填发布时间留档
@@ -34656,7 +34659,7 @@ const MD_FIELD_ALIAS = {
   '一句话': 'tag', '一句话介绍': 'tag', 'tag': 'tag', 'slogan': 'tag', '口号': 'tag',
   '介绍': 'prompt', '简介': 'prompt', '正文': 'prompt', '说明': 'prompt', 'desc': 'prompt', 'description': 'prompt', 'prompt': 'prompt',
   '链接': 'link', '网址': 'link', '地址': 'link', 'url': 'link', 'link': 'link',
-  '官网': 'site', 'site': 'site', '主页': 'site',
+  '官网': 'site', '产品主页': 'site', 'site': 'site', '主页': 'site',
   '形态': 'types', '类型': 'types', 'type': 'types', 'types': 'types',
   '分类': 'categories', 'category': 'categories', 'categories': 'categories',
   '作者': 'author', 'author': 'author', '署名': 'author',
@@ -34835,7 +34838,7 @@ function parseMdImport(text) {
     if (it.typesRaw && it.typesRaw.length && !types.includes(it.typesRaw[0]))
       it.warnings.push(`形态「${it.typesRaw[0]}」站里没有，已按「Web」处理`);
     if (types.includes('Web') && !String(it.link || '').trim() && !String(it.site || '').trim())
-      it.warnings.push('形态含 Web 但没写链接 / 官网，前台打不开');
+      it.warnings.push('形态含 Web 但没写链接 / 产品主页，前台打不开');
     if (types.includes('小程序')) it.warnings.push('形态含小程序：之后要在作品编辑器里补一张小程序码');
     if (it.repo && !repoHostAllowed(it.repo)) {
       it.warnings.push('仓库地址不是开源托管站，已忽略开源标注'); delete it.repo;
@@ -34898,7 +34901,7 @@ app.post('/api/admin/works/import-md', requireAdmin, (req, res) => {
       const site = normSite(it.site);
       if (!link && site) link = site;
       if (!link && !onlyMini(types) && types.includes('Web')) {
-        failed.push({ line: it.line, name: it.wname, error: '形态含 Web 但没写链接 / 官网' }); continue;
+        failed.push({ line: it.line, name: it.wname, error: '形态含 Web 但没写链接 / 产品主页' }); continue;
       }
       const claim = claimCodeInput(it.claimCode);
       if (claim.err) { failed.push({ line: it.line, name: it.wname, error: claim.err }); continue; }
@@ -35152,7 +35155,7 @@ app.put('/api/admin/works/:id', requireAdmin, (req, res) => {
       if (lv && !/^https?:\/\//i.test(lv)) lv = 'https://' + lv;
       w.link = lv.slice(0, 500);
     }
-    if (req.body.site !== undefined) w.site = normSite(req.body.site); // 官网：传了就更新（可清空）
+    if (req.body.site !== undefined) w.site = normSite(req.body.site); // 产品主页：传了就更新（可清空）
     if (req.body.miniLink !== undefined) w.miniLink = normMiniLink(req.body.miniLink); // 小程序直达链接（后台编辑）
 
     applyImageChanges(w, req);
@@ -35186,7 +35189,7 @@ app.put('/api/admin/works/:id', requireAdmin, (req, res) => {
     payUploadRewardInstant(w);                   // 状态/归属这次都改完了，再补首件即时款
     saveWorks();
     baiduPushWork(w, 'admin-edit');
-    // 改了官网 / 链接、且站长这次没主动取消海外标记：自动重判一次（2026-12-15）
+    // 改了产品主页 / 链接、且站长这次没主动取消海外标记：自动重判一次（2026-12-15）
     if (!overseasExplicitOff && ((w.site || '') + '|' + (w.link || '')) !== siteLinkBefore) autoFlagOverseas(w);
     res.json({
       ...publicWork(w), status: w.status || 'approved', osBonus: osBonusNow, osDowngraded,
@@ -40898,7 +40901,7 @@ app.get('/w/:id', (req, res) => {
 
 // 作品档案页（/case/:id，2026-12-04）：给作者「展示 + 证明 + 分发」用的公开证明页。
 // 为什么另开一页而不是塞进 /w/:id 详情：详情页是 SPA 弹窗、带一整屏站内导航，截图和贴到
-// 官网/GitHub 都太重；档案页只有作品本身的可公开数据 + 一段可复制的嵌入代码，自包含、好截图。
+// 产品主页/GitHub 都太重；档案页只有作品本身的可公开数据 + 一段可复制的嵌入代码，自包含、好截图。
 // 数据全部现算自既有来源（works.json / 互动账本 / 期刊定稿档案），不新造指标、不落新文件。
 // 收录口径：档案页恒 noindex,follow + canonical 指回详情页——它是同一件作品的「证明视图」，
 // 不是第二个可索引页面。2026-12-14 详情页分层恢复收录后仍保持这样：避免每件作品多一页重复内容
@@ -41024,7 +41027,7 @@ app.get('/case/:id', (req, res) => {
     : '还没上过星梦期刊。上榜按近 7 天增量评，截稿后再过 7 天定稿。'}</p>
   <div class="case-embed">
     <h2>把这张卡片放到你的网站</h2>
-    <p>这是给<b>作品作者本人</b>用的自述展示位：贴在你的官网、博客、GitHub README 或文档里，让访客看到「这是我做的作品」，点一下就回到这个档案页看公开数据、打开作品详情。卡片由你自述，造梦橱窗不为作品背书，也不替你写推荐语。</p>
+    <p>这是给<b>作品作者本人</b>用的自述展示位：贴在你的产品主页、博客、GitHub README 或文档里，让访客看到「这是我做的作品」，点一下就回到这个档案页看公开数据、打开作品详情。卡片由你自述，造梦橱窗不为作品背书，也不替你写推荐语。</p>
     <div class="case-preview">
       <span class="case-preview-tag">贴出去后长这样（真实预览，点不动）</span>
       ${embedHtml}
@@ -41933,7 +41936,7 @@ app.get('/list/:id', (req, res) => {
 // 改名前用过的旧地址在 90 天保护期内也 301 到现地址——已经印出去的名片不能立刻变成 404；
 // 没有账号的无主作品作者页（/u/名字）照旧按名字渲染，只是没有跳转。
 // ---------- 作者名片 SVG（/card/:name.svg，2026-12-08）----------
-// 给「嵌入自己的网站」用的名片图：作者贴到自己官网/GitHub README，别人点了带 ?ref= 回主页，
+// 给「嵌入自己的网站」用的名片图：作者贴到自己产品主页/GitHub README，别人点了带 ?ref= 回主页，
 // 走现成的分享归因（captureRef → /api/ref/visit → +1 灯火），不新开印钞口子。
 // 为什么是 SVG 直出而不是外链头像：GitHub README 会屏蔽 SVG 内的外链 <image>，头像改用首字母色块，
 // 任何平台都能显示；点跳转靠外层 HTML/MD 的 <a> 包一层（ SVG 内的 <a> 被 GitHub 剥离）。
@@ -44150,7 +44153,7 @@ app.get('/column/:slug', (req, res) => {
         <div class="col-foot">
           ${it.for ? `<span><b>适合</b> ${seo.esc(it.for)}</span>` : ''}
           ${it.pricing ? `<span><b>价格</b> ${seo.esc(it.pricing)}</span>` : ''}
-          ${it.url ? `<a class="col-ext" href="${seo.esc(it.url)}" target="_blank" rel="noopener nofollow">官网 ↗</a>` : ''}
+          ${it.url ? `<a class="col-ext" href="${seo.esc(it.url)}" target="_blank" rel="noopener nofollow">产品主页 ↗</a>` : ''}
         </div>
       </div>
     </li>`;
@@ -44160,7 +44163,7 @@ app.get('/column/:slug', (req, res) => {
     <h3>其他专栏</h3>
     <nav class="col-toc">${others.map(t => `<a href="/column/${seo.esc(t.slug)}">${seo.esc(t.title)}</a>`).join('')}</nav>
   </div>` : ''}
-  <p class="col-note">信息更新于 ${seo.esc(colDate(topic.updatedAt) || colDate(data.updatedAt) || '—')}，价格与功能以各官网为准。<br />
+  <p class="col-note">信息更新于 ${seo.esc(colDate(topic.updatedAt) || colDate(data.updatedAt) || '—')}，价格与功能以各产品主页为准。<br />
   这里只写编辑自己的使用判断；写错了或版本已变，<a href="/?feedback=1">告诉我们</a>。</p>
   <p class="seo-more"><a class="btn-ghost" href="/column">← 全部专栏</a></p>
 </div>`;
@@ -44702,7 +44705,7 @@ app.get('/about', (req, res) => {
     <section class="rules-sec">
       <h2>页面里的信息从哪里来</h2>
       <ul class="rules-list">
-        <li>作品名称、简介、截图、形态、分类、官网、源码地址、小程序码与收费说明，主要由作者提交或后续编辑维护。</li>
+        <li>作品名称、简介、截图、形态、分类、产品主页、源码地址、小程序码与收费说明，主要由作者提交或后续编辑维护。</li>
         <li>“开源”表示作者标注开放源代码并提供仓库地址；“含付费版本”表示作者标注存在付费内容。两者可以同时成立，未标注不等于已经由站方核实为免费或闭源。</li>
         <li>分类数量、形态数量与“最近收录”时间由公开作品记录计算。作品下架、隐藏或调整分类后，聚合页数字会随之变化。</li>
       </ul>
@@ -44763,7 +44766,7 @@ app.get('/howto', (req, res) => {
   <ol class="seo-rank seo-guide">
     <li><span class="rank-no">1</span><div class="rank-main"><div class="rank-title">先注册，再投稿（推荐）</div><p class="seo-guide-tip">注册用户投稿免审核、提交后立即上线；匿名投稿需人工审核且限流更紧（10 分钟最多 5 条）。注册后账号名即作者名，作品挂到个人主页，还能使用灯火与推广功能。</p></div></li>
     <li><span class="rank-no">2</span><div class="rank-main"><div class="rank-title">准备好材料</div><p class="seo-guide-tip">作品名称、封面图（JPG / PNG / WebP，支持 Ctrl+V 粘贴截图）、作品地址（Web 形态必填）、一句话简介——简介决定别人点不点进来，但别靠「免费」这类词撑场，写清它能替人做什么更有效。</p></div></li>
-    <li><span class="rank-no">3</span><div class="rank-main"><div class="rank-title">填表：形态、分类、宣传图</div><p class="seo-guide-tip">作品形态可多选；应用分类最多 3 个、第一个是主分类；官网选填；宣传图最多 9 张，展示在详情页。介绍下面有块「让它被搜到、被 AI 引用」（选填）：用五个短句说清它是什么 / 解决什么 / 适合谁 / 上手几步 / 和同类比，详情页会多一张「一眼看懂」速览卡，搜索摘要和 AI 回答优先摘这一段。</p></div></li>
+    <li><span class="rank-no">3</span><div class="rank-main"><div class="rank-title">填表：形态、分类、宣传图</div><p class="seo-guide-tip">作品形态可多选；应用分类最多 3 个、第一个是主分类；产品主页选填；宣传图最多 9 张，展示在详情页。介绍下面有块「让它被搜到、被 AI 引用」（选填）：用五个短句说清它是什么 / 解决什么 / 适合谁 / 上手几步 / 和同类比，详情页会多一张「一眼看懂」速览卡，搜索摘要和 AI 回答优先摘这一段。</p></div></li>
     <li><span class="rank-no">4</span><div class="rank-main"><div class="rank-title">两个加分标注</div><p class="seo-guide-tip">标注开源并填源码地址，系统送 50 盏灯火（一件作品一次）；仓库在 GitHub 的，star 涨了以后在个人菜单 /「我的」页点「更新 star 奖励」，按 1:1 换灯火（掉星不扣、回升不重发）；未绑定 GitHub 的 100 star 以内当场到账、超过 100 由站长核定，绑定 GitHub 且仓库在自己名下的单次放宽到 500 star、再多也要站长看一眼；Gitee 等其他托管站读不到 star，由站长人工核对；收费情况如实标注，避免用户预期错位。</p></div></li>
     <li><span class="rank-no">5</span><div class="rank-main"><div class="rank-title">提交之后</div><p class="seo-guide-tip">注册用户提交即上线；匿名投稿进入待审核。被下架的作品会收到站内消息说明原因，修改后重新提交、审核通过即恢复。</p></div></li>
     <li><span class="rank-no">6</span><div class="rank-main"><div class="rank-title">上线后，这样让更多人看见</div><p class="seo-guide-tip">分享卡片一键生成带二维码的分享图；外宣包按 9 个平台生成现成投稿文案；推荐用灯火换个推荐位（曝光包按位置 1-4 灯火/次、点击包按 30-120 灯火/次，以投放面板实时价为准，撤下按剩余退回）；上传作品首件 +200（上线即到 100 盏、余款 24 小时到账）、之后每件 +50（48 小时到账）、每日签到 5→5→10→10→20→20→30 七天一轮（第 7 天全勤共 100 盏，断签从头算）、微信小程序看激励视频每次 +30 盏（每天 3 次，与签到互不影响）、好友访问 +1、好友注册 +100、开源 +50、开源作品的 GitHub star 同步后按 1:1 换灯火；每周榜单与「本周精选」会收录数据好的作品。</p></div></li>
@@ -44862,7 +44865,7 @@ app.get('/survey', (req, res) => {
 const SURVEY_FILE = fileOf('survey-responses.jsonl');
 const SURVEY_SELECT_FIELDS = [
   '身份',
-  '功能评价：找作品（搜索、分类、标签、排行榜）', '功能评价：看作品（详情介绍、图片、官网跳转）',
+  '功能评价：找作品（搜索、分类、标签、排行榜）', '功能评价：看作品（详情介绍、图片、产品主页跳转）',
   '功能评价：互动（点赞、收藏、评论、关注）', '功能评价：投稿与作品管理', '功能评价：作品数据与作者看板',
   '功能评价：推广与广告投放', '功能评价：灯火、签到与奖励体系', '功能评价：社区交流、帖子与私信',
   '功能评价：期刊、活动与徽章成就', '功能评价：小程序体验', '整体评价：页面美观度', '整体评价：操作流畅度',
@@ -45253,7 +45256,7 @@ app.get('/rules', (req, res) => {
   const headHtml = seo.head({
     title: `作品规范 - 能传什么、二维码怎么放、违规怎么处理 - ${seo.SITE_NAME}`,
     description: truncateText(
-      '造梦橱窗作品上传规范：可以上传本人创作或已获授权的作品；只放微信小程序码、官网和仓库链接，禁放个人微信、公众号、收款码与外链下载码；截图不得截取付费内容；代理 IP、翻墙类工具一律不收；违规按四级处理，原作者可申请移除。', 150),
+      '造梦橱窗作品上传规范：可以上传本人创作或已获授权的作品；只放微信小程序码、产品主页和仓库链接，禁放个人微信、公众号、收款码与外链下载码；截图不得截取付费内容；代理 IP、翻墙类工具一律不收；违规按四级处理，原作者可申请移除。', 150),
     keywords: '作品规范,投稿规范,上传规则,二维码规范,侵权处理,造梦橱窗',
     canonical: base + '/rules',
     type: 'website',
@@ -45302,7 +45305,7 @@ app.get('/rules', (req, res) => {
       <p class="rules-sub">可以放</p>
       <ul class="rules-list is-ok">
         <li>微信小程序码（小程序二维码、太阳码）。</li>
-        <li>你自己的官网、GitHub / Gitee 等开源仓库、应用商店页面链接。</li>
+        <li>你自己的产品主页、GitHub / Gitee 等开源仓库、应用商店页面链接。</li>
       </ul>
       <p class="rules-sub">不能放（发现即下架）</p>
       <ul class="rules-list is-no">
@@ -45410,7 +45413,7 @@ app.get('/rules', (req, res) => {
         <li><b>企业认证产品跟普通作品一样。</b>站长核验营业执照后，产品以企业主体名进入作品库：作者名后面挂企业认证小盾章，有详情页，也能被点赞、收藏、评论。<b>榜单、星梦期刊、随便逛逛、搜索和分类页都按普通作品的同一套规则排</b>，算进作品总数；在造梦者书架的「企业认证」tab 里也能集中看到，但那只是方便查看，不是另一个流量池。</li>
         <li><b>认证作者的已上线作品同样如此。</b>作者本人贴了企业认证的，他发布的作品既在作者榜和作品流里正常参与排行、随便看看，也会出现在书架的企业认证 tab——认证只是多一枚主体背书徽章，不把作品从普通池子里拿走。</li>
         <li><b>带返佣的会标明「合作」。</b>如果这条产品链接是我们参与推广、能拿到返佣的，会写清「合作」，让你在点之前就知道；不写的就是没有返佣的普通推荐。</li>
-        <li><b>没认证的工具卡仍是推广位。</b>角标写「工具」、底脚是「去试试 ↗」的卡片，点开先弹说明再外跳官网。它们不进榜单、不进星梦期刊、不进编年史，也不算进作品总数，没有点赞收藏评论——这条口径没变。</li>
+        <li><b>没认证的工具卡仍是推广位。</b>角标写「工具」、底脚是「去试试 ↗」的卡片，点开先弹说明再外跳产品主页。它们不进榜单、不进星梦期刊、不进编年史，也不算进作品总数，没有点赞收藏评论——这条口径没变。</li>
         <li><b>想推荐工具或产品。</b>你在做作品时用过特别顺手的工具，可以在作品页底部「意见建议」里告诉我们；企业产品走 /enterprise 入驻并核验主体，值得的我们会加进去。</li>
       </ul>
       <p class="rules-note">一句话：<b>认证产品同池排行，普通工具卡看得见区别。</b></p>

@@ -158,6 +158,10 @@
       var s = document.createElement('script');
       s.src = 'https://v5pc.com/tongji/script.js';
       s.setAttribute('data-website-id', 'c6bedb7a-6b8c-4e0b-b2b2-1c68ca7b78c7');
+      // 2026-12-18：顺手打开 Web Vitals（LCP/CLS/INP）与 JS 错误采集；
+      // Umami 3.5 靠这两个 data 开关，自建实例库表已就绪但之前一直没开。
+      s.setAttribute('data-performance', 'true');
+      s.setAttribute('data-errors', 'true');
       document.head.appendChild(s);
     } catch (e) { /* 统计失败不影响页面 */ }
   })();
@@ -546,7 +550,7 @@
             <i class="hs-sep" aria-hidden="true"></i>
             <span class="hs-cell"><b id="hsViews">—</b><small>次作品浏览</small></span>
             <i class="hs-sep" aria-hidden="true"></i>
-            <!-- 2026-12-13 站长加的第五格：作品页被点开后跳去作者官网/仓库/下载页的次数（一次点击算一次）。
+            <!-- 2026-12-13 站长加的第五格：作品页被点开后跳去作者产品主页/仓库/下载页的次数（一次点击算一次）。
                  数字是日志实数 + 前 12 天补记，口径见 /api/site-scale 里的 OUTCLICK_BACKFILL。 -->
             <span class="hs-cell"><b id="hsOutClicks">—</b><small>次跳转外链</small></span>
           </div>
@@ -1255,7 +1259,7 @@
             <div class="cmp-card-head">
               <span class="cmp-card-ico"><i class="ico" data-ico="lamp"></i></span>
               <span class="cmp-card-title">开个话头<small>写点什么，酒馆里有人听着</small></span>
-              <a class="cmp-expand" href="/bar/new" data-nav title="大编辑区，最多 1000 字">去新页写长文 ›</a>
+              <a class="cmp-expand" href="/bar/new" data-nav title="大编辑区，最多 20000 字">去新页写长文 ›</a>
             </div>
             <!-- 发布器：先选主题（闲聊 / 安利 / 找工具 / 分享 / 创作者故事，也能自建 ≤5 字）。
                  选「找工具」仍进想法池（能被创作者认领、点「我来实现」），其余进散座；
@@ -1301,7 +1305,7 @@
                   <!-- 2026-12-08：标题与正文分开，列表只显示标题；老帖无标题时由前端截正文前 40 字兜底。 -->
                   <input id="chatTitle" class="chat-title-input" type="text" maxlength="60" autocomplete="off"
                     placeholder="标题：一句话说清你想聊什么" aria-label="帖子标题" />
-                  <textarea id="chatInput" maxlength="1000" rows="2"
+                  <textarea id="chatInput" maxlength="20000" rows="2"
                     placeholder="正文：展开说说……今天发现的好东西、踩到的坑、想问的问题"></textarea>
                   <!-- 关联作品（选填）：平时收起不占一行，点「关联作品」展开输入；
                        选中/粘链接后显示成「🔗《作品名》✕」chip，不再挂一条裸 /w/ 链接 -->
@@ -1321,7 +1325,7 @@
                     <button type="button" class="chat-tag-btn" id="chatTagBtn"
                       title="把这条闲聊归到一个话题下（也可以直接写 #话题）">＋ 话题</button>
                     <span class="chat-tip">畅所欲言，别贴广告就行</span>
-                    <span class="chat-count" id="chatCount">0/1000</span>
+                    <span class="chat-count" id="chatCount">0/20000</span>
                     <button class="btn-primary" id="chatSend" type="button">发布</button>
                   </div>
                 </div>
@@ -1340,7 +1344,7 @@
           <!-- 发布卡去了新页时，右栏留一个回家的入口，别剩一块空白 -->
           <div class="cmp-rail-hint" id="cmpRailHint" hidden>
             <a href="/bar/new" data-nav>✎ 去新页写长文 ›</a>
-            <small>大编辑区 · 最多 1000 字</small>
+            <small>大编辑区 · 最多 20000 字</small>
           </div>
           <!-- 投放位 bar-side（造梦酒馆·右栏，2026-12-01 从旧 rank 合并位拆出；竖排最多 N 条走后台配置）。
                摆在右栏「近7日热门」上方（2026-11-12 站长定的位置，原先在散座话题流第 3 楼后）；
@@ -1405,7 +1409,7 @@
         <h2 class="bcv-title">写点什么</h2>
         <p class="bcv-intro">长一点的话就在这儿写，不用挤在侧栏小框里。写完点发布，回酒馆就能看到。</p>
         <div class="bcv-slot" id="cmpCardSlot"></div>
-        <p class="bcv-note">最多 1000 字 · 可以直接写 #话题，也可以关联作品、带上图片。超过 240 字在信息流里会先折叠，点「看全文」进帖子页读。</p>
+        <p class="bcv-note">最多 20000 字 · 可以直接写 #话题，也可以关联作品、带上图片。超过 240 字在信息流里会先折叠，点「看全文」进帖子页读。</p>
       </div>
     </section>
 
@@ -1576,14 +1580,14 @@
           <button type="button" class="au-tab" data-autab="embed" data-owner-only="1">我的名片</button>
         </div>
       </div>
-      <!-- 嵌入我的网站（2026-12-08，仅本人）：把作者名片贴到自己官网 / GitHub README，
+      <!-- 嵌入我的网站（2026-12-08，仅本人）：把作者名片贴到自己产品主页 / GitHub README，
            别人点了走 /r/<uid>/u/<名> 路径式归因（12-12 前是 ?ref=）回主页，分享访问 +1 盏；他注册 +100 盏、累计满 5 人 +2000 盏、
            此后每满 5 人 +3000 盏、上架首件作品再 +1000 盏（server.js 口径）。
            12-08 站长拍板收进「我的名片」tab，只有切到那个 tab 才显示；三种格式 + 实时预览，见 style.css .embed-card。 -->
       <div class="embed-card" id="authorEmbedCard" style="display:none">
         <div class="ec-head">
           <span class="ec-ico" aria-hidden="true"><i class="ico" data-ico="link"></i></span>
-          <div class="ec-title"><b>把我的名片放到自己的网站</b><span>贴到官网、GitHub README 或博客：访客点一下回你的主页 +1 盏，他注册 +100 盏；累计满 5 人一次性 +2000 盏，此后每满 5 人（10/15/20…）再 +3000 盏，不封顶；他上架首件作品你再 +1000 盏</span></div>
+          <div class="ec-title"><b>把我的名片放到自己的网站</b><span>贴到产品主页、GitHub README 或博客：访客点一下回你的主页 +1 盏，他注册 +100 盏；累计满 5 人一次性 +2000 盏，此后每满 5 人（10/15/20…）再 +3000 盏，不封顶；他上架首件作品你再 +1000 盏</span></div>
         </div>
         <div class="ec-preview" id="authorEmbedPreview" aria-label="名片预览"></div>
         <div class="ec-tabs" id="authorEmbedTabs">
@@ -1741,7 +1745,7 @@
 
         <div class="howto-card">
           <h3><span class="howto-no">3</span>表单要填哪些内容？</h3>
-          <p><b>作品形态</b>可以多选（既是网站又有小程序就都勾上）；<b>应用分类</b>最多选 3 个，先点的是主分类（选中的胶囊会标「主」和序号）；<b>官网</b>选填；<b>作品图片</b>最多 10 张（第 1 张自动作为封面，其余 9 张展示在详情页），放功能截图或动图最抓人。</p>
+          <p><b>作品形态</b>可以多选（既是网站又有小程序就都勾上）；<b>应用分类</b>最多选 3 个，先点的是主分类（选中的胶囊会标「主」和序号）；<b>产品主页</b>选填；<b>作品图片</b>最多 10 张（第 1 张自动作为封面，其余 9 张展示在详情页），放功能截图或动图最抓人。</p>
           <p>介绍下面有一块<b>「让它被搜到、被 AI 引用」</b>（选填，20 秒）：用五个短句说清<b>它是什么 / 解决什么 / 适合谁 / 上手几步 / 和同类比</b>。填了之后详情页会多一张「一眼看懂」速览卡，搜索引擎的摘要和 AI 回答优先摘这一段——比写长介绍的收益更直接。</p>
         </div>
 
@@ -1767,7 +1771,7 @@
           <h3><span class="howto-no">7</span>上线后怎么让更多人看见？</h3>
           <p><b>分享、外宣、推荐、赚灯火、上榜单这几条路都能走</b>，按投入从轻到重挑着做：<br />· <b>分享卡片</b>：详情页一键生成带二维码的分享图，发朋友圈 / 小红书都行<br />
              · <b>外宣包</b>：按 Product Hunt、V2EX、少数派等 9 个平台生成现成投稿文案，复制就能投（见<a href="/guide">外宣指南</a>）<br />
-             · <b>推荐</b>：用灯火给自己的作品换个推荐位，可投到「作品详情页」「榜单页顶部」「首页第一格」；榜单页顶部在榜单列表之外、<b>不占名次编号</b>，带「推荐」角标。曝光包按位置 1-4 灯火/次（首页第一格最贵，一个点击按 30 次曝光折算），点击包只为真点开的人付费、去向可选「作品详情页」或「作品官网 / 下载链接」（跳站外按站内价 2 倍收），具体单价以投放面板的实时价为准；多人投同一位置时每次随机展示一条、各家机会均等；兑换成功后你自己的浏览器会临时优先显示你那条，方便确认投放生效（其他访客仍随机）；同一访客每天最多消耗你 1 次曝光（超出不扣灯火）；随时可撤下，到期没投完也按剩余额度退回；投放只在推荐卡被看到 / 被点开时计数，<b>不改变「最新」「最热」「随便逛逛」的排序</b>，作品在那几处被正常浏览、点开也不扣灯火；一件作品可以同时投几个位置，<b>每个位置单独计</b>，同一个人当天在每个位置最多各扣 1 次<br />
+             · <b>推荐</b>：用灯火给自己的作品换个推荐位，可投到「作品详情页」「榜单页顶部」「首页第一格」；榜单页顶部在榜单列表之外、<b>不占名次编号</b>，带「推荐」角标。曝光包按位置 1-4 灯火/次（首页第一格最贵，一个点击按 30 次曝光折算），点击包只为真点开的人付费、去向可选「作品详情页」或「作品的产品主页 / 下载链接」（跳站外按站内价 2 倍收），具体单价以投放面板的实时价为准；多人投同一位置时每次随机展示一条、各家机会均等；兑换成功后你自己的浏览器会临时优先显示你那条，方便确认投放生效（其他访客仍随机）；同一访客每天最多消耗你 1 次曝光（超出不扣灯火）；随时可撤下，到期没投完也按剩余额度退回；投放只在推荐卡被看到 / 被点开时计数，<b>不改变「最新」「最热」「随便逛逛」的排序</b>，作品在那几处被正常浏览、点开也不扣灯火；一件作品可以同时投几个位置，<b>每个位置单独计</b>，同一个人当天在每个位置最多各扣 1 次<br />
              · <b>赚灯火</b>：上传作品首件 +200（作品上线即到 100 盏，剩下 100 盏 24 小时无投诉到账）、之后每件 +50（上线 48 小时无投诉到账）、每日签到 5→5→10→10→20→20→30 七天一轮、第 7 天全勤共拿 100 盏（数字是每天拿多少，不是第几天；断一天就回到第 1 天的 5 盏重来，已经拿到的不倒扣）、微信小程序看激励视频每次 +30 盏（每天 3 次，与签到互不影响，网页签到卡也能扫码去领）、好友通过你的分享链接访问 +1、好友注册 +100（累计邀请注册满 5 人一次性 +2000、此后每满 5 人再 +3000，不封顶）、标注开源 +50、开源作品的 GitHub star 点「更新 star 奖励」同步后按 1:1 换灯火（100 以内当场到账）<br />
              · <b>榜单</b>：按访客、点赞、收藏等数据评出各类榜单；日榜让全站作品按当天新增数据同场竞技，每天 0 点结算出一位「昨日之星」、第二天全天展示，近7日榜给近 7 天上架的新作一个位置，高光榜让每件作品的最好一周永久留档。数据好的作品会被「本周精选」收录，精选只是随机展示位、不参与排名<br />
              · <b>榜单怎么算</b>：综合分 = 获赞×2 + 收藏×3 + 评论×3 + 跳转人数×0.1 + 访客人数×1（超 40 人部分按 0.4 折算）+ 回访加分（跳转计入日榜 / 7日飙升榜 / 30日飙升榜 / 近7日榜 / 近30日榜 / 总榜，按人去重、同一件作品的多个形态链接只算 1 次；高光榜是逐窗口回放、不计这一项；权重故意放轻——小程序跳不出站外、天生拿不到这类点击；2026-12-04 起灯火不计分）。点赞同一身份对同一作品只计 1 次（登录按账号、匿名按网络），作者给自己点赞不计；评论只有登录用户发的计入综合分，作者自评不计。<b>访客按人去重，四个入口同一套规则</b>：登录了按账号认（换手机换电脑都是同一个人）、小程序没登录按微信那台设备、网页 / H5 / App 没登录按这台设备的浏览器（本机随机标识，不含个人信息）。所以网页、H5、小程序、App 的访问现在能公平地放在一起比；以前网页端按网络地址认人，手机流量一大片人共用一个出口，几十上百人被算成一个人，那才是不公平。访客系数 1 是各项里最低的，因为「点开看一眼」成本最轻；但一个人只算 1 个、反复刷新不重复计人头，超 40 人的部分按 0.4 折算。真有人反复回来看的优秀作品另有很轻的<b>回访加分</b>：回访次数×0.01——同一个访客第 2 次打开起每次算 1 次回访、同一人最多计 10 次，所以同一个访客最多再加 0.1 分。防刷照旧：作者自己打开不计、无浏览器标识的脚本丢弃、同一网络对同一作品限频，同一网络每天最多计 50 台设备访客。高光榜要求窗口内访客 ≥ 10 且至少 1 次真实互动</p>
@@ -2651,7 +2655,7 @@
              不传也行，没有就跳过、不拿封面凑数。 -->
         <div id="faviconField" style="margin-top:18px">
           <label>作品图标（选填）</label>
-          <p class="form-hint">一张正方形小图标（建议 256×256），会出现在首页「即将上架」那排。不传也没关系，不影响投稿。填好上方「网站地址」或「官网」后点「抓取图标」，可自动取网站 favicon 或 App Store 应用图标。图标区支持 Ctrl+V 粘贴图片；鼠标停在预览图上时按 Ctrl+C 可复制图标。</p>
+          <p class="form-hint">一张正方形小图标（建议 256×256），会出现在首页「即将上架」那排。不传也没关系，不影响投稿。填好上方「网站地址」或「产品主页」后点「抓取图标」，可自动取网站 favicon 或 App Store 应用图标。图标区支持 Ctrl+V 粘贴图片；鼠标停在预览图上时按 Ctrl+C 可复制图标。</p>
           <div class="upload-row">
             <label class="upload-dropzone small" id="faviconDrop" data-paste="favicon">
               <input type="file" name="favicon" accept="image/*" />
@@ -2691,15 +2695,15 @@
               <textarea id="aiFillText" rows="4" maxlength="3000" placeholder="例：「拾光清单」是一个帮人整理待办的小程序，支持语音快速记录、按精力分配任务，也有 Web 版可以同步……"></textarea>
             </div>
             <div class="ai-fill-pane" id="aiFillPaneUrl">
-              <p class="ai-fill-tip">填作品网址，自动读页面标题、描述和正文，识别名称 / 简介 / 分类 / 形态，并填好网站地址。<b>贴 GitHub 仓库链接会自动改读仓库信息</b>（含简介、官网、源码地址），<b>贴 App Store 应用链接会自动读应用信息</b>（简介、官网、图标，形态勾 iOS）。<b>只读取公开页面</b>，读不到会提示你手动补。</p>
+              <p class="ai-fill-tip">填作品网址，自动读页面标题、描述和正文，识别名称 / 简介 / 分类 / 形态，并填好网站地址。<b>贴 GitHub 仓库链接会自动改读仓库信息</b>（含简介、产品主页、源码地址），<b>贴 App Store 应用链接会自动读应用信息</b>（简介、产品主页、图标，形态勾 iOS）。<b>只读取公开页面</b>，读不到会提示你手动补。</p>
               <input type="url" id="aiFillUrl" maxlength="500" placeholder="https://你的作品地址" autocomplete="off" />
             </div>
             <div class="ai-fill-pane" id="aiFillPaneGh" hidden>
-              <p class="ai-fill-tip">贴 GitHub 仓库链接（或「用户名/仓库」），自动读仓库名、简介、官网和 README 开头段落，回填名字 / 一句话介绍 / 作品介绍 / 官网 / 源码仓库。<b>只回填，不会替你提交</b>，读不到就手动补。</p>
+              <p class="ai-fill-tip">贴 GitHub 仓库链接（或「用户名/仓库」），自动读仓库名、简介、产品主页和 README 开头段落，回填名字 / 一句话介绍 / 作品介绍 / 产品主页 / 源码仓库。<b>只回填，不会替你提交</b>，读不到就手动补。</p>
               <input type="text" id="aiFillGh" maxlength="500" placeholder="https://github.com/用户名/仓库" autocomplete="off" />
             </div>
             <div class="ai-fill-pane" id="aiFillPaneAs" hidden>
-              <p class="ai-fill-tip">贴 App Store 应用链接（apps.apple.com/…/id数字），自动读应用信息，回填名字 / 一句话介绍 / 作品介绍 / 官网，形态勾 iOS，图标可一键设为封面候选。<b>只读取公开页面</b>，读不到会提示你手动补。</p>
+              <p class="ai-fill-tip">贴 App Store 应用链接（apps.apple.com/…/id数字），自动读应用信息，回填名字 / 一句话介绍 / 作品介绍 / 产品主页，形态勾 iOS，图标可一键设为封面候选。<b>只读取公开页面</b>，读不到会提示你手动补。</p>
               <input type="url" id="aiFillAs" maxlength="500" placeholder="https://apps.apple.com/cn/app/…/id123456789" autocomplete="off" />
             </div>
             <!-- 封面候选（网址模式 = 网站图片 / App Store 模式 = 应用图标），各页签共用 -->
@@ -2750,7 +2754,7 @@
               <div class="ai-feed-step-hd"><span class="ai-feed-step-no">2</span><b>把这段话发给你的 AI 助手</b><span class="ai-feed-step-hint">点复制时会自动带上上面的密钥</span></div>
               <div class="ai-feed-copybox">
                 <pre>请打开 https://zm94.com/skill.md 阅读投稿说明书，然后按它的流程替我把我的产品投稿到「造梦橱窗」。
-资料我不用一次给齐：一段简介、官网链接，或者一篇介绍它的文章链接，有哪个给哪个；链接打不开我把正文贴过来。缺什么问我就行，别自己编；提交前把整理好的作品信息发我确认一次再调接口。</pre>
+资料我不用一次给齐：一段简介、产品主页链接，或者一篇介绍它的文章链接，有哪个给哪个；链接打不开我把正文贴过来。缺什么问我就行，别自己编；提交前把整理好的作品信息发我确认一次再调接口。</pre>
                 <button type="button" class="btn-primary" id="aiFeedCopy">复制</button>
               </div>
             </div>
@@ -2855,9 +2859,9 @@
         <input type="hidden" name="keywords" id="kwHidden" />
 
         <div id="siteField">
-          <label>官网（选填，作品的主页 / 官方网站）</label>
+          <label>产品主页（选填，作品的主页地址）</label>
           <input type="text" name="site" maxlength="500" placeholder="https://example.com" autocomplete="off" />
-          <p class="form-hint" id="siteNote" style="display:none">这件作品之前存过官网地址。它和上面的「网站地址」不一样时，详情页会多一颗「官网」按钮；不想留就清空。</p>
+          <p class="form-hint" id="siteNote" style="display:none">这件作品之前存过产品主页地址。它和上面的「网站地址」不一样时，详情页会多一颗「产品主页」按钮；不想留就清空。</p>
         </div>
 
         <div id="linkField">
@@ -3512,7 +3516,7 @@
         </div>
         <p class="nick-tip">
           给 AI 的投稿说明书：<a href="/skill.md" target="_blank" rel="noopener">zm94.com/skill.md</a>——
-          把这个链接发给 AI（或让它直接读这个地址），再补上你的密钥；资料随手给一个就行——一段简介、官网链接，或者一篇介绍它的文章链接，剩下的它来办。
+          把这个链接发给 AI（或让它直接读这个地址），再补上你的密钥；资料随手给一个就行——一段简介、产品主页链接，或者一篇介绍它的文章链接，剩下的它来办。
           拿不准你的 AI 能不能干、或手头只有一篇文章想让它解析？看人读版指南：<a href="/skill-guide.md" target="_blank" rel="noopener">zm94.com/skill-guide.md</a>。
         </p>
       </div>
@@ -3810,10 +3814,10 @@
         </div>
       </div>
       <div class="td-body" id="tdBody"></div>
-      <p class="td-note">这是<b>未认证的合作工具推荐</b>，不是站内作品——不进榜单和期刊，也不算进作品数。已核验主体的企业认证产品按普通作品收录，走作品详情。点「去官网看看」会在新标签页打开外部网站。</p>
+      <p class="td-note">这是<b>未认证的合作工具推荐</b>，不是站内作品——不进榜单和期刊，也不算进作品数。已核验主体的企业认证产品按普通作品收录，走作品详情。点「去产品主页看看」会在新标签页打开外部网站。</p>
       <div class="td-acts">
         <button type="button" class="btn" id="tdClose">先看看别的</button>
-        <a class="btn btn-primary" id="tdGo" href="#" target="_blank" rel="noopener nofollow sponsored">去官网看看 ↗</a>
+        <a class="btn btn-primary" id="tdGo" href="#" target="_blank" rel="noopener nofollow sponsored">去产品主页看看 ↗</a>
       </div>
       <p class="td-dismiss"><button type="button" class="link-btn" id="tdHide">不再提示此工具</button></p>
     </div>
@@ -4285,8 +4289,8 @@
         <details class="rr-qa">
           <summary>行尾的「跳转」是什么</summary>
           <div class="rr-a">
-            <p>就是详情页里那颗「跳转官网」按钮（以及「源码」「小程序」「下载」这类站外按钮）——点了就真的离开本站、去对方那边看了。以前榜行上只有一个箭头图标加数字，看不出是什么东西；2026-12-13 起统一写成汉字，并且用单位把两套口径分开说清楚：</p>
-            <p><b>总榜写「跳转 24 次」——数的是跳出次数，点一次记一次。</b>同一个人点十次就是十次；同一件作品挂了官网和小程序两个链接，各点一次算两次。这一列只做展示；综合分里计的是按人去重后的「跳转人数×0.1」，<b>不是</b>这列累计次数。</p>
+            <p>就是详情页里那颗「跳转产品主页」按钮（以及「源码」「小程序」「下载」这类站外按钮）——点了就真的离开本站、去对方那边看了。以前榜行上只有一个箭头图标加数字，看不出是什么东西；2026-12-13 起统一写成汉字，并且用单位把两套口径分开说清楚：</p>
+            <p><b>总榜写「跳转 24 次」——数的是跳出次数，点一次记一次。</b>同一个人点十次就是十次；同一件作品挂了产品主页和小程序两个链接，各点一次算两次。这一列只做展示；综合分里计的是按人去重后的「跳转人数×0.1」，<b>不是</b>这列累计次数。</p>
             <p><b>计分榜（日榜 / 7日飙升榜 / 30日飙升榜 / 近7日榜 / 近30日榜）写「跳转 5 人」——数的是人。</b>同一个人在一个统计窗口里只算 1 个，同一件作品挂了多个形态的链接也只合并算 1 个。综合分里这一项就是 5×0.1 = 0.5 分，行上的数字和总分能直接对上。</p>
             <p><b>为什么只给 0.1 这么轻：</b>微信不允许小程序跳到外部网站，小程序作品天生产生不了这类点击，权重给高了等于给网页作品白送分；但真有人点出去看，说明作品确实值得细看，所以留一个轻维度——4 次跳转才顶 1 次点赞（2 分）。总榜那列「累计次数」只做展示，打分统一按「按人去重的人数×0.1」；高光榜是逐窗口回放，拿不到按人去重的跳转，不计这一项。</p>
           </div>
@@ -5700,8 +5704,8 @@
           <label class="ent-apply-file">上传截图<input type="file" accept="image/*" multiple data-ent-upload="shots" /></label>
 
           <div class="ent-apply-grid2">
-            <div><label>按钮文字</label><input name="ctaLabel" maxlength="24" placeholder="去官网看看" /></div>
-            <div><label>官网 / 下载地址 *</label><input name="ctaUrl" maxlength="300" required placeholder="https://example.com" /></div>
+            <div><label>按钮文字</label><input name="ctaLabel" maxlength="24" placeholder="去产品主页看看" /></div>
+            <div><label>产品主页 / 下载地址 *</label><input name="ctaUrl" maxlength="300" required placeholder="https://example.com" /></div>
           </div>
 
           <label>联系方式 *（邮箱 / 微信，只给站长看）</label>

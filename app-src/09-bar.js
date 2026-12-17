@@ -13,7 +13,8 @@ const IDEA_DISCUSS_PLACEHOLDER = {
 // 2026-12-02：闲聊正文上限 1000（与 server.js 的 BAR_POST_TEXT_MAX 同值），
 // 但信息流只先展示 240 字——一条长帖把整条时间线撑开，读的人就刷不动了。
 // 看全文走 /bar/:id 独立页，那里是全文，不截断。
-const BAR_CHAT_TEXT_MAX = 1000;
+// 2026-12-18 站长放开长文：跟 server.js 的 BAR_POST_TEXT_MAX 一起改 20000。
+const BAR_CHAT_TEXT_MAX = 20000;
 const BAR_FEED_TEXT_LIMIT = 240;
 const BAR_FEED_LEGACY_TITLE_LIMIT = 40;   // 2026-12-08：老帖没有标题，列表用正文前 40 字代替
 function barPostTitle(p) {
@@ -1845,7 +1846,7 @@ function renderChatPost() {
   const editTextHtml = chatEditing ? `
         <div class="cp-edit">
           <input id="cpEditTitle" class="cp-edit-title" type="text" maxlength="60" value="${escapeHtml(barPostTitle(p))}" placeholder="标题" aria-label="帖子标题" />
-          <textarea id="cpEditInput" maxlength="1000" rows="5">${escapeHtml(p.text)}</textarea>
+          <textarea id="cpEditInput" maxlength="${BAR_CHAT_TEXT_MAX}" rows="5">${escapeHtml(p.text)}</textarea>
           <div class="cp-edit-acts">
             <button type="button" class="cc-send" data-edit-save="${id}">保存</button>
             <button type="button" class="cc-act" data-edit-cancel="${id}">取消</button>

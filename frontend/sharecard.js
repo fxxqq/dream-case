@@ -367,7 +367,7 @@
     ctx.fillText(clipLines(ctx, wrap(ctx, statsText, leftW), 1, leftW)[0] || '', PAD, 1246);
   }
 
-  // 作品填的第一个外部入口（官网 / 各形态链接）。没有外链的作品（含只上传了小程序码的）
+  // 作品填的第一个外部入口（产品主页 / 各形态链接）。没有外链的作品（含只上传了小程序码的）
   // 只有详情页一个选项，不给切。
   function linkTarget(work) {
     return (work && work.qrReal && Array.isArray(work.qrTargets)) ? (work.qrTargets[0] || null) : null;
@@ -380,7 +380,7 @@
     return typeof withRef === 'function' ? withRef(base) : base;
   }
 
-  // 作品填的第一个外部入口地址（官网 / 各形态链接）。
+  // 作品填的第一个外部入口地址（产品主页 / 各形态链接）。
   // 顺序必须和服务端 qrTargetsOf 一致：site 优先 → 按形态顺序找 links → 最后 link；
   // 纯小程序作品的 link 是「了解详情」页不是使用入口，同样跳过。
   // qrTargets 下发的是短链码（没有原地址），所以印在卡上的网址要前端自己解析

@@ -411,14 +411,14 @@ function setupUploadForm() {
           }
         }
       }
-      // 官网（选填）：App Store 读取会带回开发者网站；Web 读取时官网就是作品网址，不重复回填
+      // 产品主页（选填）：App Store 读取会带回开发者网站；Web 读取时产品主页就是作品网址，不重复回填
       if (d.officialSite && form.site) {
-        if (!overwrite && String(form.site.value || '').trim()) skipped.push('官网');
+        if (!overwrite && String(form.site.value || '').trim()) skipped.push('产品主页');
         else {
           form.site.value = d.officialSite;
           form.site.dispatchEvent(new Event('input', { bubbles: true }));
           flash(form.site);
-          applied.push('官网');
+          applied.push('产品主页');
         }
       }
       const bits = [];
@@ -496,7 +496,7 @@ function setupUploadForm() {
           flash(form.wtag);
         }
       }
-      // 官网取仓库 About 里的 Website，不拿仓库地址顶替（没填就留空让作者补）
+      // 产品主页取仓库 About 里的 Website，不拿仓库地址顶替（没填就留空让作者补）
       if (g.site && form.site && (overwrite || !String(form.site.value || '').trim())) {
         form.site.value = g.site;
         form.site.dispatchEvent(new Event('input', { bubbles: true }));
@@ -516,7 +516,7 @@ function setupUploadForm() {
       const notes = [];
       if (g.readmeTitle && g.readmeTitle !== g.repoName) notes.push(`README 标题是「${g.readmeTitle}」，这里默认填了仓库名「${g.repoName}」，想换就改「作品名字」。`);
       if (g.about && g.summary !== g.about) notes.push(`仓库 About：${g.about}`);
-      if (!g.homepage) notes.push('仓库没填 Website，官网留空自己补。');
+      if (!g.homepage) notes.push('仓库没填 Website，产品主页留空自己补。');
       if (!g.readmeOk) notes.push('README 没读到简介，简介用的是仓库 About，重点核对。');
       if (g.parseDegraded) notes.push('AI 解析没连上，分类/形态/关键词是本地词表粗识别，重点核对。');
       notes.push('已按开源填好源码仓库，不想标开源可以改回去。');
@@ -653,7 +653,7 @@ function setupUploadForm() {
       '请打开 https://zm94.com/skill.md 阅读投稿说明书，然后按它的流程替我把我的产品投稿到「造梦橱窗」。',
       '我的投稿密钥（请求头 x-publish-key，或 Authorization: Bearer 均可）：',
       key,
-      '资料我不用一次给齐：一段简介、官网链接，或者一篇介绍它的文章链接，有哪个给哪个；链接打不开我把正文贴过来。缺什么问我就行，别自己编；提交前把整理好的作品信息发我确认一次再调接口。'
+      '资料我不用一次给齐：一段简介、产品主页链接，或者一篇介绍它的文章链接，有哪个给哪个；链接打不开我把正文贴过来。缺什么问我就行，别自己编；提交前把整理好的作品信息发我确认一次再调接口。'
     ].join('\n');
     // 复制话术前先查手机号核验（2026-12-17 站长定）：密钥投稿服务端同样要过 publishGate，
     // 不在这里先拦住，用户把话术丢给 AI、AI 整理完资料才吃到 403 needPhone，白忙一场。
@@ -878,9 +878,9 @@ function setupUploadForm() {
     // 小程序直达链接：只勾了小程序形态才露出来（和普通链接框分开，#小程序:// 不能走 http 补全）
     const miniLinkField = $('miniLinkField');
     if (miniLinkField) miniLinkField.style.display = types.includes('小程序') ? 'block' : 'none';
-    // 2026-12-08 站长口径：形态只有「网站」一种时，下面的「网站地址」就是作品主页，官网字段
-    // 纯属重复，不用填也不该露出来（老作品存过 site 也一样，那条「之前存过官网」提示不再需要）。
-    // 多形态（网站＋小程序 / iOS…）或非 Web 形态仍可能有独立主页，官网字段照常显示。
+    // 2026-12-08 站长口径：形态只有「网站」一种时，下面的「网站地址」就是作品主页，产品主页字段
+    // 纯属重复，不用填也不该露出来（老作品存过 site 也一样，那条「之前存过产品主页」提示不再需要）。
+    // 多形态（网站＋小程序 / iOS…）或非 Web 形态仍可能有独立主页，产品主页字段照常显示。
     const webOnly = types.length === 1 && types[0] === 'Web';
     const hasSiteValue = !!String(form.site.value || '').trim();
     $('siteField').style.display = webOnly ? 'none' : 'block';
@@ -1268,7 +1268,7 @@ function setupUploadForm() {
     if (src) openImgZoom(src, '图标预览');
   };
 
-  // 作品图标：从「网站地址 / 官网」抓 favicon，App Store 链接则抓应用图标。
+  // 作品图标：从「网站地址 / 产品主页」抓 favicon，App Store 链接则抓应用图标。
   // 浏览器不能跨域读任意站点 HTML，所以网站图标走带 CORS 的图标服务；App Store 走苹果官方 Lookup。
   // 抓到的图统一压成 256 PNG 塞回 form.favicon，后面预览/草稿/提交链路一点不动。
   const favFetchBtn = $('favFetch');
@@ -1292,7 +1292,7 @@ function setupUploadForm() {
     };
     const parseIconSource = raw => {
       const s = String(raw || '').trim();
-      if (!s) throw new Error('先填上面的「网站地址」或「官网」，再点抓取');
+      if (!s) throw new Error('先填上面的「网站地址」或「产品主页」，再点抓取');
       let u;
       try { u = new URL(/^https?:\/\//i.test(s) ? s : 'https://' + s); }
       catch (_) { throw new Error('链接不对，检查一下再抓'); }
@@ -1352,7 +1352,7 @@ function setupUploadForm() {
     favFetchBtn.addEventListener('click', async () => {
       setPasteTarget('favicon');   // 抓完紧接着按 Ctrl+V 就落到图标区，别被全局重置回图片列表
       // 链接框是按作品形态动态渲染的（input[data-ltype]），不是固定的 form.url；
-      // 优先 Web，再取任意一个平台链接，最后才回落到「官网」。
+      // 优先 Web，再取任意一个平台链接，最后才回落到「产品主页」。
       const webLink = document.querySelector('#linkInputs input[data-ltype="Web"]');
       const anyLink = document.querySelector('#linkInputs input[data-ltype]');
       const raw = [webLink && webLink.value, anyLink && anyLink.value, form.site && form.site.value]
@@ -1964,9 +1964,9 @@ function setupUploadForm() {
         }
       }
     }
-    // 官网值照旧回填（2026-12-08：显隐改按形态判定，不再看 site 有没有值；老作品已存的官网
+    // 产品主页值照旧回填（2026-12-08：显隐改按形态判定，不再看 site 有没有值；老作品已存的产品主页
     // 不静默清掉，单 Web 作品只是不露框，作者切成多形态时这个值还能带出来）。
-    form.site.value = w.site || ''; // 官网回填
+    form.site.value = w.site || ''; // 产品主页回填
     setSelectedTypes(typesOf(w));
     fillWorkTitle(w);
     form.prompt.value = w.intro || '';
@@ -3462,6 +3462,14 @@ function setupUploadForm() {
               : bonus > 0 ? `提交成功，开源奖励 +50 盏灯火已到账 ·${rewardHint}作品页可点「外宣包」做宣传`
                 : `提交成功 ·${rewardHint}作品页可点「外宣包」做宣传`;
       showToast(baseMsg + kwHint, schedHint ? 8000 : (instantLive ? 5000 : undefined), 'ok', schedAction);
+      // Umami 转化事件（2026-12-18）：投稿成功是「访问→注册→投稿」漏斗的终点，
+      // 属性区分即时上线/待审/匿名/定时，方便看哪类投稿真正沉淀成作品；编辑保存不重复记。
+      if (!wasEdit) trackUmami('work_submit', {
+        instant_live: instantLive ? 1 : 0,
+        need_review: data.needReview ? 1 : 0,
+        anonymous: data.anonymous ? 1 : 0,
+        scheduled: data.scheduledPending ? 1 : 0
+      });
       if (bonus > 0 || Number(data.uploadRewardInstant) > 0) loadMe();   // 开源 / 首件即时到账后立刻刷新头部灯火数
       // 匿名投稿没有账号可查：直接打开「投稿进度」页，链接可收藏，之后随时回来看
       if (!wasEdit && data.statusUrl) {

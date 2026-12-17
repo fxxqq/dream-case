@@ -163,11 +163,11 @@ function register(deps) {
     if (!SLUG_RE.test(p.slug)) return res.status(400).json({ error: '网址缩写只能用 2-41 位小写字母、数字或连字符' });
     if (!p.name) return res.status(400).json({ error: '产品名必填' });
     if (!p.story.length && !p.points.length) return res.status(400).json({ error: '至少写一段产品故事或一条卖点' });
-    if (!p.ctaUrl) return res.status(400).json({ error: '官网或下载地址必填（https:// 开头）' });
+    if (!p.ctaUrl) return res.status(400).json({ error: '产品主页或下载地址必填（https:// 开头）' });
     const contact = clip(body.contact, 120);
     if (!contact) return res.status(400).json({ error: '留个能联系上的邮箱或微信' });
 
-    // 去重：slug 撞了、或官网已经收过（同一产品主体＝同一件，只认首次提交）
+    // 去重：slug 撞了、或产品主页已经收过（同一产品主体＝同一件，只认首次提交）
     const dupSlug = brands.find(b => b.slug === p.slug);
     if (dupSlug) return res.status(400).json({ error: '这个网址缩写已被占用，换一个' });
     const dupUrl = p.ctaUrl && brands.find(b => normUrl(b.ctaUrl) && normUrl(b.ctaUrl) === normUrl(p.ctaUrl));
@@ -348,9 +348,9 @@ function register(deps) {
     });
 
     const cta = b.ctaUrl ? `<a class="btn-primary brand-btn" href="${seo.esc(b.ctaUrl)}"
-        target="_blank" rel="nofollow sponsored noopener">${seo.esc(b.ctaLabel || '去官网看看')} ↗</a>` : '';
+        target="_blank" rel="nofollow sponsored noopener">${seo.esc(b.ctaLabel || '去产品主页看看')} ↗</a>` : '';
     const ctaFoot = b.ctaUrl ? `<a class="btn-primary brand-btn" href="${seo.esc(b.ctaUrl)}"
-        target="_blank" rel="nofollow sponsored noopener">${seo.esc(b.ctaLabel || '去官网看看')} ↗</a>` : '';
+        target="_blank" rel="nofollow sponsored noopener">${seo.esc(b.ctaLabel || '去产品主页看看')} ↗</a>` : '';
 
     // logo 走 400 档：/t/ 只认 32/400/800/1200/1600（见 server.js THUMB_SIZES），写 200 会 404 破图
     const logoHtml = b.logo

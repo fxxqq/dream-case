@@ -14506,19 +14506,228 @@ html.dm-quiet *::after {
   .adv-final { padding: 26px 18px; border-radius: 16px; }
   .adv-final h2 { font-size: 20px; }
 }
+
+/* ==========================================================================
+   品牌橱窗页（/brand/:slug）· 企业合作内容的落地页
+   - 和 /ads 的关系：那页是招商（卖位置），这页是交付物（企业买到的那一页）
+   - 视觉刻意「像站内的内容页、不像广告页」：留白、细边框、正文阅读字号，
+     但「广告」角标死守首屏第一行——软的是形态，不是标识
+   - 选择器一律收在 .brand- 前缀下，不外溢
+   - 2026-12-17 修复：12-13 那次全量发布误删了这一整块主体样式，只剩零散几条和 @media 覆盖，
+     导致线上 /brand/* 页全按浏览器默认样式渲染（logo 首字母掉出来、无卡片留白、文字挤成一坨）。
+     现从 1be1381^ 原样恢复，恢复后 PC/手机两端截图核对排版正常。
+   ========================================================================== */
+.brand-page { padding-top: 4px; }
+.brand-btn { padding: 12px 24px; font-size: 15px; font-weight: 600; border-radius: 12px; }
+.brand-cta-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-top: 24px; }
+.brand-btn-ghost { padding: 11px 20px; font-size: 14.5px; border-radius: 12px; }
+/* 段落小标题：统一 kicker + 大标题，阅读节奏靠它分层 */
+.brand-sec-head { margin-bottom: 22px; }
+.brand-sec-kicker {
+  display: inline-block; font-size: 11px; font-weight: 800; letter-spacing: .16em;
+  color: var(--primary); margin-bottom: 8px;
+}
+.brand-sec-head h2 { font-size: 23px; line-height: 1.35; font-weight: 800; letter-spacing: -.01em; }
+
+/* ---- 首屏：品牌自述 ---- */
+.brand-hero {
+  position: relative;
+  padding: 40px 40px 38px;
+  border: 1px solid var(--border);
+  border-radius: 26px;
+  background:
+    radial-gradient(60% 120% at 0% 0%, rgba(var(--tk58-rgb), .13), transparent 68%),
+    radial-gradient(52% 90% at 100% 0%, rgba(var(--tk64-rgb), .12), transparent 66%),
+    linear-gradient(180deg, #fff 0%, var(--tk98) 100%);
+  overflow: hidden;
+  box-shadow: 0 18px 50px -30px rgba(var(--tk58-rgb), .35);
+}
+/* 顶部一道渐变细边：让首屏在满屏白卡里有一眼可辨的"这是主角"的仪式感 */
+.brand-hero::before {
+  content: ''; position: absolute; left: 0; right: 0; top: 0; height: 4px;
+  background: linear-gradient(90deg, var(--tk58), var(--tk64), var(--tk78));
+}
+/* 右上角一颗柔光装饰球，纯装饰不抢正文 */
+.brand-hero::after {
+  content: ''; position: absolute; right: -60px; top: -70px; width: 240px; height: 240px;
+  border-radius: 50%; background: radial-gradient(circle, rgba(var(--tk64-rgb), .16), transparent 70%);
+  pointer-events: none;
+}
+.brand-hero > * { position: relative; z-index: 1; }
+/* 有封面图：图铺满 + 深色遮罩，字转白。遮罩必须够重，否则白字压在浅色图上读不出来 */
+.brand-hero.has-cover {
+  background-image:
+    linear-gradient(115deg, rgba(20, 22, 34, .86) 0%, rgba(28, 30, 48, .7) 58%, rgba(38, 30, 62, .62) 100%),
+    var(--brand-cover);
+  background-size: cover;
+  background-position: center;
+  border-color: rgba(255, 255, 255, .12);
+  color: #fff;
+}
+.brand-hero.has-cover::before { background: linear-gradient(90deg, rgba(255,255,255,.85), rgba(255,255,255,.45)); }
+.brand-hero.has-cover::after { background: radial-gradient(circle, rgba(255,255,255,.12), transparent 70%); }
+.brand-hero.has-cover .brand-tagline,
+.brand-hero.has-cover .brand-lead { color: rgba(255, 255, 255, .88); }
+.brand-hero.has-cover .brand-lead { border-left-color: rgba(255, 255, 255, .32); }
+.brand-hero.has-cover .brand-flag {
+  background: rgba(255, 255, 255, .92); border-color: transparent; color: #3b3f4f;
+}
+.brand-hero.has-cover .brand-flag-txt { color: rgba(255, 255, 255, .82); }
+.brand-hero.has-cover .brand-btn-ghost {
+  color: #fff; border-color: rgba(255, 255, 255, .42); background: transparent;
+}
+.brand-hero.has-cover .brand-btn-ghost:hover { background: rgba(255, 255, 255, .14); color: #fff; }
+
+/* 「广告」标识：首屏第一行，先于品牌名出现。不做成可关闭的小角标，也不塞进页脚 */
+.brand-flag-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 24px; }
+.brand-flag {
+  display: inline-flex; align-items: center; height: 25px; padding: 0 10px;
+  font-size: 12px; font-weight: 700; letter-spacing: .06em;
+  color: #4a5065; background: var(--tk94);
+  border: 1px solid rgba(31, 35, 48, .1); border-radius: 7px;
+}
+/* 免费入驻的企业合作内容：不标「广告」，用一套中性的淡青，和「广告」区分开又不抢眼 */
+.brand-flag.is-coop { color: #2f6b57; background: #eef7f2; border-color: rgba(47, 107, 87, .18); }
 /* 企业自助入驻：独立冷蓝，跟返佣产品的橙色「合作」标、收费的「广告」标一眼分开（12-10 站长定的边界） */
 .brand-flag.is-self { color: #2b5b8f; background: #edf4fb; border-color: rgba(43, 91, 143, .2); }
+.brand-flag-txt { font-size: 12.5px; color: var(--muted); }
+
+.brand-hero-main { display: flex; align-items: center; gap: 22px; }
+.brand-logo {
+  flex: 0 0 auto; width: 84px; height: 84px; border-radius: 22px; overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+  background: #fff; border: 1px solid var(--border);
+  box-shadow: 0 14px 30px -12px rgba(var(--tk58-rgb), .4);
+}
+.brand-logo-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.brand-logo-txt {
+  font-size: 38px; font-weight: 800; color: var(--primary);
+  background: linear-gradient(135deg, rgba(var(--tk58-rgb), .16), rgba(var(--tk64-rgb), .12));
+  width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
+}
+.brand-hero-id { min-width: 0; }
+.brand-hero h1 { font-size: 38px; line-height: 1.22; font-weight: 800; letter-spacing: -.02em; }
+.brand-tagline { margin-top: 10px; font-size: 17px; line-height: 1.6; color: var(--primary-dark); font-weight: 600; }
+.brand-lead {
+  margin-top: 26px; padding: 2px 0 2px 18px; border-left: 3px solid rgba(var(--tk58-rgb), .5);
+  font-size: 16px; line-height: 1.95; color: #3d4356; max-width: 780px;
+}
+
+/* ---- 正文各段：白卡 + 细边框，靠字号和留白分层，不堆色块 ---- */
+.brand-story, .brand-who {
+  margin-top: 18px; padding: 34px 38px;
+  border: 1px solid var(--border); border-radius: 22px; background: #fff;
+}
+.brand-prose p {
+  font-size: 16px; line-height: 2.05; color: #3d4356; max-width: 780px;
+  margin-bottom: 18px; position: relative;
+}
+.brand-prose p:last-child { margin-bottom: 0; }
+.brand-prose p::first-letter { color: var(--primary-dark); font-weight: 700; }
+
+.brand-points-wrap { margin-top: 18px; padding: 34px 38px; border: 1px solid var(--border); border-radius: 22px; background: #fff; }
+.brand-points {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.brand-point {
+  position: relative; padding: 26px 24px 24px; background: linear-gradient(180deg, var(--tk98), #fff);
+  border: 1px solid var(--border); border-radius: 18px;
+  transition: transform .22s ease, box-shadow .22s ease, border-color .22s ease;
+}
+.brand-point:hover { transform: translateY(-4px); box-shadow: 0 16px 34px -20px rgba(var(--tk58-rgb), .5); border-color: rgba(var(--tk58-rgb), .32); }
+.brand-point-no {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 34px; height: 34px; margin-bottom: 16px; border-radius: 10px;
+  font-size: 15px; font-weight: 800; color: #fff;
+  background: linear-gradient(135deg, var(--tk58), var(--tk64));
+  box-shadow: 0 8px 16px -8px rgba(var(--tk58-rgb), .6);
+}
+.brand-point h3 { font-size: 17px; font-weight: 800; margin-bottom: 10px; }
+.brand-point p { font-size: 14.5px; line-height: 1.85; color: #5a6076; }
+
+.brand-shots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 18px; }
+.brand-shot { border: 1px solid var(--border); border-radius: 18px; background: #fff; overflow: hidden; }
+.brand-shot img { display: block; width: 100%; height: auto; }
+.brand-shot figcaption { padding: 12px 16px; font-size: 13px; color: var(--muted); border-top: 1px solid var(--tk96); }
+/* 只有一张截图时铺满，别留半个空格子 */
+.brand-shots .brand-shot:only-child { grid-column: 1 / -1; }
+
+.brand-who ul { display: flex; flex-wrap: wrap; gap: 10px; list-style: none; }
+.brand-who li {
+  font-size: 14px; font-weight: 500; color: var(--primary-dark); background: var(--tk96);
+  border: 1px solid var(--tk92); border-radius: 999px; padding: 9px 18px;
+}
+
+.brand-final {
+  position: relative; overflow: hidden;
+  margin: 22px 0 0; padding: 46px 32px; border-radius: 24px; text-align: center;
+  background: linear-gradient(120deg, var(--tk58) 0%, var(--tk64) 58%, var(--tk64) 100%);
+  color: #fff; box-shadow: 0 22px 50px -22px rgba(var(--tk58-rgb), .55);
+}
+.brand-final::before {
+  content: ''; position: absolute; width: 320px; height: 320px; border-radius: 50%;
+  left: -80px; top: -160px; background: radial-gradient(circle, rgba(255,255,255,.16), transparent 70%);
+}
+.brand-final > * { position: relative; z-index: 1; }
+.brand-final h2 { font-size: 28px; font-weight: 800; margin-bottom: 12px; }
+.brand-final p { font-size: 14.5px; line-height: 1.9; color: rgba(255, 255, 255, .88); max-width: 640px; margin: 0 auto; }
+.brand-final .brand-cta-row { justify-content: center; }
 .brand-final .btn-primary { background: #fff; color: var(--primary-dark); }
 .brand-final .btn-primary:hover { background: var(--tk96); }
 
 /* ---- 互动区：点赞 / 收藏 / 评论 ---- */
 .brand-social { margin-top: 18px; }
+.brand-social-bar {
+  display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
+  padding: 14px 18px; border: 1px solid var(--border); border-radius: 18px; background: #fff;
+}
+.bs-act {
+  display: inline-flex; align-items: center; gap: 8px;
+  min-height: 40px; padding: 8px 16px; border-radius: 11px;
+  font-size: 14px; font-weight: 600; color: #4a5065;
+  background: var(--tk98); border: 1px solid var(--tk94);
+  text-decoration: none; cursor: pointer;
+  transition: background .18s, color .18s, border-color .18s, transform .18s;
+}
+.bs-act:hover { background: var(--tk96); color: var(--primary-dark); border-color: var(--tk90); transform: translateY(-1px); }
+.bs-act:disabled { opacity: .6; cursor: default; transform: none; }
+.bs-act svg { flex: 0 0 auto; }
+.bs-act-num { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; }
 .bs-jump { margin-left: auto; }
+/* 激活态：赞过 / 已藏 —— 实心渐变 + 主色，和未激活一眼分开 */
+.bs-act[aria-pressed="true"] {
+  color: #fff; border-color: transparent;
+  background: linear-gradient(120deg, var(--tk58), var(--tk64));
+  box-shadow: 0 10px 20px -10px rgba(var(--tk58-rgb), .55);
+}
+.bs-act[aria-pressed="true"] .bs-act-num { color: rgba(255,255,255,.9); }
+.bs-act[aria-pressed="true"] svg path { fill: rgba(255,255,255,.22); }
 
 .brand-cmt {
   margin-top: 14px; padding: 28px 30px 30px;
   border: 1px solid var(--border); border-radius: 20px; background: #fff;
 }
+.brand-cmt-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
+.brand-cmt-head h3 { font-size: 18px; font-weight: 800; }
+.brand-cmt-tip { font-size: 13px; color: var(--muted); }
+.brand-cmt-form textarea {
+  display: block; width: 100%; resize: vertical; min-height: 84px;
+  padding: 14px 16px; font: inherit; font-size: 14.5px; line-height: 1.7; color: #33384c;
+  border: 1px solid var(--border); border-radius: 14px; background: var(--tk98);
+  transition: border-color .18s, background .18s;
+}
+.brand-cmt-form textarea:focus { outline: none; border-color: var(--tk76); background: #fff; }
+.brand-cmt-form-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+.brand-cmt-form-row input[type="text"] {
+  flex: 1 1 220px; min-width: 0; padding: 11px 14px; font: inherit; font-size: 14px;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--tk98); color: #33384c;
+}
+.brand-cmt-form-row input[type="text"]:focus { outline: none; border-color: var(--tk76); background: #fff; }
+.brand-cmt-form-row .brand-btn { flex: 0 0 auto; }
+.brand-cmt-form-row .brand-btn:disabled { opacity: .6; }
+.brand-cmt-hint { margin-top: 10px; font-size: 12px; color: var(--muted); }
+.brand-cmt-list { margin-top: 24px; border-top: 1px solid var(--tk96); padding-top: 8px; }
 .brand-cmt-empty { padding: 26px 4px; text-align: center; font-size: 14px; color: var(--muted); }
 .bc-item { display: flex; gap: 12px; padding: 18px 2px; border-bottom: 1px solid var(--tk96); }
 .bc-item:last-child { border-bottom: 0; }
@@ -14538,6 +14747,19 @@ a.bc-name:hover { text-decoration: underline; }
 .bc-del { margin-left: auto; font-size: 12px; color: var(--muted); background: none; border: 0; cursor: pointer; }
 .bc-del:hover { color: var(--danger); }
 .bc-text { font-size: 14.5px; line-height: 1.75; color: #3d4356; word-break: break-word; white-space: pre-wrap; }
+
+.brand-disclaimer {
+  margin: 16px 0 6px; font-size: 12px; line-height: 1.9; color: var(--muted);
+}
+.brand-disclaimer b { color: #4a5065; }
+.brand-disclaimer a { color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }
+
+.brand-missing {
+  padding: 56px 26px; text-align: center; background: #fff;
+  border: 1px solid var(--border); border-radius: 20px;
+}
+.brand-missing h1 { font-size: 22px; margin-bottom: 10px; }
+.brand-missing p { font-size: 14px; line-height: 1.9; color: var(--muted); margin-bottom: 18px; }
 
 @media (max-width: 980px) {
   .brand-hero { padding: 32px 26px; }

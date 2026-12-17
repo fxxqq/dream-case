@@ -544,7 +544,11 @@ async function refreshMeViewIfActive() {
   renderMePage();
 }
 
-async function afterAuth(data) {
+async function afterAuth(data, via) {
+  // Umami 转化事件（2026-12-18）：注册/登录是漏斗关键节点，服务端只记账号表、不留行为来源。
+  trackUmami(via === 'register' ? 'signup_success' : 'login_success', {
+    via: via === 'register' ? 'register' : (data.created ? 'wxscan_new' : 'login')
+  });
   state.user = {
     id: data.id || '', username: data.username, nickname: data.nickname || '',
     // 登录响应里可能没有头像（走 afterAuth 的接口不止 /api/me），缺了就当首字母，
@@ -2087,7 +2091,7 @@ function setupCodeRegister() {
         throw new Error(msg);
       }
       if (codeRegChannel === 'phone') smsForgetSent(contact);
-      afterAuth(data);
+      afterAuth(data, 'register');
       if (data.nickAdjusted && data.nickname) showToast(`「${payload.nickname}」刚被别人用了，给你换成了「${data.nickname}」`, undefined, 'ok');
       else if (data.regContact) showToast(`以后用「${data.regContact} + 密码」登录`, 5000, 'ok');
     } catch (err) { showToast(err.message, undefined, 'err'); }
@@ -2186,7 +2190,7 @@ function showLoginUpgrade(username, password, remember) {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || '注册失败');
-      afterAuth(data);
+      afterAuth(data, 'register');
     } catch (err) { showToast(err.message, undefined, 'err'); }
     finally { btn.disabled = false; btn.textContent = '一键注册并登录'; }
   };
@@ -2225,7 +2229,7 @@ function showLoginUpgrade(username, password, remember) {
         throw new Error(msg);
       }
       smsForgetSent(payload.phone);    // 注册成功 = 这个码已经消费掉，别再提示还能用
-      afterAuth(data);
+      afterAuth(data, 'register');
       // 预填的随机名刚好被别人占了：服务端换了一个，告诉用户一声（名字变了别以为是 bug）
       if (data.nickAdjusted && data.nickname) showToast(`「${payload.nickname}」刚被别人用了，给你换成了「${data.nickname}」`, undefined, 'ok');
     } catch (err) { showToast(err.message, undefined, 'err'); }

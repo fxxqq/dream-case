@@ -1930,6 +1930,13 @@ async function fbAsk(text) {
     const d = await r.json();
     if (thinking) thinking.remove();
     if (!r.ok) { fbMsg('bot', d.error || '找找这会儿不在，先用上面的搜索框试试'); return; }
+    // Umami 找找提问（2026-12-18）：服务端行为流水只记 vid 与后续点击，没有提问词和命中数
+    trackUmami('findbot_ask', {
+      q: q.slice(0, 60),
+      hits: Array.isArray(d.items) ? d.items.length : 0,
+      empty: d.empty ? 1 : 0,
+      solid: d.solid ? 1 : 0
+    });
     fbMsg('bot', d.reply || '');
     if (d.items && d.items.length) fbRenderItems(d.items, d.q);
     const chips = d.chips && d.chips.length ? d.chips : (d.empty ? FIND_FALLBACK_CHIPS : []);
@@ -2073,6 +2080,8 @@ function setupHeader() {
       state.sort = btn.dataset.sort;
       saveSort(state.sort);
       syncSortToggle();
+      // Umami 排序偏好（2026-12-18）：PC 首页「随便逛逛 / 最新 / 最热」按钮
+      trackUmami('home_sort_click', { sort: state.sort, source: 'pc_toggle' });
       if (zmPath() !== '/') navigate('/'); else loadWorks();
     };
   });
@@ -2095,6 +2104,8 @@ function setupHeader() {
       if (state.view === btn.dataset.view) return;
       state.view = btn.dataset.view;
       localStorage.setItem('dm_view', state.view);
+      // Umami 展示偏好（2026-12-18）：卡片/列表视图与每行 4/5/6 列
+      trackUmami('view_change', { kind: 'layout', value: state.view });
       document.querySelectorAll('#viewToggle .vt-btn').forEach(b =>
         b.classList.toggle('active', b === btn));
       syncColsToggle();   // 列数开关只在卡片视图出现（2026-11-18 站长）
@@ -2112,6 +2123,7 @@ function setupHeader() {
       if (n === state.cols) return;
       state.cols = n;
       localStorage.setItem('dm_cols', String(n));
+      trackUmami('view_change', { kind: 'cols', value: n });
       applyGalleryCols();
       syncColsToggle();
       if (zmPath() === '/') loadWorks();
@@ -2180,6 +2192,12 @@ function setupHeader() {
       loadRank(t.dataset.period || null, t.dataset.by || null,
         t.dataset.limit ? Number(t.dataset.limit) : null, t.dataset.type || null,
         t.dataset.cat || null);
+      // Umami 榜单偏好（2026-12-18）：loadRank 开头同步更新 rankState，这里带上最终口径
+      if (attr === 'period' || attr === 'by') {
+        trackUmami('rank_period_click', {
+          action: attr, period: rankState.period, by: rankState.by, surface: 'pc'
+        });
+      }
       saveRankSel();   // 2026-12-10：只记用户亲手点的这五项，期刊跳转等程序改榜不写存档
     });
   });

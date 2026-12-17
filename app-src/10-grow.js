@@ -159,7 +159,7 @@ function promoBase(w) {
     cat: w.category || '',
     page,
     link: firstLink,
-    sameLink: firstLink === page,   // 没有独立官网时两者会重合，文案里就不重复贴同一个地址
+    sameLink: firstLink === page,   // 没有独立产品主页时两者会重合，文案里就不重复贴同一个地址
     repo: w.repo || ''
   };
 }
@@ -508,13 +508,13 @@ let redeemModeGuide = false;
 
 function redeemMode() { return redeemSel.mode === 'click' ? 'click' : 'view'; }
 
-// 当前选中作品在推荐面板里的信息（works[].site = 投稿时登记的官网/下载链接）
+// 当前选中作品在推荐面板里的信息（works[].site = 投稿时登记的产品主页/下载链接）
 function curRedeemWork() {
   const works = (redeemData && Array.isArray(redeemData.works)) ? redeemData.works : [];
   return works.find(w => w.id === redeemSel.workId) || null;
 }
 
-// 当前作品可跳的外链候选（带形态标签）：官网在最前，其后各形态各自的下载/安装链接。
+// 当前作品可跳的外链候选（带形态标签）：产品主页在最前，其后各形态各自的下载/安装链接。
 // 服务端 redeemPayload 的 works[].links 就是这份清单（workLinkEntriesOf），老缓存没有时退回单个 site
 function curRedeemLinks() {
   const w = curRedeemWork();
@@ -528,7 +528,7 @@ function linkHostOf(u) {
   try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return String(u || '').slice(0, 40); }
 }
 
-// 点击单价：去向选「官网/下载链接」用外链价（站内 ×2），否则站内价。
+// 点击单价：去向选「产品主页/下载链接」用外链价（站内 ×2），否则站内价。
 // 只有点击包才存在点击单价；曝光包归一化后 clicks=0，这里也不会把外链价带进合计。
 function effClickUnit() {
   const cfg = curSlotCfg();
@@ -1743,7 +1743,7 @@ function renderRedeem() {
     ? `包段位：<b>${packTiersText(cfg)}</b> 两档可选，被看到一次扣一次；点开的人只计数、<b>不另收费</b>，去向固定为作品详情页。`
     : (mode === 'view'
     ? '曝光包：被看到一次扣一次，点开的人只计数、<b>不另收费</b>；去向固定为作品详情页。'
-    : `点击包：只有被点开才扣。去向在下一步选${cfg.internalOnly ? '，这个位置只跳站内详情页' : `：站内 ${cp} 盏/次，跳官网 / 下载 ${extCp} 盏/次`}。`));
+    : `点击包：只有被点开才扣。去向在下一步选${cfg.internalOnly ? '，这个位置只跳站内详情页' : `：站内 ${cp} 盏/次，跳产品主页 / 下载 ${extCp} 盏/次`}。`));
 
   // ---------- 2026-12-01 投放页收紧：作品下拉 + 位置胶囊 + 数量 + 计费 pill ----------
   // 站长拿别站一张「算一算要花多少灯火」的卡来对照，要求把原来纵向 4 步收进一张卡：
@@ -1871,7 +1871,7 @@ function renderRedeem() {
     : `<div class="calc-field" id="calcModeField"><label>计费方式与档位 <small>先选方式，再点档位；花费实时算</small></label><div class="calc-mode-row">
       ${modePillsHtml}
       ${packsHtml}
-      ${redeemModeGuide && mode === 'view' ? '<span class="calc-mode-guide">↑ 要跳官网 / 下载页，请自己点「按点击」；切换后合计会变，看清花费再确认</span>' : ''}
+      ${redeemModeGuide && mode === 'view' ? '<span class="calc-mode-guide">↑ 要跳产品主页 / 下载页，请自己点「按点击」；切换后合计会变，看清花费再确认</span>' : ''}
     </div></div>`;
   const calcWarnHtml = noSlot ? '' : ((occupied ? `<div class="redeem-warn">
         ${escapeHtml(cfg.occupiedBy || '别人的作品')} 正占着这个位置${cfg.freeAt ? `，最迟 ${redeemDate(cfg.freeAt)} 空出` : ''}${cfg.queueLen ? `，队里已有 ${cfg.queueLen} 位` : ''}。
@@ -1940,10 +1940,10 @@ function renderRedeem() {
   const extViewTitle = '曝光包按「被看到」计费、点击不计费，带不了外链；请先在第 3 步选「点击包」';
   const extDisabledTitle = cfg.internalOnly ? extMiniTitle : extViewTitle;
   const extSmall = cfg.internalOnly ? '小程序位只跳站内详情页'
-    : (!selLinks.length ? '这件作品没填官网 / 下载链接' : `跳作品自己的地址 · 点击 ${extCp} 盏/次`);
+    : (!selLinks.length ? '这件作品没填产品主页 / 下载链接' : `跳作品自己的地址 · 点击 ${extCp} 盏/次`);
   const linkPillsHtml = selLinks.length > 1 ? `<div class="rt-links">${selLinks.map(e => `
       <button type="button" class="rt-link-pill${e.url === redeemSel.link ? ' is-on' : ''}" data-rlink="${escapeHtml(e.url)}" title="${escapeHtml(e.url)}">
-        <b><span class="ico p-ico">${ic(e.t && LINK_ICON[e.t] ? LINK_ICON[e.t] : 'globe')}</span>${escapeHtml(e.t || '官网')}</b>
+        <b><span class="ico p-ico">${ic(e.t && LINK_ICON[e.t] ? LINK_ICON[e.t] : 'globe')}</span>${escapeHtml(e.t || '产品主页')}</b>
         <small>${escapeHtml(linkHostOf(e.url))}</small>
       </button>`).join('')}</div>` : '';
   const linkRowHtml = selLinks.length ? `<p class="rt-link">点击广告将打开：<a href="${escapeHtml(redeemSel.link || selLinks[0].url)}" target="_blank" rel="noopener nofollow sponsored">${escapeHtml(redeemSel.link || selLinks[0].url)}</a>（投稿时登记的地址${selLinks.length > 1 ? '，点上面可换' : ''}）</p>` : '';
@@ -1956,17 +1956,17 @@ function renderRedeem() {
           <b>作品详情页</b><small>站内跳转 · 点击不另收费</small>
         </button>
         <button type="button" class="redeem-target" data-rtarget="ext" disabled title="${escapeHtml(extDisabledTitle)}">
-          <b>官网 / 下载链接 ↗</b><small>只有点击包能选</small>
+          <b>产品主页 / 下载链接 ↗</b><small>只有点击包能选</small>
         </button>
       </div>
       ${cfg.internalOnly ? '<p class="rt-hint">这个位置在小程序里，点开只跳站内作品详情页。</p>'
-        : '<p class="rt-hint">想跳到作品自己的官网 / 下载页？<button type="button" class="rt-switch" data-rgoto="mode">回到计费方式，自己选「按点击」→</button> 这里只带你回去，不会替你切换；切换后花费会变。</p>'}`
+        : '<p class="rt-hint">想跳到作品自己的产品主页 / 下载页？<button type="button" class="rt-switch" data-rgoto="mode">回到计费方式，自己选「按点击」→</button> 这里只带你回去，不会替你切换；切换后花费会变。</p>'}`
     : `<div class="redeem-targets">
         <button type="button" class="redeem-target${redeemSel.ext ? '' : ' is-on'}" data-rtarget="in">
           <b>作品详情页</b><small>站内跳转 · 点击 ${cp} 盏/次</small>
         </button>
-        <button type="button" class="redeem-target${redeemSel.ext ? ' is-on' : ''}" data-rtarget="ext"${cfg.internalOnly || !selLinks.length ? ` disabled title="${escapeHtml(cfg.internalOnly ? extMiniTitle : '这件作品没填官网 / 下载链接，先去编辑作品补一个')}"` : ''}>
-          <b>官网 / 下载链接 ↗</b><small>${escapeHtml(extSmall)}</small>
+        <button type="button" class="redeem-target${redeemSel.ext ? ' is-on' : ''}" data-rtarget="ext"${cfg.internalOnly || !selLinks.length ? ` disabled title="${escapeHtml(cfg.internalOnly ? extMiniTitle : '这件作品没填产品主页 / 下载链接，先去编辑作品补一个')}"` : ''}>
+          <b>产品主页 / 下载链接 ↗</b><small>${escapeHtml(extSmall)}</small>
         </button>
       </div>
       ${redeemSel.ext ? linkPillsHtml + linkRowHtml : ''}`);
@@ -2539,7 +2539,7 @@ function renderRedeem() {
             <p class="rmode-note redeem-disclaimer"><b>灯火推广位为作者自荐，非站方背书。</b>卡片会显示作者署名，方便你辨认信息来源；发现违规内容可在作品页底部投诉。</p>
           </div>
           <div class="redeem-sec">
-            <div class="redeem-sec-head">广告去向<span>${mode === 'view' ? '曝光包固定跳站内作品详情页' : '点广告的人去哪儿：站内详情，或作品自己的官网 / 下载页'}</span></div>
+            <div class="redeem-sec-head">广告去向<span>${mode === 'view' ? '曝光包固定跳站内作品详情页' : '点广告的人去哪儿：站内详情，或作品自己的产品主页 / 下载页'}</span></div>
             ${targetHtml}
           </div>
         </div>
@@ -2630,12 +2630,12 @@ function renderRedeem() {
   body.querySelectorAll('[data-rtarget]').forEach(el => {
     el.onclick = () => {
       if (el.disabled) return;
-      if (redeemMode() === 'view') { showToast('要跳官网 / 下载链接，请先在第 3 步选「点击包」', undefined, 'err'); return; }
+      if (redeemMode() === 'view') { showToast('要跳产品主页 / 下载链接，请先在第 3 步选「点击包」', undefined, 'err'); return; }
       const ext = el.dataset.rtarget === 'ext';
       if (ext === redeemSel.ext) return;
       if (ext) {
-        if (!curRedeemLinks().length) { showToast('这件作品还没填官网 / 下载链接，先去编辑作品补一个', undefined, 'err'); return; }
-        redeemSel.link = '';   // 归一化会默认挑官网（没有官网则第一个形态的链接）
+        if (!curRedeemLinks().length) { showToast('这件作品还没填产品主页 / 下载链接，先去编辑作品补一个', undefined, 'err'); return; }
+        redeemSel.link = '';   // 归一化会默认挑产品主页（没有产品主页则第一个形态的链接）
       }
       redeemSel.ext = ext;
       renderRedeem();
@@ -3384,11 +3384,11 @@ async function submitRedeem(btn, opts) {
   const w = curRedeemWork();
   // 外链去向：传面板上选中的那个登记地址（服务端会再核一遍，不是登记地址直接拒单）
   const link = redeemSel.ext ? (redeemSel.link || (w && w.site) || '') : '';
-  if (redeemSel.ext && !link) { showToast('这件作品还没填官网 / 下载链接，换回「作品详情页」或先去补链接', undefined, 'err'); return; }
+  if (redeemSel.ext && !link) { showToast('这件作品还没填产品主页 / 下载链接，换回「作品详情页」或先去补链接', undefined, 'err'); return; }
   // 外链必须按点击买：曝光包没有点击额度，服务端会拒单，这里先拦一道给出人话
   const { views: buyViews, clicks: buyClicks } = redeemTotal();
-  if (link && buyViews > 0) { showToast('跳官网 / 下载链接只能买点击包：曝光包不按点击计费，带不了外链流量', undefined, 'err'); return; }
-  if (link && !buyClicks) { showToast('跳官网 / 下载链接要先选一个点击包', undefined, 'err'); return; }
+  if (link && buyViews > 0) { showToast('跳产品主页 / 下载链接只能买点击包：曝光包不按点击计费，带不了外链流量', undefined, 'err'); return; }
+  if (link && !buyClicks) { showToast('跳产品主页 / 下载链接要先选一个点击包', undefined, 'err'); return; }
   const label = btn.textContent;
   btn.disabled = true;
   btn.textContent = '兑换中…';
@@ -4256,8 +4256,8 @@ async function openStats(mode) {
     return parts.length ? ' · ' + parts.join(' · ') : '';
   };
 
-  // 入口构成：把 byType 拆给作者看——「官网 访问 3 · App Store 扫码 2」比光一个总数有用。
-  // 键是「动作:形态」（scan:iOS / visit:官网），每个入口标清是点开的、下载的还是扫进来的；
+  // 入口构成：把 byType 拆给作者看——「产品主页 访问 3 · App Store 扫码 2」比光一个总数有用。
+  // 键是「动作:形态」（scan:iOS / visit:产品主页），每个入口标清是点开的、下载的还是扫进来的；
   // 旧数据没有动作前缀，按混合口径原样展示
   const typeLine = w => {
     const bt = (w.actions && w.actions.byType) || {};
@@ -4268,13 +4268,13 @@ async function openStats(mode) {
     });
     if (!entries.length) return '';
     entries.sort((a, b) => b.n - a.n);
-    const parts = entries.map(e => `${escapeHtml(e.t)}${e.act ? ' ' + (VERB[e.act] || e.act) : ''} ${e.n}`);
+    const parts = entries.map(e => { const tn = e.t === '官网' ? '产品主页' : e.t; return `${escapeHtml(tn)}${e.act ? ' ' + (VERB[e.act] || e.act) : ''} ${e.n}`; });
     return `<div class="sw-types">入口构成：${parts.join(' · ')}</div>`;
   };
 
   // 真实跳出（/out 网关口径）：真的跳到了对方网站的次数，和上面的访问/下载按钮点击（含没跳出去的）两本账。
   // 网关 2026-11-12 才上线，更早没有数；total 为 0 就整行不画，老作品别顶个 0 吓人
-  const OUT_KIND_LABEL = { repo: '源码仓库', site: '官网', link: '作品链接' };
+  const OUT_KIND_LABEL = { repo: '源码仓库', site: '产品主页', link: '作品链接' };
   const outLine = w => {
     const o = w.out || { total: 0, d7: 0, kinds: [] };
     if (!o.total) return '';
@@ -4963,7 +4963,7 @@ async function renderWorksDataPage() {
   ).join('');
 
   // 体验维度只露出有数据的动作：0 值不占位置，避免作品行看起来像没统计。
-  // 这些是动作次数，不是去重人数；官网跳转只认 out.kinds 里的 site，仓库/作品链接仍留在下方明细。
+  // 这些是动作次数，不是去重人数；产品主页跳转只认 out.kinds 里的 site，仓库/作品链接仍留在下方明细。
   const siteOutCount = w => ((w.out && w.out.kinds) || []).reduce((n, x) => n + (x.k === 'site' ? (Number(x.n) || 0) : 0), 0);
   const metric = (label, value, suffix = '', icon = '') => {
     const n = Number(value) || 0;
@@ -4975,13 +4975,13 @@ async function renderWorksDataPage() {
     return [
       metric('访问', a.visit, ' 次'),
       metric('下载', a.download, ' 次'),
-      metric('跳转官网', siteOutCount(w), ' 次'),
+      metric('跳转产品主页', siteOutCount(w), ' 次'),
       metric('扫码打开', a.scan, ' 次'),
       metric('查看小程序码', a.scan_intent, ' 次')
     ].join('');
   };
 
-  // 入口构成：把 byType 拆给作者看——「官网 访问 3 · App Store 扫码打开 2」比光一个总数有用。
+  // 入口构成：把 byType 拆给作者看——「产品主页 访问 3 · App Store 扫码打开 2」比光一个总数有用。
   const typeLine = w => {
     const bt = (w.actions && w.actions.byType) || {};
     const VERB = { visit: '访问', download: '下载', scan: '扫码打开', scan_intent: '查看' };
@@ -4991,17 +4991,17 @@ async function renderWorksDataPage() {
     });
     if (!entries.length) return '';
     entries.sort((a, b) => b.n - a.n);
-    const parts = entries.map(e => `${escapeHtml(e.t)}${e.act ? ' ' + (VERB[e.act] || e.act) : ''} ${e.n}`);
+    const parts = entries.map(e => { const tn = e.t === '官网' ? '产品主页' : e.t; return `${escapeHtml(tn)}${e.act ? ' ' + (VERB[e.act] || e.act) : ''} ${e.n}`; });
     return `<div class="sw-types">入口构成：${parts.join(' · ')}</div>`;
   };
 
-  // 真实跳出（/out 网关口径）：经服务端确认跳到官网、下载页或源码仓库的次数，与按钮点击分账。
-  const OUT_KIND_LABEL = { repo: '源码仓库', site: '官网', link: '作品链接' };
+  // 真实跳出（/out 网关口径）：经服务端确认跳到产品主页、下载页或源码仓库的次数，与按钮点击分账。
+  const OUT_KIND_LABEL = { repo: '源码仓库', site: '产品主页', link: '作品链接' };
   const outLine = w => {
     const o = w.out || { total: 0, d7: 0, kinds: [] };
     if (!o.total) return '';
     const parts = o.kinds.map(x => `${escapeHtml(OUT_KIND_LABEL[x.k] || x.k)} ${x.n}`);
-    return `<div class="sw-types sw-out" title="经服务端确认跳出到官网、下载页或源码仓库的次数；上面的访问/下载只是按钮点击，含点了没跳出去的">跳转外链 ${o.total}${o.d7 ? `（近 7 天 ${o.d7}）` : ''}：${parts.join(' · ')}</div>`;
+    return `<div class="sw-types sw-out" title="经服务端确认跳出到产品主页、下载页或源码仓库的次数；上面的访问/下载只是按钮点击，含点了没跳出去的">跳转外链 ${o.total}${o.d7 ? `（近 7 天 ${o.d7}）` : ''}：${parts.join(' · ')}</div>`;
   };
 
   const rows = scopeWorks.map(w => {
@@ -5053,7 +5053,7 @@ async function renderWorksDataPage() {
     sumItem('下载次数', scopeTotals.download, 'is-act'),
     sumItem('扫码打开', scopeTotals.scan, 'is-act'),
     ...(scopeTotals.scanIntent ? [sumItem('查看小程序码', scopeTotals.scanIntent, 'is-act is-intent')] : []),
-    sumItem('跳转官网', scopeWorks.reduce((n, w) => n + siteOutCount(w), 0), 'is-act'),
+    sumItem('跳转产品主页', scopeWorks.reduce((n, w) => n + siteOutCount(w), 0), 'is-act'),
     sumItem('近 7 天', scopeTotals.pv7),
     sumItem('点赞', scopeTotals.likes),
     sumItem('收藏', scopeTotals.favs),
@@ -5170,7 +5170,7 @@ async function renderWorksDataPage() {
   body.innerHTML = `
     ${works.length > 1 ? wdPickerHtml(works, worksDataSel) : ''}
     <div class="stats-summary is-line">${summaryLine}</div>
-    <p class="wd-metric-note">看过人数按访客去重；访问、下载、官网跳转是动作次数，同一个人的多次操作会累计。</p>
+    <p class="wd-metric-note">看过人数按访客去重；访问、下载、产品主页跳转是动作次数，同一个人的多次操作会累计。</p>
     ${weekBill}
     <div class="stats-star-bar" id="dataStarBar" hidden>
       <span>开源作品的 GitHub star 按 1:1 换灯火，点一下同步你名下所有开源作品</span>

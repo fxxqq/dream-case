@@ -1918,7 +1918,7 @@
               </div>
             </div>
             <div class="ai-fill-pane" id="adminAiFillPaneGh" hidden>
-              <p class="ai-fill-tip">贴 GitHub 仓库链接（或「用户名/仓库」），自动读仓库名、简介、官网和 README 开头段落，回填名字 / 一句话介绍 / 作品介绍 / 官网 / 源码仓库。<b>只回填，不会替你提交</b>，读不到就手动补。</p>
+              <p class="ai-fill-tip">贴 GitHub 仓库链接（或「用户名/仓库」），自动读仓库名、简介、产品主页和 README 开头段落，回填名字 / 一句话介绍 / 作品介绍 / 产品主页 / 源码仓库。<b>只回填，不会替你提交</b>，读不到就手动补。</p>
               <input type="text" id="adminAiFillGh" maxlength="500" placeholder="https://github.com/用户名/仓库" autocomplete="off" />
             </div>
             <div class="ai-fill-actions">
@@ -2091,9 +2091,9 @@
           </p>
         </div>
         <div class="field" id="adminSiteField">
-          <label>官网（选填，作品的主页 / 官方网站）</label>
+          <label>产品主页（选填，作品的主页地址）</label>
           <input type="text" name="site" maxlength="500" placeholder="https://example.com" autocomplete="off" />
-          <p class="form-hint" id="adminSiteNote" style="display:none">这件作品之前存过官网地址。它和下面的「网站地址」不一样时，详情页会多一颗「官网」按钮；不想留就清空。</p>
+          <p class="form-hint" id="adminSiteNote" style="display:none">这件作品之前存过产品主页地址。它和下面的「网站地址」不一样时，详情页会多一颗「产品主页」按钮；不想留就清空。</p>
         </div>
         <div class="field">
           <label id="adminLinkLabel">链接（按形态必填 / 选填）</label>
@@ -2394,7 +2394,7 @@
         <div class="grid2">
           <div class="field">
             <label>按钮文字</label>
-            <input name="ctaLabel" maxlength="24" placeholder="去官网看看" />
+            <input name="ctaLabel" maxlength="24" placeholder="去产品主页看看" />
           </div>
           <div class="field">
             <label>按钮链接（https:// 开头，站外）</label>
@@ -6211,7 +6211,7 @@
               ${o.platform === 'mini' ? '<span class="tag">小程序</span>' : ''}
               ${packTag}
               <span class="tag ${stCls}">${esc(o.statusText)}</span>
-              ${o.extLink ? '<span class="tag warn" title="点击跳作品登记的官网 / 下载页，不走站内详情">外链</span>' : ''}
+              ${o.extLink ? '<span class="tag warn" title="点击跳作品登记的产品主页 / 下载页，不走站内详情">外链</span>' : ''}
             </div>
             <div class="row-meta">${esc(o.userName)} · ${esc(when)} 下单 · 投 ${o.days} 天${esc(until)}</div>
             <div class="rd-metrics">
@@ -8005,7 +8005,7 @@
           <pre style="background:#f7f7fb;border:1px solid var(--border);border-radius:9px;padding:10px 12px;font-size:12px;line-height:1.65;overflow:auto;margin:9px 0 6px;max-height:220px">${esc(MD_IMPORT_SAMPLE)}</pre>
           <p style="font-size:12px;color:var(--muted);line-height:1.75;margin:6px 0">
             <b>## 作品名字</b> 起一件；下面每行 <b>键: 值</b>（中英文键都认，中英文冒号都行）；没带键的行算介绍正文。<br>
-            常用键：<code>一句话 / 链接 / 官网 / 形态 / 分类 / 作者 / 关键词 / 介绍</code><br>
+            常用键：<code>一句话 / 链接 / 产品主页 / 形态 / 分类 / 作者 / 关键词 / 介绍</code><br>
             选填键：<code>定位 / 解决 / 适合谁 / 步骤 / 亮点 / 状态 / 阶段 / 收费 / 收费形式 / 解锁价 / 仓库 / 发布时间 / 匿名 / 暗号</code><br>
             形态写「网站, 小程序」；分类写站里已有的名字（简写如「效率」也能对上「效率工具」，认不出的会在预览里提示）。
           </p>
@@ -8350,8 +8350,8 @@
     // ---- 按形态的多个链接（多平台应用各填各的）----
     const ADMIN_LINK_PH = {
       'Web': 'https://你的网站地址', 'iOS': 'https://App Store / 下载页链接',
-      'Android': 'https://下载页 / 应用商店链接', 'macOS': 'https://官网下载页 / 安装包链接',
-      'Windows': 'https://官网下载页 / 安装包链接', 'Linux': 'https://官网下载页 / 安装包链接',
+      'Android': 'https://下载页 / 应用商店链接', 'macOS': 'https://下载页 / 安装包链接',
+      'Windows': 'https://下载页 / 安装包链接', 'Linux': 'https://下载页 / 安装包链接',
       '浏览器插件': 'https://Chrome / Edge 商店链接', '机器人': 'https://机器人对话页链接',
       'API': 'https://API 文档地址', '其他': 'https://...'
     };
@@ -8372,7 +8372,7 @@
       // 与前台一致：只有选了「小程序」才显示二维码字段
       const needQr = allTypes.includes('小程序');
       $('adminQrField').style.display = needQr ? 'block' : 'none';
-      // 2026-12-08 与前台同口径：只有「网站」一种形态时，网站地址就是官网，官网字段整块收起
+      // 2026-12-08 与前台同口径：只有「网站」一种形态时，网站地址就是产品主页，产品主页字段整块收起
       // （含老作品那条提示）；多形态 / 非 Web 形态仍可能有独立主页，保留给站长填。
       const webOnly = allTypes.length === 1 && allTypes[0] === 'Web';
       const hasSiteValue = !!String(workForm.site.value || '').trim();
@@ -8663,11 +8663,11 @@
         if (!overwrite && !isDefaultTypes && curTypes.length) skipped.push('作品形态');
         else { adminSetTypes(d.types); applied.push('作品形态'); aiFillFlash($('adminTypePicker')); }
       }
-      // 网址：选了 Web 就落到「网站链接」，否则落「官网」（形态刚改过，DOM 要重新查）
+      // 网址：选了 Web 就落到「网站链接」，否则落「产品主页」（形态刚改过，DOM 要重新查）
       if (d.site && d.site.url) {
         const webInput = workForm.querySelector('#adminLinkInputs input[data-ltype="Web"]');
         if (webInput) put('网站链接', webInput, d.site.url);
-        else put('官网', workForm.site, d.site.url);
+        else put('产品主页', workForm.site, d.site.url);
       }
       const bits = [];
       if (applied.length) bits.push('已回填：' + applied.join('、') + '。');
@@ -8829,7 +8829,7 @@
           const notes = [];
           if (g.readmeTitle && g.readmeTitle !== g.repoName) notes.push(`README 标题是「${g.readmeTitle}」，这里默认填了仓库名「${g.repoName}」，想换就在「作品名字」里改。`);
           if (g.about && g.d.summary !== g.about) notes.push(`仓库 About：${g.about}`);
-          if (!g.homepage) notes.push('仓库没填 Website，官网留空自己补。');
+          if (!g.homepage) notes.push('仓库没填 Website，产品主页留空自己补。');
           if (!g.readmeOk) notes.push('README 没读到简介，简介用的是仓库 About，重点核对。');
           if (g.parseDegraded) notes.push('AI 解析没连上，分类/形态/关键词是本地词表粗识别，重点核对。');
           if (enriched.ok && enriched.filled) notes.push('定位句和「一眼看懂」已按 README 原文补好（引不到原文的项留空）。');
@@ -9654,8 +9654,8 @@
         if (pubHintEdit) pubHintEdit.innerHTML = schedPendingEdit
           ? '这件作品是定时发布，将于 <b>' + esc(new Date(w.publishAt).toLocaleString('zh-CN')) + '</b> 自动上线；上架时间由定时决定，这里不用填，留空即可。'
           : '留空 = 现在发布。填一个过去的时间，作品会排在那个时间的位置，不会顶到「最近的作品」最前面，「刚发布 12 小时内可买首页推荐位」的提醒也会失效。编辑时这里显示当前发布时间，清空则保持不变。';
-        // 官网值照旧回填（2026-12-08：显隐改按形态判定，老作品已存的官网不静默清掉）
-        workForm.site.value = w.site || ''; // 官网回填
+        // 产品主页值照旧回填（2026-12-08：显隐改按形态判定，老作品已存的产品主页不静默清掉）
+        workForm.site.value = w.site || ''; // 产品主页回填
         adminSetTypes(w.types && w.types.length ? w.types : [w.type || '网站']);
         workForm.status.value = w.status || 'approved';
         workForm.repo.value = w.repo || '';
@@ -9784,7 +9784,7 @@
         if (!['title', 'author', 'prompt'].some(k => (d[k] || '').trim()) && !hasLink) return false;
         adminFillTitle(d);
         workForm.author.value = d.author || '';
-        workForm.site.value = d.site || '';   // 官网先回填，形态渲染时才知道要不要露出这一栏
+        workForm.site.value = d.site || '';   // 产品主页先回填，形态渲染时才知道要不要露出这一栏
         adminSetTypes(Array.isArray(d.types) && d.types.length ? d.types : (d.type ? [d.type] : ['网站']));
         adminSetCats(Array.isArray(d.cats) && d.cats.length ? d.cats : (d.category ? [d.category] : []));
         if ([...workForm.status.options].some(o => o.value === d.status)) workForm.status.value = d.status;
@@ -9825,7 +9825,7 @@
     workForm.addEventListener('change', () => saveDraft());
 
     // ---- 新建作品前的相似提醒（2026-12-14）----
-    // 只提醒、不拦截：debounce 后读标题 / 官网 / 链接 / 仓库 / 作者调只读接口，
+    // 只提醒、不拦截：debounce 后读标题 / 产品主页 / 链接 / 仓库 / 作者调只读接口，
     // 命中就在标题框下挂一条非阻塞黄条，列出「为什么像 + 直达作品页 + 忽略」。
     // 忽略状态按「当前填写的标题 + 被忽略的作品 id」存 localStorage，下次填同样的名字不再烦你。
     const DUP_IGNORE_KEY = 'admin_dup_ignored_v1';
@@ -13312,7 +13312,7 @@
           <div class="ad-group-head">
             <div class="grow">
               <div class="ad-group-name">品牌橱窗<span class="tag">/brand/</span></div>
-              <div class="ad-group-where">一页一个品牌 · 产品故事 + 卖点 + 截图 + 官网按钮</div>
+              <div class="ad-group-where">一页一个品牌 · 产品故事 + 卖点 + 截图 + 产品主页按钮</div>
             </div>
             <div class="ad-head-acts">
               <button class="btn btn-primary btn-sm" id="brandNew">＋ 新建一页</button>
@@ -13782,7 +13782,7 @@
             ${comp ? '<span class="tag ok" title="站长代投：不消耗作者灯火，不进消耗统计">站长代投</span>' : ''}
             ${prioTag}
             ${boostTag}
-            ${o.extLink ? '<span class="tag warn" title="点击跳作品登记的官网 / 下载页，不走站内详情">外链</span>' : ''}
+            ${o.extLink ? '<span class="tag warn" title="点击跳作品登记的产品主页 / 下载页，不走站内详情">外链</span>' : ''}
             ${qPos ? `<span class="tag">排队第 ${qPos} 位</span>` : ''}
           </div>
           <div class="row-meta">${esc(o.userName)} · ${esc(when)} 下单 · 投 ${o.days} 天${comp ? ' · 站长代投，不计费' : ''}${esc(until)}</div>

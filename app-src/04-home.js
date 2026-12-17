@@ -996,7 +996,7 @@ function setupHeroShowcase() {
     pause('click');
     const id = el.dataset.id, ad = el.dataset.ad, ext = el.dataset.ext;
     if (ad) adTrack(ad, 'click');
-    // 自荐位买了外链去向的：跳作品自己登记的官网/下载页；否则开作品详情
+    // 自荐位买了外链去向的：跳作品自己登记的产品主页/下载页；否则开作品详情
     if (ext) window.open(ext, '_blank', 'noopener,noreferrer');
     else openWork(id);
     resume('click');
@@ -1354,6 +1354,8 @@ function wanderNewNonce() {
   // 把人带回第一屏，否则新卡渲染在脚下，还得自己拐回去（2026-11-18 用户反馈）
   wanderWantTop = true;
   wanderSaveState();
+  // Umami 排序偏好（2026-12-18）：「随便翻翻 / 从头再翻」也算用户亲手选了随便逛逛
+  trackUmami('home_sort_click', { sort: 'wander', source: 'wander_again' });
 }
 
 // 一屏张数：后端不感知列数（spec §3.3），按列表分页口径算满页条数（4 列 16 / 5 列 20）。
@@ -1377,6 +1379,8 @@ function wanderGoSort(sort) {
   state.sort = sort;
   saveSort(sort);
   syncSortToggle();
+  // Umami 排序偏好（2026-12-18）：空态「去最新 / 去看最热」出口
+  trackUmami('home_sort_click', { sort: sort, source: 'empty_btn' });
   loadWorks();
   const head = $('worksHead');
   if (head && head.scrollIntoView) head.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -2856,6 +2860,15 @@ async function loadWorks(reset = true) {
     // 搜索 0 结果：字面命中的死胡同，这里接一句「让找找用一句话找」——
     // 用户往往只是说法和作者的用词不一样（搜「录音」而作品写的是「语音转文字」）
     const noHitSearch = !!state.q && !galleryCells(gallery).length;
+    // Umami 搜索事件（2026-12-18）：自有账本不记搜索词，关键词/结果数/零结果/近似命中/纠错提示
+    // 一次带全，才能看出大家想找什么、哪些词搜不到；只在搜索态首屏加载(reset)上报，翻页不重复记。
+    if (reset && state.q) trackUmami('search_submit', {
+      keyword: String(state.q).slice(0, 60),
+      total: Number(data.total) || 0,
+      zero: noHitSearch ? 1 : 0,
+      expanded: data.expanded ? 1 : 0,
+      suggest: data.suggest && data.suggest.text ? 1 : 0
+    });
     if (emptyP) {
       emptyP.className = '';
       emptyP.textContent = noHitSearch ? '字面对不上，可能只是说法不一样' : '没有找到作品，换个关键词或分类试试？';
@@ -3017,6 +3030,8 @@ function mountFilterBar(wrap, conf, onPick) {
     const v = chip.dataset.v;
     close();
     if (!c || String(c.current()) === v) return;   // 点已选项＝没变化，不重载列表
+    // Umami 筛选偏好（2026-12-18）：排序另走 home_sort_click，避免同一动作双记
+    if (c.kind !== 'sort') trackUmami('filter_change', { kind: c.kind, value: v, surface: 'h5' });
     c.apply(v);
     onPick();
   };
@@ -3158,6 +3173,8 @@ function renderFiltersPC() {
           state.scene = hit ? hit.key : '全部';
         }
         else { state.category = opt.dataset.v; }
+        // Umami 筛选偏好（2026-12-18）：PC 下拉的形态/场景/分类
+        trackUmami('filter_change', { kind: kind, value: opt.dataset.v, surface: 'pc' });
         // 随便逛逛不认筛选：以前电脑上只有场景会切回最新，形态/分类/开源/时间点了像没生效。
         // 各项统一切回最新（与手机端一致），再落筛选记忆，刷新后筛选才真能按记忆生效。
         wanderBreakoutLatest();
@@ -3174,6 +3191,8 @@ function renderFiltersPC() {
         if (chip.dataset.more === 'os') state.openSource = chip.dataset.v;
         else if (chip.dataset.more === 'payment') state.payment = chip.dataset.v;
         else state.range = chip.dataset.v;
+        // Umami 筛选偏好（2026-12-18）：更多筛选里的开源/时间/付费
+        trackUmami('filter_change', { kind: chip.dataset.more, value: chip.dataset.v, surface: 'pc_more' });
         wanderBreakoutLatest();
         saveFilters();
         closeAllDD();
@@ -3247,7 +3266,11 @@ function renderFiltersH5() {
       text: () => state.sort === 'hot' ? '最热' : state.sort === 'wander' ? '随便逛逛' : '最新',
       options: () => SORT_OPTS,
       // H5 的排序 tab 也是「用户亲手点的」：同样记在本机，跟 PC 的按钮共用同一条记忆
-      apply: v => { state.sort = v; saveSort(v); }
+      apply: v => {
+        state.sort = v; saveSort(v);
+        // Umami 排序偏好（2026-12-18）：H5 筛选栏里的排序 tab
+        trackUmami('home_sort_click', { sort: v, source: 'h5_tab' });
+      }
     }
   ];
   mountFilterBar(wrap, conf, () => { renderFilters(); loadWorks(); });
