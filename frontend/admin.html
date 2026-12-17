@@ -7136,7 +7136,7 @@
     // 各字段可叠加，切 tab / 翻页都保留。2026-11-24 站长要求收掉顶部那条重复搜索框，全文词并进这里。
     const workFilters = { q: '', id: '', author: '', type: '', category: '', state: '', commType: '', owner: '' };
     let wfCollapsed = false; // 筛选卡收起态（2026-11-25 站长要求可收缩），重绘 / 换 tab 不丢
-    const WORK_TYPES_FILTER = ['Web', 'iOS', 'Android', 'macOS', 'Windows', 'Linux', '小程序', '浏览器插件', '机器人', 'API', 'cli 命令行工具'];
+    const WORK_TYPES_FILTER = ['Web', 'iOS', 'Android', 'macOS', 'Windows', 'Linux', '小程序', '浏览器插件', '机器人', 'API', 'cli 命令行'];
     let workCatOptions = [];   // 筛选卡片「分类」下拉，首次加载列表时拉一次，不依赖后面才 let 的 adminCatList
 
 

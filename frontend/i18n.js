@@ -347,7 +347,7 @@
     '开放源代码': 'Open source',
     '试用后付费': 'Free trial, pay later',
     '付费作品（试用后付费）': 'Paid work (free trial, pay later)',
-    'cli 命令行工具': 'CLI tool',
+    'cli 命令行': 'CLI tool',
     '体验送 2000 盏': 'Try it, get 2,000 lanterns',
     '限时体验任务：注册这个产品、回传注册截图，审核通过送 2000 盏灯火，每人每任务一次':
       'Limited-time trial: sign up, send a registration screenshot, get 2,000 lanterns on approval — once per person per task',

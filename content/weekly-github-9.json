@@ -21,7 +21,7 @@
     "types": [
       "Windows",
       "macOS",
-      "cli 命令行工具"
+      "cli 命令行"
     ],
     "prompt": "免费开源、无水印的抖音音视频下载与数据提取工具，同时提供 CLI 命令行版与 AI Agent Skill 版。支持博主主页批量下载、单个/合集/喜欢/音乐下载，内置增量下载、发布时间筛选、失败重试、Whisper 本地字幕转写与直播录制。AI Agent 版可在 Claude Code、Cursor 等对话中查热搜、搜作品、录制直播。",
     "introEn": "Free and open-source Douyin media downloader with both a CLI and an AI Agent Skill. Batch-download watermark-free videos, albums, collections and music, with incremental downloads, date filters, retries, Whisper subtitles and live recording. The Agent Skill works inside Claude Code and Cursor for trending search and live capture.",
@@ -162,7 +162,7 @@
       "效率工具"
     ],
     "types": [
-      "cli 命令行工具",
+      "cli 命令行",
       "Web"
     ],
     "prompt": "面向运维领域的数据智能化查询工具，统一接口查询阿里云、腾讯云等多云资源与 Jenkins 等 CI/CD 工具，通过 CLI、HTTP API 和 MCP 协议访问，并集成钉钉、飞书、企微智能机器人实现对话式查询。",

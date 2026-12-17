@@ -41,7 +41,7 @@
   };
   var TYPE_TEXT = {
     'Web': 'Web', '小程序': 'Mini Program', 'macOS': 'macOS', 'Windows': 'Windows',
-    'cli 命令行工具': 'CLI', 'API': 'API', '浏览器插件': 'Browser Extension',
+    'cli 命令行': 'CLI', 'API': 'API', '浏览器插件': 'Browser Extension',
     'iOS': 'iOS', 'Android': 'Android', 'Linux': 'Linux', '可打印文档': 'Printable'
   };
 

@@ -319,8 +319,8 @@ const KW_ALIAS = {
   'cursor': '人工智能',
   'deepseek': '人工智能',
   'mcp': '人工智能',
-  // 形态字段里 types 存的是「cli 命令行工具」整串，别让它因含空格落到待审池；归到 CLI 这个入口
-  'cli 命令行工具': 'CLI',
+  // 形态字段里 types 存的是「cli 命令行」整串，别让它因含空格落到待审池；归到 CLI 这个入口
+  'cli 命令行': 'CLI',
 };
 
 // 判断一个词属于哪一档。返回 null = 空词直接丢；否则 { name, legal, canon }

@@ -639,10 +639,13 @@
         <!-- 2026-12-17 站长定：入口拆成并排两颗按钮——关键词搜索走 openQuickSearch，
              「AI 找工具」走找找对话框（openFindBot）；分别由 [data-home-quick] / [data-home-find] 委托接管。
              手机端隐藏不变。2026-12-17 晚 站长定：文案「搜工具」→「/ 搜作品」，
-             前置斜杠提示真实存在的 / 快捷聚焦（11-social.js keydown），「作品」比「工具」更贴合站点收录范围。 -->
+             前置斜杠提示真实存在的 / 快捷聚焦（11-social.js keydown），「作品」比「工具」更贴合站点收录范围。
+             2026-12-17 21:15 站长再反馈：文案里直接写「/ 搜作品」别人看不懂斜杠是快捷键。
+             改成主文案只说「搜作品」，斜杠放进键帽 <kbd> 并配 title 说明「按键盘 / 键」——
+             键帽形状本身就在说「这是键盘按键」，说明走 hover 提示，不再让人猜。 -->
         <div class="home-findtool" id="homeFindTool">
-          <button type="button" class="hft-btn" data-home-quick aria-label="/ 搜作品：按斜杠键或点击，用关键词搜作品">
-            <i class="ico" data-ico="search"></i><span>/ 搜作品</span>
+          <button type="button" class="hft-btn" data-home-quick title="按键盘 / 键，任意页面都能快速搜作品" aria-label="搜作品：点击搜索，或按键盘斜杠键 / 快速打开">
+            <i class="ico" data-ico="search"></i><span>搜作品</span><kbd class="hft-kbd" aria-hidden="true">/</kbd>
           </button>
           <button type="button" class="hft-btn hft-ai" data-home-find aria-label="AI 找工具：说一句想要的，让 AI 帮你找">
             <i class="ico" data-ico="sparkle"></i><span>AI 找工具</span>
@@ -656,7 +659,7 @@
           <div class="spotlight-head">
             <h2 class="spotlight-title">梦友推荐</h2>
             <!-- 2026-12-17 站长：梦友推荐「点亮我的作品」暂未开放，点击只轻提示「功能内测中」；去掉 data-nav/data-join-promote 防止跳 /promote，走 [data-beta-toast] 全站委托 -->
-            <a class="spotlight-more" href="javascript:void(0)" role="button" data-beta-toast="功能内测中" title="花灯火把自己的作品点亮一天">点亮我的作品 →</a>
+            <a class="spotlight-more" href="javascript:void(0)" role="button" data-beta-toast="功能内测中" title="花灯火把自己的作品点亮一天">点亮我的作品 ›</a>
           </div>
           <p class="spotlight-sub">被灯火点亮的作品 · 展示 24 小时</p>
           <div class="spotlight-grid" id="spotlightGrid"></div>
@@ -1900,28 +1903,33 @@
       </div>
     </section>
 
-    <!-- 发现页新版（/find，2026-12-16）：轻量漫游页，先与旧 /discover 并行验证，满意后再换主入口。
-         结构只有四块：轻头版（标题 + 两个按钮）→ 场景胶囊 → 一批作品墙 → 底部广告位；
-         没有侧栏、没有排序筛选。数据与交互在 app-src/05-pages.js 的「发现页新版」块，样式 fd- 前缀。 -->
+    <!-- 发现刊（/find，2026-12-17 重做）：每天一期的橱窗小刊。
+         结构：刊头（第 N 期 · 日期 · 换一期）→ 今日橱窗（1 件大图）→ 今日主题（1 个生活场景 · 4 件）
+         → 刚摆上来的（近 7 天 · 4 条）→ 场景索引（纯文字链接）→ 底部广告位。
+         数据与交互在 app-src/05-pages.js 的「发现刊」块，样式 fz- 前缀（旧 fd- 样式已无引用，留在 style.css 没动）。 -->
     <section id="findView" style="display:none">
-      <div class="fd">
-        <header class="fd-head">
-          <div class="fd-copy">
-            <span class="fd-eyebrow"><span class="fd-dot" aria-hidden="true"></span>发现 · EXPLORE</span>
-            <h1 class="fd-title">今天，想逛点<span class="fd-hl">什么</span>？</h1>
-            <p class="fd-sub">不按热度排队，一次翻一批。点个场景换种心情，或者让手气替你挑一件——这里共有 <b id="fdTotal">—</b> 件认真做出来的小作品、<b id="fdSceneNum">13</b> 个生活场景。</p>
+      <div class="fz" id="fzRoot">
+        <header class="fz-mast">
+          <div class="fz-mast-l">
+            <span class="fz-logo">发现刊</span>
+            <span class="fz-issue">第 <b id="fzIssue">—</b> 期</span>
           </div>
-          <div class="fd-actions">
-            <button type="button" class="fd-btn fd-btn-main" id="fdLucky"><span aria-hidden="true">🎲</span> 手气不错</button>
-            <button type="button" class="fd-btn fd-btn-ghost" id="fdShuffle"><span aria-hidden="true">↻</span> 换一批</button>
+          <div class="fz-mast-r">
+            <span class="fz-date" id="fzDate"></span>
+            <button type="button" class="fz-next" id="fzNext" title="不喜欢这一期？换一批挑给你">换一期 <span aria-hidden="true">↻</span></button>
           </div>
         </header>
-        <div class="fd-scenes" id="fdScenes" role="tablist" aria-label="按场景逛"></div>
-        <div class="fd-bar">
-          <div class="fd-bar-info" id="fdBarInfo">正在翻找作品…</div>
-          <div class="fd-bar-hint">每批 20 件 · 看不完就换一批</div>
+        <article class="fz-spot" id="fzSpot" aria-live="polite"></article>
+        <section class="fz-sec fz-theme" id="fzTheme" aria-live="polite"></section>
+        <section class="fz-sec fz-fresh" id="fzFresh" aria-live="polite"></section>
+        <nav class="fz-scenes" id="fzScenes" aria-label="按生活场景逛"></nav>
+        <!-- 谷歌广告位：新页面必带（页面底部通栏），.view-ad 由页尾 pushViewAds 在可见时排队 -->
+        <div class="adsense-unit view-ad" id="adsFindBar">
+          <ins class="adsense-728" style="width:728px;height:90px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="3262454437"></ins>
+          <ins class="adsense-320" style="width:320px;height:100px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="9301249177"></ins>
         </div>
-        <section class="gallery fd-grid" id="fdWall" aria-live="polite"></section>
+      </div>
+    </section>
         <div class="fd-empty" id="fdEmpty" style="display:none"></div>
         <div class="fd-more" id="fdMoreWrap" style="display:none">
           <button type="button" class="fd-btn fd-btn-ghost" id="fdMoreBtn">再逛 20 件 ↓</button>

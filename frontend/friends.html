@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="noindex,follow" />
+<title>友情链接 · 造梦橱窗</title>
+<meta name="description" content="造梦橱窗的友情链接：这些站点和我们一起陪独立开发者造梦，按来访人数排列。" />
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<!-- 自建 Umami 基础统计（2026-11-28）；独立页不加载 recorder，回放/热图只在主应用壳采集 -->
+<link rel="preconnect" href="https://v5pc.com" crossorigin />
+<!-- 2026-12-13：只给真人加载；bot/headless UA 或 navigator.webdriver 为真时跳过 -->
+<script>
+(function () {
+  try {
+    if (navigator.webdriver || /bot|spider|crawl|slurp|headless|preview|lighthouse|chatgpt-user|perplexity-user|oai-searchbot|externalagent|facebookexternalhit/i.test(navigator.userAgent || '')) return;
+    var s = document.createElement('script');
+    s.src = 'https://v5pc.com/tongji/script.js';
+    s.setAttribute('data-website-id', 'c6bedb7a-6b8c-4e0b-b2b2-1c68ca7b78c7');
+    document.head.appendChild(s);
+  } catch (e) { /* 统计失败不影响页面 */ }
+})();
+</script>
+<!--
+  友情链接榜（2026-12-17 站长要求）：友链越收越多，页脚网格放不下，单开本页按来访人数排名展示。
+  - 独立静态页，不接 app.js / SPA 路由、不进 sitemap；站头由服务端从 site-shell.html 注入。
+  - 数据走公开 GET /api/friends/board：服务端按来访人数排好序、只吐 hot 布尔，绝不吐人数。
+    原因：来量靠 referrer 认来源，微信/App 内打开、复制粘贴、对方加 noreferrer 都统计不到，
+    摆出来既偏低又诱导刷量还伤友链关系（零来量被公开处刑）。所以前端只标「热门」，不露数字。
+  - 申请弹窗复用 POST /api/friends/apply；独立页没有 SPA 的 friendModal，这里自带一份轻量表单。
+  - 出站链接拼 utm_source=zm94.com，规则与前端 friendUtmUrl / 服务端 footerFriendUtmUrl 一致。
+  - 2026-12-17 采纳站长的三个选择：只标热门不露数字 / 置顶+来量降序+新链保护 / 新建独立页。
+-->
+<style>
+:root{
+  --bg:#f7f7fb; --card:#fff; --text:#1f2330; --muted:#7a8095;
+  --primary:#5b5bd6; --border:#e6e8f0; --soft:#f4f3ff;
+  --hot:#b45309; --hot-bg:#fef3c7; --pin:#5b5bd6; --pin-bg:#eeeefc; --new:#0f8360; --new-bg:#e6f6f0;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scrollbar-gutter:stable}
+body{
+  font-family:"PingFang SC","Microsoft YaHei",-apple-system,sans-serif;
+  background:var(--bg); color:var(--text); line-height:1.6;
+  -webkit-font-smoothing:antialiased;
+  display:flex; flex-direction:column; min-height:100vh;
+}
+a{color:var(--primary);text-decoration:none}
+.wrap{max-width:1160px;margin:0 auto;padding:30px 20px 64px;width:100%;flex:1 0 auto}
+
+.hd{text-align:center;padding:8px 0 24px}
+.hd .eyebrow{display:inline-block;font-size:12px;letter-spacing:2px;color:var(--primary);background:var(--soft);border-radius:20px;padding:3px 14px}
+.hd h1{font-size:29px;font-weight:700;letter-spacing:.4px;margin-top:10px}
+.hd .sub{font-size:14px;color:var(--muted);margin-top:6px}
+
+.sec{margin-top:26px}
+.sec-hd{display:flex;align-items:center;gap:10px;margin-bottom:13px}
+.sec-hd h2{font-size:17px;font-weight:600}
+.sec-hd .note{font-size:12px;color:var(--muted)}
+.sec-hd .rule{flex:1;height:1px;background:var(--border)}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;justify-items:stretch}
+.fl-card{
+  display:flex;align-items:flex-start;gap:12px;min-width:0;
+  background:var(--card);border:1px solid var(--border);border-radius:14px;
+  padding:14px 15px;color:var(--text);transition:border-color .15s;
+}
+.fl-card:hover{border-color:var(--primary)}
+.fl-rank{
+  flex:none;font-size:19px;font-weight:700;line-height:1.3;color:#c7cad8;
+  font-variant-numeric:tabular-nums;min-width:26px;
+}
+.fl-body{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
+.fl-name{font-size:15px;font-weight:600;color:var(--text);display:flex;flex-wrap:wrap;align-items:center;gap:6px;line-height:1.4}
+.fl-desc{font-size:13px;color:var(--muted);line-height:1.5}
+.fl-go{flex:none;color:#b9bdcc;font-size:14px}
+.badge{display:inline-block;font-size:11px;font-weight:500;line-height:1.6;padding:0 7px;border-radius:999px;white-space:nowrap}
+.badge-hot{color:var(--hot);background:var(--hot-bg)}
+.badge-pin{color:var(--pin);background:var(--pin-bg)}
+.badge-new{color:var(--new);background:var(--new-bg)}
+
+.apply-row{margin-top:28px;display:flex;justify-content:center}
+.apply-btn{
+  font:inherit;font-size:14px;font-weight:500;color:#fff;background:var(--primary);
+  border:0;border-radius:10px;padding:10px 22px;cursor:pointer;
+}
+.apply-btn:hover{opacity:.92}
+.empty-note{font-size:13px;color:var(--muted);padding:14px 2px}
+
+.site-footer{background:var(--card);border-top:1px solid var(--border);margin-top:auto}
+.ft-inner{max-width:1160px;margin:0 auto;padding:26px 20px}
+.ft-grid{display:flex;flex-wrap:wrap;gap:30px;justify-content:space-between}
+.ft-brand{max-width:420px}
+.ft-name{font-size:15px}
+.ft-desc{display:block;font-size:12px;color:var(--muted);margin-top:6px;line-height:1.7}
+.ft-oss{display:flex;align-items:center;gap:6px;margin-top:10px;font-size:12px;color:var(--muted);line-height:1.7}
+.ft-links{display:flex;flex-wrap:wrap;gap:26px}
+.ft-group{display:flex;flex-direction:column;gap:6px;font-size:12px}
+.ft-group .ft-label{color:var(--text);font-weight:600;margin-bottom:2px}
+.ft-group a{color:var(--muted)}
+.ft-group a:hover{color:var(--primary)}
+.ft-base{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-top:22px;padding-top:16px;border-top:1px solid var(--border);font-size:12px;color:var(--muted)}
+.ft-base a{color:var(--muted)}
+
+.modal-mask{position:fixed;inset:0;z-index:100;background:rgba(20,22,34,.42);display:flex;align-items:flex-start;justify-content:center;padding:12vh 16px 40px}
+.modal-mask[style*="none"]{display:none}
+.modal-card{position:relative;width:100%;max-width:460px;background:var(--card);border-radius:16px;padding:24px 24px 22px}
+.modal-close{position:absolute;top:12px;right:12px;width:30px;height:30px;border:0;background:transparent;color:var(--muted);font-size:22px;line-height:1;cursor:pointer;border-radius:8px}
+.modal-close:hover{background:var(--soft)}
+.modal-card h2{font-size:19px;font-weight:600}
+.modal-tip{font-size:13px;color:var(--muted);margin-top:6px;line-height:1.6}
+.f-form{margin-top:18px;display:flex;flex-direction:column;gap:14px}
+.f-field label{display:block;font-size:13px;font-weight:500;margin-bottom:6px}
+.f-field input{
+  width:100%;font:inherit;font-size:14px;color:var(--text);background:var(--bg);
+  border:1px solid var(--border);border-radius:9px;padding:10px 12px;outline:none;
+}
+.f-field input:focus{border-color:var(--primary)}
+.f-field .hint{font-size:12px;color:var(--muted);margin-top:4px}
+.f-msg{font-size:13px;line-height:1.6;min-height:20px;color:var(--muted)}
+.f-msg.err{color:#c0392b}
+.f-msg.ok{color:var(--new)}
+.f-submit{font:inherit;font-size:14px;font-weight:500;color:#fff;background:var(--primary);border:0;border-radius:10px;padding:11px 18px;cursor:pointer}
+.f-submit:hover{opacity:.92}
+.f-submit:disabled{opacity:.6;cursor:default}
+
+@media(max-width:640px){
+  .wrap{padding:22px 15px 48px}
+  .hd h1{font-size:24px}
+  .grid{grid-template-columns:1fr}
+  .ft-links{gap:20px}
+}
+</style>
+</head>
+<body>
+<!-- 站头由服务端从 site-shell.html 注入，本页不手写 -->
+<!--SITE_HEADER-->
+
+<div class="wrap">
+  <header class="hd">
+    <span class="eyebrow">造梦橱窗 · 友情链接</span>
+    <h1>友情链接</h1>
+    <p class="sub">这些站点和我们一起，陪独立开发者把梦造下去。按来访人数排列，常有人从这儿回访的伙伴排在前面。</p>
+  </header>
+
+  <!-- 热门友链：近 30 天有真实来人的站点，挂「热门」徽章；人数不公开 -->
+  <section class="sec" id="hotSec" hidden>
+    <div class="sec-hd">
+      <h2>热门友链</h2>
+      <span class="note">常有人回访</span>
+      <span class="rule"></span>
+    </div>
+    <div class="grid" id="hotGrid"></div>
+  </section>
+
+  <!-- 全部友链：置顶 / 新收录 / 暂时没人回访的伙伴，按榜单顺序 -->
+  <section class="sec" id="allSec">
+    <div class="sec-hd">
+      <h2>全部友链</h2>
+      <span class="note">按来访人数排列</span>
+      <span class="rule"></span>
+    </div>
+    <div class="grid" id="allGrid"><div class="empty-note">正在加载友链…</div></div>
+  </section>
+
+  <div class="apply-row">
+    <button type="button" class="apply-btn" id="applyOpen">＋ 申请友链</button>
+  </div>
+
+  <!--ADSENSE-->
+</div>
+
+<footer class="site-footer">
+  <div class="ft-inner">
+    <div class="ft-grid">
+      <div class="ft-brand">
+        <b class="ft-name">造梦橱窗</b>
+        <span class="ft-desc">收录独立开发者、创作者自制的网站、小程序、智能体、软件、游戏</span>
+        <div class="ft-oss">
+          <span>本站开源在 <a href="https://github.com/fxxqq/dream-case" target="_blank" rel="noopener noreferrer">GitHub</a>，欢迎 Star / PR · 服务器部署在 <a href="https://www.aliyun.com/minisite/goods?userCode=tw6ffyfu" target="_blank" rel="nofollow sponsored noopener noreferrer">阿里云 <span aria-hidden="true">↗</span></a></span>
+        </div>
+      </div>
+      <nav class="ft-links" aria-label="页脚导航">
+        <div class="ft-group"><span class="ft-label">逛逛</span><a href="/column">软件精选</a><a href="/open">开源好物</a></div>
+        <div class="ft-group"><span class="ft-label">参与</span><a href="/invite">邀请收录</a><a href="/howto">投稿指南</a><a href="/guide">外宣指南</a></div>
+        <div class="ft-group"><span class="ft-label">合作</span><a href="/ads">投放合作</a><a href="/advertisers">投放过的产品</a></div>
+        <div class="ft-group"><span class="ft-label">订阅</span><a href="/feed.xml">RSS</a><a href="/sitemap.xml">站点地图</a></div>
+        <div class="ft-group"><span class="ft-label">站务</span><a href="/appeal">账号申诉</a><a href="/admin">管理入口</a><a href="/privacy">隐私政策</a></div>
+      </nav>
+    </div>
+    <div class="ft-base">
+      <span class="fb-text">© 2026 造梦橱窗</span>
+      <a href="https://beian.miit.gov.cn/" target="_blank" rel="nofollow noopener noreferrer">沪ICP备2026057999号-4</a>
+    </div>
+  </div>
+</footer>
+
+<div class="modal-mask" id="friendApplyModal" style="display:none" role="dialog" aria-modal="true" aria-label="申请友链">
+  <div class="modal-card">
+    <button type="button" class="modal-close" id="applyClose" aria-label="关闭">&times;</button>
+    <h2>申请友链</h2>
+    <p class="modal-tip">提交后站长会审核。建议先在贵站页脚挂上造梦橱窗的链接，通过更快。</p>
+    <form class="f-form" id="friendApplyForm">
+      <div class="f-field">
+        <label for="fUrl">网站网址</label>
+        <input id="fUrl" name="url" type="url" placeholder="https://example.com" maxlength="500" required />
+      </div>
+      <div class="f-field">
+        <label for="fIntro">一句话介绍</label>
+        <input id="fIntro" name="intro" type="text" placeholder="你的站点是做什么的" maxlength="60" />
+      </div>
+      <div class="f-field">
+        <label for="fContact">联系方式</label>
+        <input id="fContact" name="contact" type="text" placeholder="邮箱 / 微信（未登录必填，用来通知审核结果）" maxlength="100" />
+        <div class="hint">已登录可留空，结果会发到站内。</div>
+      </div>
+      <div class="f-msg" id="friendApplyMsg" aria-live="polite"></div>
+      <button type="submit" class="f-submit" id="friendApplySubmit">提交申请</button>
+    </form>
+  </div>
+</div>
+
+<script>
+(function () {
+  // 2026-12-17：独立页自带榜单渲染。数据全部来自 /api/friends/board，
+  // 服务端已按来访人数排好序且只吐 hot 布尔，这里照序渲染、绝不拼人数。
+  var esc = function (s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  };
+  // 出站拼 utm_source=zm94.com，与 friendUtmUrl / footerFriendUtmUrl 同规则
+  function friendUrl(raw) {
+    raw = String(raw || '').trim();
+    if (!/^https?:\/\//i.test(raw)) return raw;
+    try {
+      var u = new URL(raw);
+      if (/\.(exe|msi|dmg|pkg|apk|ipa|zip|rar|7z|tar|gz|deb|rpm|appimage|iso)$/i.test(u.pathname)) return raw;
+      if (/(?:[?&])(?:x-amz-|token=|sig=|signature=|awsaccesskeyid=)/i.test(u.search)) return raw;
+      var h = u.hostname.toLowerCase();
+      if (h === 'apps.apple.com' || h === 'itunes.apple.com') return raw;
+      if (u.searchParams.has('utm_source')) return raw;
+      u.searchParams.set('utm_source', 'zm94.com');
+      return u.toString();
+    } catch (e) { return raw; }
+  }
+  function badges(r) {
+    var out = '';
+    if (r.hot) out += '<span class="badge badge-hot">热门</span>';
+    if (r.pinned) out += '<span class="badge badge-pin">置顶</span>';
+    if (r.fresh && !r.hot) out += '<span class="badge badge-new">新</span>';
+    return out;
+  }
+  function card(r, i) {
+    var desc = String(r.desc || '').trim();
+    return '<a class="fl-card" href="' + esc(friendUrl(r.url)) + '" target="_blank" rel="noopener nofollow">' +
+      '<span class="fl-rank">' + (i < 9 ? '0' + (i + 1) : (i + 1)) + '</span>' +
+      '<span class="fl-body">' +
+        '<span class="fl-name">' + esc(r.name) + badges(r) + '</span>' +
+        (desc ? '<span class="fl-desc">' + esc(desc) + '</span>' : '') +
+      '</span>' +
+      '<span class="fl-go" aria-hidden="true">↗</span>' +
+      '</a>';
+  }
+  fetch('/api/friends/board').then(function (r) { return r.ok ? r.json() : []; }).then(function (rows) {
+    if (!Array.isArray(rows)) rows = [];
+    var hot = rows.filter(function (r) { return r.hot; });
+    var rest = rows.filter(function (r) { return !r.hot; });
+    var hotSec = document.getElementById('hotSec'), hotGrid = document.getElementById('hotGrid');
+    var allGrid = document.getElementById('allGrid');
+    if (hot.length) {
+      hotGrid.innerHTML = hot.map(card).join('');
+      hotSec.hidden = false;
+    } else {
+      hotSec.hidden = true;
+    }
+    if (!rows.length) {
+      allGrid.innerHTML = '<div class="empty-note">友链正在整理中，稍后再来看看。</div>';
+    } else {
+      allGrid.innerHTML = rest.length
+        ? rest.map(function (r, i) { return card(r, i + hot.length); }).join('')
+        : '<div class="empty-note">以上就是全部友链了。</div>';
+    }
+  }).catch(function () {
+    var allGrid = document.getElementById('allGrid');
+    if (allGrid) allGrid.innerHTML = '<div class="empty-note">友链暂时加载失败，刷新页面再试试。</div>';
+  });
+})();
+
+(function () {
+  // 2026-12-17：申请弹窗。独立页没有 SPA 的 friendModal，这里复用 /api/friends/apply。
+  var mask = document.getElementById('friendApplyModal');
+  var form = document.getElementById('friendApplyForm');
+  var msg = document.getElementById('friendApplyMsg');
+  var submit = document.getElementById('friendApplySubmit');
+  function open() { mask.style.display = 'flex'; document.body.style.overflow = 'hidden'; }
+  function close() { mask.style.display = 'none'; document.body.style.overflow = ''; }
+  function say(text, kind) { msg.textContent = text; msg.className = 'f-msg' + (kind ? ' ' + kind : ''); }
+  document.getElementById('applyOpen').addEventListener('click', open);
+  document.getElementById('applyClose').addEventListener('click', close);
+  mask.addEventListener('click', function (e) { if (e.target === mask) close(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && mask.style.display !== 'none') close(); });
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var body = {
+      url: form.url.value.trim(),
+      intro: form.intro.value.trim(),
+      contact: form.contact.value.trim()
+    };
+    say('提交中…', '');
+    submit.disabled = true;
+    fetch('/api/friends/apply', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    }).then(function (r) {
+      return r.json().then(function (j) { return { ok: r.ok, j: j }; });
+    }).then(function (res) {
+      var j = res.j || {};
+      if (res.ok) {
+        say(j.message || '已提交，等站长审核。', 'ok');
+        form.reset();
+      } else {
+        say(j.error || '提交失败，稍后再试。', 'err');
+      }
+    }).catch(function () {
+      say('网络出错，稍后再试。', 'err');
+    }).finally(function () { submit.disabled = false; });
+  });
+})();
+</script>
+</body>
+</html>

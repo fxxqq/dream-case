@@ -8361,8 +8361,8 @@ app.get('/og/:file', async (req, res) => {
 // 所以在 static 之前先 301 到规范地址：/medals.html → /medals，/creators.html → /creators，
 // /journals.html → /journals（2026-12-02 期刊往期页同款，别让 static 吐无站头的裸页）。
 // /advertisers.html → /advertisers（2026-12-03 投放名录页同款）。
-app.get(['/medals.html', '/creators.html', '/journals.html', '/global.html', '/advertisers.html'], (req, res) => {
-  const canon = { '/creators.html': '/creators', '/journals.html': '/journals', '/global.html': '/global', '/advertisers.html': '/advertisers' };
+app.get(['/medals.html', '/creators.html', '/journals.html', '/global.html', '/advertisers.html', '/friends.html'], (req, res) => {
+  const canon = { '/creators.html': '/creators', '/journals.html': '/journals', '/global.html': '/global', '/advertisers.html': '/advertisers', '/friends.html': '/friends' };
   res.redirect(301, canon[req.path] || '/medals');
 });
 
@@ -36134,6 +36134,30 @@ app.get('/api/friends', (req, res) => {
   })));
 });
 
+// 友链榜单（公开，2026-12-17）：/friends 独立页用，按「来访人数」排名但绝不吐人数。
+// 人数口径复用 friendRefStats 的 uv30（来源域名跨天去重访客）——这是友链真把人带进站的下限：
+// 微信/App 内打开、复制粘贴、对方加 noreferrer 都统计不到，摆出来既偏低又不公平，还会诱导友链刷量。
+// 排序档位：置顶 3 > 有真实来量 2（按人数降序）> 新链保护期 1（收录 14 天内）> 其余 0（按收录时间）。
+// 只吐 hot 布尔给前端挂「热门」徽章；uv / by 次数一律不外露。数组顺序即排名，前端照序渲染。
+const FRIEND_BOARD_FRESH_MS = 14 * 24 * 60 * 60 * 1000;
+app.get('/api/friends/board', (req, res) => {
+  const { uv30 } = friendRefStats();
+  const now = Date.now();
+  const rows = friends.map(f => {
+    const k = friendRefKey(f.url);
+    const uv = k ? (uv30[k] || 0) : 0;
+    const t = Date.parse((f && (f.addedAt || f.appliedAt)) || '') || 0;
+    const fresh = !!t && (now - t < FRIEND_BOARD_FRESH_MS);
+    const tier = f.pinned ? 3 : (uv > 0 ? 2 : (fresh ? 1 : 0));
+    return { f, uv, t, fresh, tier };
+  });
+  rows.sort((a, b) => b.tier - a.tier || b.uv - a.uv || b.t - a.t || String(a.f.name).localeCompare(String(b.f.name)));
+  res.json(rows.map(({ f, uv, fresh }) => ({
+    name: f.name, desc: f.desc, url: f.url,
+    hot: uv > 0, pinned: !!f.pinned, fresh: !!fresh
+  })));
+});
+
 // 造梦者书架（公开）：按创作者聚合访客数，纯访客降序。
 // 口径与作者主页「访客」一致（各上线作品去重 UV 相加，人次口径）；
 // 只剔匿名无主作品，站长与普通用户同口径；保留无站点账号的作者（小程序内建号）。公开数据只吐展示字段。
@@ -39690,6 +39714,58 @@ function applyHomeBoot(html, boot) {
   return html;
 }
 
+// ---------- 页脚友链服务端直出（2026-12-17）----------
+// 原来 #footerFriends 是个空壳，靠前端 loadFooterFriends 拉 /api/friends 再 innerHTML，
+// 原始 HTML 里没有任何友链链接；对方站的互检爬虫（不跑 JS）抓不到，masuit.net 申请友链时
+// 就回「未检测到本站链接」。这里在 shell() 输出时把同一份列表直接画进容器：爬虫和搜索引擎
+// 能看到真实 <a>，JS 加载后 loadFooterFriends 仍照旧覆盖 innerHTML，交互不变。
+// 出站 utm 规则与前端 friendUtmUrl 保持一致，免得水合前后 href 变样。
+function footerFriendUtmUrl(url) {
+  const raw = String(url || '').trim();
+  if (!/^https?:\/\//i.test(raw)) return raw;
+  try {
+    const u = new URL(raw);
+    if (/\.(exe|msi|dmg|pkg|apk|ipa|zip|rar|7z|tar|gz|deb|rpm|appimage|iso)$/i.test(u.pathname)) return raw;
+    if (/(?:[?&])(?:x-amz-|token=|sig=|signature=|awsaccesskeyid=)/i.test(u.search)) return raw;
+    const h = u.hostname.toLowerCase();
+    if (h === 'apps.apple.com' || h === 'itunes.apple.com') return raw;
+    if (u.searchParams.has('utm_source')) return raw;
+    u.searchParams.set('utm_source', 'zm94.com');
+    return u.toString();
+  } catch { return raw; }
+}
+function footerFriendsHtml() {
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const applyBtn = '<button type="button" class="footer-link ff-apply" data-friend-apply="1">＋ 申请友链</button>';
+  const item = f => {
+    const desc = String(f.desc || '').trim();
+    return '<a class="ff-item" href="' + esc(footerFriendUtmUrl(f.url)) + '" target="_blank" rel="noopener nofollow">' +
+      '<span class="ff-name">' + esc(f.name) + '</span>' +
+      (desc ? '<span class="ff-desc">' + esc(desc) + '</span>' : '') +
+      '</a>';
+  };
+  if (!friends.length) {
+    return '<span class="ff-label">友情链接</span><div class="ff-body"><div class="ff-list"><span class="ff-empty">虚位以待</span>' + applyBtn + '</div></div>';
+  }
+  const { by30 } = friendRefStats();
+  const main = friends.filter(f => !friendGoesToMore(f, by30));
+  const extra = friends.filter(f => friendGoesToMore(f, by30));
+  const moreBtn = extra.length
+    ? '<button type="button" class="ff-more" data-friend-more="1" aria-expanded="false" title="收录满 10 天且近 30 天没有来量的友链">更多 ' + extra.length + '</button>'
+    : '';
+  const extraBox = extra.length
+    ? '<div class="ff-extra" hidden><div class="ff-list">' + extra.map(item).join('') + '</div></div>'
+    : '';
+  return '<span class="ff-label">友情链接</span>' +
+    '<div class="ff-body"><div class="ff-list">' + main.map(item).join('') + moreBtn + applyBtn + '</div>' + extraBox + '</div>';
+}
+function injectFooterFriends(html) {
+  if (!html || html.indexOf('id="footerFriends"') < 0) return html;
+  if (html.indexOf('data-ssr-friends="1"') >= 0) return html;   // 幂等：已直出过不重复塞
+  return html.replace(/<div class="footer-friends" id="footerFriends"[^>]*><\/div>/,
+    () => '<div class="footer-friends" id="footerFriends" data-ssr-friends="1">' + footerFriendsHtml() + '</div>');
+}
+
 function shell(seoHead, bodyBlock, homeBlock = '', boot = null) {
   const html = template();
   // SEO_HOME 在 #homeView 内部：SPA 切到别的视图时随 homeView 一起隐藏，不会闪现在首屏顶部
@@ -39721,6 +39797,7 @@ function shell(seoHead, bodyBlock, homeBlock = '', boot = null) {
   // 全站置顶横幅（2026-12-07）：放在 shell 的返回处而非模板缓存里——改数据不用等缓存过期。
   // 位置在站头之上、body 最顶端，独立于导航；登录/游客都可见，关闭状态走访客本机 localStorage。
   out = injectTopBanner(out);
+  out = injectFooterFriends(out);
   out = injectTypeMetaBoot(out);
   return out;
 }
@@ -44700,7 +44777,7 @@ app.get('/howto', (req, res) => {
 // 口径：只覆盖内容型独立页 + 工具页底部；后台 / 网络错误页 / 申诉表单 / 纯画板不放（无内容或政策禁区）。
 // global.html 自带一套 AdSense，不在此列（避免重复注入）；deals.html 是推广合作页，不加。
 const ADS_CLIENT = 'ca-pub-5526491839331555';
-const ADS_STANDALONE = new Set(['medals.html', 'journals.html', 'advertisers.html', 'privacy.html', 'mascots.html', 'musicbox.html', 'survey.html']);
+const ADS_STANDALONE = new Set(['medals.html', 'journals.html', 'advertisers.html', 'privacy.html', 'mascots.html', 'musicbox.html', 'survey.html', 'friends.html']);
 // 独立页不引 style.css，广告位样式与加载器由下面注入；各页 body 里放 <!--ADSENSE--> 占位，
 // sendStandalone 统一换成同一组横幅单元（729×90 桌面 / 320×100 窄屏，和首页同一批 slot）。
 function adsUnitHtml() {
@@ -44769,6 +44846,11 @@ app.get('/privacy', (req, res) => sendStandalone(res, 'privacy.html'));
 // 数据复用 /api/journals（最多 12 期往期）与 /api/journal（单期前 20 名），
 // 不另开接口、不进 SPA 路由；站头仍走 site-shell.html 唯一源。
 app.get('/journals', (req, res) => sendStandalone(res, 'journals.html'));
+
+// 友情链接榜（2026-12-17）：友链越收越多，页脚网格放不下，单开 /friends 独立页按来访人数排名展示。
+// 数据走公开的 /api/friends/board（服务端按人数排好、只吐 hot 布尔不吐人数），申请弹窗复用 /api/friends/apply。
+// 站头走 site-shell.html 唯一源；独立页不进 SPA 路由 / sitemap，页面自带 noindex。
+app.get('/friends', (req, res) => sendStandalone(res, 'friends.html'));
 
 // 功能体验问卷（2026-12-11）：独立页 + 匿名提交，不挂登录闸。
 // 回答按行追加，避免问卷量上来后重写整份 JSON；IP 只进内存限流桶，不落回答文件。
@@ -45370,14 +45452,14 @@ const TYPE_INTROS = {
   'Web': '这一页收的都是打开浏览器就能用的作品：不用下载、不用注册（大部分），网址点开就是全部功能。桌面和手机都能访问，适合先白嫖再决定要不要收藏。缺点是依赖网络，离线场景还是得找客户端版。',
   'iOS': '这一页收的是有苹果端的作品，多数同时提供网页版作为轻量替代。App Store 上架的会标注跳转方式，TestFlight 内测的记得看作者说明。iPhone 用户可以配合「小程序」筛选，很多作品两种入口都有。',
   'Android': '这一页收的是支持安卓端的作品：有的是 APK 直装，有的上架了应用商店，也有的用小程序替代了原生 App。安装前留意卡片说明里的来源渠道，尽量从作者指定的渠道下载。手机用户也可以先逛「小程序」页，即点即用不用安装。',
-  'macOS': '这一页收的是 Mac 上好用的作品：菜单栏工具、原生应用、brew 可装的命令行小玩意。Mac 软件普遍收费比例高一些，卡片上有「开源」标注的可以先自己编译白嫖。配合「浏览器插件」和「cli 命令行工具」两个页面能凑齐一套工作流。',
+  'macOS': '这一页收的是 Mac 上好用的作品：菜单栏工具、原生应用、brew 可装的命令行小玩意。Mac 软件普遍收费比例高一些，卡片上有「开源」标注的可以先自己编译白嫖。配合「浏览器插件」和「cli 命令行」两个页面能凑齐一套工作流。',
   'Windows': '这一页收的是 Windows 桌面端的作品：效率小工具、桌面客户端、绿色免安装版。下载时留意位数和运行库要求，标注「开源」的可以自己构建。没有合适桌面版的，不妨先看看同作品的 Web 版能不能顶上。',
-  'Linux': '这一页收的是 Linux 用户能用上的作品：自托管服务、命令行工具、开源桌面应用。多数开源且提供部署文档，适合有服务器或者爱折腾终端的用户。配合「API」和「cli 命令行工具」页面食用更佳。',
+  'Linux': '这一页收的是 Linux 用户能用上的作品：自托管服务、命令行工具、开源桌面应用。多数开源且提供部署文档，适合有服务器或者爱折腾终端的用户。配合「API」和「cli 命令行」页面食用更佳。',
   '小程序': '这一页收的都是微信小程序，扫码或者点卡片里的码就能直接用，不用下载安装。适合把高频小工具放进微信里随用随开：查个东西、记一笔、跟朋友开一局。注意小程序的体验入口在本站卡片右侧的「小程序码」，长按识别即可。',
   '浏览器插件': '这一页收的是 Chrome / Edge 扩展：划词翻译、截图贴边、标签页管理、购物比价……装完就长在浏览器里，是提升 browsing 体验最直接的品类。安装时从卡片说明给的官方渠道进，留意权限申请是否克制。配合「Web」页一起逛，基本能武装好你的浏览器。',
   '机器人': '这一页收的是聊天机器人和自动化 bot：微信机器人、QQ bot、Telegram bot。这类作品需要按作者说明接入，使用门槛略高，但自动化收益也大。挑之前确认你用的聊天平台对得上，再看维护频率——bot 类作品弃坑率高，选最近还在更新的。',
   'API': '这一页收的是提供开放接口的作品和服务：天气查询、翻译、短链生成。适合开发者直接接进自己的项目里，卡片上标注了文档地址和是否需要密钥。调用前看清楚限流政策，开源的可以自己部署一份避开配额。',
-  'cli 命令行工具': '这一页收的是终端党的最爱：一行命令解决一个问题的 cli 工具。多数开源、支持 brew / npm / cargo 安装，卡片上有安装命令示例。适合把高频操作（格式转换、文件处理、git 辅助）固化成肌肉记忆，配合 shell alias 效率翻倍。'
+  'cli 命令行': '这一页收的是终端党的最爱：一行命令解决一个问题的 cli 工具。多数开源、支持 brew / npm / cargo 安装，卡片上有安装命令示例。适合把高频操作（格式转换、文件处理、git 辅助）固化成肌肉记忆，配合 shell alias 效率翻倍。'
 };
 function composeListIntro(kind, name, pool) {
   const isCat = kind === 'c';

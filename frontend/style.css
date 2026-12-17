@@ -23455,6 +23455,18 @@ html #homeView .hero.hero-content-first > .hero-search-row { display: none !impo
 }
 .home-findtool .hft-btn:hover { background: var(--tk94); border-color: var(--primary); }
 .home-findtool .hft-btn .ico { width: 17px; height: 17px; color: var(--tk66); flex: none; }
+/* 2026-12-17 21:15 站长反馈：文案写「/ 搜作品」别人看不懂斜杠＝快捷键。
+   主文案改回「搜作品」，斜杠收进键帽 <kbd>（和快捷搜索弹层底部的 <kbd>Esc</kbd> 同一套键帽语言），
+   鼠标悬停另有 title 说明按 / 键，不靠猜。指针事件穿透，点哪里都算点按钮。 */
+.home-findtool .hft-kbd {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  min-width: 18px; height: 18px; padding: 0 4px; margin-left: 1px;
+  border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 5px;
+  background: var(--card); color: var(--muted);
+  font-family: var(--font-num); font-size: 11px; font-weight: 700; line-height: 1;
+  pointer-events: none;
+}
+.home-findtool .hft-btn:hover .hft-kbd { border-color: var(--primary); color: var(--primary); }
 /* 2026-12-17 15:45 站长反馈：第二颗「AI 找工具」用 --tk94 浅底+透明边，贴上浅色右栏几乎看不出是按钮。
    按本段原定口径（AI 走主色底区分）改成 --primary 实心主色底 + 白字，hover 走 primary-dark；图标保持原双色不变。 */
 .home-findtool .hft-btn.hft-ai {
@@ -23519,15 +23531,15 @@ html #homeView .hero.hero-content-first > .hero-search-row { display: none !impo
   overflow: hidden;
 }
 .spotlight-section[hidden] { display: none !important; }
-.spotlight-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+/* 2026-12-17 站长：尾部入口统一紧跟标题（与「造梦编年史」同位置），不再靠卡片右缘。 */
+.spotlight-head { display: flex; align-items: center; justify-content: flex-start; gap: 16px; }
 .spotlight-title { margin: 0; font-size: 15px; font-weight: 800; color: var(--text); line-height: 1.4; white-space: nowrap; }
 .spotlight-title::before { content: "✦"; margin-right: 5px; color: var(--tk48); font-size: 13px; }
 .spotlight-more { flex: none; font-size: 11.5px; font-weight: 600; color: var(--tk48); text-decoration: none; white-space: nowrap; }
 .spotlight-more:hover { color: var(--primary); text-decoration: underline; }
-/* 2026-12-17 站长：昨日之星的「往期」尾标与上方梦友推荐「点亮我的作品」右对齐并统一字号/字重/配色。
-   为什么：两处同在右栏卡片头，一个贴右一个贴标题看着不齐；只作用于 home-star，
-   别把酒馆/实时/我的合集等其他 hbh-head 尾标一起推走（12-16 那批刻意贴标题留白）。 */
-.home-star .hbh-head { justify-content: space-between; }
+/* 2026-12-17 站长：昨日之星的「往期」也紧跟标题，与上方梦友推荐及站点数据入口同口径。
+   为什么：统一后才不会一个贴标题、一个贴右缘；字号/字重/配色沿用梦友推荐。 */
+.home-star .hbh-head { justify-content: flex-start; gap: 16px; }
 .home-star .hbh-more { font-size: 11.5px; font-weight: 600; color: var(--tk48); }
 .home-star .hbh-more:hover { color: var(--primary); }
 .spotlight-sub { margin: 2px 0 8px; font-size: 11px; line-height: 1.4; color: var(--muted); }
@@ -23753,4 +23765,140 @@ html #homeView .hero.hero-content-first > .hero-search-row { display: none !impo
   font-size: 10px; line-height: 1; font-weight: 600;
   padding: 3px 6px; border-radius: 5px; letter-spacing: .02em;
   white-space: nowrap; vertical-align: 1px;
+}
+
+/* ========== 发现刊 /find（2026-12-17 重做）==========
+   站长反馈：旧 /discover 是筛选目录，旧 /find 是随机卡片墙——两版都「像数据库列表」：
+   视觉平淡、没编辑感、控件堆一屏。这一版把发现页做成「每天一期的橱窗小刊」：
+   刊头 → 今日橱窗（1 件大图）→ 今日主题（1 场景 4 件）→ 刚摆上来的（4 条）→ 场景索引。
+   类名 fz- 前缀；颜色全走 --tk* / --grad-end，四套主题自动跟随。 */
+.fz { position: relative; padding: 18px 0 30px; }
+
+/* —— 刊头：发现刊 · 第 N 期 | 日期 · 换一期 —— */
+.fz-mast { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 2px 2px 14px; border-bottom: 1px solid var(--border); }
+.fz-mast-l { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+.fz-logo { display: inline-flex; align-items: center; gap: 7px; font-size: 15px; font-weight: 800; letter-spacing: .04em; color: var(--text); }
+.fz-logo::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: linear-gradient(135deg, var(--tk58), var(--grad-end)); transform: rotate(45deg); flex: none; }
+.fz-issue { font-size: 12.5px; color: var(--muted); letter-spacing: .04em; white-space: nowrap; }
+.fz-issue b { font-family: var(--font-display); font-weight: 700; color: var(--tk58); font-variant-numeric: tabular-nums; letter-spacing: .06em; }
+.fz-mast-r { display: flex; align-items: center; gap: 14px; flex: none; }
+.fz-date { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.fz-next { display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--card); color: var(--text); font: inherit; font-size: 13px; font-weight: 600; line-height: 1; cursor: pointer; white-space: nowrap; transition: color .15s, border-color .15s, background .15s; }
+.fz-next:hover { color: var(--tk58); border-color: var(--tk70); background: var(--tk96); }
+
+/* —— 今日橱窗：左大封面 / 右一句话大标题 + 看点 + 去看看 —— */
+.fz-spot { display: grid; grid-template-columns: minmax(0, 1.16fr) minmax(0, 1fr); margin-top: 22px; background: var(--card); border: 1px solid var(--border); border-radius: 22px; overflow: hidden; cursor: pointer; box-shadow: 0 26px 60px -34px rgba(var(--tk58-rgb), .45), 0 2px 8px rgba(39, 39, 55, .04); transition: box-shadow .25s, border-color .25s; }
+.fz-spot:hover { border-color: var(--tk70); box-shadow: 0 30px 70px -34px rgba(var(--tk58-rgb), .55), 0 2px 8px rgba(39, 39, 55, .05); }
+.fz-spot > * { min-width: 0; }
+.fz-spot-cover { position: relative; display: block; background: #eceef5; overflow: hidden; min-height: 340px; }
+.fz-spot-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center top; display: block; transition: transform .6s ease; }
+.fz-spot:hover .fz-spot-cover img { transform: scale(1.03); }
+.fz-spot-body { padding: 30px 34px 26px; display: flex; flex-direction: column; }
+.fz-kicker { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 800; letter-spacing: .12em; color: var(--tk58); }
+.fz-kicker-dot { width: 6px; height: 6px; border-radius: 50%; background: linear-gradient(135deg, var(--tk58), var(--grad-end)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tk58) 16%, transparent); flex: none; }
+.fz-kind { margin-left: 2px; padding: 3px 8px; border-radius: 999px; background: var(--tk96); color: var(--muted); font-size: 11.5px; font-weight: 600; letter-spacing: 0; line-height: 1.2; }
+.fz-spot-title { margin: 16px 0 0; font-size: clamp(22px, 2.1vw, 28px); line-height: 1.45; font-weight: 800; letter-spacing: -.01em; color: var(--text); }
+.fz-spot-why { margin: 14px 0 0; font-size: 14.5px; line-height: 1.8; color: var(--muted); }
+.fz-spot-why b { margin-right: 8px; padding: 2px 8px; border-radius: 6px; background: color-mix(in srgb, var(--tk58) 9%, transparent); color: var(--tk58); font-size: 12px; font-weight: 700; vertical-align: 1px; white-space: nowrap; }
+.fz-spot-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin-top: auto; padding-top: 22px; font-size: 13px; }
+.fz-spot-name { font-size: 14px; font-weight: 700; color: var(--text); }
+.fz-spot-by { color: var(--muted); }
+.fz-spot-by::before { content: "·"; margin-right: 10px; color: var(--ink-300); }
+.fz-spot-acts { display: flex; align-items: center; gap: 10px; margin-top: 16px; }
+.fz-cta { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 12px 22px; border-radius: 999px; background: linear-gradient(135deg, var(--tk58), var(--tk70)); color: #fff; font-size: 14.5px; font-weight: 700; line-height: 1; text-decoration: none; white-space: nowrap; box-shadow: 0 10px 24px -10px rgba(var(--tk58-rgb), .6); transition: transform .18s, box-shadow .18s; }
+.fz-cta:hover { transform: translateY(-1px); box-shadow: 0 14px 28px -10px rgba(var(--tk58-rgb), .66); }
+.fz-lucky { display: inline-flex; align-items: center; gap: 6px; padding: 11px 18px; border-radius: 999px; border: 1px solid var(--border); background: var(--card); color: var(--text); font: inherit; font-size: 14px; font-weight: 600; line-height: 1; white-space: nowrap; cursor: pointer; transition: color .15s, border-color .15s; }
+.fz-lucky:hover { color: var(--tk58); border-color: var(--tk70); }
+
+/* —— 区块头：小眉题 + 大标题 + 一句说明 —— */
+.fz-sec { margin-top: 44px; }
+.fz-sec-head { display: flex; flex-direction: column; gap: 8px; padding: 0 2px; margin-bottom: 16px; }
+.fz-sec-head-row { flex-direction: row; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.fz-sec-head-row > div { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.fz-sec-kicker { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 800; letter-spacing: .12em; color: var(--tk58); }
+.fz-sec-kicker::before { content: ""; width: 16px; height: 2px; border-radius: 2px; background: var(--tk58); }
+.fz-theme-title, .fz-sec-title { margin: 0; font-size: clamp(22px, 2.2vw, 28px); line-height: 1.3; font-weight: 800; letter-spacing: -.01em; color: var(--text); }
+.fz-theme-title small { margin-left: 10px; font-size: 13px; font-weight: 600; color: var(--muted); letter-spacing: 0; }
+.fz-theme-desc { margin: 0; font-size: 14.5px; line-height: 1.7; color: var(--muted); }
+.fz-more-link { flex: none; font-size: 13px; font-weight: 600; color: var(--tk58); text-decoration: none; padding-bottom: 4px; white-space: nowrap; }
+.fz-more-link:hover { text-decoration: underline; }
+
+/* —— 今日主题：4 张大图卡 —— */
+.fz-theme-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.fz-tcard { display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; color: inherit; text-decoration: none; transition: transform .2s, box-shadow .2s, border-color .2s; }
+.fz-tcard:hover { transform: translateY(-3px); border-color: var(--tk70); box-shadow: 0 20px 38px -20px rgba(var(--tk58-rgb), .5); }
+.fz-tcard-img { display: block; aspect-ratio: 16 / 10; overflow: hidden; background: #eceef5; }
+.fz-tcard-img img { width: 100%; height: 100%; object-fit: cover; object-position: center top; display: block; transition: transform .4s ease; }
+.fz-tcard:hover .fz-tcard-img img { transform: scale(1.04); }
+.fz-tcard-body { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px 13px; min-width: 0; }
+.fz-tcard-title { font-size: 15.5px; font-weight: 700; line-height: 1.4; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fz-tcard-desc { font-size: 12.5px; line-height: 1.55; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 3.1em; }
+.fz-tcard-meta { margin-top: 4px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* —— 刚摆上来的：编号列表行 —— */
+.fz-fresh-list { display: flex; flex-direction: column; }
+.fz-frow { display: grid; grid-template-columns: 30px 92px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 12px 4px; border-bottom: 1px dashed var(--border); color: inherit; text-decoration: none; transition: background .15s; }
+.fz-frow:first-child { border-top: 1px dashed var(--border); }
+.fz-frow:hover { background: color-mix(in srgb, var(--tk58) 4%, transparent); }
+.fz-fnum { font-family: var(--font-display); font-size: 15px; font-weight: 700; color: var(--tk70); font-variant-numeric: tabular-nums; }
+.fz-fthumb { display: block; width: 92px; height: 58px; border-radius: 9px; overflow: hidden; background: #eceef5; border: 1px solid var(--border); }
+.fz-fthumb img { width: 100%; height: 100%; object-fit: cover; object-position: center top; display: block; }
+.fz-fmain { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.fz-ftitle { font-size: 15px; font-weight: 700; color: var(--text); line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fz-fdesc { font-size: 13px; color: var(--muted); line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fz-fmeta { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+
+/* —— 场景索引：安静的文字链接，点了换上面的主题 —— */
+.fz-scenes { display: block; flex: none; margin-top: 44px; padding-top: 18px; border-top: 1px solid var(--border); }
+.fz-scenes-top { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 10px; }
+.fz-scenes-h { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; font-size: 13.5px; font-weight: 700; color: var(--text); }
+.fz-scenes-h span { font-size: 12px; font-weight: 400; color: var(--muted); }
+.fz-dir-link { font-size: 13px; font-weight: 600; color: var(--tk58); text-decoration: none; white-space: nowrap; }
+.fz-dir-link:hover { text-decoration: underline; }
+.fz-scene-links { display: flex; flex-wrap: wrap; gap: 2px 20px; }
+.fz-slink { display: inline-flex; align-items: baseline; gap: 5px; padding: 4px 0; border: 0; background: none; font: inherit; font-size: 13.5px; color: var(--muted); cursor: pointer; }
+.fz-slink:hover, .fz-slink.on { color: var(--tk58); font-weight: 600; }
+.fz-slink i { font-style: normal; font-size: 11px; color: var(--ink-300); font-variant-numeric: tabular-nums; }
+
+.fz-empty, .fz-loading { padding: 70px 16px; text-align: center; font-size: 14px; color: var(--muted); }
+
+@media (max-width: 1080px) {
+  .fz-theme-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+}
+@media (max-width: 900px) {
+  .fz-spot-body { padding: 22px 24px 20px; }
+  .fz-spot-title { font-size: 21px; }
+}
+@media (max-width: 760px) {
+  .fz { padding: 8px 0 18px; }
+  .fz-mast { padding: 2px 0 10px; gap: 10px; }
+  .fz-date { display: none; }
+  .fz-next { padding: 5px 10px; font-size: 12.5px; }
+  .fz-spot { grid-template-columns: minmax(0, 1fr); margin-top: 14px; border-radius: 16px; }
+  .fz-spot-cover { min-height: 0; aspect-ratio: 16 / 10; }
+  .fz-spot-body { padding: 16px 16px 18px; }
+  .fz-spot-title { margin-top: 10px; font-size: 19px; line-height: 1.45; }
+  .fz-spot-why { margin-top: 10px; font-size: 13.5px; line-height: 1.7; }
+  .fz-spot-meta { padding-top: 14px; }
+  .fz-spot-acts { margin-top: 14px; }
+  .fz-cta { flex: 1; padding: 11px 14px; font-size: 14px; }
+  .fz-lucky { padding: 10px 14px; font-size: 13.5px; }
+  .fz-sec { margin-top: 30px; }
+  .fz-sec-head { margin-bottom: 12px; gap: 6px; }
+  .fz-theme-title, .fz-sec-title { font-size: 21px; }
+  .fz-theme-desc { font-size: 13px; }
+  .fz-theme-grid { gap: 10px; }
+  .fz-tcard { border-radius: 13px; }
+  .fz-tcard-body { padding: 9px 10px 11px; gap: 3px; }
+  .fz-tcard-title { font-size: 14px; }
+  .fz-tcard-desc { font-size: 12px; min-height: 2.9em; }
+  .fz-tcard-meta { font-size: 11.5px; }
+  .fz-frow { grid-template-columns: 24px 70px minmax(0, 1fr); gap: 10px; padding: 10px 0; }
+  .fz-fmeta { display: none; }
+  .fz-fthumb { width: 70px; height: 46px; border-radius: 8px; }
+  .fz-ftitle { font-size: 14px; }
+  .fz-fdesc { font-size: 12px; }
+  .fz-scenes { margin-top: 30px; padding-top: 14px; }
+  .fz-scene-links { gap: 2px 16px; }
+  .fz-slink { font-size: 13px; }
 }
