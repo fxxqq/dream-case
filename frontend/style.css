@@ -110,6 +110,9 @@
   /* 站头九改（2026-11-26）把 logo 方块/导航激活态写死成了 #6b3ce4，换主题站头不跟。
      2026-11-27 收进变量：默认值仍是九改那颗深紫（站长认可的观感不动），三套主题块各覆盖一份。 */
   --brand-strong: #6b3ce4;
+  /* 站头底部细线（2026-12-17）：保持原来 1px 实线的样子，只把颜色调浅；
+     每个主题各给一个浅色变量，换主题时整组跟随。默认沿用紫色浅档。 */
+  --header-line: #c9c2ee;
   /* 全站主容器宽度：首页、榜单、酒馆、任务页、头尾共用这一个值。
      2026-11-16 统一：原来首页按列数放宽到 1330 / 1660，其它页还是 1200，
      切页面时整个头部和内容区横向跳动，看着像两个站。现在一律 1260——
@@ -839,8 +842,12 @@ html.dm-quiet .rv { opacity: 1 !important; translate: none !important; transitio
    4 列 285px / 5 列 228px / 6 列 187px，都在可读范围内。 */
 .card {
   background: var(--card); border: 1px solid var(--border); border-radius: 14px;
-  overflow: hidden; cursor: pointer; transition: transform .15s, box-shadow .15s;
+  overflow: hidden; cursor: pointer; transition: transform .2s, box-shadow .2s, border-color .2s;
   position: relative;
+  /* 2026-12-16 站长要首页升级稿的卡片质感落地全站：静止态加一层柔和主色调阴影，
+     卡片像摆在有光的台面上，不再贴平在页面里。阴影走 --tk58-rgb/-tk62-rgb，
+     换 ink/amber/jade/dark/节日主题时自动跟随，禁止写死品牌紫（见换主题规则）。 */
+  box-shadow: 0 1px 2px rgba(39, 39, 55, .04), 0 6px 20px -12px rgba(var(--tk58-rgb), .20);
   /* 纵向 flex：封面自然高度 + 正文区撑满，底部元信息可顶到底边 */
   display: flex; flex-direction: column;
 }
@@ -852,7 +859,15 @@ html.dm-quiet .rv { opacity: 1 !important; translate: none !important; transitio
 }
 /* 行内点赞钮也要压过铺满整行的 .card-link(2)，否则点了只会弹作品详情、不会真点赞（2026-11-26） */
 .card .fav-star, .work-row .row-fav, .work-row .row-like, .work-row .row-block, .card .card-share { z-index: 3; }
-.card:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(60, 60, 120, .10); }
+/* 2026-12-16 卡片质感：hover 用带主色调的两层柔光 + 边框染主色给出反馈，
+   点赞/分享/勋章等功能节点一律不碰。骨架屏 .card-sk 与预览 .card-live-preview 的 :hover 覆盖照旧生效。
+   2026-12-16 小优化：去掉原来的 transform:translateY(-4px) 抬起——鼠标停在卡片底边时，
+   卡片上移会从光标下溜走→hover 断开→落回→又命中 hover，如此往复整卡一直抖。
+   两层柔光+边框已足够表达「浮起」，不再做位移动画，从根上消除抖动。 */
+.card:hover {
+  box-shadow: 0 2px 8px rgba(39, 39, 55, .06), 0 18px 40px -18px rgba(var(--tk62-rgb), .42);
+  border-color: var(--tk88);
+}
 /* 封面统一比例 4:3：不论横图还是竖版截图都裁成同一块画面，列表节奏整齐；
    裁切从顶部开始（网页截图最上面是标题区，手机截图是界面头部），比居中裁更有信息量 */
 .card-img {
@@ -1053,7 +1068,9 @@ html.dm-quiet .rv { opacity: 1 !important; translate: none !important; transitio
    数字等宽，卡片之间不会因为位数变化而左右跳。
    12-11：加了浅底胶囊——趋势和人气象数不是一回事（一个是「本周比上周」，一个是累计），
    同一种排版并列就分不清；胶囊让它一眼是「另一类信息」，口径（涨/跌/持平）原样保留不粉饰。 */
-.stat-line .trend-seg { padding: 1px 7px 1px 6px; border-radius: 999px; font-weight: 600; font-size: 12px; font-variant-numeric: tabular-nums; }
+/* 2026-12-17 站长：趋势胶囊 hover 要弹自定义气泡（见 cot-tip），必须压过铺满整卡的 .card-link(z-index:2)
+   才收得到 pointerenter；不抬高则 hover 永远落在透明整卡链接上，气泡出不来。点击仍冒泡到卡片开详情。 */
+.stat-line .trend-seg { position: relative; z-index: 3; cursor: help; padding: 1px 7px 1px 6px; border-radius: 999px; font-weight: 600; font-size: 12px; font-variant-numeric: tabular-nums; }
 .stat-line .trend-seg .s-ico { margin-right: 3px; }
 .stat-line .trend-seg.is-up { color: #d9480f; background: #fff1e6; }
 .stat-line .trend-seg.is-down, .stat-line .trend-seg.is-flat { color: #8d93a3; background: var(--tk96); }
@@ -1653,9 +1670,15 @@ body.on-work #detailModal .detail-rail #detailCmtNum {
 #uploadModal .upload-body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 22px; align-items: start; }
 #uploadModal .upload-main { min-width: 0; }
 /* 预览卡：复用首页 cardHtml，这里只做「不可交互」和贴边处理。
-   2026-11-30：滚动粘性改由 .pub-right-sticky 统一管（连推广卡一起粘），这里不再自带 sticky。 */
+   2026-11-30：滚动粘性改由 .pub-right-sticky 统一管（连推广卡一起粘），这里不再自带 sticky。
+   2026-12-16 站长反复反馈「编辑弹窗里预览封面被放大、裁半截、一大条白」的根因：
+   11-30 预览卡被塞进 .pub-right-sticky（纵向 flex，宽只有 300px）之后，这里的 align-self:start
+   在纵向 flex 里表示「横向不拉伸」，details 宽度不再跟右栏走，而是落到 max-content（被说明文字
+   撑到约 700px），冲出右栏后被弹窗的 overflow 裁掉；里面的 .card{width:100%} 也跟着变成 700px 宽，
+   封面按 4:3 放大到 2 倍多，看上去就只剩中间一截和大片白。
+   改成 stretch + width:100%：宽度只听右栏的，内容再长也不许撑开。 */
 .card-live-preview {
-  align-self: start;
+  align-self: stretch; width: 100%; max-width: 100%; box-sizing: border-box;
   border: 1px solid var(--border); border-radius: 12px;
   background: var(--tk98); padding: 12px; min-width: 0;
 }
@@ -1677,7 +1700,8 @@ body.on-work #detailModal .detail-rail #detailCmtNum {
   #uploadModal .pub-right-col { align-self: start; }
   #uploadModal .pub-right-sticky { position: static; }
   .card-live-preview { position: static; order: -1; }
-  .card-live-preview .card { max-width: 340px; }
+  /* 2026-12-16：预览卡改成撑满整列后，单栏时卡片限宽 340 并居中，别贴左留一大片空 */
+  .card-live-preview .card { max-width: 340px; margin: 0 auto; }
 }
 
 /* ---------- 发布产品独立页 /publish（2026-11-30） ----------
@@ -4298,6 +4322,17 @@ body.on-work #detailModal .modal.detail.is-mobile .gal-arrow { top: var(--gal-ar
 }
 .fb-title { flex: 1; font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 7px; }
 .fb-star { color: var(--tk68); }
+/* 2026-12-16：支持方标识放在标题旁，不抢搜索焦点；文字不换行，窄屏只缩小字号。 */
+.fb-ai-credit {
+  display: inline-flex; align-items: center; gap: 5px; flex: none;
+  padding: 5px 9px; border: 1px solid var(--border); border-radius: 999px;
+  background: var(--tk96); color: var(--tk52); font-size: 11.5px; line-height: 1.2;
+  text-decoration: none; white-space: nowrap;
+  transition: color .15s, border-color .15s, background-color .15s;
+}
+.fb-ai-credit svg { flex: none; color: var(--tk68); }
+.fb-ai-credit:hover { color: var(--tk42); border-color: var(--tk82); background: var(--tk98); }
+.fb-ai-credit:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .fb-x {
   border: 0; background: none; color: var(--muted); cursor: pointer;
   width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center;
@@ -4393,6 +4428,8 @@ body.on-work #detailModal .modal.detail.is-mobile .gal-arrow { top: var(--gal-ar
   @keyframes fbUp { from { transform: translateY(24px); opacity: .6; } to { transform: none; opacity: 1; } }
   .fb-log { padding: 14px 14px 6px; }
   .fb-msg { max-width: 92%; }
+  .fb-ai-credit { padding: 4px 7px; font-size: 10.5px; gap: 4px; }
+  .fb-ai-credit svg { width: 11px; height: 11px; }
 }
 
 /* 精选 */
@@ -13520,8 +13557,14 @@ button.me-fav-empty { width: 100%; cursor: pointer; }
 
 /* 招呼气泡：平时自己每隔 12s 冒一次，hover / 点击时立刻常驻 */
 .site-bot .bot-bubble {
+  /* 2026-12-16：功能提示变长后允许换行，并在窄屏限制宽度，避免气泡顶出视口。 */
+  /* 2026-12-16 22:2x 修竖排：容器只有 --bot-w(54px) 宽、气泡又右移了 48px，
+     absolute 的可用宽度被压到 6px，normal 换行就把中文一个字一行竖着排。
+     给一个正常 shrink-to-fit 宽度（max-content），再用 max-width 封顶让长文案换行。 */
+  width: max-content; max-width: min(300px, calc(100vw - 100px));
+  white-space: normal; text-align: center; line-height: 1.5;
   /* 右侧偏移跟着形象宽度走（-6px 让气泡尖角和形象有一点咬合，原来的 58/64 就是这个关系） */
-  position: absolute; right: calc(var(--bot-w) - 6px); top: -4px; white-space: nowrap;
+  position: absolute; right: calc(var(--bot-w) - 6px); top: -4px;
   padding: 7px 12px; border: 1px solid var(--border); border-radius: 12px 12px 12px 3px;
   background: #fff; color: var(--text); font-size: 12.5px; font-weight: 500;
   box-shadow: 0 6px 18px rgba(40, 40, 90, .12);
@@ -13973,6 +14016,425 @@ html.dm-quiet *::after {
 /* 排序说明 ⓘ 气泡：规则条目排版（index.html #countInfo） */
 .feat-info-pop .rt { display: block; font-weight: 600; margin-bottom: 3px; letter-spacing: .02em; }
 .feat-info-pop b { font-weight: 600; }
+
+/* ============ 修复 2026-12-16：补回 /ads 与 /enterprise 基础样式 ============
+   12-13「13 场景统一」发布误删了这两页 171 条顶层基础规则，只剩媒体查询覆盖，
+   导致文字挤成一团、示例图标撑满屏。从 0bdcee0 版本逐条补回缺失的 .adv-/.ent- 规则，
+   只补当前不存在（且不在 @media 内）的选择器，不覆盖任何现有样式。 */
+.adv-btn { padding: 11px 22px; font-size: 14.5px; border-radius: 11px; }
+.adv-cta-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-top: 22px; }
+.adv-demo {
+  margin: 14px 0 0; display: grid; gap: 8px; width: 100%;
+  padding: 10px; border-radius: 12px; background: var(--tk94);
+}
+.adv-demo-badge {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center;
+  padding: 6px 10px; border-radius: 8px; background: #fff; border: 1px solid var(--border);
+  text-align: center;
+}
+.adv-demo-badge b { font-size: 13px; font-weight: 600; color: var(--text); white-space: nowrap; }
+.adv-demo-badge i { font-size: 9px; font-style: normal; color: var(--muted); line-height: 1.2; }
+.adv-demo-line {
+  display: flex; align-items: center; gap: 8px;
+  padding: 9px 12px; border-radius: 10px;
+  background: var(--tk96); border: 1px solid var(--border);
+  font-size: 12.5px; color: var(--text);
+}
+.adv-demo-line b { font-weight: 600; }
+.adv-demo-x {
+  position: absolute; right: 14px; top: 50%; transform: translateY(-50%);
+  display: grid; place-items: center;
+  width: 19px; height: 19px; border-radius: 50%;
+  font-size: 9px; line-height: 1; color: #9aa1b8;
+  background: rgba(31, 35, 48, .06);
+}
+.adv-demo.is-badges { display: flex; align-items: stretch; gap: 8px; max-width: 430px; }
+.adv-demo.is-phone { max-width: 320px; }
+.adv-eyebrow {
+  display: inline-block; font-size: 11.5px; font-weight: 600; letter-spacing: .06em;
+  color: var(--primary-dark); background: rgba(var(--tk58-rgb), .08);
+  border-radius: 999px; padding: 5px 12px;
+}
+.adv-final {
+  margin: 26px 0 14px; padding: 34px 28px;
+  border-radius: 20px; text-align: center; color: #fff;
+  background: linear-gradient(120deg, var(--tk58) 0%, var(--tk64) 58%, var(--tk64) 100%);
+  box-shadow: 0 16px 36px rgba(var(--tk58-rgb), .22);
+}
+.adv-final .adv-cta-row { justify-content: center; margin-top: 0; }
+.adv-final h2 { font-size: 24px; margin-bottom: 8px; }
+.adv-final p { font-size: 14px; color: rgba(255, 255, 255, .86); margin-bottom: 18px; }
+.adv-foot-note {
+  font-size: 12.5px; color: var(--muted); line-height: 1.85;
+  padding: 12px 2px 0;
+}
+.adv-hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.06fr) minmax(0, .94fr);
+  gap: 38px;
+  align-items: center;
+  padding: 38px 32px 34px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background:
+    radial-gradient(58% 88% at 6% 0%, rgba(var(--tk58-rgb), .10), transparent 70%),
+    radial-gradient(48% 78% at 100% 8%, rgba(var(--tk64-rgb), .09), transparent 70%),
+    #fff;
+  overflow: hidden;
+}
+.adv-hero h1 {
+  font-size: 36px; line-height: 1.32; font-weight: 700; letter-spacing: -.01em;
+  margin: 15px 0 16px; color: var(--text);
+}
+.adv-hero h1 em {
+  font-style: normal;
+  background: linear-gradient(96deg, var(--tk58), var(--tk64));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.adv-page { padding-top: 4px; }
+.adv-photo {
+  position: absolute; inset: 0;
+  background:
+    linear-gradient(90deg, #fff 0%, rgba(255, 255, 255, .88) 55%, rgba(255, 255, 255, .22) 100%),
+    linear-gradient(120deg, #c9d3f2 0%, var(--tk86) 52%, #f0cfe2 100%);
+}
+.adv-pos {
+  display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 26px;
+  padding: 24px; border: 1px solid var(--border); border-radius: 18px; background: #fff;
+}
+.adv-pos-buy {
+  display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap;
+  margin-top: 16px; padding-top: 15px; border-top: 1px dashed var(--border);
+}
+.adv-pos-buy .adv-btn { margin-left: auto; }
+.adv-pos-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.adv-pos-head h3 { font-size: 18px; }
+.adv-pos-list { display: flex; flex-direction: column; gap: 16px; }
+.adv-pos-map { align-self: start; }
+.adv-pos-map-cap {
+  display: block; margin-top: 9px; font-size: 11.5px;
+  color: var(--muted); text-align: center;
+}
+.adv-pos-no {
+  font-size: 12px; font-weight: 700; color: var(--primary);
+  background: rgba(var(--tk58-rgb), .08); border-radius: 6px; padding: 2px 8px;
+  font-variant-numeric: tabular-nums;
+}
+.adv-pos-note { font-size: 12.5px; color: var(--muted); line-height: 1.8; margin-top: 10px; }
+.adv-pos-pitch {
+  font-size: 14px; color: #33384c; margin-top: 10px; line-height: 1.7; font-weight: 500;
+}
+.adv-pos-tag {
+  font-size: 11.5px; color: #a86e00; background: #fff8ea;
+  border-radius: 999px; padding: 2px 9px; white-space: nowrap;
+}
+.adv-pos.is-flip { grid-template-columns: minmax(0, 1fr) 290px; }
+.adv-pos.is-flip .adv-pos-map { order: 2; }
+.adv-price {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px;
+  font-size: 26px; font-weight: 700; color: var(--primary-dark); line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.adv-price em {
+  font-style: normal; font-size: 12px; font-weight: 600; color: #a86e00;
+  background: #fff8ea; border-radius: 999px; padding: 3px 9px;
+}
+.adv-price i {
+  flex-basis: 100%; font-style: normal; font-size: 12px;
+  color: var(--muted); font-weight: 400;
+}
+.adv-price small { font-size: 13px; font-weight: 500; color: var(--muted); }
+.adv-rules {
+  margin-top: 22px; padding: 22px 24px;
+  border: 1px solid var(--border); border-radius: 16px; background: #fff;
+}
+.adv-rules h2 { font-size: 17px; margin-bottom: 10px; }
+.adv-rules p { margin-top: 10px; font-size: 13px; color: var(--muted); }
+.adv-rules ul {
+  padding-left: 18px; display: grid; gap: 6px;
+  font-size: 13.5px; line-height: 1.8; color: var(--text);
+}
+.adv-sec-head { padding: 34px 0 16px; scroll-margin-top: 76px; }
+.adv-sec-head h2 { font-size: 22px; letter-spacing: -.01em; }
+.adv-sec-head p {
+  font-size: 13.5px; color: var(--muted); margin-top: 8px;
+  max-width: 780px; line-height: 1.8;
+}
+.adv-showcase { display: flex; gap: 12px; align-items: flex-start; justify-content: flex-end; }
+.adv-showcase-bar {
+  display: flex; align-items: center; gap: 4px;
+  padding-bottom: 7px; border-bottom: 1px solid var(--tk94);
+}
+.adv-showcase-bar i { width: 6px; height: 6px; border-radius: 50%; background: var(--tk90); }
+.adv-showcase-bar span { margin-left: 6px; font-size: 9px; color: #a8adc0; letter-spacing: .02em; }
+.adv-showcase-layer {
+  position: absolute; left: 16%; right: 16%; top: 26%; bottom: 32%;
+  display: flex; align-items: center; justify-content: center;
+  font-style: normal; font-size: 10px; font-weight: 600;
+  color: var(--primary-dark);
+  background: rgba(255, 255, 255, .92);
+  border: 1.2px dashed rgba(var(--tk58-rgb), .48);
+  border-radius: 7px;
+  box-shadow: 0 6px 14px rgba(31, 35, 48, .08);
+}
+.adv-showcase-pc {
+  flex: 1 1 auto; min-width: 0;
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 10px; border-radius: 14px; background: #fff;
+  border: 1px solid var(--border);
+  box-shadow: 0 16px 36px rgba(31, 35, 48, .08);
+}
+.adv-showcase-phone {
+  flex: 0 0 118px;
+  display: flex; flex-direction: column; gap: 7px;
+  padding: 8px; border-radius: 16px; background: #fff;
+  border: 1px solid var(--border);
+  box-shadow: 0 12px 28px rgba(31, 35, 48, .07);
+}
+.adv-showcase-phone .adv-slot-hi { height: 34px; font-size: 10px; }
+.adv-showcase-tag {
+  font-size: 9.5px; color: var(--muted); text-align: center;
+  border: 1px dashed var(--border); border-radius: 6px; padding: 4px 0;
+}
+.adv-showcase-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; position: relative; }
+.adv-showcase-tiles i { aspect-ratio: 4 / 3; border-radius: 5px; background: #f1f3fa; }
+.adv-sk {
+  position: relative;
+  display: flex; flex-direction: column; gap: 7px;
+  padding: 12px; border-radius: 12px; background: #fff;
+  border: 1px solid var(--border);
+  box-shadow: 0 8px 20px rgba(31, 35, 48, .05);
+}
+.adv-sk-badges { display: flex; gap: 6px; align-items: stretch; }
+.adv-sk-badges .adv-sk-hot { flex: 1.2; height: 22px; font-size: 9.5px; border-radius: 6px; }
+.adv-sk-badges i { flex: 1; height: 22px; border-radius: 6px; background: #eef0f7; }
+.adv-sk-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.adv-sk-cards i { display: block; aspect-ratio: 4 / 3; border-radius: 5px; background: #f1f3fa; }
+.adv-sk-detail-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+.adv-sk-detail-rail { flex: none; width: 74px; display: flex; flex-direction: column; gap: 6px; }
+.adv-sk-detail-rail .adv-sk-hot { height: 30px; font-size: 10px; }
+.adv-sk-detail-rail i { height: 22px; border-radius: 6px; background: #eef0f7; }
+.adv-sk-foot { height: 10px; border-radius: 3px; background: #eef0f7; margin-top: 2px; }
+.adv-sk-hot {
+  display: flex; align-items: center; justify-content: center;
+  height: 30px; border-radius: 7px;
+  font-size: 11.5px; font-weight: 600; color: var(--primary-dark);
+  background: rgba(var(--tk58-rgb), .10);
+  border: 1.5px dashed rgba(var(--tk58-rgb), .55);
+  animation: advPulse 3s ease-in-out infinite;
+}
+.adv-sk-line { height: 7px; border-radius: 3px; background: #eef0f7; }
+.adv-sk-line.w35 { width: 35%; }
+.adv-sk-line.w45 { width: 45%; }
+.adv-sk-line.w60 { width: 60%; }
+.adv-sk-line.w70 { width: 70%; }
+.adv-sk-nav { height: 8px; border-radius: 3px; background: var(--tk92); }
+.adv-sk.is-detail { flex-direction: row; align-items: stretch; }
+.adv-sk.is-phone {
+  max-width: 148px; margin: 0 auto;
+  border-radius: 16px; padding: 10px 8px;
+}
+.adv-slot-hi {
+  display: flex; align-items: center; justify-content: center;
+  height: 40px; border-radius: 8px;
+  background: linear-gradient(120deg, rgba(var(--tk58-rgb), .13), rgba(var(--tk64-rgb), .11));
+  border: 1.5px dashed rgba(var(--tk58-rgb), .5);
+  color: var(--primary-dark); font-size: 11px; font-weight: 600; letter-spacing: .02em;
+}
+.adv-slot-hi.is-foot { height: 26px; }
+.adv-spec {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px 20px; margin: 15px 0 0;
+}
+.adv-spec > div { display: flex; gap: 8px; font-size: 12.5px; line-height: 1.65; }
+.adv-spec dd { color: var(--text); }
+.adv-spec dt { flex: none; color: var(--muted); }
+.adv-stat { background: #fff; padding: 15px 14px; }
+.adv-stat b {
+  display: block; font-size: 23px; font-weight: 700; line-height: 1.25;
+  color: var(--primary-dark); font-variant-numeric: tabular-nums;
+}
+.adv-stat span { font-size: 11.5px; color: var(--muted); }
+.adv-stats {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px; margin-top: 16px;
+  background: var(--border); border: 1px solid var(--border);
+  border-radius: 14px; overflow: hidden;
+}
+.adv-steps {
+  list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px; padding: 0; margin: 0;
+}
+.adv-steps b {
+  flex: none; width: 26px; height: 26px; border-radius: 8px;
+  display: grid; place-items: center;
+  background: rgba(var(--tk58-rgb), .09); color: var(--primary-dark); font-size: 13px;
+}
+.adv-steps h3 { font-size: 14px; margin-bottom: 6px; }
+.adv-steps li {
+  display: flex; gap: 12px; padding: 18px;
+  border: 1px solid var(--border); border-radius: 14px; background: #fff;
+}
+.adv-steps p { font-size: 12.5px; line-height: 1.8; color: var(--muted); }
+.adv-sub { font-size: 14.5px; line-height: 1.9; color: #4a5065; max-width: 560px; }
+.adv-swap {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.adv-swap-card {
+  padding: 20px; border: 1px solid var(--tk88); border-radius: 16px;
+  background: linear-gradient(180deg, var(--tk98), #fff);
+}
+.adv-swap-card h3 { font-size: 15px; margin-bottom: 8px; color: var(--primary-dark); }
+.adv-swap-card p { font-size: 13px; line-height: 1.85; color: var(--muted); }
+.adv-swap-cta {
+  display: flex; align-items: center; gap: 6px 16px; flex-wrap: wrap;
+  margin-top: 14px;
+}
+.adv-swap-cta span { font-size: 12.5px; color: var(--muted); }
+.adv-table { width: 100%; min-width: 620px; border-collapse: collapse; font-size: 13.5px; }
+.adv-table td { padding: 14px; border-bottom: 1px solid var(--tk96); vertical-align: top; }
+.adv-table th {
+  text-align: left; padding: 12px 14px; font-size: 11.5px; font-weight: 600;
+  color: var(--muted); background: #fafbfe; border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.adv-table tr:last-child td { border-bottom: none; }
+.adv-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border); border-radius: 14px; background: #fff;
+}
+.adv-td-no { color: var(--muted); font-variant-numeric: tabular-nums; }
+.adv-td-price { font-weight: 700; color: var(--primary-dark); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.adv-td-rule.adv-td-sub { display: none; }
+.adv-td-sub { display: block; font-size: 12px; color: var(--muted); margin-top: 3px; font-weight: 400; }
+.adv-td-trial { font-weight: 600; color: #a86e00; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.adv-td-trial small { display: block; font-size: 10px; font-weight: 400; color: var(--muted); letter-spacing: .02em; }
+.adv-trust {
+  display: flex; flex-wrap: wrap; gap: 6px 15px;
+  margin-top: 18px; font-size: 12px; color: var(--muted);
+}
+.adv-trust span { display: inline-flex; align-items: center; gap: 6px; }
+.adv-trust span::before {
+  content: ''; width: 5px; height: 5px; border-radius: 50%; background: #b9c0d8;
+}
+.adv-why { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 18px; }
+.adv-why-card { padding: 20px; border: 1px solid var(--border); border-radius: 16px; background: #fff; }
+.adv-why-card h3 { font-size: 15px; margin-bottom: 8px; }
+.adv-why-card p { font-size: 13px; line-height: 1.85; color: var(--muted); }
+.adv-why-ico {
+  display: inline-grid; place-items: center; width: 34px; height: 34px;
+  border-radius: 10px; background: rgba(var(--tk58-rgb), .09);
+  color: var(--primary-dark); margin-bottom: 12px;
+}
+.adv-why-ico svg { width: 19px; height: 19px; }
+.ent-btn { padding: 11px 22px; font-size: 14.5px; border-radius: 11px; }
+.ent-btn-ghost { padding: 10px 18px; font-size: 14px; border-radius: 11px; }
+.ent-card { padding: 20px 22px; border: 1px solid var(--border); border-radius: 18px; background: #fff; }
+.ent-card h3 { font-size: 15px; font-weight: 700; margin-bottom: 8px; }
+.ent-card p { font-size: 13.5px; line-height: 1.85; color: #5a6076; }
+.ent-card p b { color: var(--text); }
+.ent-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 16px; }
+.ent-cards.is-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ent-chips { display: flex; flex-wrap: wrap; gap: 6px 0; margin-top: 18px; font-size: 12.5px; color: var(--muted); }
+.ent-chips span + span::before { content: '·'; margin: 0 9px; color: #c7cad6; }
+.ent-cta-hint { font-size: 12.5px; color: var(--muted); }
+.ent-cta-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-top: 20px; }
+.ent-disclaimer { margin: 22px 0 6px; font-size: 12px; line-height: 1.95; color: #8a90a8; max-width: 840px; }
+.ent-disclaimer a { color: var(--primary); }
+.ent-eyebrow {
+  display: inline-flex; align-items: center;
+  padding: 3px 10px; border-radius: 999px;
+  font-size: 11.5px; font-weight: 600; letter-spacing: .06em;
+  color: var(--tk46); background: rgba(var(--tk58-rgb), .08);
+}
+.ent-fact {
+  margin-top: 16px; padding: 12px 16px;
+  border-left: 2px solid rgba(var(--tk58-rgb), .3); border-radius: 0 10px 10px 0;
+  background: var(--tk98); font-size: 13px; line-height: 1.9; color: var(--muted);
+}
+.ent-fact b { color: var(--text); }
+.ent-faq {
+  margin-top: 16px; padding: 2px 22px;
+  border: 1px solid var(--border); border-radius: 18px; background: #fff;
+}
+.ent-faq a { color: var(--primary); }
+.ent-faq details { padding: 15px 0; border-top: 1px solid var(--border); }
+.ent-faq details:first-child { border-top: 0; }
+.ent-faq details[open] summary::after { content: '−'; }
+.ent-faq p { margin-top: 10px; font-size: 13.5px; line-height: 1.9; color: #5a6076; max-width: 780px; }
+.ent-faq summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  cursor: pointer; list-style: none; font-size: 14.5px; font-weight: 600; color: var(--text);
+}
+.ent-faq summary::-webkit-details-marker { display: none; }
+.ent-faq summary::after { content: '+'; flex: none; color: var(--muted); font-weight: 400; font-size: 18px; line-height: 1; }
+.ent-final {
+  margin-top: 36px; padding: 34px 32px;
+  border: 1px solid var(--border); border-radius: 22px;
+  background:
+    radial-gradient(70% 100% at 50% 0%, rgba(var(--tk58-rgb), .09), transparent 70%),
+    #fff;
+  text-align: center;
+}
+.ent-final .ent-cta-row { justify-content: center; }
+.ent-final h2 { font-size: 22px; font-weight: 700; margin-bottom: 8px; }
+.ent-final p { font-size: 14px; line-height: 1.85; color: var(--muted); }
+.ent-hero {
+  padding: 34px 32px 30px;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background:
+    radial-gradient(58% 90% at 4% 0%, rgba(var(--tk58-rgb), .10), transparent 72%),
+    radial-gradient(46% 76% at 100% 4%, rgba(var(--tk64-rgb), .08), transparent 70%),
+    #fff;
+}
+.ent-hero h1 {
+  font-size: 38px; line-height: 1.28; font-weight: 700; letter-spacing: -.01em;
+  margin: 16px 0 14px;
+}
+.ent-hero h1 em {
+  font-style: normal;
+  background: linear-gradient(transparent 64%, rgba(var(--tk58-rgb), .16) 0);
+  padding: 0 2px;
+}
+.ent-no {
+  list-style: none; margin-top: 16px;
+  border: 1px solid var(--border); border-radius: 18px; background: #fff; overflow: hidden;
+}
+.ent-no b { font-size: 14px; font-weight: 600; color: var(--text); }
+.ent-no li {
+  display: grid; grid-template-columns: minmax(0, 260px) minmax(0, 1fr);
+  gap: 8px 18px; padding: 16px 22px;
+  border-top: 1px solid var(--border);
+}
+.ent-no li:first-child { border-top: 0; }
+.ent-no span { font-size: 13px; line-height: 1.8; color: var(--muted); }
+.ent-note {
+  margin-top: 14px; padding: 14px 16px; border-radius: 12px;
+  background: var(--tk98); font-size: 12.5px; line-height: 1.9; color: #5a6076;
+}
+.ent-note b { color: var(--text); }
+.ent-page { padding-top: 4px; }
+.ent-sec { margin-top: 36px; }
+.ent-sec-head h2 { font-size: 21px; font-weight: 700; margin-bottom: 8px; }
+.ent-sec-head p { font-size: 14px; line-height: 1.85; color: var(--muted); max-width: 740px; }
+.ent-steps {
+  list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px; margin-top: 16px;
+}
+.ent-steps b {
+  flex: none; width: 26px; height: 26px; border-radius: 8px;
+  display: grid; place-items: center;
+  background: rgba(var(--tk58-rgb), .09); color: var(--primary-dark); font-size: 13px;
+}
+.ent-steps h3 { font-size: 14px; margin-bottom: 6px; }
+.ent-steps li { display: flex; gap: 12px; padding: 18px; border: 1px solid var(--border); border-radius: 16px; background: #fff; }
+.ent-steps p { font-size: 12.5px; line-height: 1.85; color: var(--muted); }
+.ent-sub { font-size: 15.5px; line-height: 1.95; color: #3d4356; max-width: 740px; }
+.ent-sub b { color: var(--text); }
+
 .adv-showcase-tiles.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .adv-demo .ad-card { pointer-events: none; position: relative; width: 100%; }
 .adv-demo.is-banner .ad-card { min-height: 76px; }
@@ -16578,6 +17040,7 @@ body.paint-wp .site-footer, body.site-wallpaper .site-footer {
      核心变量（--primary / --bg / --border）和下面分档色板一起覆盖，否则会出现「按钮换了、底没换」。
      默认（无 data-theme）沿用 :root 里的原紫色，视觉零变化；新增主题照抄一段改色相即可。 */
 html[data-theme="ink"] {
+  --header-line: #bcd6f2;
   --glow-rgb: 128, 168, 216;
   --grad-end: #4f8ec9;
   --primary: #5b8ed6;
@@ -16634,6 +17097,7 @@ html[data-theme="ink"] {
 /* 2026-12-08 站长嫌暖橙晃眼：改成低饱和陶土色，主色压暗保证白字对比度，
    高亮档也取消亮橙/荧光橙，整站只留温暖、安静的层次。 */
 html[data-theme="amber"] {
+  --header-line: #ddc7b5;
   --glow-rgb: 166, 106, 79;
   --grad-end: #b97d60;
   --primary: #9f654b;
@@ -16690,6 +17154,7 @@ html[data-theme="amber"] {
 /* 2026-12-08 站长嫌青绿晃眼：改成低饱和松绿色，去掉薄荷荧光高亮，
    主色压暗保证白字可读，浅底只带一点绿调，不再整屏泛青光。 */
 html[data-theme="jade"] {
+  --header-line: #a8ccbd;
   --glow-rgb: 63, 122, 109;
   --grad-end: #73998d;
   --primary: #3f7a6d;
@@ -16755,6 +17220,7 @@ html[data-theme="jade"] {
    二维码/图片/图标白底刻意保留。用 background-color 保留原渐变图层。
    ================================================================ */
 html[data-theme="dark"] {
+  --header-line: #6b5fa0;
   color-scheme: dark;
   --glow-rgb: 133, 119, 232;
   --grad-end: #4a3f7a;
@@ -18475,6 +18941,8 @@ body.on-work #detailModal { padding-top: var(--page-top-gap); }
    ============================================================ */
 .app-splash {
   position: fixed; inset: 0; z-index: 9999;
+  /* 2026-12-17 性能/点击修复：启动屏纯装饰不拦点击（配合 index.html 的 #boot-splash 同口径） */
+  pointer-events: none;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
   background: radial-gradient(120% 80% at 50% -10%, rgba(216, 196, 246, .58), transparent 62%), var(--bg);
   transition: opacity .55s ease, visibility .55s ease;
@@ -19502,7 +19970,7 @@ body.on-work #detailModal .dc-identity .detail-stats {
    站长要：把页脚那行运营信息（已运营天数·编年史 / 访问数据 双端累计·网页·小程序）复刻成卡片放右栏。
    数据由 12-main.js loadFooterStats() 复用同一份 /api/site-stats 填充，不额外发请求；拉不到整块 hidden。
    视觉语言对齐右栏其余块：白底圆角薄边；右栏窄列里竖排（网页/小程序各一格）。 */
-.home-ops-card { margin-bottom: 20px; position: relative; }   /* position: relative —— 卡内 ⓘ 浮层 .fs-pop 的定位宿主（2026-12-14 补回口径说明） */
+.home-ops-card { margin-top: 24px; margin-bottom: 20px; position: relative; }   /* 2026-12-16 站长定：右栏各卡统一 margin-top:24px（酒馆最热/此刻站里/热门合集都是），站点数据卡原缺这条会紧贴上一张；position: relative —— 卡内 ⓘ 浮层 .fs-pop 的定位宿主（2026-12-14 补回口径说明） */
 .home-ops-card[hidden] { display: none !important; }   /* hidden 必须硬收起（同酒馆最热） */
 .ops-card-body {
   background: var(--card); border: 1px solid var(--border); border-radius: 12px;
@@ -21118,10 +21586,12 @@ body.rd-immersive.on-bar-post .rd-immersive-tools { display: flex; }
      2026-12-12 修：这里必须写 relative 而不是 static——static 会把基础样式 .ad-card-wrap{position:relative}
      一起覆盖掉，里面的 ×（.ad-close，position:absolute;top:8px;right:8px）和 .ad-tip 浮层就失去定位锚点，
      offsetParent 一路退到 div.modal.detail，三张自荐卡的 × 全叠到详情弹窗右上角（站长截图反馈「右上角一个错号」）。
-     relative 不吸顶、不位移（没设 top/left），视觉等同普通流，但保住了定位上下文。 */
+     2026-12-16 修：只写 position:relative 不够——上面通用规则里的 top:72px 仍会继承，relative 会按 top 把卡片
+     往下挪 72px（布局位置还在第一行，视觉上却掉到第二行，页脚两个作者自荐卡压住「查看已投放」就是这么来的）。
+     这里必须把 top 归零，才是真正「不吸顶、不位移」的普通流。 */
   .footer-featured .ad-card-wrap:has(.ad-badge.is-redeem),
   #detailModal .ad-card-wrap:has(.ad-badge.is-redeem),
-  [data-ad-slot="hero"] .ad-card-wrap:has(.ad-badge.is-redeem) { position: relative; }
+  [data-ad-slot="hero"] .ad-card-wrap:has(.ad-badge.is-redeem) { position: relative; top: 0; }
 }
 
 /* ================= 分栏页「整页一起滚」（2026-12-11 站长改回）=================
@@ -22145,3 +22615,1068 @@ html[data-theme="chunjie"] body::before {
 /* 右栏广告沉底后跟问卷卡拉开一点呼吸，避免贴在一起 */
 .home-feat-side > #adsHomeTop { margin-top: 16px; }
 /* ========== 首屏降密度补丁结束 ========== */
+
+/* ========== 发现页新版 /find（2026-12-16）==========
+   站长反馈：旧发现页跟首页功能太像（左侧筛选 + 全量目录），先前的深色 Hero 又重又没什么用。
+   这一版走轻量漫游：光底、轻头版（标题 + 两个按钮）+ 场景胶囊 + 一批作品墙，没有侧栏/排序/筛选。
+   类名统一 fd- 前缀；颜色全部走 --tk* / --primary / --grad-end + color-mix，各套主题自动跟随。
+   先挂 /find 与旧 /discover 并行，等站长看过再决定换不换主入口。 */
+.fd { position: relative; padding: 26px 0 30px; }
+/* 头版背后两团很淡的主题色光晕：给页面一点气氛，但不压内容、不抢眼（≤60% 处收到透明） */
+.fd::before {
+  content: ""; position: absolute; inset: -70px 0 auto 0; height: 260px; pointer-events: none; z-index: 0;
+  background:
+    radial-gradient(620px 230px at 18% 30%, color-mix(in srgb, var(--tk62) 13%, transparent), transparent 70%),
+    radial-gradient(520px 200px at 84% 0%, color-mix(in srgb, var(--grad-end) 9%, transparent), transparent 70%);
+}
+.fd > * { position: relative; z-index: 1; }
+
+/* —— 轻头版：左边文案、右边并排两个按钮 —— */
+.fd-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding: 10px 4px 20px; }
+.fd-copy { min-width: 0; }
+.fd-eyebrow {
+  display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px 5px 10px; border-radius: 999px;
+  font-size: 12px; font-weight: 700; letter-spacing: .14em; line-height: 1;
+  color: var(--tk58); background: color-mix(in srgb, var(--tk58) 10%, transparent);
+}
+.fd-dot {
+  width: 6px; height: 6px; border-radius: 50%; flex: none;
+  background: linear-gradient(135deg, var(--tk58), var(--grad-end));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tk58) 16%, transparent);
+}
+.fd-title { margin: 14px 0 0; font-size: clamp(30px, 3.1vw, 40px); line-height: 1.2; font-weight: 800; letter-spacing: -.02em; color: var(--text); }
+.fd-hl { background: linear-gradient(120deg, var(--tk58), var(--grad-end)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.fd-sub { margin: 12px 0 0; max-width: 640px; font-size: 14.5px; line-height: 1.75; color: var(--muted); }
+.fd-sub b { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
+.fd-actions { display: flex; gap: 10px; flex: none; padding-bottom: 4px; }
+.fd-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  padding: 11px 20px; border-radius: 999px; border: 1px solid transparent;
+  font: inherit; font-size: 14.5px; font-weight: 700; line-height: 1; white-space: nowrap; cursor: pointer;
+  transition: transform .18s, box-shadow .18s, border-color .18s, color .18s;
+}
+.fd-btn:active { transform: translateY(1px); }
+.fd-btn-main {
+  color: #fff; background: linear-gradient(135deg, var(--tk58), var(--tk70));
+  box-shadow: 0 8px 22px -8px rgba(var(--tk58-rgb), .55);
+}
+.fd-btn-main:hover { transform: translateY(-1px); box-shadow: 0 12px 26px -8px rgba(var(--tk58-rgb), .62); }
+.fd-btn-ghost { color: var(--text); background: var(--card); border-color: var(--border); box-shadow: 0 1px 2px rgba(39, 39, 55, .04); }
+.fd-btn-ghost:hover { color: var(--tk58); border-color: var(--tk70); }
+
+/* —— 场景胶囊：全部 + 13 个生活场景（带作品数），点一下换一个主题 —— */
+.fd-scenes { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 2px 16px; }
+.fd-scene {
+  display: inline-flex; align-items: center; gap: 6px; padding: 8px 13px; border-radius: 999px;
+  background: var(--card); border: 1px solid var(--border); color: var(--text);
+  font: inherit; font-size: 13.5px; font-weight: 600; line-height: 1; white-space: nowrap; cursor: pointer;
+  transition: border-color .15s, color .15s, background .15s, box-shadow .15s;
+}
+.fd-scene:hover { border-color: var(--tk70); color: var(--tk58); }
+.fd-scene-em { font-size: 13px; line-height: 1; }
+.fd-scene-n { margin-left: 1px; font-size: 11.5px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.fd-scene.active { background: var(--tk58); border-color: var(--tk58); color: #fff; box-shadow: 0 6px 16px -6px rgba(var(--tk58-rgb), .5); }
+.fd-scene.active .fd-scene-n { color: rgba(255, 255, 255, .82); }
+
+/* —— 列表上方一行：左边当前场景与进度，右边节奏提示 —— */
+.fd-bar { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 0 4px 12px; }
+.fd-bar-info { min-width: 0; font-size: 13.5px; line-height: 1.6; color: var(--muted); }
+.fd-bar-info b { color: var(--text); font-weight: 700; }
+.fd-bar-desc { margin-left: 8px; }
+.fd-bar-count { white-space: nowrap; }
+.fd-bar-hint { flex: none; font-size: 12.5px; color: var(--muted); opacity: .85; white-space: nowrap; }
+
+/* —— 作品墙：沿用 .gallery + .card，只按整页宽度分档列数（和首页 5 列卡同宽） —— */
+.fd-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; padding-bottom: 8px; }
+.fd-empty { padding: 56px 0 40px; text-align: center; font-size: 14px; color: var(--muted); }
+.fd-more { display: flex; justify-content: center; padding: 14px 0 10px; }
+/* 加载骨架：与真卡同构（4:3 封面 + 两行灰条），数据回来后整块替换，高度不跳 */
+.fd-sk { padding-bottom: 14px; overflow: hidden; background: var(--card); border: 1px solid var(--border); border-radius: 14px; }
+.fd-sk-cover {
+  display: block; aspect-ratio: 4 / 3;
+  background: linear-gradient(100deg, var(--tk96) 30%, var(--tk92) 50%, var(--tk96) 70%);
+  background-size: 200% 100%; animation: fdSkShimmer 1.4s linear infinite;
+}
+.fd-sk-line { display: block; height: 12px; margin: 12px 14px 0; border-radius: 6px; background: var(--tk96); }
+.fd-sk-line.w70 { width: 70%; }
+.fd-sk-line.w45 { width: 45%; margin-top: 8px; }
+@keyframes fdSkShimmer { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+@media (prefers-reduced-motion: reduce) { .fd-sk-cover { animation: none; } }
+
+@media (max-width: 1259px) { .fd-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 999px) { .fd-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 760px) {
+  .fd { padding: 12px 0 18px; }
+  .fd-head { flex-direction: column; align-items: stretch; gap: 16px; padding: 8px 2px 14px; }
+  .fd-title { margin-top: 12px; font-size: 27px; }
+  .fd-sub { margin-top: 9px; font-size: 13.5px; }
+  .fd-actions { width: 100%; padding-bottom: 0; }
+  .fd-actions .fd-btn { flex: 1; padding: 11px 10px; font-size: 14px; }
+  /* 手机上场景胶囊单行横滑，不和作品墙抢首屏高度 */
+  .fd-scenes { flex-wrap: nowrap; overflow-x: auto; padding: 2px 2px 12px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .fd-scenes::-webkit-scrollbar { display: none; }
+  .fd-scene { flex: none; padding: 7px 12px; font-size: 13px; }
+  .fd-bar { padding: 0 2px 10px; }
+  .fd-bar-desc, .fd-bar-hint { display: none; }
+  .fd-grid { gap: 12px; }
+  .fd-btn { padding: 10px 16px; font-size: 14px; }
+}
+
+/* ============ 站头按原型重做（2026-12-16，发现页 redesign 的 header 部分）============
+   站长确认设计稿里好看的「头部」是原型那条吸顶导航：磨砂浅底 + 紫粉渐变方块 logo +
+   带 emoji 的胶囊导航（当前项渐变紫胶囊白字）+ 右侧渐变「＋ 发布」与描边「登录 / 注册」。
+   只改视觉：DOM 顺序 / id / data-tip / 路由高亮 / 发布菜单 / 登录区逻辑全部不动；
+   颜色全走主题变量（--primary / --tk* / --grad-end），换外观主题整组跟随；
+   ≤640 站头仍整条隐藏走底 tab；高度仍 60px，不改全站吸顶偏移。 */
+@media (min-width: 641px) {
+  .site-header {
+    background: color-mix(in srgb, var(--tk98, #fafafe) 88%, transparent);
+    -webkit-backdrop-filter: saturate(1.6) blur(18px);
+    backdrop-filter: saturate(1.6) blur(18px);
+    border-bottom: 1px solid var(--header-line, #c9c2ee);
+  }
+  .site-header .header-inner { gap: 18px; }
+  .site-header .logo { gap: 10px; font-size: 19px; font-weight: 800; letter-spacing: .3px; color: var(--text, #1f2330); }
+  .site-header .logo-mark {
+    position: relative; width: 30px; height: 30px; border-radius: 10px;
+    background: linear-gradient(135deg, var(--primary, #5b5bd6), var(--grad-end, #c94f9d));
+    box-shadow: 0 6px 16px rgba(var(--tk58-rgb, 91, 91, 214), .35);
+    -webkit-mask: none; mask: none; overflow: hidden;
+  }
+  .site-header .logo-mark::before { display: none; }
+  .site-header .logo-mark::after {
+    content: ""; position: absolute; inset: 7px; border-radius: 5px; background: rgba(255, 255, 255, .92);
+    clip-path: polygon(0 0, 100% 0, 100% 42%, 42% 42%, 42% 100%, 0 100%);
+  }
+  .site-header .main-nav { margin-left: 4px; gap: 4px; }
+  .site-header .main-nav .nav-tabs { height: auto; gap: 4px; padding: 0; }
+  .site-header .main-nav .nav-tabs .nav-btn {
+    padding: 8px 13px; border-radius: 10px; font-size: 14px; font-weight: 600; gap: 3px;
+    color: color-mix(in srgb, var(--text, #1f2330) 78%, transparent);
+    transition: color .18s ease, background .18s ease, box-shadow .18s ease;
+  }
+  .site-header .main-nav .nav-tabs .nav-btn .em { font-size: 13px; margin-right: 3px; line-height: 1; }
+  .site-header .main-nav .nav-tabs .nav-btn:hover { color: var(--primary); background: var(--card); }
+  .site-header .main-nav .nav-tabs .nav-btn.active {
+    color: #fff; font-weight: 700;
+    background: linear-gradient(135deg, var(--primary, #5b5bd6), color-mix(in srgb, var(--primary, #5b5bd6) 52%, #fff));
+    box-shadow: 0 6px 18px rgba(var(--tk58-rgb, 91, 91, 214), .30);
+  }
+  /* 右侧：搜索圆钮 / 中 EN 胶囊 / ＋发布 / 登录 · 注册 */
+  .site-header .decor-btn {
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--card, #fff) 72%, transparent);
+    border: 1px solid color-mix(in srgb, var(--primary, #5b5bd6) 12%, transparent);
+    color: color-mix(in srgb, var(--text, #1f2330) 70%, transparent);
+  }
+  .site-header .decor-btn:hover { background: var(--card); color: var(--primary); }
+  .site-header .zm-lang-switch {
+    border-color: color-mix(in srgb, var(--primary, #5b5bd6) 14%, transparent);
+    background: color-mix(in srgb, var(--card, #fff) 72%, transparent);
+  }
+  .site-header .auth-box .auth-open {
+    background: transparent;
+    border: 1.5px solid color-mix(in srgb, var(--primary, #5b5bd6) 30%, transparent);
+    color: var(--primary); font-size: 13px; font-weight: 700; padding: 8px 15px; border-radius: 10px;
+  }
+  .site-header .auth-box .auth-open:hover { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .site-header .auth-box .checkin-entry,
+  .site-header .auth-box .checkin-entry.is-todo,
+  .site-header .auth-box .user-chip {
+    background: color-mix(in srgb, var(--card, #fff) 66%, transparent);
+    border: 1px solid color-mix(in srgb, var(--primary, #5b5bd6) 8%, transparent);
+  }
+  .site-header .auth-box .checkin-entry:hover,
+  .site-header .auth-box .user-chip:hover { background: var(--card); }
+}
+/* ≥821 才把发布按钮做成渐变胶囊（文字「发布」在 641–820 放不下，那档维持圆圈） */
+@media (min-width: 821px) {
+  .site-header .pub-btn {
+    height: 34px; border-radius: 11px; padding: 0 16px 0 13px;
+    background: linear-gradient(135deg, var(--primary, #5b5bd6), color-mix(in srgb, var(--primary, #5b5bd6) 56%, #fff));
+    color: #fff; box-shadow: 0 6px 16px rgba(var(--tk58-rgb, 91, 91, 214), .30);
+  }
+  .site-header .pub-btn:hover, .site-header .pub-btn.is-open {
+    background: linear-gradient(135deg, var(--primary-dark, var(--primary, #5b5bd6)), color-mix(in srgb, var(--primary, #5b5bd6) 50%, #fff));
+    box-shadow: 0 8px 20px rgba(var(--tk58-rgb, 91, 91, 214), .36);
+  }
+  .site-header .pub-btn .pub-label { display: inline; color: #fff; font-size: 13px; font-weight: 700; }
+  .site-header .pub-btn .plus-ico::before, .site-header .pub-btn .plus-ico::after { background: #fff; }
+}
+@media (min-width: 641px) and (max-width: 820px) {
+  .site-header .header-inner { gap: 8px; }
+  .site-header .logo { font-size: 17px; gap: 8px; }
+  .site-header .logo-mark { width: 26px; height: 26px; border-radius: 8px; }
+  .site-header .logo-mark::after { inset: 6px; border-radius: 4px; }
+  .site-header .main-nav .nav-tabs { gap: 2px; }
+  .site-header .main-nav .nav-tabs .nav-btn { padding: 6px 7px; font-size: 12.5px; border-radius: 8px; }
+  .site-header .main-nav .nav-tabs .nav-btn .em { display: none; }   /* 窄档省宽度，保留原型观感在 ≥821 */
+  .site-header .pub-btn {
+    background: linear-gradient(135deg, var(--primary, #5b5bd6), color-mix(in srgb, var(--primary, #5b5bd6) 56%, #fff));
+    color: #fff;
+  }
+  .site-header .pub-btn .plus-ico::before, .site-header .pub-btn .plus-ico::after { background: #fff; }
+}
+/* 桌面中间宽度：头部元素多（多一个中/EN + 发布），导航间距收一档防挤爆 */
+@media (min-width: 821px) and (max-width: 1360px) {
+  .site-header .header-inner { gap: 10px; }
+  .site-header .main-nav .nav-tabs { gap: 2px; }
+  .site-header .main-nav .nav-tabs .nav-btn { padding: 7px 9px; font-size: 13px; }
+  .site-header .main-nav .nav-tabs .nav-btn .em { font-size: 12px; margin-right: 2px; }
+}
+/* 821–980 窄桌面：头部元素挤（logo + 7 项导航 + 搜索钮 + 中/EN + 发布 + 登录），
+   这一档先收起 emoji 与中/EN 胶囊（i18n 在 ≤760 本来就会隐藏），把导航让出来，避免叠到账户区。 */
+@media (min-width: 821px) and (max-width: 1060px) {
+  .site-header .main-nav .nav-tabs .nav-btn { padding: 7px 7px; font-size: 12.5px; }
+  .site-header .main-nav .nav-tabs .nav-btn .em { display: none; }
+  .site-header #zmLangSwitch { display: none; }
+}
+
+/* ============ 2026-12-16 老访客首屏收缩（站长）============
+   为什么：站长说「很多老访客了，不能只照顾新访客」——老访客已知这是什么站，
+   首屏该尽快看到数据条 / 筛选 / 作品列表，不该每次都先滚过一整屏品牌文案。
+   做法：index.html 头部内联脚本按 localStorage.dm_seen（来过一次就写）给 <html> 加 .returning，
+   且点过「展开介绍」(dm_hero_full=1) 的永不再收；这里只对 ≥641px 桌面生效：
+     1) 口号 / 定位句 / 光晕 / 直达入口 / 大家在找 / 右侧 2×2 轮播卡 全部 display:none；
+     2) H1 缩成一行小字但**保留可见**（不 display:none，SEO 不吃隐藏文本）；
+     3) ≥1024 的 hero 网格改单列五行（title/notice/search/adtop/stats），min-height 归零，
+        数据条与搜索留首屏，作品列表整体上提。
+   ≤640 手机端本来就把 H1/口号/定位句藏了、靠一行定位，这里一行都不碰（媒体查询挡住）。
+   「展开介绍」按钮（.hero-expand）默认 display:none，只有 .returning 才出现；
+   点它 → 11-social.js 的 document 委托移除 .returning 并写 dm_hero_full=1，恢复完整首屏且下次不再收。
+   「收起介绍」按钮（.hero-collapse）反向：完整态出现、.returning 态隐藏，点它重新收起并清掉 dm_hero_full，
+   下次访问按老访客口径保持收起；两个按钮共用一套胶囊外观，互为可逆开关。
+   整段与 index.html 的按钮 / 内联脚本、i18n.js 的两条词条同步，整段可删即回滚。 */
+/* 两枚按钮都默认藏，各自靠 .returning 的有无决定是否现身（≥641 媒体查询里放开） */
+.hero-expand, .hero-collapse { display: none; }
+
+@media (min-width: 641px) {
+  html.returning #homeView .hero .hero-title,
+  html.returning #homeView .hero .hero-sub,
+  html.returning #homeView .hero .aurora,
+  html.returning #homeView .hero .hero-links,
+  html.returning #homeView .hero .hero-hot,
+  html.returning #homeView .hero .hero-showcase { display: none; }
+
+  html.returning #homeView .hero h1 {
+    font-family: inherit;
+    font-size: 16px; line-height: 1.4; font-weight: 700; letter-spacing: .01em;
+    margin: 0 0 10px;
+  }
+  html.returning .hero-expand,
+  html:not(.returning) .hero-collapse {
+    display: inline-flex; align-items: center;
+    margin-left: 10px; padding: 2px 10px 3px;
+    font-family: inherit; font-size: 12px; font-weight: 500; line-height: 1.4;
+    color: var(--primary); background: var(--tk96);
+    border: 1px solid var(--tk86); border-radius: 999px;
+    cursor: pointer; vertical-align: middle;
+    transition: background .15s, border-color .15s, color .15s;
+  }
+  html.returning .hero-expand:hover,
+  html:not(.returning) .hero-collapse:hover { background: var(--tk92); border-color: var(--tk84); color: var(--primary-dark); }
+  html.returning .hero-expand:focus-visible,
+  html:not(.returning) .hero-collapse:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+}
+
+@media (min-width: 1024px) {
+  html.returning #homeView .hero {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "title"
+      "notice"
+      "search"
+      "adtop"
+      "stats";
+    grid-template-rows: repeat(5, max-content);
+    min-height: 0;
+    padding: 12px 0 12px;
+  }
+  html.returning #homeView .hero > .hero-search-combo { margin-top: 12px; }
+  html.returning #homeView .hero > .hero-stats { margin-top: 12px; }
+}
+
+/* 2026-12-16 首页内容优先：大 Hero 收成定位条，搜索进站头，作品网格成为第一视觉主体。
+   只改信息层级，不删除既有节点与绑定；深色主题继续沿用全站色阶与背景变量。 */
+html #homeView .hero.hero-content-first {
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "brand stats" "title title" "tagline tagline";
+  align-items: center; gap: 5px 24px; min-height: 0 !important; height: auto !important; padding: 16px 0;
+  grid-template-rows: max-content max-content max-content;
+  padding: 12px 0 !important;
+  background: linear-gradient(100deg, var(--tk98), var(--bg) 62%, var(--tk98));
+  border-bottom: 1px solid var(--border); overflow: hidden;
+}
+.hero-content-first::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .5; background-image: radial-gradient(var(--tk88) .7px, transparent .7px); background-size: 22px 22px; }
+.hero-content-first > * { position: relative; z-index: 1; }
+.hero-content-first .aurora, .hero-content-first .hero-sub, .hero-content-first .hero-picks-m,
+.hero-content-first .hero-search-row, .hero-content-first .hero-links, .hero-content-first .hero-hot,
+.hero-content-first .hero-showcase, .hero-content-first .guest-notice-bar, .hero-content-first .ad-slot-hero,
+.hero-content-first .hero-collapse, .hero-content-first .hero-expand { display: none !important; }
+.hero-content-first .hero-brand-m { grid-area: brand; display: inline-flex; align-items: center; gap: 7px; width: max-content; color: var(--primary); font-size: 12px; font-weight: 800; }
+.hero-content-first .hero-brand-m .logo-mark { width: 18px; height: 18px; }
+.hero-content-first h1 { grid-area: title; margin: 0; font-size: clamp(20px, 2vw, 25px); line-height: 1.25; }
+.hero-content-first .hero-tagline { grid-area: tagline; display: block; margin: 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
+html #homeView .hero.hero-content-first > .hero-search-combo { display: none; }
+.hero-content-first .hero-tagline b { color: var(--text); }
+.hero-content-first .hero-stats { grid-area: stats; display: flex; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+.hero-content-first .hero-stats[hidden] { display: none; }
+.hero-content-first .hs-scale { display: flex; align-items: center; gap: 8px; }
+.hero-content-first .hs-cell { display: inline-flex; align-items: baseline; gap: 3px; padding: 0; border: 0; background: none; }
+.hero-content-first .hs-cell b { font-size: 13px; }
+.hero-content-first .hs-cell small { font-size: 11px; color: var(--muted); }
+.hero-content-first .hs-sep { width: 1px; height: 11px; background: var(--border); }
+.hero-content-first .hs-queue, .hero-content-first .hs-queue-thumbs { display: none; }
+html #homeView .hero.hero-content-first .hero-brand-m { display: inline-flex; }
+html #homeView .hero.hero-content-first h1 { display: block; }
+html #homeView .hero.hero-content-first .hero-tagline { display: block; }
+html #homeView .hero.hero-content-first .hero-stats { display: flex; }
+html #homeView .hero.hero-content-first .hero-stats[hidden] { display: none; }
+.home-publish-cta { position: relative; overflow: hidden; padding: 18px; border: 1px solid var(--tk84); border-radius: 18px; color: #fff; background: linear-gradient(135deg, var(--tk48), var(--tk56) 58%, var(--tk70)); box-shadow: 0 14px 34px -18px rgba(var(--tk58-rgb), .65); }
+.home-publish-cta::after { content: ""; position: absolute; right: -26px; top: -30px; width: 120px; height: 120px; border-radius: 50%; background: rgba(255,255,255,.12); pointer-events: none; }
+.home-publish-eyebrow { position: relative; z-index: 1; font-size: 11px; font-weight: 700; opacity: .82; letter-spacing: .06em; }
+.home-publish-cta h2 { position: relative; z-index: 1; margin: 5px 0 6px; font-size: 18px; }
+.home-publish-cta p { position: relative; z-index: 1; margin: 0; font-size: 12px; line-height: 1.65; opacity: .9; }
+.home-publish-cta .hero-links { position: relative; z-index: 1; display: flex; gap: 8px; margin-top: 13px; }
+.home-publish-cta .hero-link { flex: 1; justify-content: center; margin: 0; padding: 8px 6px; border: 1px solid rgba(255,255,255,.45); border-radius: 9px; background: rgba(255,255,255,.14); color: #fff; font-size: 12px; }
+.home-publish-cta .hero-link:first-child { border-color: #fff; background: #fff; color: var(--primary); }
+.home-feat-side > .featured-section { margin-top: 16px; padding: 15px 14px 10px; border: 1px solid var(--border); border-radius: 18px; background: var(--card); box-shadow: var(--shadow-1); }
+.home-feat-side .featured-head { align-items: center; margin-bottom: 8px; }
+.home-feat-side .featured-head h2 { font-size: 15px; }
+.home-feat-side .featured-nav, .home-feat-side .feat-dots, .home-feat-side .feat-bar-wrap { display: none !important; }
+.home-feat-side .featured-row { display: flex; flex-direction: column; gap: 2px; padding: 0; overflow: visible; cursor: default; }
+.home-feat-side .featured-card { flex: none; width: 100%; min-height: 0; padding: 9px 4px; gap: 10px; border: 0; border-radius: 10px; background: transparent; }
+.home-feat-side .featured-card:nth-child(n+5) { display: none; }
+.home-feat-side .featured-card img { width: 42px; height: 42px; border-radius: 9px; }
+.home-feat-side .featured-card .feat-sub,
+.home-feat-side .featured-card .feat-arrow { display: none; }
+.home-feat-side .featured-card .featured-intro { display: block; margin: 2px 0 0; font-size: 11px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.home-feat-side .featured-card .featured-meta { position: absolute; right: 7px; top: 12px; margin: 0; font-size: 10.5px; }
+.home-feat-side .featured-card .featured-meta .fm-i:nth-child(2),
+.home-feat-side .featured-card .featured-meta .fm-fav { display: none; }
+.home-feat-side .featured-title { min-height: 0; margin: 0 0 3px; padding: 0; font-size: 12.5px; line-height: 1.4; display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.home-feat-side .feat-no { left: auto; right: 4px; top: 9px; width: 16px; height: 16px; line-height: 16px; background: none; color: var(--muted); font-size: 11px; }
+.home-feat-side .feat-author { display: inline-flex; max-width: 100%; font-size: 11px; }
+.home-feat-side .featured-body { display: block; min-width: 0; }
+.home-feat-side .featured-body .featured-title { padding-right: 58px; }
+.home-feat-side .feat-sk { display: none; }
+#homeView .home-main-col .gallery { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+@media (min-width: 641px) {
+}
+@media (max-width: 1180px) {
+  #homeView .home-main-col .gallery { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .hero-content-first .hs-cell:nth-of-type(5), .hero-content-first .hs-cell:nth-of-type(5) + .hs-sep { display: none; }
+}
+@media (max-width: 1023px) {
+  #homeView .home-main-layout { display: flex; flex-direction: column; }
+  #homeView .home-main-col { order: 1; width: 100%; }
+  #homeView .home-feat-side { order: 2; width: 100%; }
+  .hero-content-first { grid-template-columns: 1fr; grid-template-areas: "brand" "title" "tagline" "stats"; }
+  .hero-content-first .hero-stats { margin-top: 5px; }
+  .home-feat-side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .home-feat-side > .featured-section { margin-top: 0; }
+  .home-feat-side > :not(.home-publish-cta):not(.featured-section) { grid-column: 1 / -1; }
+  .home-publish-cta { grid-column: 1 / -1; }
+  .home-publish-cta .hero-links { max-width: 420px; }
+}
+@media (max-width: 820px) {
+  html #homeView .hero.hero-content-first > .hero-search-combo { display: block; grid-column: 1 / -1; margin-top: 8px; }
+  .hero-content-first .hero-search-field { max-width: none; }
+  .hero-content-first .hero-search-slot { max-width: none; }
+}
+@media (max-width: 720px) {
+  .hero-content-first { padding: 14px 0; gap: 5px; }
+  .hero-content-first h1 { font-size: 20px; }
+  .hero-content-first .hero-tagline { font-size: 11.5px; }
+  .hero-content-first .hs-scale { flex-wrap: wrap; gap: 5px 7px; }
+  .hero-content-first .hs-cell b { font-size: 12px; }
+  .hero-content-first .hs-cell small { font-size: 10px; }
+  .home-feat-side { display: flex; flex-direction: column; align-items: stretch; width: 100%; }
+  .home-feat-side > .featured-section,
+  .home-feat-side > :not(.home-publish-cta):not(.featured-section) { display: none !important; }
+  .home-feat-side > .home-publish-cta { width: 100%; flex: none; }
+  #homeView .home-main-col .gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* 2026-12-16 站长反馈头部拥挤：桌面首页把搜索独立成第二行，
+   上行只留品牌/导航/账户，不再用缩小导航和挤间距来硬塞；其他页面保持原站头。 */
+@media (min-width: 821px) {
+}
+
+/* 2026-12-16 站长否掉两行头栏：宽屏首页改为单行紧凑导航。
+   为什么：上一版第一行全塞导航、第二行搜索独占，上下都满且像两个站头；
+   宽屏隐藏导航 emoji、把搜索压进同一行，保留全部入口，不再用两行高度换宽松。 */
+@media (min-width: 1280px) {
+}
+
+/* 2026-12-16 站长要求：预览稿标题右侧的「换一批」也要落到正式首页；其他视图不显示。 */
+.featured-refresh { display: none; margin-left: 0; padding: 3px 0 3px 8px; border: 0; background: transparent; color: var(--muted); font-size: 12px; line-height: 1.4; white-space: nowrap; cursor: pointer; }
+/* 2026-12-16：hover 不转图标，transition 也去掉，避免点击动画结束回落时反向补一段过渡。 */
+.featured-refresh span { display: inline-block; font-size: 14px; }
+.featured-refresh:hover { color: var(--primary); }
+/* 2026-12-16 站长再次纠正：↻ 只在点击「换一批」时由 JS 加 .is-spinning 转一圈（原两圈 720° 嫌多）；hover 只变文字色，不转图标。 */
+.featured-refresh span.is-spinning { animation: feat-refresh-spin .48s cubic-bezier(.22,.61,.36,1); }
+@keyframes feat-refresh-spin { from { transform: rotate(0); } to { transform: rotate(360deg); } }
+.featured-refresh:disabled { opacity: .65; cursor: default; }
+
+/* 2026-12-16 站长要求：搜索建议底部给明确的「让 AI 找找」按钮，空词也能直接发起。 */
+.sg-ask-btn {
+  gap: 9px; margin-top: 4px; padding: 9px 11px;
+  border: 1px solid var(--border); border-radius: 10px;
+  background: var(--tk96); color: var(--primary);
+}
+.sg-ask-btn:hover { background: var(--tk94); }
+.sg-ask-star { flex: none; color: var(--primary); font-size: 15px; }
+.sg-ask-copy { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.sg-ask-copy b { font-size: 12.5px; font-weight: 800; }
+.sg-ask-copy small { color: var(--muted); font-size: 11px; line-height: 1.4; }
+
+/* 2026-12-16 站长要求：内容优先首页不再显示「随便逛逛」上方的已选标签条；
+   筛选值仍保留在对应下拉胶囊里，不丢状态。 */
+@media (min-width: 641px) {
+  .hero-content-first ~ .home-main-layout .selected-filters { display: none !important; }
+}
+@media (min-width: 1280px) {
+}
+@media (min-width: 1024px) {
+  /* 2026-12-16 站长：ⓘ 贴标题，「换一批」靠右；按钮 gap 是「换一批」文字与 ↻ 图标之间的留白（上一轮误加在按钮右侧，站长说没生效）。 */
+  .hero-content-first ~ .home-main-layout .featured-refresh { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; padding-right: 8px; }
+  .hero-content-first ~ .home-main-layout .featured-head { gap: 8px; }
+  /* 2026-12-16 站长纠正：ⓘ 要贴着「本周精选」标题，不是推到栏尾；DOM 已挪到标题后，这里同步取消 auto。 */
+  .hero-content-first ~ .home-main-layout .featured-head .feat-info { margin-left: 0; }
+}
+
+/* 2026-12-16 站长指正：本周精选要还原预览稿的六条文字榜单，而非四条缩略图。
+   数据卡结构不变，仅在这条右栏里隐藏封面、显示序号/标题/简介/人数/次数。 */
+@media (min-width: 1024px) {
+  /* 2026-12-16 站长定：精选列表不画分隔线，靠行间距分层，保持预览稿的轻盈感。 */
+  .home-feat-side .featured-row { gap: 4px; padding: 0 12px; }
+  .home-feat-side .featured-card {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 0;
+    padding: 10px 0 10px 25px;
+    border: 0;
+    border-radius: 0;
+  }
+  .home-feat-side .featured-card:nth-child(-n+6) { display: flex; }
+  .home-feat-side .featured-card:nth-child(6n) { border-bottom: 0; }
+  .home-feat-side .featured-card:nth-child(n+7) { display: none; }
+  .home-feat-side .featured-card > img { display: none; }
+  .home-feat-side .featured-card .feat-no {
+    left: 2px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 18px;
+    height: auto;
+    line-height: 1;
+    background: none;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 800;
+  }
+  .home-feat-side .featured-card:nth-child(1) .feat-no { color: #e0803a; }
+  .home-feat-side .featured-card:nth-child(2) .feat-no { color: #7f8aa8; }
+  .home-feat-side .featured-card:nth-child(3) .feat-no { color: #b58458; }
+  .home-feat-side .featured-body { display: block; min-width: 0; flex: 1; }
+  .home-feat-side .featured-title {
+    display: block;
+    min-height: 0;
+    margin: 0;
+    padding-right: 92px;
+    font-size: 12.5px;
+    font-weight: 700;
+    line-height: 1.4;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .home-feat-side .featured-intro {
+    display: block;
+    min-height: 0;
+    margin: 3px 0 0;
+    padding-right: 92px;
+    font-size: 11px;
+    line-height: 1.4;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .home-feat-side .featured-meta {
+    position: absolute;
+    right: 0;
+    top: 11px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin: 0;
+    padding: 0;
+    font-size: 10.5px;
+    color: var(--muted);
+  }
+  .home-feat-side .featured-meta .fm-i:nth-child(2) { display: inline-flex; order: -1; }
+  .home-feat-side .featured-meta .fm-fav { display: none; }
+}
+
+/* 2026-12-16 站长要求：首页右栏运营模块统一跟随「本周精选」的轻量列表语言。
+   为什么：白底+描边+阴影会把每块切成独立卡片，与无边框精选并排时节奏不一致；
+   只改内容优先首页的桌面右栏，其他页面与窄屏原样式不动。 */
+@media (min-width: 1024px) {
+  .hero-content-first ~ .home-main-layout .hbh-list,
+  .hero-content-first ~ .home-main-layout .star-list,
+  .hero-content-first ~ .home-main-layout .live-list,
+  .hero-content-first ~ .home-main-layout .ops-card-body {
+    background: transparent; border: 0; border-radius: 0; box-shadow: none;
+  }
+  .hero-content-first ~ .home-main-layout .hbh-list { gap: 4px; padding: 0 12px; }
+  .hero-content-first ~ .home-main-layout .hbh-card { border-bottom: 0; }
+  .hero-content-first ~ .home-main-layout .hbh-card.is-first .hbh-no { color: #e0803a; background: none; }
+  .hero-content-first ~ .home-main-layout .star-card {
+    padding: 10px 12px; background: transparent; border: 0; border-radius: 0; box-shadow: none;
+  }
+  .hero-content-first ~ .home-main-layout .star-card:hover {
+    background: var(--tk94); border: 0; box-shadow: none;
+  }
+  .hero-content-first ~ .home-main-layout .live-list { gap: 4px; padding: 0 4px; }
+  .hero-content-first ~ .home-main-layout .live-item { padding: 8px; }
+  .hero-content-first ~ .home-main-layout .ops-card-body { padding: 10px 12px; }
+  .hero-content-first ~ .home-main-layout .ops-total { border-bottom: 0; }
+  /* 2026-12-16 站长：右栏各模块标题后的「去酒馆/往期/实时/我的合集」等尾标加点留白，
+     和「换一批」文字↔↻ 同一口径；只动内容优先首页桌面右栏。 */
+  .hero-content-first ~ .home-main-layout .hbh-head { gap: 16px; padding-left: 0; padding-right: 0; }
+}
+
+/* 2026-12-16 站长指正：设计稿的“无边框”指条目无分隔线，模块本身仍有白色底。
+   恢复右栏整块容器的底色、轻描边和圆角；内部列表继续透明，避免每行再画框。 */
+@media (min-width: 1024px) {
+  .hero-content-first ~ .home-main-layout .featured-section,
+  .hero-content-first ~ .home-main-layout .home-bar-hot,
+  .hero-content-first ~ .home-main-layout .home-star,
+  .hero-content-first ~ .home-main-layout .home-live,
+  .hero-content-first ~ .home-main-layout .home-ops-card {
+    background: var(--card);
+    /* 2026-12-16 站长明确：本周精选的白底无边框最好看，右栏模块统一照它做。 */
+    border: 0;
+    border-radius: 16px;
+    box-shadow: none;
+    overflow: hidden;
+    /* 2026-12-16 23:16 站长：其他卡片也要跟本周精选一样的 padding（15px 14px 10px），别让内容贴着左边缘。 */
+    padding: 15px 14px 10px;
+  }
+}
+
+/* 2026-12-16 站长再次指正：本周精选榜单内层那条圆角描边不是设计稿要求，是 12-14「整块白底薄边面板」补丁残留。
+   上一轮只去了外层 .featured-section 的边框，漏了内层 .featured-row；这次把内层描边/白底/圆角一并去掉，
+   只留外层白底模块与行距分层，和设计稿 .top-list 的画法一致。删掉本段即可回滚。 */
+@media (min-width: 1024px) {
+  .hero-content-first ~ .home-main-layout .home-feat-side .featured-row {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
+/* 2026-12-16 站长否掉“品牌行 + 标题 + 右侧孤数据”的拼接感：桌面首屏重做为一张完整信息带。
+   为什么：品牌站头已经有，首屏不再重复；标题与定位在左，五项数据作为同一块的右侧证据，
+   用留白和字号层级分组，不再让数据像从另一张表里飘过来。 */
+@media (min-width: 1024px) {
+  html #homeView .hero.hero-content-first {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "title stats" "tagline stats";
+    grid-template-rows: auto auto;
+    align-items: center;
+    gap: 10px 44px;
+    min-height: 132px !important;
+    margin-top: 16px;
+    padding: 26px 30px !important;
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    background:
+      radial-gradient(circle at 88% 18%, rgba(var(--tk66-rgb), .10), transparent 34%),
+      linear-gradient(105deg, var(--tk98), var(--card) 58%, var(--tk98));
+    overflow: hidden;
+  }
+  html #homeView .hero.hero-content-first::before { opacity: .32; background-size: 24px 24px; }
+  html #homeView .hero.hero-content-first .hero-brand-m { display: none; }
+  html #homeView .hero.hero-content-first h1 {
+    align-self: end;
+    margin: 0;
+    font-size: clamp(27px, 2.2vw, 36px);
+    line-height: 1.22;
+    letter-spacing: -.02em;
+  }
+  html #homeView .hero.hero-content-first .hero-tagline {
+    align-self: start;
+    max-width: 620px;
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.7;
+  }
+  html #homeView .hero.hero-content-first .hero-stats {
+    align-self: center;
+    margin: 0;
+    padding: 0;
+  }
+  html #homeView .hero.hero-content-first .hs-scale {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(62px, 1fr));
+    align-items: center;
+    gap: 0;
+    padding: 0;
+  }
+  html #homeView .hero.hero-content-first .hs-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 5px;
+    padding: 0 18px;
+    border-left: 1px solid var(--border);
+  }
+  html #homeView .hero.hero-content-first .hs-cell:first-child { border-left: 0; padding-left: 0; }
+  html #homeView .hero.hero-content-first .hs-cell b {
+    font-size: 20px;
+    line-height: 1;
+    letter-spacing: -.02em;
+    font-variant-numeric: tabular-nums;
+  }
+  html #homeView .hero.hero-content-first .hs-cell small { font-size: 11px; white-space: nowrap; }
+  html #homeView .hero.hero-content-first .hs-sep { display: none; }
+
+  /* AI 找找已在搜索下拉里，站头不再并排占第二个按钮，导航与单搜索框更松弛。 */
+  /* 2026-12-16 站长要求保留头部搜索圆钮：前一轮为去重隐藏过度，现恢复。 */
+}
+
+/* 2026-12-16 站长纠正：不是压缩卡片，而是左侧标题区拉开、右侧数据上提。
+   取消独立大底框，让信息直接落在页面顶栏下；标题/定位占左列，数据与标题同顶线。 */
+@media (min-width: 1024px) {
+  html #homeView .hero.hero-content-first {
+    min-height: 0 !important;
+    margin-top: 16px;
+    padding: 0 !important;
+    grid-template-rows: max-content max-content;
+    align-items: start;
+    gap: 6px 48px;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    overflow: visible;
+  }
+  html #homeView .hero.hero-content-first::before { display: none; }
+  html #homeView .hero.hero-content-first .aurora { display: none; }
+  html #homeView .hero.hero-content-first h1 {
+    align-self: start;
+    font-size: clamp(25px, 2vw, 32px);
+  }
+  html #homeView .hero.hero-content-first .hero-tagline {
+    align-self: start;
+    font-size: 12.5px;
+    line-height: 1.55;
+  }
+  html #homeView .hero.hero-content-first .hero-stats { align-self: start; }
+  html #homeView .hero.hero-content-first .hs-cell { gap: 3px; padding: 0 14px; }
+  html #homeView .hero.hero-content-first .hs-cell b { font-size: 18px; }
+}
+
+/* 2026-12-16 站长定：搜索框内右侧放「AI 找找」，不再让入口脱离输入区。
+   按钮绝对定位在边框内，输入文字右侧留出等宽空间；手机保留下拉入口，避免窄框拥挤。 */
+.search-box { position: relative; }
+.search-box input { padding-right: 118px; }
+.search-box .search-ai-btn {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%); z-index: 2;
+  display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+  height: 28px; padding: 0 9px; border: 0; border-radius: 7px;
+  background: var(--tk94); color: var(--primary); font-size: 11px; font-weight: 800;
+  white-space: nowrap; cursor: pointer;
+}
+.search-box .search-ai-btn span { font-size: 12px; }
+.search-box .search-ai-btn:hover { background: var(--tk90); }
+@media (min-width: 641px) {
+  .search-box .sg-ask { display: none; }
+}
+@media (max-width: 640px) {
+  .search-box input { padding-right: 92px; }
+  .search-box .search-ai-btn { right: 5px; height: 26px; padding: 0 7px; font-size: 10.5px; }
+  .search-box .search-ai-btn span { display: none; }
+  .search-box .sg-ask { display: block; }
+}
+
+/* 2026-12-16 站长再次纠正：导航 icon 要保留；站头已有完整搜索框时，不再并排第二个搜索圆钮。
+   只收桌面首页，其他页面与手机端快捷搜索不受影响。 */
+@media (min-width: 1280px) {
+}
+@media (min-width: 821px) {
+  html #homeView .hero.hero-content-first > .hero-search-combo {
+    display: block !important;
+    grid-column: 1 / -1;
+    width: 100%;
+    margin-top: 10px;
+  }
+  html #homeView .hero.hero-content-first > .hero-search-combo .hero-search-field,
+  html #homeView .hero.hero-content-first > .hero-search-combo .hero-search-slot { max-width: none; width: 100%; }
+  html #homeView .hero.hero-content-first > .hero-search-combo .search-box { height: 44px; }
+  html #homeView .hero.hero-content-first > .hero-search-combo .search-box input { height: 42px; font-size: 14px; }
+}
+
+
+/* ============ 2026-12-16 23:05 站长定稿：首页复刻设计稿 eyebrow+统计+右栏贴顶 ============
+   2026-12-16 23:46 以 homepage-content-first-20261216.html 为准：删掉「大家的作品…」整行；
+   统计还原为白底 12px 小字、数字加粗、圆点分隔，排队预告在下方。此前误加的紫色块已撤掉。
+   只改首页内容优先视图，色值继续走主题变量；整段删除即可回滚。 */
+@media (min-width: 641px) {
+  html #homeView .hero.hero-content-first {
+    isolation: isolate !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-areas: "eyebrow" "title" "stats" !important;
+    grid-template-rows: max-content max-content max-content !important;
+    gap: 6px 0 !important;
+    padding: 14px 0 !important;
+    align-items: start !important;
+  }
+  /* 紫色 eyebrow（复刻设计稿 .eyebrow2）：收录说明做成小字+渐变圆点，排到标题上方 */
+  html #homeView .hero.hero-content-first .hero-sub {
+    grid-area: eyebrow !important;
+    display: inline-flex !important; align-items: center !important; gap: 6px !important;
+    margin: 0 !important; font-size: 11.5px !important; font-weight: 700 !important;
+    color: var(--primary-dark) !important;
+  }
+  html #homeView .hero.hero-content-first .hero-sub::before {
+    content: "" !important; width: 6px; height: 6px; border-radius: 50% !important;
+    background: linear-gradient(#7c5cff, #c94f9d) !important; flex: none !important;
+  }
+  html #homeView .hero.hero-content-first .hero-sub .hero-sub-extra { display: none !important; }
+  html #homeView .hero.hero-content-first h1 {
+    grid-area: title !important; margin: 0 !important; font-size: clamp(22px, 2.2vw, 28px) !important;
+  }
+  /* 统计数字：严格按 homepage-content-first-20261216.html 的 .strip-stats/.strip-queue。 */
+  html #homeView .hero.hero-content-first > .hero-stats {
+    grid-area: stats !important; justify-self: start !important; margin: 8px 0 0 !important;
+    display: flex !important; flex-direction: column !important; align-items: flex-start !important;
+    gap: 6px !important; padding: 0 !important; background: none !important;
+    border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
+    font-size: 12px !important; color: var(--muted) !important;
+    font-variant-numeric: tabular-nums;
+  }
+  html #homeView .hero.hero-content-first .hs-scale {
+    display: inline-flex !important; align-items: baseline !important; gap: 0 !important;
+    max-width: 100%; padding: 0 !important; background: none !important; box-shadow: none !important;
+  }
+  html #homeView .hero.hero-content-first .hs-cell {
+    display: inline-flex !important; flex-direction: row !important; align-items: baseline !important;
+    gap: 3px !important; padding: 0 !important; border: 0 !important;
+  }
+  html #homeView .hero.hero-content-first .hs-cell b {
+    font-size: 12px !important; font-weight: 800 !important; line-height: 1 !important;
+    color: var(--text) !important;
+  }
+  html #homeView .hero.hero-content-first .hs-cell small {
+    font-size: 12px !important; line-height: 1 !important; color: var(--muted) !important;
+    white-space: nowrap !important;
+  }
+  html #homeView .hero.hero-content-first .hs-sep {
+    display: inline-block !important; width: auto !important; height: auto !important;
+    background: none !important; font-style: normal !important;
+  }
+  html #homeView .hero.hero-content-first .hs-sep::before {
+    content: "·" !important; margin: 0 8px !important; color: var(--border) !important;
+  }
+  html #homeView .hero.hero-content-first .hero-brand-m { display: none !important; }
+  html #homeView .hero.hero-content-first .hs-queue:not([hidden]) {
+    display: inline-flex !important; margin: 0 !important; padding: 0 !important;
+    background: none !important; border: 0 !important; color: var(--muted) !important;
+    font-size: 11.5px !important;
+  }
+  html #homeView .hero.hero-content-first .hs-queue b { color: var(--primary-dark) !important; font-size: 11.5px !important; }
+  html #homeView .hero.hero-content-first .hs-queue-dot { background: linear-gradient(#7c5cff, #c94f9d) !important; }
+  html #homeView .hero.hero-content-first .hs-queue-thumbs { display: none !important; }
+}
+/* 搜索区整块去掉（桌面+手机都不显示），搜索仍走头部 🔍 icon */
+html #homeView .hero.hero-content-first > .hero-search-combo { display: none !important; }
+html #homeView .hero.hero-content-first > .hero-search-row { display: none !important; }
+/* 2026-12-16 23:30 右栏贴顶（覆盖 23:05 的 -100px 硬编码）：
+   旧版靠负 margin 拽右栏，h1 / 统计条一变高就对不齐 eyebrow（实测右栏顶 220、eyebrow 顶 148，差 72px）。
+   改成桌面把右栏绝对定位到 #homeView 顶部 + hero 的 padding-top（14px），
+   与左栏共用同一条起跑线，不再被 h1 的高度牵着走；右栏宽度与列间距照旧。 */
+@media (min-width: 1024px) {
+  #homeView { position: relative; }
+  #homeView .home-main-layout { margin-top: 12px !important; }
+  #homeView .home-main-layout .home-feat-side {
+    /* 42 = #homeView padding-top 12 + .hero margin-top 16 + .hero padding-top 14，
+       正好落在 eyebrow 的顶边；三段都是固定值，右栏不再依赖 h1 高度 */
+    position: absolute !important; top: 42px; right: 0; width: 300px;
+    z-index: 6 !important; margin: 0 !important;
+  }
+  /* h1 盒原本通栏，收进左列：文字仍是短标题，视觉不变，但不再占着右栏的位置 */
+  #homeView .hero.hero-content-first h1 { max-width: calc(100% - 324px) !important; }
+}
+/* ============ /2026-12-16 23:05 收尾 ============ */
+
+/* 2026-12-16 2255 站长定：头部发布胶囊去掉：下拉里的提交作品/找工具/发一条/推荐自己的作品/企业产品入驻，下面 promote 页都已有创作者入口，重复。只隐藏头部 #pubWrap；手机端底部 Tab 加号 #tabPub 仍可开同一菜单，保留不动。整段可删回滚。 */
+#pubWrap{display:none!important}
+
+/* 2026-12-17 站长定：单颗「找工具」拆成并排两颗——「搜工具」中性底，「AI 找工具」主色底区分。整段可删回滚。 */
+.home-findtool { display: flex; gap: 8px; margin: 12px 0 0; }
+/* 昨日本来紧跟发布卡，24px 的旧留白改给找工具用，避免两卡之间空出两层间距 */
+.home-feat-side .home-star { margin-top: 14px; }
+.home-findtool .hft-btn {
+  flex: 1 1 0; min-width: 0;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 11px 8px; border: 1px solid var(--tk90);
+  border-radius: 12px; background: var(--tk98); color: inherit;
+  font-size: 13.5px; font-weight: 600; white-space: nowrap; cursor: pointer;
+  transition: background .15s ease, border-color .15s ease;
+}
+.home-findtool .hft-btn:hover { background: var(--tk94); border-color: var(--primary); }
+.home-findtool .hft-btn .ico { width: 17px; height: 17px; color: var(--tk66); flex: none; }
+/* 2026-12-17 15:45 站长反馈：第二颗「AI 找工具」用 --tk94 浅底+透明边，贴上浅色右栏几乎看不出是按钮。
+   按本段原定口径（AI 走主色底区分）改成 --primary 实心主色底 + 白字，hover 走 primary-dark；图标保持原双色不变。 */
+.home-findtool .hft-btn.hft-ai {
+  background: var(--primary); color: #fff; border-color: var(--primary);
+  box-shadow: 0 2px 8px rgba(var(--tk58-rgb), .24);
+}
+.home-findtool .hft-btn.hft-ai:hover {
+  background: var(--primary-dark); border-color: var(--primary-dark);
+  box-shadow: 0 4px 12px rgba(var(--tk58-rgb), .30);
+}
+.home-findtool .hft-btn.hft-ai .ico { color: #fff; }
+@media (max-width: 640px) { .home-findtool { display: none; } }
+
+/* ============ 2026-12-16 首页右栏最底部「推广联盟」卡（照改版设计稿 .promo）============
+   为什么放这：设计稿里它就是右栏最后一张；线上右栏末尾是「问卷→广告」，插在广告之后即为最下边。
+   为什么这套色：和右栏顶部「发布并推广」卡同一套紫粉渐变（--tk48/56/70），主题切换时跟着换，不硬编码品牌色。
+   纯静态 <a data-nav> 走 SPA，无新 JS / 无新 ID 绑定；手机 ≤720 跟随右栏其余块一起收起（线上降密度口径）。
+   整段可删回滚。 */
+.home-affiliate-cta {
+  display: block; position: relative; overflow: hidden;
+  margin: 16px 0 20px; padding: 18px;
+  border: 1px solid var(--tk84); border-radius: 18px;
+  color: #fff; text-decoration: none;
+  background: linear-gradient(135deg, var(--tk48), var(--tk56) 58%, var(--tk70));
+  box-shadow: 0 14px 34px -18px rgba(var(--tk58-rgb), .65);
+  transition: box-shadow .15s ease;
+}
+.home-affiliate-cta:hover { box-shadow: 0 16px 38px -16px rgba(var(--tk58-rgb), .75); }
+.home-affiliate-cta::after { content: ""; position: absolute; right: -26px; top: -30px; width: 120px; height: 120px; border-radius: 50%; background: rgba(255,255,255,.12); pointer-events: none; }
+.home-affiliate-cta .hac-eyebrow { position: relative; z-index: 1; display: block; font-size: 11px; font-weight: 700; opacity: .82; letter-spacing: .06em; }
+.home-affiliate-cta h2 { position: relative; z-index: 1; margin: 6px 0 8px; font-size: 16px; font-weight: 800; }
+.home-affiliate-cta p { position: relative; z-index: 1; margin: 0; font-size: 12px; line-height: 1.6; opacity: .9; }
+.home-affiliate-cta .hac-btn {
+  position: relative; z-index: 1; display: inline-block; margin-top: 12px;
+  padding: 7px 14px; border: 1px solid rgba(255,255,255,.5); border-radius: 9px;
+  background: rgba(255,255,255,.14); color: #fff; font-size: 12px; font-weight: 700;
+  transition: background .15s ease;
+}
+.home-affiliate-cta:hover .hac-btn { background: rgba(255,255,255,.26); }
+/* ============ /推广联盟卡 结束 ============ */
+
+/* 2026-12-16 23:44 站长定：首页 hero 上内边距去掉，让 eyebrow/标题贴到站头下方。
+   为什么：内容优先版首屏要更紧凑，顶部 14px 留白多余。只去上 padding，保留下 14px 不与列表粘连。
+   padding-top:-14 后 eyebrow 顶从 148 上移到 134；右栏贴顶 top 42→28（42-14）保持与 eyebrow 齐平，否则右栏会低一截。
+   整段可删回滚（回滚时两条一起删）。 */
+@media (min-width: 641px) {
+  html #homeView .hero.hero-content-first { padding: 0 0 14px !important; }
+}
+@media (min-width: 1024px) {
+  #homeView .home-main-layout .home-feat-side { top: 28px !important; }
+}
+/* ============ /hero 上 padding 去掉 结束 ============ */
+
+/* ============ 梦友推荐·点亮一天（2026-12-17 站长定；当晚改放首页右栏）开始 ============
+   为什么改：原方案排在主栏作品数据条与作品列表之间，横排 3 张大卡，站长本意是放右侧。
+   现在在 .home-feat-side 右栏里（300px），跟本周精选 / 昨日之星同一套语言：
+   白底圆角卡、无边框，内部改成「左封面 + 右标题 / 简介 / 作者·浏览」的紧凑作品条，最多 6 条。
+   配色走主题变量 --tkNN（4 套主题自动切换），不硬编码品牌色。 */
+.home-feat-side .spotlight-section {
+  margin: 14px 0 0; padding: 15px 14px 10px;
+  background: var(--card); border: 0; border-radius: 16px;
+  overflow: hidden;
+}
+.spotlight-section[hidden] { display: none !important; }
+.spotlight-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.spotlight-title { margin: 0; font-size: 15px; font-weight: 800; color: var(--text); line-height: 1.4; white-space: nowrap; }
+.spotlight-title::before { content: "✦"; margin-right: 5px; color: var(--tk48); font-size: 13px; }
+.spotlight-more { flex: none; font-size: 11.5px; font-weight: 600; color: var(--tk48); text-decoration: none; white-space: nowrap; }
+.spotlight-more:hover { color: var(--primary); text-decoration: underline; }
+.spotlight-sub { margin: 2px 0 8px; font-size: 11px; line-height: 1.4; color: var(--muted); }
+.spotlight-grid { display: flex; flex-direction: column; gap: 2px; }
+.spotlight-cell { position: relative; min-width: 0; }
+/* 整条是付费位：hover 只淡底、不改尺寸，避免右栏跳动 */
+.spotlight-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 7px 4px; border-radius: 10px;
+  color: inherit; text-decoration: none; cursor: pointer;
+  transition: background .15s ease;
+}
+.spotlight-item:hover { background: var(--tk96); }
+.spotlight-item:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.spotlight-thumb { position: relative; flex: none; width: 108px; height: 72px; border-radius: 10px; overflow: hidden; background: var(--tk94); }
+.spotlight-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* 「今日点亮 · 剩 X 小时」角标：压在封面底边，图上深色渐变保证白字可读，与主题无关 */
+.spotlight-flag {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 2;
+  padding: 11px 3px 3px; text-align: center;
+  background: linear-gradient(180deg, rgba(12, 12, 28, 0), rgba(12, 12, 28, .78));
+  color: #fff; font-size: 9.5px; font-weight: 700; line-height: 1.3; white-space: nowrap;
+}
+.spotlight-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.spotlight-name { font-size: 13px; font-weight: 700; color: var(--text); line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spotlight-desc { font-size: 11.5px; color: var(--muted); line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spotlight-meta { display: flex; align-items: center; gap: 6px; margin-top: 1px; font-size: 11px; color: var(--muted); line-height: 1.4; }
+.sp-author { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-stat { flex: none; display: inline-flex; align-items: center; gap: 2px; font-variant-numeric: tabular-nums; }
+/* 平板单栏流（721~1023）：右栏变通栏，两条并排不浪费宽度；≤720 跟随右栏其他模块一起收起 */
+@media (min-width: 721px) and (max-width: 1023px) {
+  .home-feat-side .spotlight-section { margin-top: 0; }
+  .spotlight-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 16px; }
+}
+/* ============ /梦友推荐 结束 ============ */
+
+/* ============ 新页面（2026-12-17）：/compare /new /annual + 榜单类型入口 开始 ============
+   三个页面各自独立前缀（cmpg- / newpg- / anpg-），配色走主题变量 --tkNN，不写死品牌色；
+   结构统一：眉标 + 标题 + 内容 + 底部 view-ad 广告位（#compareView 等三条见 index.html）。 */
+.cmpg, .newpg, .anpg { max-width: 1120px; margin: 0 auto; padding: 6px 2px 24px; }
+.cmpg-eyebrow, .newpg-eyebrow, .anpg-eyebrow { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: .12em; color: var(--tk56); }
+.cmpg-dot, .newpg-dot, .anpg-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--tk48); display: inline-block; }
+.cmpg-title, .newpg-title, .anpg-title { margin: 8px 0 6px; font-size: 26px; font-weight: 800; color: var(--tk44); letter-spacing: .01em; }
+.cmpg-sub, .newpg-sub, .anpg-sub { margin: 0; font-size: 14px; color: var(--tk56); line-height: 1.7; }
+.cmpg-head, .newpg-head { padding: 8px 4px 18px; }
+.newpg-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+#compareView .adsense-unit, #newView .adsense-unit, #annualView .adsense-unit { margin-top: 22px; }
+.detail-actions a.btn-share { text-decoration: none; }
+
+/* ---- 作品对比页 /compare ---- */
+.cmpg-picker { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+.cmpg-search-wrap { position: relative; display: flex; align-items: center; background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 0 12px; height: 46px; max-width: 560px; }
+.cmpg-search-wrap .ico { color: var(--tk56); flex: none; }
+.cmpg-search { flex: 1; min-width: 0; height: 44px; border: 0; outline: 0; background: transparent; font-size: 14px; color: var(--text); padding: 0 8px; font-family: inherit; }
+.cmpg-search-wrap:focus-within { border-color: var(--tk60); box-shadow: 0 0 0 3px rgba(var(--tk58-rgb), .12); }
+.cmpg-sugs { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 30; background: var(--card); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 14px 34px -12px rgba(39, 39, 55, .25); padding: 6px; max-height: 320px; overflow-y: auto; }
+.cmpg-sugs[hidden] { display: none; }
+.cmpg-sug { display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 8px; border: 0; background: transparent; border-radius: 8px; cursor: pointer; text-align: left; font-family: inherit; font-size: 13px; color: var(--text); }
+.cmpg-sug:hover { background: var(--tk96); }
+.cmpg-sug img { width: 30px; height: 30px; border-radius: 7px; object-fit: cover; flex: none; }
+.cmpg-sug-t { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmpg-sug-a { margin-left: auto; color: var(--tk56); font-size: 12px; flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmpg-sug-none { color: var(--tk56); cursor: default; }
+.cmpg-chosen { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-height: 30px; }
+.cmpg-chosen-empty { font-size: 12.5px; color: var(--tk56); }
+.cmpg-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px 4px 4px; border: 1px solid var(--tk90); border-radius: 999px; background: var(--card); max-width: 100%; }
+.cmpg-chip img { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; flex: none; }
+.cmpg-chip-name { font-size: 12.5px; font-weight: 600; color: var(--tk44); max-width: 180px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmpg-chip-x { border: 0; background: var(--tk94); color: var(--tk56); width: 20px; height: 20px; border-radius: 50%; cursor: pointer; font-size: 11px; line-height: 20px; padding: 0; flex: none; }
+.cmpg-chip-x:hover { background: var(--tk90); color: var(--tk44); }
+.cmpg-hint { margin: 2px 0 10px; font-size: 12.5px; color: var(--tk56); }
+.cmpg-scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: 14px; background: var(--card); -webkit-overflow-scrolling: touch; }
+.cmpg-table { width: 100%; border-collapse: collapse; min-width: 520px; font-size: 13.5px; }
+.cmpg-table th, .cmpg-table td { padding: 11px 14px; text-align: left; border-bottom: 1px solid var(--tk94); vertical-align: top; }
+.cmpg-table thead th { background: var(--tk98); border-bottom: 1px solid var(--tk90); }
+.cmpg-table tbody tr:last-child th, .cmpg-table tbody tr:last-child td { border-bottom: 0; }
+.cmpg-table tbody th { width: 96px; color: var(--tk56); font-weight: 600; white-space: nowrap; background: var(--tk98); position: sticky; left: 0; z-index: 2; }
+.cmpg-table thead .cmpg-th-label { width: 96px; color: var(--tk56); font-weight: 600; background: var(--tk96); position: sticky; left: 0; z-index: 3; }
+.cmpg-th-title { display: block; font-size: 14.5px; font-weight: 700; color: var(--tk48); text-decoration: none; }
+.cmpg-th-title:hover { text-decoration: underline; }
+.cmpg-th-author { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; color: var(--tk56); }
+.cmpg-empty { padding: 40px 8px 26px; text-align: center; border: 1px dashed var(--tk90); border-radius: 14px; background: var(--tk98); }
+.cmpg-empty-t { margin: 0 0 6px; font-size: 15px; font-weight: 700; color: var(--tk44); }
+.cmpg-empty-s { margin: 0 0 16px; font-size: 12.5px; color: var(--tk56); }
+.cmpg-quick { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; }
+.cmpg-quick-label { font-size: 12px; color: var(--tk56); }
+.cmpg-quick-btn { border: 1px solid var(--tk90); background: var(--card); color: var(--tk48); border-radius: 999px; padding: 6px 12px; font-size: 12.5px; font-weight: 600; cursor: pointer; font-family: inherit; max-width: 200px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmpg-quick-btn:hover { background: var(--tk96); border-color: var(--tk60); }
+
+/* ---- 上新页 /new ---- */
+.newpg-tabs { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--border); border-radius: 999px; background: var(--tk98); }
+.newpg-tab { border: 0; background: transparent; padding: 7px 16px; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--tk56); cursor: pointer; font-family: inherit; white-space: nowrap; }
+.newpg-tab.active { background: var(--tk48); color: #fff; box-shadow: 0 6px 14px -8px rgba(var(--tk50-rgb), .7); }
+.newpg-count { margin: 0 4px 12px; font-size: 12.5px; color: var(--tk56); }
+.newpg-count b { color: var(--tk48); }
+.newpg-day { margin-bottom: 26px; }
+.newpg-day-h { display: flex; align-items: baseline; gap: 10px; margin: 0 4px 12px; padding-bottom: 8px; border-bottom: 1px solid var(--tk94); font-size: 15px; font-weight: 800; color: var(--tk44); }
+.newpg-day-h i { font-style: normal; font-size: 12px; font-weight: 400; color: var(--tk56); }
+.newpg-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
+.newpg-empty { padding: 56px 0 44px; text-align: center; font-size: 14px; color: var(--tk56); }
+@media (max-width: 1259px) { .newpg-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 999px) { .newpg-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* ---- 年度盘点页 /annual ---- */
+.anpg-hero { padding: 10px 4px 22px; border-bottom: 1px solid var(--tk94); margin-bottom: 22px; }
+.anpg-stats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
+.anpg-stat { padding: 14px 12px; border: 1px solid var(--tk90); border-radius: 12px; background: var(--tk98); text-align: center; }
+.anpg-stat b { display: block; font-size: 20px; font-weight: 800; color: var(--tk48); font-variant-numeric: tabular-nums; }
+.anpg-stat span { display: block; margin-top: 4px; font-size: 12px; color: var(--tk56); }
+.anpg-sec { margin-bottom: 28px; }
+.anpg-h2 { margin: 0 4px 4px; font-size: 17px; font-weight: 800; color: var(--tk44); }
+.anpg-note { margin: 0 4px 12px; font-size: 12px; color: var(--tk56); }
+.anpg-top { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 14px; background: var(--card); overflow: hidden; }
+.anpg-row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--tk94); text-decoration: none; color: var(--text); }
+.anpg-row:last-child { border-bottom: 0; }
+.anpg-row:hover { background: var(--tk98); }
+.anpg-no { width: 24px; flex: none; text-align: center; font-size: 13px; font-weight: 800; color: var(--tk56); font-variant-numeric: tabular-nums; }
+.anpg-row.is-top .anpg-no { color: var(--tk48); font-size: 16px; }
+.anpg-thumb { width: 52px; height: 40px; border-radius: 8px; object-fit: cover; flex: none; background: var(--tk96); }
+.anpg-row-main { flex: 1; min-width: 0; }
+.anpg-row-main b { display: block; font-size: 14px; font-weight: 700; color: var(--tk44); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.anpg-row-main small { display: block; margin-top: 2px; font-size: 12px; color: var(--tk56); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.anpg-row-nums { display: flex; gap: 10px; flex: none; font-size: 12px; color: var(--tk56); font-variant-numeric: tabular-nums; }
+.anpg-row-nums i { font-style: normal; }
+.anpg-two { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; }
+.anpg-bars { display: flex; flex-direction: column; gap: 8px; padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--card); }
+.anpg-bar { display: flex; align-items: center; gap: 10px; font-size: 12.5px; }
+.anpg-bar-l { width: 88px; flex: none; color: var(--tk56); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.anpg-bar-track { flex: 1; height: 12px; border-radius: 999px; background: var(--tk94); overflow: hidden; }
+.anpg-bar-track i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--tk70), var(--tk48)); }
+.anpg-bar-n { width: 34px; flex: none; text-align: right; font-weight: 700; color: var(--tk44); font-variant-numeric: tabular-nums; }
+.anpg-months { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 5px; align-items: stretch; height: 190px; padding: 14px 14px 10px; border: 1px solid var(--border); border-radius: 14px; background: var(--card); box-sizing: border-box; }
+.anpg-mcol { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; min-height: 0; gap: 4px; }
+.anpg-mbar { width: 70%; max-width: 22px; border-radius: 5px 5px 2px 2px; background: linear-gradient(180deg, var(--tk60), var(--tk48)); min-height: 2px; flex: none; }
+.anpg-mbar.is-zero { background: var(--tk90); }
+.anpg-mnum { font-size: 11px; font-weight: 700; color: var(--tk44); line-height: 1; min-height: 11px; font-variant-numeric: tabular-nums; }
+.anpg-mlc { font-size: 10.5px; color: var(--tk56); white-space: nowrap; }
+.anpg-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.anpg-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--tk90); border-radius: 999px; background: var(--card); font-size: 12.5px; font-weight: 600; color: var(--tk44); }
+.anpg-chip i { font-style: normal; font-size: 11px; font-weight: 700; color: var(--tk48); }
+.anpg-empty { padding: 26px 0; text-align: center; color: var(--tk56); font-size: 13px; }
+
+/* ---- 榜单页：类型落地页入口条 ---- */
+.rk-land { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 14px 0 4px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--tk98); }
+.rk-land-label { font-size: 12px; color: var(--tk56); }
+.rk-land a { display: inline-block; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--tk90); background: var(--card); font-size: 12px; font-weight: 600; color: var(--tk48); text-decoration: none; white-space: nowrap; }
+.rk-land a:hover { background: var(--tk94); border-color: var(--tk70); }
+
+@media (max-width: 900px) {
+  .anpg-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .anpg-two { grid-template-columns: 1fr; gap: 22px; }
+}
+@media (max-width: 640px) {
+  .cmpg-title, .newpg-title, .anpg-title { font-size: 22px; }
+  .cmpg, .newpg, .anpg { padding-left: 0; padding-right: 0; }
+  .newpg-head { align-items: flex-start; flex-direction: column; }
+  .newpg-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .anpg-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .anpg-stat b { font-size: 18px; }
+  .anpg-row-nums { display: none; }
+  .cmpg-table tbody th, .cmpg-table thead .cmpg-th-label { width: 74px; padding: 10px; }
+  .cmpg-table th, .cmpg-table td { padding: 10px; }
+  .anpg-months { padding: 12px 8px 8px; height: 170px; }
+  .anpg-mlc { font-size: 9px; }
+}
+/* ============ 新页面（2026-12-17）结束 ============ */
+
+/* ============ 2026-12-17 站长：右栏「本周精选」列表补 AI 短标签 开始 ============
+   来龙去脉：后台当前榜单每件都挂一颗 AI 打的短标签（featTag / featAiTag），12-16 内容优先改版把
+   .feat-sub 整块藏了，右栏列表一条标签都不显示；站长要求补回来、放在合适位置。
+   做法：卡片 DOM 的 .featured-title 里新增 .feat-name（名字）+ .feat-title-tag（标签胶囊，复用 .feat-reason），
+   只在桌面 ≥1024 的 .home-feat-side 列表里放开成一行：名字长了自己省略号，标签不折行、不挤掉；
+   .feat-title-tag 默认 display:none，其他版面/窄屏不露出、不重复（卡片 .feat-sub 原本的角标照旧藏着）。
+   标题右留白 92→58px（统计行实测 ≤46px），给标签腾出空间，免得 4~6 字名字一长就把标签顶出卡片。
+   选择器坑：旧规则 @media(min-width:641px) .featured-card .feat-reason{display:block} 权重(0,2,0)，
+   隐藏规则也必须写到 (0,2,0) 且排它后面，光写 .feat-title-tag 压不住（窄屏会漏出）。 */
+.featured-card .feat-title-tag { display: none; }
+@media (min-width: 1024px) {
+  .home-feat-side .featured-title { display: flex; align-items: center; gap: 4px; }
+  .home-feat-side .featured-title .feat-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .home-feat-side .featured-title .feat-title-tag { display: inline-flex; flex: none; align-items: center; padding: 2px 4px; font-size: 9.5px; line-height: 1.25; border-radius: 5px; }
+}
+/* ============ 右栏「本周精选」列表补 AI 短标签 结束 ============ */

@@ -74,7 +74,11 @@ function typeText(w, sep = ' · ') {
 }
 // HTML 版：形态名带 SVG 图标（页面内展示用，不用 emoji）
 function typeTextHtml(w, sep = ' · ') {
-  return typesOf(w).map(t => `${svgIco(TYPE_SVG[t] || 'other')} ${esc(t)}`).join(sep);
+  const ts = typesOf(w);
+  // 2026-12-16 站长：3 个及以上形态不再逐个罗列（胶囊窄，会被截成「macOS · Windows · Lin…」），
+  // 直接显示「多形态」一枚；完整形态名仍由调用方 title 与详情页/投稿表单照常展示
+  if (ts.length >= 3) return `${svgIco('other')} 多形态`;
+  return ts.map(t => `${svgIco(TYPE_SVG[t] || 'other')} ${esc(t)}`).join(sep);
 }
 function typeBadges(w) {
   return typesOf(w)
@@ -82,7 +86,7 @@ function typeBadges(w) {
     .join('');
 }
 const LINK_LABELS = {
-  'Web': '🌐 打开网站', 'iOS': '🍎 App Store 下载', 'Android': '🤖 前往下载',
+  'Web': '🌐 打开产品主页', 'iOS': '🍎 App Store 下载', 'Android': '🤖 前往下载',
   'macOS': '💻 下载 Mac 版', 'Windows': '🪟 下载 Windows 版', 'Linux': '🐧 下载 Linux 版',
   // 小程序的 link 是介绍页/官网，点开是网页，不能标「微信扫码打开」；真入口是详情页的小程序码
   '小程序': '了解详情', '浏览器插件': '🧩 前往安装', '机器人': '🦾 体验机器人', 'API': '🔌 查看文档'
@@ -569,9 +573,16 @@ function workArticle(base, w, trail, related = [], opts = {}) {
   const fullBody = full
     ? `<div class="seo-full-body"><article class="seo-article">${articleInner}</article>${railHtml}</div>`
     : `<article class="seo-article">${articleInner}</article>`;
+  // 2026-12-16 GEO：作品详情 FAQ + FAQPage JSON-LD。JSON-LD 内联在 body（Google/百度均支持），
+  // 这样只动 seo.js、不碰 server.js 的 head 组装（那边有他人未提交改动），避免合并冲突。
+  const faq = workFaq(w);
+  const faqHtml = faq.html
+    ? `${faq.html}${faq.ld ? `\n  <script type="application/ld+json">${JSON.stringify(faq.ld)}</script>` : ''}`
+    : '';
   return `<div id="seoContent" class="seo-wrap${full ? ' seo-full' : ''}" data-full="${full ? '1' : '0'}">
   ${breadcrumbHtml(base, trail)}
   ${fullBody}
+  ${faqHtml}
   ${full ? adBannerHtml('adsWorkBar') : ''}
   ${authorWorksHtml}
   ${relatedHtml}
@@ -631,6 +642,63 @@ function workLd(base, w, pageUrl) {
     ...(Array.isArray(w.steps) && w.steps.length ? { featureList: w.steps.slice(0, 5) } : {}),
     ...(w.audience ? { audience: { '@type': 'Audience', audienceType: w.audience } } : {})
   };
+}
+
+/** 作品详情页 FAQ（2026-12-16 GEO 体检补强）：生成式引擎最爱直接引用成对问答，
+ *  而 500+ 个 /w/ 详情页此前一个 FAQPage 都没有（全站只有 /c/ /t/ 聚合页有）。
+ *  红线：答案全部取自作者已填的真实字段（定位/问题/受众/上手步骤/收费形态），
+ *  字段缺失就跳过该问，绝不编造；至少留 2 问才输出，避免空壳 schema 刷分。 */
+function workFaq(w) {
+  const title = String(w.title || '这件作品');
+  const qa = [];
+  // 有没有真实正文素材：describeWork 的末尾兜底会拼出「1970 年上线」这类噪声，
+  // 薄作品不该拿兜底文案去生成问答（那等于编造），故先判断有没有作者填的真实字段。
+  const ownIntro = String(w.introText || (typeof w.intro === 'string' ? w.intro : '') || '').trim();
+  const hasRealIntro = !!(w.positioning || w.problem || w.audience || ownIntro);
+  // 问 1「是什么」：定位 + 解决什么 + 适合谁 + 作者填的简介，全是真实短句；只在有真实素材时出。
+  if (hasRealIntro) {
+    const parts = [];
+    if (w.positioning) parts.push(String(w.positioning).trim());
+    if (w.problem) parts.push(`解决${String(w.problem).trim()}`);
+    if (w.audience) parts.push(`适合${String(w.audience).trim()}`);
+    if (!parts.length && ownIntro) parts.push(ownIntro.replace(/\s+/g, ' ').slice(0, 120));
+    qa.push({ q: `${title}是什么？`, a: parts.join('；') + '。' });
+  }
+  // 问 2「适合谁」：作者填的受众字段
+  if (w.audience && String(w.audience).trim()) {
+    qa.push({ q: `${title}适合谁用？`, a: `这件作品适合${String(w.audience).trim()}。${w.category ? '它属于' + w.category + '类作品。' : ''}` });
+  }
+  // 问 3「怎么上手」：作者填的步骤，逐条都来自字段
+  const steps = Array.isArray(w.steps) ? w.steps.filter(s => s && String(s).trim()) : [];
+  if (steps.length) {
+    qa.push({ q: `${title}怎么开始用？`, a: `上手步骤：${steps.slice(0, 5).map((s, i) => `${i + 1}. ${String(s).trim()}`).join('；')}。` });
+  }
+  // 问 4「收费与入口」：收费形态与打开方式都读真实字段，不臆测价格
+  const paidDesc = w.paidModel === 'lamp' ? '这件作品需要用灯火解锁后查看入口'
+    : (w.paidModel === 'paid' ? '作者标注为含付费内容，具体以作品页说明为准'
+    : '造梦橱窗的详情页可免费浏览');
+  const entryBits = [paidDesc];
+  if (w.link) entryBits.push('作品页提供官网直达链接');
+  if (w.repo) entryBits.push('附源码仓库地址');
+  if (w.qrcode || w.qrSrc) entryBits.push('可用微信扫码打开');
+  qa.push({ q: `${title}免费吗，在哪打开？`, a: entryBits.join('；') + '。' });
+  if (qa.length < 2) return { html: '', ld: null };
+  const ld = {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: qa.map(x => ({
+      '@type': 'Question',
+      name: x.q,
+      acceptedAnswer: { '@type': 'Answer', text: x.a.replace(/<[^>]+>/g, '') }
+    }))
+  };
+  // 内联样式：全站 .seo-faq 没有配套 CSS（分类页也只靠浏览器默认样式），
+  // 这里直接写行内样式，既不碰 style.css（发版只需 seo.js），也保证区块排版整齐。
+  const html = `<section class="seo-faq seo-work-faq" style="margin:26px 0;padding:20px 22px;border:1px solid var(--line,#e5e7eb);border-radius:14px;background:rgba(127,127,127,.05)">
+  <h2 style="margin:0 0 14px;font-size:1.15em">关于${esc(title)}，你可能想问</h2>
+  <dl style="margin:0">${qa.map(x => `<dt style="font-weight:600;margin:12px 0 4px">${esc(x.q)}</dt><dd style="margin:0;opacity:.88;line-height:1.7">${esc(x.a)}</dd>`).join('')}</dl>
+</section>`;
+  return { html, ld };
 }
 
 /** 首页底部的站点索引：真人与爬虫同一份 HTML，JS 关闭也能顺着链接逛。
@@ -1110,7 +1178,7 @@ module.exports = {
   svgIco, esc, truncate, baseUrl, absolute, head,
   describeWork, isThinWork, nameOf, domainOf,
   breadcrumbHtml, breadcrumbLd, cardHtml,
-  workArticle, workLd, homeBlock, listPage, altPage,
+  workArticle, workLd, workFaq, homeBlock, listPage, altPage,
   langAlternates, enTitleOf, enTopicTitle, enHomeBody, enColumnBody,
   sitemapXml, robotsTxt, rssXml, websiteLd
 };

@@ -22,7 +22,8 @@
   「造梦星选公众号」，都是同一目标）。独立页没有同样的页脚，所以 APP_ITEM / GZH_ITEM 只在
   plain（独立页）形态保留链接，spa（首页）形态输出空字符串。
   2026-12-13 站长定：「每日之星」「标签广场」从「更多」放出来到顶导，排在「发现」之后、「更多」之前；
-  下拉里同步撤掉这两条。高亮绑定在 app-src/05-pages.js 的 updateNavActive，移动端底栏不动。
+  2026-12-16 站长再定：「标签广场」收回「更多」，给首页唯一搜索框让位；「每日之星」留在顶导。
+  2026-12-16 站长再定：「小程序」从首页「更多」下拉撤下（首屏「小程序版更顺手」已是同一个码）；独立页仍留 /mini 入口。
 -->
 <header class="site-header">
   <div class="sh-inner">
@@ -32,22 +33,21 @@
 <!--NAV_START-->
         <!-- 2026-12-02 站长要求「发现」挪到顶导最后一个页面入口；「更多」是下拉菜单，保持末尾不动。
              PC 上榜单置顶仍由 style.css / site-shell.css 的 .nav-rank{order:-1} 控制，DOM 顺序以这里为准。 -->
-        <a class="nav-btn nav-rank" href="/rank" data-nav data-tip="作品热度排行：访客、收藏、评论、灯火加权计分，每周换一届" aria-label="榜单：作品的热度排行，访客、收藏、评论、灯火加权计分，每周换一届"><i class="ico" data-ico="rank"></i> 榜单</a>
-        <a class="nav-btn" href="/bar" data-nav data-tip="说出你想要的作品，等创作者认领实现；也能闲聊、安利、分享" aria-label="造梦酒馆：说出你想要的作品，等创作者认领实现，也能闲聊、安利、分享"><i class="ico" data-ico="wish"></i> 酒馆</a>
-        <a class="nav-btn" href="/creators" data-nav data-tip="认识认真造梦的创作者，看他们的作品与访客" aria-label="创作者：认识认真造梦的创作者，看他们的作品与访客"><i class="ico" data-ico="shelf"></i> 创作者</a>
-        <a class="nav-btn nav-discover" href="/discover" data-nav data-tip="按平台和分类逛作品——iOS、安卓、小程序、游戏、效率工具都在这儿" aria-label="发现：按平台和分类逛作品，iOS、安卓、小程序、游戏、效率工具都在这儿"><i class="ico" data-ico="globe"></i> 发现</a>
+        <a class="nav-btn nav-rank" href="/rank" data-nav data-tip="作品热度排行：访客、收藏、评论、灯火加权计分，每周换一届" aria-label="榜单：作品的热度排行，访客、收藏、评论、灯火加权计分，每周换一届"><i class="ico" data-ico="rank"></i><span class="em" aria-hidden="true">🔥</span> 榜单</a>
+        <a class="nav-btn" href="/bar" data-nav data-tip="说出你想要的作品，等创作者认领实现；也能闲聊、安利、分享" aria-label="造梦酒馆：说出你想要的作品，等创作者认领实现，也能闲聊、安利、分享"><i class="ico" data-ico="wish"></i><span class="em" aria-hidden="true">🍻</span> 酒馆</a>
+        <a class="nav-btn" href="/creators" data-nav data-tip="认识认真造梦的创作者，看他们的作品与访客" aria-label="创作者：认识认真造梦的创作者，看他们的作品与访客"><i class="ico" data-ico="shelf"></i><span class="em" aria-hidden="true">👥</span> 创作者</a>
+        <a class="nav-btn nav-discover" href="/discover" data-nav data-tip="按平台和分类逛作品——iOS、安卓、小程序、游戏、效率工具都在这儿" aria-label="发现：按平台和分类逛作品，iOS、安卓、小程序、游戏、效率工具都在这儿"><i class="ico" data-ico="globe"></i><span class="em" aria-hidden="true">🧭</span> 发现</a>
         <!-- 2026-12-13 站长定：每日之星、标签广场从「更多」放出来到顶导，href 原样搬到 /stars、/tags，
              保留 data-nav 走 SPA 路由；同时从下拉里撤掉这两条，避免两处重复（同 12-10 App/公众号撤下的口径）。
              高亮在 app-src/05-pages.js 的 updateNavActive 绑；移动端底栏照旧不动。 -->
-        <a class="nav-btn nav-stars" href="/stars" data-nav data-tip="每天 0 点结算的全站冠军，历届档案都在这" aria-label="每日之星：每天 0 点结算的全站冠军，历届档案都在这"><i class="ico" data-ico="star"></i> 每日之星</a>
-        <a class="nav-btn nav-tags" href="/tags" data-nav data-tip="按标签逛作品，关注感兴趣的标签，有新作品会提醒你" aria-label="标签广场：按标签逛作品，关注感兴趣的标签"><i class="ico" data-ico="layers"></i> 标签广场</a>
         <div class="nav-more" id="navMore">
-          <button type="button" class="nav-btn nav-more-btn" id="navMoreBtn" aria-haspopup="true" aria-expanded="false" aria-controls="navMoreMenu">更多<svg class="nm-caret lucide lucide-chevron-down" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
+          <button type="button" class="nav-btn nav-more-btn" id="navMoreBtn" aria-haspopup="true" aria-expanded="false" aria-controls="navMoreMenu"><span class="em" aria-hidden="true">✨</span>更多<svg class="nm-caret lucide lucide-chevron-down" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
           <div class="nav-more-menu" id="navMoreMenu" role="menu" aria-label="更多入口" hidden>
-            <!-- 每日之星 / 标签广场 2026-12-13 已放出来到顶导，见上面 nav-stars / nav-tags。 -->
+            <!-- 2026-12-16 站长定：标签广场收回更多，给首页唯一搜索框让位。 -->
+            <a class="nav-menu-item" href="/tags" role="menuitem" title="按标签逛作品，关注感兴趣的标签"><i class="ico" data-ico="layers"></i>标签广场</a>
 <!--MINI_ITEM-->
             <a class="nav-menu-item" href="/survey" role="menuitem" title="花 3 分钟告诉我们你的使用体验，无需登录"><i class="ico" data-ico="edit"></i>体验问卷</a>
-            <a class="nav-menu-item" href="/deals" role="menuitem" title="建站、写代码、推产品常用的合作工具，走链接下单站里能拿到一点佣金"><i class="ico" data-ico="gift"></i>工具优惠</a>
+            <!-- 2026-12-16 站长定：更多下拉撤掉「工具优惠」，入口保留在页脚；/deals 页本身不动。 -->
 <!--APP_ITEM-->
 <!--GZH_ITEM-->
 <!--GROUP_ITEM-->

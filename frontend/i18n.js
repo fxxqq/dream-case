@@ -72,6 +72,11 @@
 
     /* ---------- 首页 hero / 精选 / 列表 ---------- */
     '独立开发者作品库': 'A Library of Independent Makers',
+    // 2026-12-16 老访客首屏收缩：H1 里那对收起/展开 hero 的按钮（各由 .returning 决定显示）
+    '展开介绍': 'Show intro',
+    '展开首页完整介绍': 'Show the full homepage intro',
+    '收起介绍': 'Hide intro',
+    '收起首页完整介绍': 'Hide the full homepage intro',
     // hero 三句之间靠 <br>/<span> 紧贴排版，中文没问题；英文词间必须留空格，
     // 所以译文自带一个尾空格——原文节点没有空格，写回后正好拼成一句话。
     '每一个用心的作品，': 'Every work made with care, ',
@@ -188,9 +193,10 @@
     '可用中文、字母、数字、下划线，也可直接用手机号或邮箱当账号，不分大小写。不能用 admin、官方、客服、管理员这类容易被当成站方的名字。':
       'Chinese characters, letters, digits and underscores are allowed; your phone number or email can also be used as the account, case-insensitive. Names like admin, official or support that could be mistaken for the site are not allowed.',
     '昵称（作品上显示这个名字）': 'Nickname (shown on your works)',
-    '不改就先用用户名': 'Leave blank to use your username',
-    '随机换一个昵称': 'Generate another nickname',
-    '换一个': 'Another',
+    // 2026-12-16：昵称改成留空必填、点「随机」才生成，placeholder / 按钮 / title 都换了整句
+    '点「随机」生成，或自己填一个': 'Click "Random" to generate, or type your own',
+    '随机生成一个昵称': 'Generate a random nickname',
+    '随机': 'Random',
     '密码（至少 6 位）': 'Password (at least 6 characters)',
     '手机号': 'Phone number',
     '手机号（实名核验，之后登录不再验）': 'Phone number (one-time identity check; not needed to log in)',
@@ -208,7 +214,6 @@
       'Sign up with a phone number or email. Your account is created once the code is verified; log in with phone/email and password afterwards.',
     '注册方式': 'Sign-up method',
     '邮箱': 'Email',
-    '不改就先用随机名': 'Leave blank to use a random name',
     '密码（至少 6 位，注册后用它登录）': 'Password (at least 6 characters; use it to log in)',
     '验证码': 'Verification code',
     '验证并注册': 'Verify and sign up',
@@ -375,6 +380,14 @@
     '花约 1 分钟告诉我们你的体验，全部题目选填':
       'About 1 minute — all questions optional',
     '嗨～需要帮忙吗？': 'Hi~ need a hand?',
+    '按 / 搜索，也可以直接说「我想找……」': 'Press / to search, or just say what you are looking for',
+    '想找的工具还没出现？去「许愿」说说看': 'Wish there were a tool for that? Leave a wish',
+    '不知道看什么？去「榜单」捡点灵感': 'Not sure what to explore? Find inspiration on the leaderboard',
+    '今天签到了吗？灯火攒着有用': 'Checked in today? Save up your lamps',
+    '挖到好作品，别忘点个「推荐」': 'Found something great? Give it a recommendation',
+    '每周只逛一会儿，也能跟上独立开发圈的新鲜事': 'A few minutes a week keeps you up with indie makers',
+    '有想做的点子？先发出来聊聊': 'Have an idea? Post it and start a conversation',
+    '喜欢就关注，更新了第一时间告诉你': 'Follow the works you love and never miss an update',
     '打开小住客（机器人）': 'Open the little resident (bot)',
     '提交你的作品': 'Submit your work',
     '站外收录的开源项目，只放外链': 'Open-source projects listed from elsewhere — external links only',
@@ -621,8 +634,12 @@
     pillEl = box;
     box.id = 'zmLangSwitch';
     box.className = 'zm-lang-switch';
-    box.innerHTML = '<button type="button" class="zm-lang-btn" data-lang="zh" title="Switch to Chinese">中</button>' +
-      '<button type="button" class="zm-lang-btn" data-lang="en" title="Switch to English">EN</button>';
+    // 2026-12-16 站长定：胶囊只留「另一门语言」一枚按钮——中文站只给 EN（点去英文面），
+    // 英文面只给 中（点回中文面）。当前语言那枚只是状态指示，留着既占地方又容易被当成可点。
+    // 切换走 writeLang + reload，重建时 lang 已更新，自然换到反向的那一枚，不用事件里改 DOM。
+    var toLang = lang === 'en' ? 'zh' : 'en';
+    box.innerHTML = '<button type="button" class="zm-lang-btn" data-lang="' + toLang + '" title="Switch to ' +
+      (toLang === 'en' ? 'English' : 'Chinese') + '">' + (toLang === 'en' ? 'EN' : '中') + '</button>';
     box.addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('[data-lang]') : null;
       if (!b) return;

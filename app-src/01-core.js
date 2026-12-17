@@ -211,6 +211,7 @@ let splashDone = false;
 
   const el = document.createElement('div');
   el.className = 'app-splash';
+  el.style.pointerEvents = 'none';   // 2026-12-17 性能/点击修复：JS 兜底，旧缓存 CSS 下也不拦点击
   el.setAttribute('role', 'status');
   el.setAttribute('aria-label', '造梦橱窗加载中');
   el.innerHTML =
@@ -238,11 +239,21 @@ let splashDone = false;
   }, 480);
   // 减弱动效的用户不折腾 1.5s，但语义态（加载完就撤）照旧。
   const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  setTimeout(() => {
+  // 2026-12-17 性能/点击修复：原来固定播满 1.5 秒，期间整屏盖着——新会话在 4G 下实测首屏好几秒里
+  // 点什么都落在 .app-splash 上、页面毫无反应。现在两层启动屏 pointer-events:none（不拦点击，见
+  // index.html / style.css），用户一有交互（点/滚/按键）也立刻退场，不再白等。
+  let splashOut = false;
+  const dismiss = () => {
+    if (splashOut) return;
+    splashOut = true;
+    clearTimeout(autoTimer);
+    ['pointerdown', 'keydown', 'wheel', 'touchmove'].forEach(ev => window.removeEventListener(ev, dismiss, true));
     clearInterval(tick);
     el.classList.add('is-leaving');
     setTimeout(() => el.remove(), reduce ? 0 : 600);
-  }, reduce ? 400 : 1500);
+  };
+  const autoTimer = setTimeout(dismiss, reduce ? 400 : 1500);
+  ['pointerdown', 'keydown', 'wheel', 'touchmove'].forEach(ev => window.addEventListener(ev, dismiss, { capture: true, passive: true }));
 })();
 
 // ---------- 非首屏脚本按需加载 ----------
@@ -975,7 +986,7 @@ function bindMaskClose(el, onClose) {
 // 移动端形态：宣传图按手机竖屏比例展示与压缩；其余按 PC 宽幅
 const MOBILE_TYPES = ['小程序', 'iOS', 'Android'];
 const LINK_LABEL = {
-  'Web': '🌐 打开网站', 'iOS': '🍎 App Store', 'Android': '🤖 Android 版',
+  'Web': '🌐 打开产品主页', 'iOS': '🍎 App Store', 'Android': '🤖 Android 版',
   'macOS': '💻 Mac 版', 'Windows': '🪟 Windows 版', 'Linux': '🐧 Linux 版',
   // 小程序形态的链接是介绍页/官网，点开的是网页，不能标「微信扫码打开」；
   // 真要进小程序，用详情页下方那张小程序码（11-27 站长反馈：按钮写着扫码打开，点开却是官网）
@@ -1037,7 +1048,11 @@ function typeText(w) {
 }
 // 同 typeText，但已映射 SVG 的形态内联成图标（卡片封面上的深色胶囊用，放不进纯文本上下文）
 function typeTextHtml(w) {
-  return typesOf(w).map(t => {
+  const ts = typesOf(w);
+  // 2026-12-16 站长：3 个及以上形态不再逐个罗列（胶囊窄，会被截成「macOS · Windows · Lin…」），
+  // 直接显示「多形态」一枚；完整形态名仍由调用方 title 与详情页/投稿表单照常展示
+  if (ts.length >= 3) return `<span class="ico tico">${ic('other')}</span> 多形态`;
+  return ts.map(t => {
     const k = TYPE_SVG[t];
     return `<span class="ico tico">${ic(k || 'other')}</span> ${escapeHtml(t)}`;
   }).join(' · ');
@@ -1252,19 +1267,37 @@ function formatDate(iso) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-// 「有新更新」标记（2026-12-08）：只认真正的新版本信号——开源件 GitHub 有新推送，
-// 或作者写下的更新记录；后台批量改字段带来的 updatedAt 后移不算，否则近半数老作品
-// 都会挂上角标，标记就失去意义。时间差沿用详情页口径：晚于发布 1 天以上才算。
+// 「有新更新」标记（2026-12-08；2026-12-16 改：角标只展示近 1 个月内的更新）。
+// 只认真正的新版本信号——开源件 GitHub 有新推送，或作者写下的更新记录；后台批量改字段
+// 带来的 updatedAt 后移不算，否则近半数老作品都会挂上角标，标记就失去意义。
+// 时间差沿用详情页口径：晚于发布 1 天以上才算。
+// 时效（2026-12-16 站长要求「默认只展示 1 个月」）：距今天超过 30 天就不再挂角标，
+// 否则三个月前发的版本也顶着「有新更新」，一眼望去全是角标反而没有信息量；
+// 只影响角标，老更新记录照旧留在详情页「更新记录」里。
 // lastActivity 来自服务端（pushed_at 优先，回落 updatedAt），与 updatedAt 不同即为仓库推送。
+var UPDATED_BADGE_WINDOW_MS = 30 * 86400000;   // 角标时效窗口：近 30 天（1 个月）
 function recentUpdateAt(w) {
   // 老数据里 updatedAt 可能是毫秒数字，Date.parse 不吃数字，先自己接住
   const asTime = v => typeof v === 'number' ? v : Date.parse(v || '');
-  const a = asTime(w.lastActivity);
   const c = asTime(w.createdAt);
-  if (!Number.isFinite(a) || !Number.isFinite(c) || a - c <= 86400000) return 0;
-  const fromRepo = !!w.repo && w.lastActivity !== w.updatedAt;
-  const fromLog = Array.isArray(w.updateLog) && w.updateLog.length > 0;
-  return fromRepo || fromLog ? a : 0;
+  if (!Number.isFinite(c)) return 0;
+  const now = Date.now();
+  // 候选时刻必须同时满足：晚于发布 1 天以上（发布当天的补充不算更新）+ 距今天不超过 1 个月
+  const fresh = t => Number.isFinite(t) && t - c > 86400000 && now - t <= UPDATED_BADGE_WINDOW_MS;
+  // 信号一：开源件 GitHub 新推送。lastActivity 与 updatedAt 不同才说明是仓库 pushed_at；
+  // 相同说明只是普通编辑 / 后台改字段回落的 updatedAt，不算。
+  const la = asTime(w.lastActivity);
+  let latest = (!!w.repo && w.lastActivity !== w.updatedAt && fresh(la)) ? la : 0;
+  // 信号二：作者写下的更新记录，按最新一条的时间算时效——不看 updatedAt，否则后台批量改
+  // 字段把 updatedAt 推到今天，几个月前的老更新又会冒出来。作者再改一版时服务端会
+  // unshift 新记录 { at: 此刻 }，新记录回到 1 个月窗口内，角标自然重新出现（2026-12-16）。
+  if (Array.isArray(w.updateLog)) {
+    for (const e of w.updateLog) {
+      const t = asTime(e && e.at);
+      if (fresh(t) && t > latest) latest = t;
+    }
+  }
+  return latest;
 }
 
 // ---------- 收藏（需登录，存服务端 user.favs，跨设备同步） ----------
@@ -1409,8 +1442,8 @@ function renderDetailFav(id) {
 }
 
 // ---------- 登录 / 注册 ----------
-// 注册昵称预填：空着最差——不填的人会顶着随手拼的账号名上墙（账号名还可能像手机号）。
-// 直接给一个带站点调性的名字，不满意自己改或点「换一个」。
+// 注册昵称生成：空着最差——不填的人会顶着随手拼的账号名上墙（账号名还可能像手机号）。
+// 给一个带站点调性的名字。2026-12-16 起不再默认预填：输入框留空必填，用户点「随机」才生成（可反复点）。
 // 词库与 server.js 的老用户补名保持一致（同一套名字，新老用户风格统一）。
 //
 // 2026-11-14 扩充：原来只有「做小程序的老张」这一个句式（45×65≈2900 种）。人一多，墙上

@@ -34,6 +34,15 @@ function restoreMeSnapshot() {
   } catch { /* 快照坏了就当没有 */ }
 }
 
+// 未读数变化时同步回本机快照：否则下次开页首绘拿旧的未读数，铃铛先闪一个过期红点。
+function setUnreadNotices(n) {
+  const v = Math.max(0, Number(n || 0));
+  if (!state.user) return;
+  const prev = Number(state.user.unreadNotices || 0);
+  state.user.unreadNotices = v;
+  if (prev !== v) saveMeSnapshot();
+}
+
 function renderAuthBox() {
   const box = $('authBox');
   if (state.user) {
@@ -415,14 +424,13 @@ function switchAuth(mode) {
     hint.textContent = mode === 'login' ? '登录后才能投稿 · 作品上显示的是你的昵称，随时能改' : '';
     hint.style.display = mode === 'login' ? '' : 'none';
   }
-  // 切到注册页就把昵称填上，用户不用再想一个名字
+  // 2026-12-16：昵称不再默认预填——留空即必填，想要随机名就自己点「随机」按钮。
+  // 之前进注册页就自动塞一个随机名，用户没定过就带着别人的观感去投稿，站长要求改成手动触发。
   if (mode === 'register') {
-    fillRegNick(false);
     // 强制拉一次短信通道状态：后台开关随时会被打开，缓存里那个 false 会让注册页少两栏
     try { refreshRegSmsRow(true); } catch { /* 状态拿不到就保持现状 */ }
   }
   if (mode === 'codereg') {
-    fillCodeRegNick(false);
     // 入口刚显示时才拉通道状态：配置不全（misconfigured）的那一路要藏掉，别让人填完收不到码
     loadCodeRegStatus();
   }
@@ -575,13 +583,9 @@ async function afterAuth(data) {
   showToast(data.invited
     ? `欢迎，${data.nickname || data.username}！你的邀请人获得了 +${data.invitePoints} 盏灯火`
     : `欢迎，${data.nickname || data.username}！`, undefined, 'ok');
-  // 登录/注册成功后立刻拉一次站内消息：有未读就点亮铃铛并弹提示。
-  // 不拉的话要等最长 60 秒的轮询，而且轮询首轮不弹提示（noticeUnreadSeen 还是 -1），消息就"静默"了
-  loadNotices(true).then(() => {
-    // 只提示没被屏蔽的那部分（屏蔽的公告不弹窗）
-    const unread = noticeItems.filter(x => !x.read && !x.muted).length;
-    if (unread > 0) setTimeout(() => showToast(`你有 ${unread} 条新消息，${noticeTipText()}`, 5000), 600);
-  });
+  // 登录/注册成功后立刻拉一次站内消息：点亮铃铛 + 按指纹去重弹提示（toastFreshNotices）。
+  // 不拉的话要等最长 60 秒的轮询。弹不弹、弹几条统一由指纹判断，不再在这里按未读数无条件弹。
+  loadNotices(true);
   // 先把本机旧收藏并入账号，再补上登录前点的那颗星
   await mergeLocalFavs();
   if (pendingFavId) {
@@ -783,7 +787,6 @@ function applyAuthProviders() {
 // 分区口径由服务端下发（notice.cat），这里只留一份兜底表给老接口 / 本地缓存的旧数据用。
 let noticeTimer = null;
 let noticeItems = [];
-let noticeUnreadSeen = -1;
 let noticeLoadSeq = 0;                 // 已读结算开始时作废在途刷新，避免旧未读回刷
 let noticeReadChain = Promise.resolve(); // 连续切栏时串行结算，避免两次请求互相覆盖本地状态
 let noticeCat = 'all';                 // 当前分栏
@@ -947,6 +950,34 @@ function openNoticePrefsModal() {
   showModal(mask);
 }
 
+// 「你有 N 条新消息」的跨刷新去重：按消息指纹 id + createdAt 记在本机。
+// 为什么不用未读数/条数：标签上新、关注、作品更新在 24h 内会合并进同一条通知，
+// 只把 read 翻回 false，id 和 createdAt 都不变——按数变化会把这种「看过又被翻红」当成新消息，
+// 每开一次页面就弹一次（2026-12-17 站长反馈）。指纹不变则不重弹；
+// 真正的新通知（新 id）或私信来新一条（id 相同但 createdAt 变新）指纹才变，照常提示。
+const NOTICE_TOASTED_KEY = 'dm_notice_toasted';
+function noticeFingerprint(n) { return (n.id || '') + '@' + (n.createdAt || ''); }
+function noticeToastedSet() {
+  try { const a = JSON.parse(localStorage.getItem(NOTICE_TOASTED_KEY) || '[]'); return new Set(Array.isArray(a) ? a : []); }
+  catch { return new Set(); }
+}
+function toastFreshNotices(items, delay) {
+  if (!state.user) return;
+  const loud = (items || noticeItems).filter(x => !x.read && !x.muted);
+  if (!loud.length) return;
+  const seen = noticeToastedSet();
+  const fresh = loud.filter(x => !seen.has(noticeFingerprint(x)));
+  // 凡是当前未读且该提示的都登记，避免下一轮轮询 / 下次开页重复弹。
+  loud.forEach(x => seen.add(noticeFingerprint(x)));
+  try {
+    const arr = Array.from(seen);
+    localStorage.setItem(NOTICE_TOASTED_KEY, JSON.stringify(arr.length > 200 ? arr.slice(-200) : arr));
+  } catch { /* 隐私模式记不住，最多多弹一次，不影响功能 */ }
+  if (fresh.length) {
+    setTimeout(() => showToast(`你有 ${fresh.length} 条新消息，${noticeTipText()}`, 5000), delay || 600);
+  }
+}
+
 async function loadNotices(silent) {
   if (!state.user) { noticeItems = []; return null; }
   const seq = ++noticeLoadSeq;
@@ -958,16 +989,10 @@ async function loadNotices(silent) {
     // 分栏未读以服务端为准（它算的是全部消息，不受列表截断影响）
     noticeCounts = d.cats || noticeCountsOf(noticeItems);
     renderNoticeTabs();
-    // 只统计「没被屏蔽」的未读：屏蔽的公告照常进列表，但不该触发弹窗
-    const loud = noticeItems.filter(x => !x.read && !x.muted).length;
-    state.user.unreadNotices = unread;
+    setUnreadNotices(unread);   // 同步回本机快照，避免下次开页首绘又闪旧红点
     renderNoticeBadge(unread);
-    // 后台轮询发现有新的、可提示的未读：直接弹一条提示，不用等用户点铃铛
-    if (silent && noticeUnreadSeen >= 0 && loud > noticeUnreadSeen) {
-      const first = noticeItems.find(x => !x.read && !x.muted);
-      showToast(first && first.title ? `新消息：${first.title}` : '你有一条新消息', 5000);
-    }
-    noticeUnreadSeen = loud;
+    // 后台轮询 / 开页：只有「没提示过的指纹」才弹，同一批 + 被合并翻红的老消息不再重复弹。
+    if (silent) toastFreshNotices(noticeItems);
     return d;
   } catch { return null; }   // 消息拉不到不影响页面
 }
@@ -1279,9 +1304,14 @@ function markNoticeRead(cat) {
           noticeCounts[scope].u = Math.max(0, (noticeCounts[scope].u || 0) - (Number(d.changed) || 0));
         }
       }
-      state.user.unreadNotices = noticeCounts.all.u;
-      // 弹窗提示的基准是「没被屏蔽的未读」，读完了要一起回落，否则下一轮会重弹
-      noticeUnreadSeen = noticeItems.filter(x => !x.read && !x.muted).length;
+      // 读过的消息把指纹也登记上：之后被合并翻回未读时不再当成新消息弹。
+      try {
+        const seen = noticeToastedSet();
+        noticeItems.forEach(n => { if (scope === 'all' || noticeCatOf(n) === scope) seen.add(noticeFingerprint(n)); });
+        const arr = Array.from(seen);
+        localStorage.setItem(NOTICE_TOASTED_KEY, JSON.stringify(arr.length > 200 ? arr.slice(-200) : arr));
+      } catch { /* 隐私模式记不住不碍事 */ }
+      setUnreadNotices(noticeCounts.all.u);
       renderNoticeBadge(noticeCounts.all.u);
       renderNoticeTabs();
       renderNoticeList();
@@ -2091,7 +2121,7 @@ function setupAuthForms() {
   setupCodeRegister();
   // 首绘就拉一次通道状态：决定「验证码注册」入口显示不显示（异步回来后再补）
   loadCodeRegStatus();
-  // 昵称：自己动手改过就不再自动覆盖，「换一个」随时可重摇
+  // 昵称：默认留空必填，点「随机」才生成；可以反复点，每次都是新名字（randomNick 会避开上一个）
   const regNick = $('regNick');
   const dice = $('regNickDice');
   if (regNick) regNick.addEventListener('input', () => { regNick.dataset.auto = ''; });
@@ -2537,11 +2567,45 @@ function showBindModal(hintText) {
   setTimeout(() => { try { $('bindPhone').focus(); } catch { /* 弹窗已被关掉 */ } }, 80);
 }
 let phoneBindAfter = null;
-async function ensurePhoneVerified(after, sceneName) {
+// 海外投稿确认弹窗（2026-12-17 站长定）：非大陆出口 IP 的未核验账号可以跳过手机号核验直接投稿，
+// 但不能静默放行——必须先在这个弹窗里点一次确认；确认后本次提交继续往下走，服务端会把这类作品
+// 并入 needReview 送智谱 AI 初审（见 /api/works 的 gateOverseas）。每次都弹（投稿是低频动作，
+// 跟「每次提交都重新勾投稿承诺」同一口径）；关掉/取消 = 放弃这次提交，留在表单继续改。
+let overseasConfirmResolve = null;
+function closeOverseasConfirm(ok) {
+  const m = $('overseasConfirmModal');
+  if (m) hideModal(m);
+  const r = overseasConfirmResolve;
+  overseasConfirmResolve = null;
+  if (r) r(!!ok);
+}
+function askOverseasConfirm() {
+  return new Promise(resolve => {
+    const m = $('overseasConfirmModal');
+    if (!m) { resolve(false); return; }   // 弹窗模板缺失（旧缓存页面）：宁可拦住，也不静默放行
+    if (!m.dataset.ocBound) {
+      m.dataset.ocBound = '1';
+      $('overseasConfirmOk').onclick = () => closeOverseasConfirm(true);
+      $('overseasConfirmCancel').onclick = () => closeOverseasConfirm(false);
+      // ESC 会点 .close-btn（见 01-core 的全局键盘处理），拴同一个「取消」出口才能把 Promise 结掉
+      const x = $('overseasConfirmClose');
+      if (x) x.onclick = () => closeOverseasConfirm(false);
+      bindMaskClose(m, () => closeOverseasConfirm(false));
+    }
+    overseasConfirmResolve = resolve;
+    showModal(m);
+  });
+}
+async function ensurePhoneVerified(after, sceneName, opts) {
   if (!state.user) return true;                        // 未登录不在这里管，调用方自己引导登录
   const st = await smsStatus(true);                    // 每次现拉：后台开关、是否已核验都可能刚变
   const need = st.needPhone !== undefined ? st.needPhone : st.needPhoneOnPublish; // 兼容旧响应
   if (!need || st.bound) return true;                  // 已核验 / 通道没开：原流程继续
+  // 海外放宽只管「投稿」这一路（调用方传 opts.works）：服务端现算 worksNeedPhone=false 且 overseas=true，
+  // 说明这次走海外放行，改弹确认窗；私信 / 酒馆 / 想法不传 opts，照旧弹手机核验窗。
+  if (opts && opts.works && st.overseas && st.worksNeedPhone === false) {
+    return askOverseasConfirm();
+  }
   phoneBindAfter = after || null;                      // 只有真正弹窗时存下「核验成功后要做的事」
   showBindModal(`按《网络安全法》等法规要求，发布作品、发私信、发帖前需核验真实身份。${sceneName ? `这次${sceneName}` : '继续'}之前请验证一次手机号：仅用于身份核验、加密保存，验证一次永久有效，通过后还有灯火奖励。`);
   return false;

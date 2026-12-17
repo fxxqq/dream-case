@@ -244,7 +244,19 @@ function ensureHomeH1() {
   if (!hero || hero.querySelector('h1')) return;
   const h = document.createElement('h1');
   h.textContent = '独立开发者作品库';
-  const title = hero.querySelector('.hero-title');
+  // 2026-12-16 老访客首屏收缩：补回 H1 时把「展开介绍 / 收起介绍」两枚按钮一起带上
+  // （各由 .returning 的有无决定是否显示），否则被服务端摘过 H1 再切回来的老访客没有出口切换。
+  const cl = document.createElement('button');
+  cl.type = 'button'; cl.className = 'hero-collapse'; cl.id = 'heroCollapseBtn';
+  cl.textContent = '收起介绍'; cl.title = '收起首页完整介绍';
+  h.appendChild(cl);
+  const ex = document.createElement('button');
+  ex.type = 'button'; ex.className = 'hero-expand'; ex.id = 'heroExpandBtn';
+  ex.textContent = '展开介绍'; ex.title = '展开首页完整介绍';
+  h.appendChild(ex);
+  // 2026-12-16：原插入锚点 .hero-title（副标题口号）已按站长要求删除，改用紧随 H1 之后、常驻的 .hero-brand-m 作锚点，
+  // 保证「内页整页进来→切回首页」补回 H1 时仍落在 hero 顶部原位，不会掉到 firstChild 前面压住装饰层。
+  const title = hero.querySelector('.hero-brand-m');
   hero.insertBefore(h, title || hero.firstChild);
 }
 
@@ -262,7 +274,7 @@ function navigate(path) {
 // 「我的收藏 / 我的点赞」已收编成独立页面 /favs、/likes（2026-11-12），
 // 原先从其他页跳首页再滚到列表区的 scrollWorksHeadSoon 不再有使用场景，函数已删。
 
-const SPA_VIEW_IDS = ['homeView', 'rankView', 'wishView', 'barComposeView', 'miniView', 'guideView', 'howtoView', 'authorView', 'listView', 'promoteView', 'lampShopView', 'discoverView', 'creatorsView', 'meView', 'settingsView', 'affiliateView', 'worksDataView', 'tasksView', 'favView', 'likeView', 'followView', 'barPostView', 'tagsView', 'tagView'];
+const SPA_VIEW_IDS = ['homeView', 'rankView', 'wishView', 'barComposeView', 'miniView', 'guideView', 'howtoView', 'authorView', 'listView', 'promoteView', 'lampShopView', 'discoverView', 'findView', 'compareView', 'newView', 'annualView', 'creatorsView', 'meView', 'settingsView', 'affiliateView', 'worksDataView', 'tasksView', 'favView', 'likeView', 'followView', 'barPostView', 'tagsView', 'tagView'];
 // 关详情弹窗退回时「不藏、不重播进场动画」的视图 id。route() 在 keepList 时写入，
 // showView()/closeAllViews() 消费；非退回路由一律是 null，行为与从前完全一致（2026-11-27）
 let keptEnterViewId = null;
@@ -314,7 +326,8 @@ function updateNavActive() {
   const onGuide = zmPath() === '/guide';
   // 2026-11-27 站长改主意：首页不亮「发现」，只有进 /discover 才亮
   //（11-26 曾按站头参考图让首页也点亮，实际看着像误选中，撤掉）
-  const onDiscover = zmPath() === '/discover';
+  // 2026-12-16：发现页新版 /find 先并行上线，顶导「发现」两处都点亮
+  const onDiscover = zmPath() === '/discover' || zmPath() === '/find';
   const onCreators = zmPath() === '/creators';
   // 2026-12-13 每日之星 / 标签广场放出来到顶导，进这两个页要给新入口点亮（单标签页 /tag/:key 也算标签广场）
   const onStars = zmPath() === '/stars';
@@ -1960,10 +1973,10 @@ function renderSettingsPage() {
         <p>登录后才能改昵称、密码、消息提示这些</p>
         <button type="button" class="btn-primary" id="settingsLoginBtn">先登录</button>
       </div>
-      <div class="st-list st-tag-strip-setting">${themeSettingRowHtml()}${wtagSettingRowHtml()}</div>`;
+      <div class="st-list st-tag-strip-setting">${themeSettingRowHtml()}</div>`;
     $('settingsLoginBtn').onclick = () => openAuth('login');
     bindThemeSettingRow();
-    bindWtagSettingRow();
+    // 2026-12-16 站长要求全站去掉「按标签逛逛」，隐藏/恢复开关一并撤掉（wtagSettingRowHtml/bindWtagSettingRow 不再调用）
     return;
   }
   const u = state.user;
@@ -2030,7 +2043,6 @@ function renderSettingsPage() {
       <span class="st-main"><b>标签通知</b><i>关注的标签上架新作品时的提醒：可一次全关，也能按标签单独关</i></span>
       <span class="st-more">›</span>
     </button>
-    ${wtagSettingRowHtml()}
     ${ghOn ? `
     <button type="button" class="st-row" id="stGh">
       <span class="st-ico">${ic('github', 18)}</span>
@@ -2064,7 +2076,7 @@ function renderSettingsPage() {
   $('stMute').onclick = openNoticePrefsModal;
   $('stTagNotify').onclick = () => openTagNotifyModal();
   bindThemeSettingRow();
-  bindWtagSettingRow();
+  // 2026-12-16：标签条全站下架，隐藏/恢复开关不再绑定
   const ghRow = $('stGh'); if (ghRow) ghRow.onclick = openGhModal;
   const gRow = $('stG'); if (gRow) gRow.onclick = openGModal;
   $('stBlocked').onclick = () => openBlockedList('works');
@@ -3091,16 +3103,17 @@ function syncSearchBoxPlacement(path) {
   const header = document.querySelector('.header-inner');
   const slot = $('heroSearchSlot');
   if (!form || !header || !slot) return;
-  const inHero = !isH5View() && (path || location.pathname) === '/';
-  const target = inHero ? slot : header;
+  // 2026-12-16 站长明确：首页只保留下方作品区搜索，站头不再挂搜索，给导航和账户留空间。
+  const isHome = (path || location.pathname) === '/';
+  const target = isHome ? slot : header;
   if (form.parentElement === target) return;
   const input = $('searchInput');
   const wasFocused = !!input && document.activeElement === input;
   let start = null, end = null;
   if (wasFocused) { try { start = input.selectionStart; end = input.selectionEnd; } catch (e) {} }
-  if (inHero) slot.appendChild(form);
+  if (isHome) slot.appendChild(form);
   else {
-    // 放回头部时插在导航前，保持「logo → 搜索 → 导航」的原顺序（桌面端由 CSS 藏掉）
+    // 非首页仍插在导航前，保持原站头顺序。
     const nav = header.querySelector('.main-nav');
     if (nav) header.insertBefore(form, nav); else header.appendChild(form);
   }
@@ -3207,8 +3220,11 @@ function route() {
   const isCasePage = path.startsWith('/case/');
   // 每日之星档案页（2026-12-07）：整页 SSR，服务端已按当日冠军写好标题，SPA 只藏首页、不覆盖标题
   const isStarsPage = path === '/stars';
+  // 场景作品榜落地页（2026-12-17）：/rank/scene/<场景key>，整页 SSR（与 /tag/:key 同款）；
+  // title/正文由服务端写好，SPA 只藏首页、露出 #seoContent，不覆盖标题
+  const isRankScenePage = path.startsWith('/rank/scene/');
   const isStaticPage = isChronicle || isColumn || isEnPage || isBrandPage || path === '/about' || path === '/rules' || path === '/install' || path === '/invite' || path === '/ads' || path === '/enterprise' || path === '/open' || path === '/app'
-    || path === '/alipay/pay' || path === '/alipay/return' || isCasePage || isStarsPage;   // 支付宝网页支付：付款页与同步回跳结果页，整页 SSR，别被 SPA 当垃圾删掉
+    || path === '/alipay/pay' || path === '/alipay/return' || isCasePage || isStarsPage || isRankScenePage;   // 支付宝网页支付：付款页与同步回跳结果页，整页 SSR，别被 SPA 当垃圾删掉
   document.body.classList.toggle('on-work', isWorkPage);
   // 2026-12-08：离开 /w/:id 时撤掉 showDetailPage 为防止 SSR→详情换稿跳动撑起的 minHeight。
   if (!isWorkPage) {
@@ -3235,7 +3251,7 @@ function route() {
       // 品牌橱窗页的 title 由服务端按品牌生成（「品牌名 · 一句话 - 品牌橱窗」），这里别覆盖成「作品规范」；
       // 英文面（/en、/en/column）的 title 也是服务端按英文生成的，同样跳过；
       // /case/ 档案页标题带作品名、/stars 标题带当日冠军，都是服务端写好的，别覆盖成通用静态页标题
-      if (!isBrandPage && !isEnPage && !isCasePage && !isStarsPage) setTitle(isChronicle ? '造梦编年史'
+      if (!isBrandPage && !isEnPage && !isCasePage && !isStarsPage && !isRankScenePage) setTitle(isChronicle ? '造梦编年史'
         : isColumn ? '精选专栏'
         : (path === '/install' ? '安装到桌面'
         : path === '/ads' ? '投放合作'
@@ -3346,12 +3362,16 @@ function route() {
     restoreScroll();
     return;
   }
-  if (path === '/rank') {
+  if (path === '/rank' || (path.startsWith('/rank/') && !isRankScenePage && RANK_TYPE_SLUG_TO_TYPE[path.slice(6)])) {
     showView('rankView');
-    setTitle(isH5View() ? '榜单' : '星梦榜');
+    // 2026-12-17 榜单类型落地页：/rank/web、/rank/mini… 这些 URL 自带「按某类型看榜」的口径，
+    // 进页直接套用该形态并清掉分类，避免本机记住的别的分类把落地页筛成空榜
+    const segType = path.startsWith('/rank/') ? RANK_TYPE_SLUG_TO_TYPE[path.slice(6)] : '';
+    setTitle(segType ? segType + ' 作品榜单' : (isH5View() ? '榜单' : '星梦榜'));
     // 支持 /rank?period=week&by=likes&type=Web&category=效率工具 这类可分享、可被收录的筛选链接（H5 / PC 共用 period·by·type）
     const rqs = new URLSearchParams(location.search);
-    const rt = rqs.get('type'); if (rt) { rankH5.type = rt; rankState.type = rt; }
+    const rt = segType || rqs.get('type'); if (rt) { rankH5.type = rt; rankState.type = rt; }
+    if (segType) rankState.cat = '全部';
     const rc = rqs.get('category'); if (rc) rankState.cat = rc;
     const rp = rqs.get('period'); if (['day', 'weekhot', 'week', 'month', 'all', 'peak'].includes(rp)) { rankH5.period = rp; rankState.period = rp; }
     const rb = rqs.get('by'); if (['hot', 'likes', 'favs', 'uv'].includes(rb)) { rankH5.by = rb; rankState.by = rb; }
@@ -3475,7 +3495,44 @@ function route() {
     restoreScroll();
     return;
   }
+  // 发现页新版（/find，2026-12-16）：轻量漫游页，与旧 /discover 并行，等站长验收后再决定切不切主入口
+  if (path === '/find') {
+    showView('findView');
+    setTitle('发现');
+    renderFindPage();
+    updateNavActive();
+    restoreScroll();
+    return;
+  }
+  // 作品对比页（/compare，2026-12-17）：?ids=a,b,c 深链直接恢复一组对比
+  if (path === '/compare') {
+    showView('compareView');
+    setTitle('作品对比');
+    renderComparePage();
+    updateNavActive();
+    restoreScroll();
+    return;
+  }
+  // 上新页（/new，2026-12-17）：今日 / 近 7 天 / 近 30 天上架的新作品
+  if (path === '/new') {
+    showView('newView');
+    setTitle('今日上新');
+    renderNewPage();
+    updateNavActive();
+    restoreScroll();
+    return;
+  }
+  // 年度盘点页（/annual，2026-12-17）：当年收录规模与人气回顾
+  if (path === '/annual') {
+    showView('annualView');
+    setTitle('年度盘点');
+    renderAnnualPage();
+    updateNavActive();
+    restoreScroll();
+    return;
+  }
   if (path === '/discover') {
+
     showView('discoverView');
     setTitle('发现');
     // 双版式（2026-11-18）：PC(≥641px) 走左分类侧栏 + 内容网格，移动端走专栏版式；
@@ -3603,3 +3660,544 @@ function route() {
 
 // ---------- 作者主页（创作者档案页） ----------
 // 万级数字缩写：灯火了、访客量上千后别让数字块挤爆（10 → 1万+）
+
+// ---------- 发现页新版（/find，2026-12-16）----------
+// 站长嫌旧发现页跟首页一样是「筛选目录」、先前落的深色 Hero 又重又没实际作用；
+// 这一版是轻量漫游：没有侧栏 / 排序 / 筛选，只留「场景胶囊 + 一批作品」——
+// 进来随机翻 20 件，点场景换一个主题，「换一批」重洗，「手气不错」直接开一件。
+// 先挂在 /find 与旧 /discover 并行；数据一次拉全量池（口径同 /api/works?disc=1），之后筛选/洗牌都在本地。
+const FIND_BATCH = 20;
+const FIND_SCENE_EMOJI = {
+  home: '🏠', work: '💼', dev: '💻', career: '📄', create: '🎨', game: '🎮', study: '📚',
+  relax: '🌿', finance: '💰', travel: '🧳', reading: '📖', community: '💬', discover: '🧭'
+};
+const findState = {
+  pool: null,        // 全量作品池（publicWork 对象，/api/works?disc=1&pageSize=all）
+  loading: null,     // 取数中的 Promise：重复进页不重复发请求
+  scene: '',         // 当前场景 key（'' = 全部场景）
+  sceneWorks: [],    // 当前场景下的作品
+  order: [],         // 洗牌后的顺序
+  shown: 0,          // 已画出来多少件
+  lastLucky: ''      // 上次「手气不错」抽中的 id：连点不重复同一件
+};
+
+function findShuffleArr(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const t = a[i]; a[i] = a[j]; a[j] = t;
+  }
+  return a;
+}
+function findSceneOf(key) {
+  if (!key || typeof SCENES === 'undefined' || !Array.isArray(SCENES)) return null;
+  return SCENES.find(s => s.key === key) || null;
+}
+function findRenderScenes() {
+  const box = $('fdScenes');
+  if (!box) return;
+  const scenes = (typeof SCENES !== 'undefined' && Array.isArray(SCENES)) ? SCENES : [];
+  const chips = [{ key: '', name: '全部', emoji: '✨', count: findState.pool ? findState.pool.length : '' }]
+    .concat(scenes.map(s => ({ key: s.key, name: s.name, emoji: FIND_SCENE_EMOJI[s.key] || '·', count: s.count })));
+  box.innerHTML = chips.map(c => {
+    const on = findState.scene === c.key;
+    const n = (c.count === '' || c.count == null) ? '' : '<span class="fd-scene-n">' + c.count + '</span>';
+    return '<button type="button" role="tab" aria-selected="' + on + '" class="fd-scene' + (on ? ' active' : '') + '" data-fkey="' + escapeHtml(c.key) + '">'
+      + '<span class="fd-scene-em" aria-hidden="true">' + c.emoji + '</span>' + escapeHtml(c.name) + n + '</button>';
+  }).join('');
+}
+function findPaintBar() {
+  const info = $('fdBarInfo');
+  if (!info) return;
+  const total = (findState.sceneWorks || []).length;
+  const shown = Math.min(findState.shown, total);
+  const sc = findSceneOf(findState.scene);
+  let html = '<b>' + escapeHtml(sc ? sc.name : '全部场景') + '</b>';
+  if (sc && sc.desc) html += '<span class="fd-bar-desc">' + escapeHtml(sc.desc) + '</span>';
+  html += '<span class="fd-bar-count"> · 已翻到 <b>' + shown + '</b> / ' + total + ' 件</span>';
+  info.innerHTML = html;
+}
+function findRender() {
+  const wall = $('fdWall'), empty = $('fdEmpty'), moreWrap = $('fdMoreWrap'), moreBtn = $('fdMoreBtn');
+  if (!wall) return;
+  const total = (findState.sceneWorks || []).length;
+  const list = findState.order.slice(0, Math.min(findState.shown, total));
+  wall.innerHTML = list.map(w => cardHtml(w)).join('');
+  if (list.length) bindCards(wall);
+  if (empty) {
+    if (total) empty.style.display = 'none';
+    else {
+      empty.style.display = '';
+      empty.textContent = findState.scene ? '这个场景里暂时还没有作品，换一个逛逛吧' : '作品池暂时是空的，稍后再来看看';
+    }
+  }
+  const rest = total - list.length;
+  if (moreWrap) moreWrap.style.display = rest > 0 ? '' : 'none';
+  if (moreBtn && rest > 0) moreBtn.textContent = '再逛 ' + Math.min(FIND_BATCH, rest) + ' 件 ↓';
+  findPaintBar();
+}
+// 按当前场景重算作品集 + 重洗 + 从头画一批（进页 / 切场景 / 点「换一批」共用这一条路）
+function findApplyScene() {
+  const pool = findState.pool || [];
+  const sc = findSceneOf(findState.scene);
+  const name = sc ? sc.name : '';
+  // 场景归属用服务端下发的 sceneNames（与 /api/works?scene= 同一套生效场景口径，人工纠偏优先）
+  const base = name ? pool.filter(w => Array.isArray(w.sceneNames) && w.sceneNames.indexOf(name) !== -1) : pool;
+  findState.sceneWorks = base;
+  findState.order = findShuffleArr(base);
+  findState.shown = Math.min(FIND_BATCH, base.length);
+  findRenderScenes();
+  findRender();
+}
+function findShuffle() {
+  if (!findState.pool) { showToast('作品池还在准备，稍等一下', undefined, 'info'); return; }
+  findState.order = findShuffleArr(findState.sceneWorks || []);
+  findState.shown = Math.min(FIND_BATCH, findState.order.length);
+  findRender();
+  // 从底部「再逛」之后用户可能停在页面中段：换一批后把列表头带回视口，别让人对着旧内容发呆
+  const bar = document.querySelector('#findView .fd-bar');
+  if (bar) {
+    const r = bar.getBoundingClientRect();
+    if (r.top < 60 || r.top > window.innerHeight * 0.6) {
+      window.scrollTo({ top: Math.max(0, r.top + window.scrollY - 84), behavior: 'smooth' });
+    }
+  }
+}
+function findLucky() {
+  const pool = findState.pool;
+  if (!pool) { showToast('作品池还在准备，稍等一下', undefined, 'info'); return; }
+  const base = (findState.sceneWorks && findState.sceneWorks.length) ? findState.sceneWorks : pool;
+  if (!base.length) { showToast('这里还没有作品，换个场景试试手气', undefined, 'info'); return; }
+  let i = Math.floor(Math.random() * base.length);
+  if (base.length > 1 && base[i].id === findState.lastLucky) i = (i + 1) % base.length;
+  const w = base[i];
+  findState.lastLucky = w.id;
+  openWork(w.id);
+}
+function findSkeleton() {
+  const wall = $('fdWall');
+  if (!wall || wall.children.length) return;
+  let html = '';
+  for (let i = 0; i < 10; i++) {
+    html += '<div class="fd-sk" aria-hidden="true"><span class="fd-sk-cover"></span><span class="fd-sk-line w70"></span><span class="fd-sk-line w45"></span></div>';
+  }
+  wall.innerHTML = html;
+}
+function findEnsureData() {
+  if (findState.pool) return Promise.resolve(true);
+  if (findState.loading) return findState.loading;
+  findState.loading = (async () => {
+    try {
+      if (typeof SCENES !== 'undefined' && !SCENES.length && typeof loadScenes === 'function') await loadScenes();
+      const d = await (await fetch('/api/works?pageSize=all&disc=1', { cache: 'no-store' })).json();
+      const items = Array.isArray(d.items) ? d.items : [];
+      if (!items.length) return false;
+      findState.pool = items;
+      return true;
+    } catch (e) {
+      return false;
+    } finally {
+      findState.loading = null;
+    }
+  })();
+  return findState.loading;
+}
+async function renderFindPage() {
+  const wall = $('fdWall');
+  if (!wall) return;
+  if (findState.pool) {
+    // 回到本页：保留上次选的场景与翻到的位置，不重洗（刚选好的场景不能被清掉）
+    findRenderScenes();
+    findRender();
+    return;
+  }
+  const empty = $('fdEmpty');
+  if (empty) empty.style.display = 'none';
+  findRenderScenes();
+  findSkeleton();
+  const ok = await findEnsureData();
+  if (zmPath() !== '/find') return;   // 等数据时用户已经切走，别接着画
+  if (!ok) {
+    const wallEl = $('fdWall');
+    if (wallEl) wallEl.innerHTML = '';
+    const e = $('fdEmpty');
+    if (e) { e.style.display = ''; e.textContent = '作品池没加载出来，刷新再试一次'; }
+    const info = $('fdBarInfo');
+    if (info) info.textContent = '';
+    return;
+  }
+  const totalEl = $('fdTotal');
+  if (totalEl) totalEl.textContent = String(findState.pool.length);
+  const sn = $('fdSceneNum');
+  if (sn && typeof SCENES !== 'undefined' && SCENES.length) sn.textContent = String(SCENES.length);
+  findApplyScene();
+}
+(function bindFind() {
+  const scenesBox = $('fdScenes');
+  if (scenesBox) {
+    scenesBox.addEventListener('click', e => {
+      const btn = e.target instanceof Element ? e.target.closest('.fd-scene[data-fkey]') : null;
+      if (!btn) return;
+      const key = btn.dataset.fkey || '';
+      if (key === findState.scene) return;
+      findState.scene = key;
+      if (!findState.pool) { findRenderScenes(); return; }
+      findApplyScene();
+      // 在页面中段点的场景（如手机上从下方滚回胶囊条）：把列表头带回视口，别让新一批卡埋在屏幕上方
+      const bar = document.querySelector('#findView .fd-bar');
+      if (bar) {
+        const r = bar.getBoundingClientRect();
+        if (r.top < 60 || r.top > window.innerHeight * 0.6) window.scrollTo({ top: Math.max(0, r.top + window.scrollY - 84), behavior: 'smooth' });
+      }
+
+    });
+  }
+  const sh = $('fdShuffle');
+  if (sh) sh.addEventListener('click', findShuffle);
+  const lk = $('fdLucky');
+  if (lk) lk.addEventListener('click', findLucky);
+  const more = $('fdMoreBtn');
+  if (more) more.addEventListener('click', () => {
+    findState.shown = Math.min(findState.shown + FIND_BATCH, findState.order.length);
+    findRender();
+  });
+})();
+
+// ---------- 2026-12-17 新增三页共用：全量公开作品池 ----------
+// 对比页（搜作品加入）、上新页（按上架时间倒序）、年度盘点页（统计）都用同一份 /api/works 全量池；
+// 共用缓存避免在三个页之间来回切时重复拉几 MB 数据；失败不缓存，下次进页还能重试。
+const ZM_PUB_POOL = { data: null, loading: null };
+function zmFetchPublicPool() {
+  if (ZM_PUB_POOL.data) return Promise.resolve(ZM_PUB_POOL.data);
+  if (ZM_PUB_POOL.loading) return ZM_PUB_POOL.loading;
+  ZM_PUB_POOL.loading = fetch('/api/works?pageSize=all', { cache: 'no-store' })
+    .then(r => r.json())
+    .then(d => {
+      const items = Array.isArray(d.items) ? d.items : [];
+      // 上新页/年度页只认真实上架时间：接口的置顶优先排序在这里不保留，统一按 createdAt 倒序
+      items.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+      ZM_PUB_POOL.data = items;
+      return items;
+    })
+    .catch(() => { ZM_PUB_POOL.loading = null; return []; });
+  return ZM_PUB_POOL.loading;
+}
+
+// ---------- 榜单类型落地页映射（/rank/<slug> ↔ 形态名，与 server.js 的 RANK_TYPE_LANDINGS 保持一致） ----------
+const RANK_TYPE_SLUG_TO_TYPE = {
+  web: 'Web', mini: '小程序', ios: 'iOS', android: 'Android', macos: 'macOS',
+  windows: 'Windows', linux: 'Linux', plugin: '浏览器插件', bot: '机器人', api: 'API'
+};
+
+// ---------- 作品对比页（/compare?ids=a,b,c，2026-12-17） ----------
+// 和发现页的对比弹窗是两套入口：这里是可以直接分享的独立页，2-3 件作品并排摊开对比；
+// ids 同步在地址栏（replaceState，不触发 route 重绘），选中的作品按池子里的 id 查。
+const cmpgState = { ids: [], pool: null };
+function cmpgParseIds() {
+  const raw = (new URLSearchParams(location.search).get('ids') || '').trim();
+  return raw ? raw.split(',').map(s => s.trim()).filter(Boolean).slice(0, 3) : [];
+}
+function cmpgSyncUrl() {
+  try {
+    const u = new URL(location.href);
+    if (cmpgState.ids.length) u.searchParams.set('ids', cmpgState.ids.join(','));
+    else u.searchParams.delete('ids');
+    history.replaceState(history.state, '', u.pathname + (u.search || '') + (u.hash || ''));
+  } catch (e) { /* 不支持 URL 的老浏览器就算了 */ }
+}
+function cmpgValueHtml(w, key) {
+  const v = (() => {
+    switch (key) {
+      case 'type': return typesOf(w).join(' / ') || '—';
+      case 'cat': return (Array.isArray(w.categories) && w.categories.length ? w.categories.join(' / ') : (w.category || '—'));
+      case 'paid': return w.paid ? (PAID_MODELS[w.paidModel] || w.paidModel || '付费') : '免费';
+      case 'lamp': return w.lampPrice > 0 ? w.lampPrice + ' 盏' : '无';
+      case 'os': return w.openSource === true ? (w.repo ? '是 · 有仓库' : '是') : (w.openSource === false ? '否' : '未标注');
+      case 'scene': return (Array.isArray(w.sceneNames) && w.sceneNames.length) ? w.sceneNames.join(' / ') : '—';
+      case 'kw': return (Array.isArray(w.keywords) && w.keywords.length) ? w.keywords.slice(0, 5).join(' / ') : '—';
+      case 'updated': return formatDate(w.updatedAt || w.createdAt);
+      case 'views': return String(w.views || 0);
+      case 'likes': return String(w.likes || 0);
+      case 'favs': return String(w.favs || 0);
+      case 'stage': return stageOf(w);
+      default: return '—';
+    }
+  })();
+  return escapeHtml(String(v));
+}
+const CMPG_ROWS = [
+  ['形态', 'type'], ['分类', 'cat'], ['收费', 'paid'], ['灯火解锁', 'lamp'],
+  ['开源', 'os'], ['适用场景', 'scene'], ['关键词', 'kw'],
+  ['最近更新', 'updated'], ['浏览', 'views'], ['点赞', 'likes'], ['收藏', 'favs'], ['阶段', 'stage']
+];
+function cmpgRenderChosen() {
+  const box = $('cmpgChosen');
+  if (!box) return;
+  const pool = cmpgState.pool || [];
+  const items = cmpgState.ids.map(id => pool.find(w => w.id === id)).filter(Boolean);
+  box.innerHTML = items.map(w => '<span class="cmpg-chip"><img src="' + escapeHtml(imgUrl(w.thumb || w.image, 400)) + '" alt="" loading="lazy" />'
+    + '<span class="cmpg-chip-name">' + escapeHtml(w.title) + '</span>'
+    + '<button type="button" class="cmpg-chip-x" data-cmpg-rm="' + escapeHtml(w.id) + '" aria-label="移除 ' + escapeHtml(w.title) + '">✕</button></span>').join('')
+    + (items.length ? '' : '<span class="cmpg-chosen-empty">还没有选作品，从下面搜一件开始</span>');
+}
+function cmpgRenderBody() {
+  const body = $('cmpgBody');
+  if (!body) return;
+  const pool = cmpgState.pool || [];
+  const list = cmpgState.ids.map(id => pool.find(w => w.id === id)).filter(Boolean);
+  if (!list.length) {
+    // 空态：给几件按人气排序的作品当起手，点一下就能加入对比
+    const hot = pool.slice().sort((a, b) => ((b.likes || 0) * 5 + (b.favs || 0) * 8 + (b.views || 0) * 0.2) - ((a.likes || 0) * 5 + (a.favs || 0) * 8 + (a.views || 0) * 0.2)).slice(0, 6);
+    body.innerHTML = '<div class="cmpg-empty"><p class="cmpg-empty-t">先挑一件想看的作品，再加一两件对照着看</p>'
+      + '<p class="cmpg-empty-s">也可以从作品详情页点「对比」直接带上它进来</p>'
+      + (hot.length ? '<div class="cmpg-quick"><span class="cmpg-quick-label">大家常比的：</span>'
+        + hot.map(w => '<button type="button" class="cmpg-quick-btn" data-cmpg-add="' + escapeHtml(w.id) + '">＋ ' + escapeHtml(w.title) + '</button>').join('') + '</div>' : '')
+      + '</div>';
+    return;
+  }
+  const headCols = list.map(w => '<th><a class="cmpg-th-title" href="' + escapeHtml(workPath(w)) + '" data-nav>' + escapeHtml(w.title) + '</a><span class="cmpg-th-author">@' + escapeHtml(w.authorName || anamePlain(w)) + '</span></th>').join('');
+  const rows = CMPG_ROWS.map(([label, key]) => '<tr><th>' + label + '</th>' + list.map(w => '<td>' + cmpgValueHtml(w, key) + '</td>').join('') + '</tr>').join('');
+  const hint = list.length < 2
+    ? '再加 ' + (2 - list.length) + ' 件就能并排对比（最多 3 件）'
+    : '已选 ' + list.length + ' / 3 件 · 顶部搜索框可继续加，点上方 ✕ 可移除';
+  body.innerHTML = '<p class="cmpg-hint">' + hint + '</p><div class="cmpg-scroll"><table class="cmpg-table"><thead><tr><th class="cmpg-th-label">对比项</th>' + headCols + '</tr></thead><tbody>' + rows + '</tbody></table></div>';
+}
+function cmpgRenderSugs(q) {
+  const box = $('cmpgSugs');
+  if (!box) return;
+  const kw = String(q || '').trim().toLowerCase();
+  if (!kw) { box.hidden = true; box.innerHTML = ''; return; }
+  const pool = cmpgState.pool || [];
+  const hits = pool.filter(w => !cmpgState.ids.includes(w.id) && (
+    String(w.title || '').toLowerCase().includes(kw) ||
+    String(w.authorName || w.author || '').toLowerCase().includes(kw) ||
+    (Array.isArray(w.keywords) && w.keywords.some(k => String(k).toLowerCase().includes(kw))) ||
+    String(w.category || '').toLowerCase().includes(kw) ||
+    (Array.isArray(w.categories) && w.categories.some(c => String(c).toLowerCase().includes(kw)))
+  )).slice(0, 8);
+  if (!hits.length) { box.hidden = false; box.innerHTML = '<div class="cmpg-sug cmpg-sug-none">没找到，换个词试试（比如「记账」「简历」）</div>'; return; }
+  box.hidden = false;
+  box.innerHTML = hits.map(w => '<button type="button" class="cmpg-sug" data-cmpg-add="' + escapeHtml(w.id) + '">'
+    + '<img src="' + escapeHtml(imgUrl(w.thumb || w.image, 400)) + '" alt="" loading="lazy" />'
+    + '<span class="cmpg-sug-t">' + escapeHtml(w.title) + '</span>'
+    + '<span class="cmpg-sug-a">@' + escapeHtml(w.authorName || anamePlain(w)) + '</span></button>').join('');
+}
+function cmpgAdd(id) {
+  if (!id || cmpgState.ids.includes(id)) return;
+  if (cmpgState.ids.length >= 3) { showToast('最多对比 3 件作品', undefined, 'info'); return; }
+  cmpgState.ids.push(id);
+  cmpgSyncUrl();
+  cmpgRenderChosen();
+  cmpgRenderBody();
+  const inp = $('cmpgSearch'); if (inp) inp.value = '';
+  cmpgRenderSugs('');
+}
+function cmpgRemove(id) {
+  cmpgState.ids = cmpgState.ids.filter(x => x !== id);
+  cmpgSyncUrl();
+  cmpgRenderChosen();
+  cmpgRenderBody();
+}
+async function renderComparePage() {
+  const body = $('cmpgBody');
+  if (!body) return;
+  cmpgState.ids = cmpgParseIds();
+  if (!cmpgState.pool && !body.children.length) body.innerHTML = '<div class="cmpg-empty"><p class="cmpg-empty-t">正在准备作品池…</p></div>';
+  const pool = await zmFetchPublicPool();
+  if (zmPath() !== '/compare') return;
+  cmpgState.pool = pool;
+  // 深链里可能混着已下架的 id：清掉无效的，地址栏跟着同步
+  const valid = new Set(pool.map(w => w.id));
+  cmpgState.ids = cmpgState.ids.filter(id => valid.has(id));
+  cmpgSyncUrl();
+  cmpgRenderChosen();
+  cmpgRenderBody();
+  const inp = $('cmpgSearch');
+  cmpgRenderSugs(inp ? inp.value : '');
+}
+(function bindCompare() {
+  const inp = $('cmpgSearch');
+  if (inp) {
+    let t = null;
+    inp.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => cmpgRenderSugs(inp.value), 120); });
+    inp.addEventListener('focus', () => { if (inp.value.trim()) cmpgRenderSugs(inp.value); });
+  }
+  const bodyEl = $('cmpgBody'), sugs = $('cmpgSugs'), chosen = $('cmpgChosen');
+  const onAdd = e => {
+    const b = e.target instanceof Element ? e.target.closest('[data-cmpg-add]') : null;
+    if (!b) return;
+    e.preventDefault();
+    cmpgAdd(b.getAttribute('data-cmpg-add'));
+  };
+  if (bodyEl) bodyEl.addEventListener('click', onAdd);
+  if (sugs) sugs.addEventListener('click', onAdd);
+  if (chosen) chosen.addEventListener('click', e => {
+    const b = e.target instanceof Element ? e.target.closest('[data-cmpg-rm]') : null;
+    if (b) cmpgRemove(b.getAttribute('data-cmpg-rm'));
+  });
+  // 点空白处收起搜索建议（输入框重新聚焦时再展开）
+  document.addEventListener('click', e => {
+    if (!sugs || sugs.hidden) return;
+    const t = e.target;
+    if (t === inp || (t instanceof Element && (t.closest('.cmpg-search-wrap') || t.closest('#cmpgBody')))) return;
+    sugs.hidden = true;
+  });
+})();
+
+// ---------- 上新页（/new，2026-12-17） ----------
+// 今日 / 近 7 天 / 近 30 天上架的新作品，按天上分组；只认 createdAt（与首页「最新」口径一致）。
+const newpgState = { range: 1, pool: null };
+function newpgDayKey(ts) {
+  const d = new Date(ts);
+  if (isNaN(d.getTime())) return '';
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function newpgDayLabel(key) {
+  if (!key) return '更早';
+  const today = newpgDayKey(Date.now());
+  const yKey = newpgDayKey(Date.now() - 86400000);
+  const p = key.split('-');
+  const base = Number(p[1]) + ' 月 ' + Number(p[2]) + ' 日';
+  if (key === today) return base + ' · 今天';
+  if (key === yKey) return base + ' · 昨天';
+  const wd = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][new Date(key + 'T12:00:00').getDay()];
+  return base + ' · ' + wd;
+}
+function newpgRender() {
+  const box = $('newBody');
+  if (!box) return;
+  const pool = newpgState.pool || [];
+  let list;
+  if (newpgState.range === 1) {
+    // 「今天」按自然日 0 点起算；近 7 / 30 天按滚动 24 小时窗口
+    const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+    list = pool.filter(w => new Date(w.createdAt || 0).getTime() >= d0.getTime());
+  } else {
+    const since = Date.now() - newpgState.range * 86400000;
+    list = pool.filter(w => new Date(w.createdAt || 0).getTime() >= since);
+  }
+  list.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+  if (!list.length) {
+    const msg = newpgState.range === 1 ? '今天还没有新作品上架，看看近 7 天有什么新的'
+      : (newpgState.range === 7 ? '近 7 天还没有新作品上架' : '近 30 天还没有新作品上架');
+    box.innerHTML = '<div class="newpg-empty"><p>' + msg + '</p></div>';
+    return;
+  }
+  const groups = [], map = {};
+  list.forEach(w => {
+    const k = newpgDayKey(w.createdAt);
+    if (!map[k]) { map[k] = []; groups.push(k); }
+    map[k].push(w);
+  });
+  box.innerHTML = '<p class="newpg-count">共 <b>' + list.length + '</b> 件新作品</p>'
+    + groups.map(k => '<section class="newpg-day"><h2 class="newpg-day-h"><span>' + newpgDayLabel(k) + '</span><i>' + map[k].length + ' 件</i></h2>'
+      + '<div class="gallery newpg-grid">' + map[k].map(w => cardHtml(w)).join('') + '</div></section>').join('');
+  try { if (typeof bindCards === 'function') bindCards(box); } catch (e) { /* 绑定失败不影响内容展示 */ }
+}
+async function renderNewPage() {
+  const box = $('newBody');
+  if (!box) return;
+  if (!newpgState.pool && !box.children.length) box.innerHTML = '<div class="newpg-empty"><p>正在读取上新列表…</p></div>';
+  const pool = await zmFetchPublicPool();
+  if (zmPath() !== '/new') return;
+  newpgState.pool = pool;
+  newpgRender();
+}
+(function bindNew() {
+  const tabs = $('newTabs');
+  if (!tabs) return;
+  tabs.addEventListener('click', e => {
+    const b = e.target instanceof Element ? e.target.closest('.newpg-tab[data-range]') : null;
+    if (!b) return;
+    const r = Number(b.getAttribute('data-range')) || 1;
+    if (r === newpgState.range) return;
+    newpgState.range = r;
+    tabs.querySelectorAll('.newpg-tab').forEach(x => {
+      const on = x === b;
+      x.classList.toggle('active', on);
+      x.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    if (newpgState.pool) newpgRender(); else renderNewPage();
+  });
+})();
+
+// ---------- 年度盘点页（/annual，2026-12-17） ----------
+// 年份取当前年（当年创建的作品参与统计），来年自动变成新一年；所有数字都从全量公开作品池现算。
+const anpgState = { pool: null };
+function anpgFmt(n) {
+  n = Number(n) || 0;
+  return n >= 10000 ? (Math.round(n / 1000) / 10) + ' 万' : String(n);
+}
+function anpgScore(w) { return (w.likes || 0) * 5 + (w.favs || 0) * 8 + (w.views || 0) * 0.2; }
+function renderAnnualData() {
+  const pool = anpgState.pool || [];
+  const year = new Date().getFullYear();
+  const yTitle = $('anYearTitle');
+  if (yTitle) yTitle.textContent = year + ' 年度盘点';
+  const list = pool.filter(w => {
+    const t = new Date(w.createdAt || 0);
+    return !isNaN(t.getTime()) && t.getFullYear() === year;
+  });
+  const authors = new Set(list.map(w => String(w.authorName || w.author || '').trim()).filter(Boolean));
+  const sum = k => list.reduce((s, w) => s + (Number(w[k]) || 0), 0);
+  const typeSet = new Set();
+  list.forEach(w => typesOf(w).forEach(t => typeSet.add(t)));
+  const sub = $('anSub');
+  if (sub) sub.innerHTML = '这一年，独立创作者们在这里留下了 <b>' + list.length + '</b> 件作品。';
+  const stats = [
+    ['收录作品', anpgFmt(list.length) + ' 件'],
+    ['参与作者', anpgFmt(authors.size) + ' 位'],
+    ['累计浏览', anpgFmt(sum('views'))],
+    ['累计获赞', anpgFmt(sum('likes'))],
+    ['累计收藏', anpgFmt(sum('favs'))],
+    ['覆盖形态', typeSet.size + ' 类']
+  ];
+  const st = $('anStats');
+  if (st) st.innerHTML = stats.map(([k, v]) => '<div class="anpg-stat"><b>' + v + '</b><span>' + k + '</span></div>').join('');
+
+  // 人气 TOP 20（估算分只用于回顾排序）
+  const top = list.slice().sort((a, b) => anpgScore(b) - anpgScore(a) || new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 20);
+  const topBox = $('anTop');
+  if (topBox) topBox.innerHTML = top.length ? top.map((w, i) => {
+    const no = i + 1;
+    return '<a class="anpg-row' + (no <= 3 ? ' is-top' : '') + '" href="' + escapeHtml(workPath(w)) + '" data-nav>'
+      + '<span class="anpg-no">' + no + '</span>'
+      + '<img class="anpg-thumb" src="' + escapeHtml(imgUrl(w.thumb || w.image, 400)) + '" alt="" loading="lazy" />'
+      + '<span class="anpg-row-main"><b>' + escapeHtml(w.title) + '</b><small>@' + escapeHtml(w.authorName || anamePlain(w)) + ' · ' + escapeHtml(typesOf(w).join(' / ')) + '</small></span>'
+      + '<span class="anpg-row-nums"><i>赞 ' + (w.likes || 0) + '</i><i>藏 ' + (w.favs || 0) + '</i><i>览 ' + (w.views || 0) + '</i></span></a>';
+  }).join('') : '<div class="anpg-empty">这一年还没有收录作品</div>';
+
+  // 形态分布（一件作品可多形态，各算一次）
+  const tCount = {};
+  list.forEach(w => typesOf(w).forEach(t => { tCount[t] = (tCount[t] || 0) + 1; }));
+  const tRows = Object.keys(tCount).sort((a, b) => tCount[b] - tCount[a]);
+  const tMax = tRows.length ? tCount[tRows[0]] : 1;
+  const tBox = $('anTypes');
+  if (tBox) tBox.innerHTML = tRows.map(t => '<div class="anpg-bar"><span class="anpg-bar-l">' + escapeHtml(t) + '</span><span class="anpg-bar-track"><i style="width:' + Math.max(4, Math.round(tCount[t] / tMax * 100)) + '%"></i></span><span class="anpg-bar-n">' + tCount[t] + '</span></div>').join('') || '<div class="anpg-empty">暂无数据</div>';
+
+  // 月份上新：12 根柱，0 的月份只画一条底线，不画假高度
+  const mCount = new Array(12).fill(0);
+  list.forEach(w => { const m = new Date(w.createdAt).getMonth(); if (m >= 0 && m < 12) mCount[m]++; });
+  const mMax = Math.max(1, ...mCount);
+  const mBox = $('anMonths');
+  if (mBox) mBox.innerHTML = mCount.map((c, i) => '<div class="anpg-mcol" title="' + (i + 1) + ' 月新增 ' + c + ' 件"><i class="anpg-mbar' + (c ? '' : ' is-zero') + '" style="height:' + (c ? Math.max(8, Math.round(c / mMax * 100)) : 2) + '%"></i><span class="anpg-mnum">' + (c || '') + '</span><span class="anpg-mlc">' + (i + 1) + '月</span></div>').join('');
+
+  // 热门分类 Top 10
+  const cCount = {};
+  list.forEach(w => {
+    const cs = Array.isArray(w.categories) && w.categories.length ? w.categories : (w.category ? [w.category] : []);
+    cs.forEach(c => { if (c) cCount[c] = (cCount[c] || 0) + 1; });
+  });
+  const cRows = Object.keys(cCount).sort((a, b) => cCount[b] - cCount[a]).slice(0, 10);
+  const cBox = $('anCats');
+  if (cBox) cBox.innerHTML = cRows.map(c => '<span class="anpg-chip">' + escapeHtml(c) + '<i>' + cCount[c] + '</i></span>').join('') || '<div class="anpg-empty">暂无数据</div>';
+}
+async function renderAnnualPage() {
+  const box = $('anStats');
+  if (!box) return;
+  if (!anpgState.pool && !box.children.length) box.innerHTML = '<div class="anpg-empty">正在翻这一年的作品…</div>';
+  const pool = await zmFetchPublicPool();
+  if (zmPath() !== '/annual') return;
+  anpgState.pool = pool;
+  renderAnnualData();
+}

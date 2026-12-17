@@ -732,6 +732,9 @@ function normalizeRedeemSel() {
   const maxDays = cfg.maxDays || 14;
   const defaultDays = cfg.defaultDays || 14;
   const d = Math.round(Number(redeemSel.days));
+  // 买断位（梦友推荐·点亮一天）：固定 1 档（views=1 占位，价格走 flatPrice）、固定 1 天，
+  // 不让用户选档位/天数——后端按 fixedDays 只认 1 天，按 flatPrice 计固定价。
+  if (cfg.flat) { redeemSel.mode = 'view'; redeemSel.views = 1; redeemSel.clicks = 0; redeemSel.days = Math.min(maxDays, defaultDays || 1); return cfg; }
   const packDays = Array.isArray(cfg.packDays) ? cfg.packDays : [];
   if (packDays.length) {
     const i = (showPacks || []).indexOf(Number(redeemSel.views));
@@ -751,7 +754,8 @@ function redeemTotal() {
   const views = mode === 'view' ? (redeemSel.views || (cfg.showPacks || [])[0] || 0) : 0;
   const clicks = mode === 'click' ? (redeemSel.clicks || (cfg.clickPacks || []).filter(v => v > 0)[0] || 0) : 0;
   const sv = cfg.showViews || 1, sp = cfg.showPoints || 1;
-  const showPrice = Math.round(views / sv * sp);
+  // 买断位（梦友推荐·点亮一天）：固定价，与曝光次数无关，和后端 redeemShowPriceOf 同一口径。
+  const showPrice = cfg.flat ? (Number(cfg.flatPrice) || 0) : Math.round(views / sv * sp);
   const clickPrice = clicks * effClickUnit();
   return { price: showPrice + clickPrice, views, clicks, showPrice, clickPrice };
 }
@@ -797,7 +801,9 @@ function redeemFootHtml() {
   const footDays = packDayOf(cfg, footIdx);
   const feeNote = noSlot
     ? '还没选投放位置：在上面「投放位置」里点一张卡，这里才会显示这一位的计费口径和花费明细。'
-    : (cfg.fixedPack
+    : (cfg.flat
+    ? `点亮一天：花 ${cfg.flatPrice || 0} 盏把作品点亮 24 小时，出现在首页「梦友推荐」区域 · 期间被看多少次都不再扣费 · 到期自动下架、灯火不退（买的是时间不是次数）· 每人同时最多点亮 1 件。`
+    : cfg.fixedPack
     ? `${footDisc ? `${footDisc.label}优惠：原价 ${footDisc.orig} 盏，现在 ${views} 盏 / ${footDays} 天；` : ''}一档一价：${footDays} 天内最多 ${views} 次有效曝光，按次扣费；同一访客 24 小时内不重复计算，到期没投完按原价退回。`
     : (redeemMode() === 'view'
       ? `按曝光计费：每 ${cfg.showViews || 1} 次有效曝光 ${cfg.showPoints || 1} 灯火，同一访客 24 小时内不重复计算。`
@@ -816,6 +822,7 @@ function redeemFootHtml() {
           : occupied ? `排队预约 · 花 ${price} 灯火` : '开始投放'}
       </button>
       <div class="calc-go-sub">${noSlot ? '选好位置后这里显示次数与天数'
+        : cfg.flat ? '点亮一天 · 期间不限曝光 · 到期自动下架'
         : `${clicks > 0 ? `${clicks} 次点击 · ${redeemSel.ext ? '外链' : '站内'}` : `${views} 次曝光`} · 投 ${redeemSel.days} 天`}</div>`;
 }
 
@@ -1214,6 +1221,7 @@ async function loadRedeemPanel() {
 // 小程序位网页上看不到，改成在下方直接加载直达码（复用 loadPeekQr / MINI_PEEK_TIPS）。
 // 只列灯火自助投放的在售位（REDEEM_SLOTS 口径）；商业广告位不走这里。
 const ADSPOT_WEB_SLOTS = [
+  { key: 'spotlight', name: '梦友推荐 · 点亮一天', path: '/' },
   { key: 'list-first', name: '首页 · 第一格', path: '/' },
   { key: 'hero', name: '首屏叠层卡', path: '/' },
   { key: 'rank-side', name: '榜单 · 右栏', path: '/rank' },
@@ -1374,14 +1382,16 @@ function promoBoardHtml(b, boardId = 'promoBoard') {
     <div class="promo-board" id="${boardId}">
       <div class="pb-head">
         <span class="pb-head-t"><span class="ico">${ic('rank')}</span> 投放效果榜 · 近 ${days} 天</span>
-        <small>真实数据，只算别人看的</small>
+        <!-- 2026-12-17 站长：原「只算别人看的」太含糊，容易让人以为算的是作品在全站的自然浏览；
+             写成「近 N 天 + 别人 + 在推广位」三要素，读者一眼知道分母只来自广告位曝光 -->
+        <small>真实数据，只算近 ${days} 天别人在推广位看到的</small>
         <!-- 2026-11-16 站长要求：这块像上面两条一样加个 QA。标题行只留一句短的，
              口径说明全部折进 summary，展开才看——榜头别摆一大段灰字 -->
         <details class="pb-qa">
           <summary>这个榜怎么算的？</summary>
           <div class="pb-qa-a">
             <p>近 ${days} 天里用灯火投过位的作品，按投放带来的真实效果排成三张榜：<b>曝光最多</b>、<b>点击最多</b>、<b>点击率最高</b>。三张切着看，每张榜下面写着这一榜的口径。</p>
-            <p>数字<b>只算别人看的</b>——自己刷不算，机器爬虫不算；<b>访客按人去重</b>，一个人看多少次都只算 1 个访客。点击率 = 点击 ÷ 曝光，<b>曝光满 ${minBill} 次才参与排名</b>，样本太小的百分比不算数。</p>
+            <p>数字<b>只算近 ${days} 天别人在推广位上的曝光与点击</b>——作者本人预览、自点不算，机器爬虫不算，作品在站内自然流量（首页、榜单、搜索等）里的浏览也不计入；<b>访客按人去重</b>，一个人看多少次都只算 1 个访客。点击率 = 点击 ÷ 曝光，<b>曝光满 ${minBill} 次才参与排名</b>，样本太小的百分比不算数。</p>
           </div>
         </details>
       </div>
@@ -1752,7 +1762,8 @@ function renderRedeem() {
   // detail 目标位次从 4 顺延到 5：前面插入随机位后，仍让它紧跟创作者右栏（原来的相对顺序）。
   const SLOT_ROW_POS = { 'random-web': 1, 'discover-first': 3, 'detail': 5 };
   // 固定包段位（页脚徽章位）按整包灯火分档，别混进「1 盏/次曝光」那一行。
-  const slotPrice = s => s.fixedPack ? ((s.showPacks || [])[0] || 0)
+  const slotPrice = s => s.flat ? (Number(s.flatPrice) || 0)
+    : s.fixedPack ? ((s.showPacks || [])[0] || 0)
     : (Number(mode === 'view' ? s.showPoints : (s.clickPoints || s.extClickPoints || 0)) || 0);
   // 近 7 天曝光 / 点击的千分位（2026-12-14）：数字走 tabular-nums 对齐，口径由服务端 d7BySlot 给。
   const d7nf = n => (Number(n) || 0).toLocaleString('zh-CN');
@@ -1767,7 +1778,9 @@ function renderRedeem() {
     const randomUsers = Number.isFinite(s.randomUsers) ? s.randomUsers : 0;
     const disc = packDiscountOf(s);
     // 单价跟着计费方式走：切到点击包就报点击价，别让人以为还是 3 盏/次曝光
-    const priceText = s.fixedPack
+    const priceText = s.flat
+      ? `${s.flatPrice || 0} 盏 / 点亮一天`
+      : s.fixedPack
       ? `${(s.showPacks || []).map((v, i) => `${v} 盏 / ${packDayOf(s, i)} 天`).join(' · ')}${discBadgeHtml(disc)}${disc ? `<span class="zm-was">原价 ${disc.orig} 盏起</span>` : ''}`
       : (mode === 'view'
         ? `${s.showPoints} 盏 / ${(s.showViews || 1) === 1 ? '次曝光' : `${s.showViews} 次`}`
@@ -1847,6 +1860,8 @@ function renderRedeem() {
   // 换成一句提示，点选位置后整版重绘才出现这一位的档位。
   const calcModeHtml = noSlot
     ? '<div class="calc-field"><label>计费方式与档位 <small>先选位置，再选方式和档位</small></label><div class="redeem-empty">先在上面「投放位置」里点一张卡，这里才会出现这一位的计费方式与档位。</div></div>'
+    : cfg.flat
+    ? `<div class="calc-field" id="calcModeField"><label>点亮一天 <small>固定价，无需选档</small></label><div class="calc-mode-row"><div class="redeem-empty">花 <b>${cfg.flatPrice || 0} 盏</b> 把作品点亮 24 小时，出现在首页「梦友推荐」区域；期间被看多少次都不再扣费。</div></div></div>`
     : `<div class="calc-field" id="calcModeField"><label>计费方式与档位 <small>先选方式，再点档位；花费实时算</small></label><div class="calc-mode-row">
       ${modePillsHtml}
       ${packsHtml}
@@ -1870,7 +1885,13 @@ function renderRedeem() {
   // 2026-12-07 站长：位置不默认选中——没选位置时期限区先给提示，不摆第一个位的天数档。
   const daysHtml = noSlot
     ? '<div class="redeem-days"><p class="rd-tip">先在上面选好投放位置，再选这单最多挂几天。</p></div>'
-    : (cfg.fixedDays
+    : (cfg.flat
+    ? `<div class="redeem-days">
+      <div class="rd-head"><small>点亮时长</small></div>
+      <div class="rd-picks"><span class="redeem-day is-on"><b>24 小时</b></span></div>
+      <p class="rd-tip">点亮后展示 <b>24 小时</b>，期间被看多少次都不再扣费；<b>到期自动下架，灯火不退</b>（买的是时间不是次数）。每人同时最多点亮 1 件。</p>
+    </div>`
+    : cfg.fixedDays
     ? `<div class="redeem-days">
       <div class="rd-head"><small>这单最多挂几天 · 从开始投放那天算起${occupied ? '，排队等待不算' : ''}</small></div>
       <div class="rd-picks">${(cfg.packDays && cfg.packDays.length)
@@ -2364,6 +2385,7 @@ function renderRedeem() {
   // 示意图下方的说明文案：key → 文案（<br /> 手动断行是锦上添花，自然换行也读得通）。
   // 右栏位的「最多 N 条」按后台实时配置写，别让买家看到的数字和前台对不上。
   const PREVIEW_NOTE = {
+    'spotlight': '↑ 你的作品会出现在首页右栏（作品列表右侧）的<b>「梦友推荐」区域</b>，<br />和其他被点亮的作品上下排列，带「今日点亮 · 剩 X 小时」角标 · 展示 24 小时，到期自动下架',
     'random-web': '↑ 你的作品卡每次展示时，在<b>榜单右栏 / 酒馆右栏 / 创作者右栏 / 作品详情页 / 酒馆帖子右栏 / 每日之星右栏</b>这六个位置里随机落一个，<br />同一时刻只在一个面出现、刷新后可能换位置；只扣一份灯火，机会均等',
     'detail': `↑ 作品卡出现在<b>详情弹窗右栏</b>，和作者名片同列，<br />PC 宽屏最多 ${rpDisp.detailSide || 3} 条竖排轮展；它只出现在<b>别人的</b>作品详情页，<br />投出去后用「我的投放 → 看效果」亲眼确认`,
     'list-first': '↑ 你的作品会以一张原生卡片出现在<br />首页作品列表的第一个位置',
@@ -2392,7 +2414,7 @@ function renderRedeem() {
     || '↑ 广告展示在这里：上面这张图高亮的位置就是它的落点，<br />投出去后用「我的投放 → 看效果」亲眼确认';
 
   // 侧栏合计卡：跟着选中位置/模式/档位实时变，买之前最后一眼对账
-  const curTotal = noSlot ? 0 : (mode === 'view'
+  const curTotal = noSlot ? 0 : cfg.flat ? (Number(cfg.flatPrice) || 0) : (mode === 'view'
     ? Math.round((redeemSel.views || 0) / (cfg.showViews || 1) * (cfg.showPoints || 1))
     : (redeemSel.clicks || 0) * effClickUnit());
   const balNow = Number(d.points || 0);
@@ -2400,8 +2422,8 @@ function renderRedeem() {
       <div class="rsum-head"><span class="ico">${ic('promo')}</span>本次投放</div>
       <div class="rsum-row"><span>作品</span><b>${selWork ? escapeHtml(selWork.title) : '<i>先去第 1 步选作品</i>'}</b></div>
       <div class="rsum-row"><span>位置</span><b>${noSlot ? '<i>还没选 · 点上面的位置卡</i>' : escapeHtml(cfg.name || '')}</b></div>
-      <div class="rsum-row"><span>计费</span><b>${noSlot ? '<i>先选位置</i>' : (mode === 'view' ? `曝光包 · ${showUnit}` : `点击包 · 站内 ${cp} 盏/次${redeemSel.ext && !cfg.internalOnly ? `（外链 ${extCp} 盏/次）` : ''}`)}</b></div>
-      <div class="rsum-row"><span>套餐</span><b>${noSlot ? '<i>—</i>' : (mode === 'view' ? `${redeemSel.views || 0} 次曝光` : `${redeemSel.clicks || 0} 次点击`) + ` · 投 ${redeemSel.days || 14} 天`}</b></div>
+      <div class="rsum-row"><span>计费</span><b>${noSlot ? '<i>先选位置</i>' : cfg.flat ? '买断制 · 固定价' : (mode === 'view' ? `曝光包 · ${showUnit}` : `点击包 · 站内 ${cp} 盏/次${redeemSel.ext && !cfg.internalOnly ? `（外链 ${extCp} 盏/次）` : ''}`)}</b></div>
+      <div class="rsum-row"><span>套餐</span><b>${noSlot ? '<i>—</i>' : cfg.flat ? '点亮一天 · 24 小时' : (mode === 'view' ? `${redeemSel.views || 0} 次曝光` : `${redeemSel.clicks || 0} 次点击`) + ` · 投 ${redeemSel.days || 14} 天`}</b></div>
       <div class="rsum-row rsum-total"><span>合计</span><b>${curTotal} 盏灯火</b></div>
       <div class="rsum-bal${curTotal > balNow ? ' is-low' : ''}">可用灯火 ${balNow} 盏${curTotal > balNow ? ` · 还差 ${curTotal - balNow} 盏（第 3 步下面能补灯火）` : ' · 够用'}</div>
     </div>`;
@@ -4776,8 +4798,16 @@ function wdSearchWordRowsHtml(list) {
   const barW = n => Math.max(4, Math.min(100, Math.round(Math.sqrt(Number(n) || 0) * 22)));
   return rows.map(r => {
     const works = (r.works || []).map(x => x.title).join('、');
-    return `<div class="src-row" title="${escapeHtml(works)}">
-        <span class="src-label">${escapeHtml(r.q)}</span>
+    // 找找整句带「找找」角标，和字面搜索词分开（2026-12-16）：整句很长，label 固定宽放不下，
+    // 用 title 悬停看全句、可见处截断；角标用主题色小胶囊，不新增 CSS 规则。
+    const isFind = r.via === 'find';
+    const badge = isFind
+      ? '<span style="display:inline-block;margin-right:4px;padding:0 5px;border-radius:999px;background:rgba(133,119,232,.16);color:var(--primary);font-size:10px;font-weight:600;">找找</span>'
+      : '';
+    const tip = escapeHtml((isFind ? '找找：' : '搜索：') + r.q + (works ? ' · 带来：' + works : ''));
+    const shown = String(r.q).length > 11 ? String(r.q).slice(0, 10) + '…' : r.q;
+    return `<div class="src-row" title="${tip}">
+        <span class="src-label">${badge}${escapeHtml(shown)}</span>
         <span class="src-bar"><i style="width:${barW(r.clicks)}%"></i></span>
         <span class="src-num">${Number(r.clicks) || 0} 次 · ${Number(r.people) || 0} 人</span>
       </div>`;
@@ -4830,7 +4860,7 @@ function wdSoloSearchWordHtml(w, entry) {
   if (!list.length) return `${head}<div class="ss-empty">这件作品近 7 天还没有搜索词带来的浏览</div>`;
   const total = Number(entry.searchWordClicks) || 0;
   return `${head.replace('只算这一件 · 搜到后点开的人', `共 ${total} 次 · 只算这一件 · 搜到后点开的人`)}${wdSearchWordRowsHtml(list)}
-      <p class="ss-note">访客搜了某个词、在 30 分钟内从搜索结果点开了这件作品，就算作这个词带来一次浏览；同一人在窗口内只按一个访客计。这是近似归因，可能混入「本来就想点、恰好之前搜过」的情况。</p>`;
+      <p class="ss-note">访客搜了某个词、或用「找找」说了一整句话，在 30 分钟内从结果点开了这件作品，就算带来一次浏览（找找的整句话带「找找」角标）；同一人在窗口内只按一个访客计。这是近似归因，可能混入「本来就想点、恰好之前搜过」的情况。</p>`;
 }
 
 async function renderWorksDataPage() {
@@ -5086,7 +5116,7 @@ async function renderWorksDataPage() {
     <div class="stats-sources">
       <div class="ss-head"><span>近 7 天 · 搜索词带来浏览</span><span class="ss-hint">共 ${Number(data.searchWordClicks) || 0} 次 · 别人搜到后点开 · 同人 30 分钟内近似归因</span></div>
       ${wdSearchWordRowsHtml(list)}
-      <p class="ss-note">访客搜了某个词、在 30 分钟内从搜索结果点开了你的作品，就算作这个词带来一次浏览；条数是点开次数，后面是去重人数，悬停可见带来的是哪几件作品。搜索结果页的点开才计入，从首页 / 榜单点开的不算；这是近似归因，可能混入「本来就想点、恰好之前搜过」的情况。</p>
+      <p class="ss-note">访客搜了某个词、或用「找找」说了一整句话，在 30 分钟内从结果点开了你的作品，就算带来一次浏览（找找的整句话带「找找」角标，悬停看全文和带来哪几件）；条数是点开次数，后面是去重人数。从首页 / 榜单点开的不算；这是近似归因，可能混入「本来就想点、恰好之前搜过」的情况。</p>
     </div>`;
     })();
 

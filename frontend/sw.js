@@ -9,7 +9,10 @@
  *  - /api、/admin、跨域请求：完全不拦截
  * 发版时把 VERSION 常量 +1，旧缓存会在 activate 阶段自动清理。
  */
-const VERSION = 'v99';   // v99: 2026-12-16 消息打开即结算已读（app.js/app.min.js 更新）；bump 强制 activate 清旧缓存，避免老用户继续用缓存里的旧 app.min.js。
+const VERSION = 'v102';  // v102: 2026-12-16 深夜全量发布（首页内容优先改版：站头搜索/右栏创作者入口+本周精选/每日之星+找工具+推广联盟卡、统计条复刻设计稿；另有去标签逛逛、详情页数据行文案、多形态胶囊、queued3d 7天→3天、小程序入口撤下等）；bump 强制 activate 清旧缓存，让老用户立刻拿到新 HTML/JS/CSS。
+                          // v101: 2026-12-16 晚全量发布（老访客首屏收缩：口号/轮播/热词收起、H1 缩成一行、展开/收起按钮；另有注册昵称预填/小住客气泡等）；bump 强制 activate 清旧缓存，让老用户立刻拿到新 HTML/JS/CSS。
+                          // v100: 2026-12-16 全量发布（卡片质感/站头改版/搜索下拉合并/卡片底边去抖动等十几笔）；bump 强制 activate 清旧缓存，让老用户立刻拿到新 HTML/JS/CSS。
+                          // v99: 2026-12-16 消息打开即结算已读（app.js/app.min.js 更新）；bump 强制 activate 清旧缓存，避免老用户继续用缓存里的旧 app.min.js。
                           // v98: 2026-12-16 页脚徽章行重写渲染（卡片由 JS 直接插成行内同级子元素）+ 首页 HTML 改为每次重校验；bump 强制 activate 清旧缓存，让老用户立刻拿到新 HTML/JS/CSS。
                           // v97: 2026-12-16 站长反馈改版后电脑端一直是旧页面——SW stale-while-revalidate 首刷返回旧缓存、导航 ignoreSearch 绕过 URL 参数。bump 强制 activate 清旧缓存，让页脚徽章行等改动对老用户立即生效。
                           // v96: 发现页首屏直出带用户态，no-store/private 的导航响应不再落 SW 缓存，防换号串号

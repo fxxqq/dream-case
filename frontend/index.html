@@ -77,6 +77,16 @@
     try {
       if (sessionStorage.getItem('dm_splash_done') === '1') document.documentElement.classList.add('splash-seen');
     } catch (e) {}
+    // 2026-12-16 老访客首屏收缩（站长）：来过一次（dm_seen）且没点过「展开介绍」（dm_hero_full=1）
+    // 就在样式加载前给 <html> 加 .returning —— 首帧直接按收缩后的布局画，不会先闪一整屏大 hero。
+    // 首次访问只写 dm_seen，这一次仍看完整 hero；手机端 ≤640 的样式不受 .returning 影响。
+    try {
+      if (localStorage.getItem('dm_seen') === '1') {
+        if (localStorage.getItem('dm_hero_full') !== '1') document.documentElement.classList.add('returning');
+      } else {
+        localStorage.setItem('dm_seen', '1');
+      }
+    } catch (e) {}
   })();
   </script>
 <!--SEO_HEAD-->
@@ -86,6 +96,8 @@
   <style>
     #boot-splash {
       position: fixed; inset: 0; z-index: 10000;
+      /* 2026-12-17 性能/点击修复：启动屏纯装饰，不拦点击（原来 fixed 整屏吃掉首屏前几秒所有点击＝「点了没反应」） */
+      pointer-events: none;
       display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
       background: radial-gradient(120% 80% at 50% -10%, rgba(216, 196, 246, .58), transparent 62%), var(--bg, #f7f7fb);
       transition: opacity .45s ease, visibility .45s ease;
@@ -270,6 +282,8 @@
              2026-12-11 站长再要求：写清「任意页面按 /」，别让人误以为要先点进这个框才行——
              快捷键是全站 keydown 监听，任何页面（输入框外的焦点）按 / 都能唤起搜索弹层。 -->
         <input id="searchInput" type="search" name="q" autocomplete="off" placeholder="搜作品、作者、关键词，例如「开源作品」 · 任意页面按 / 快捷搜索" />
+        <!-- 2026-12-16 站长定：AI 找找作为搜索框内右侧动作，桌面与快捷搜索都复用同一个节点。 -->
+        <button type="button" class="search-ai-btn" data-home-find title="描述你想要的东西，让 AI 帮你找"><span aria-hidden="true">✦</span> AI 找找</button>
         <!-- 手机端覆盖层展开时的「取消」按钮（PC 隐藏） -->
         <button type="button" class="search-cancel" id="searchCancel">取消</button>
         <!-- 聚焦时下拉：最近搜索（本地记住）+ 在搜这些（站点真实分类） -->
@@ -307,14 +321,14 @@
             <div class="sg-chips" id="sgHist"></div>
           </div>
           <div class="sg-block" id="sgHotBlock">
-            <div class="sg-head"><span>在搜这些</span></div>
+            <div class="sg-head"><span>大家都在搜这些</span></div>
             <div class="sg-chips" id="sgHot"></div>
           </div>
           <!-- 搜索框只认字面命中：说不出名字的东西搜不到。这一行把「描述需求」接给找找 -->
           <div class="sg-block sg-ask">
             <button type="button" class="sg-ask-btn" id="sgAsk">
               <span class="sg-ask-star" aria-hidden="true">✦</span>
-              <span>找不到？说一句话，让「找找」帮你翻</span>
+              <span class="sg-ask-copy"><b>让 AI 找找</b><small>描述你想要的东西，不用知道名字</small></span>
             </button>
           </div>
         </div>
@@ -478,22 +492,18 @@
 
     <!-- 首页 -->
     <section id="homeView">
-      <div class="hero">
+      <div class="hero hero-content-first">
         <!-- 呼吸光晕：纯装饰，三团极慢漂移的紫/粉/蓝柔光，读屏器跳过（见 style.css 的 .aurora） -->
         <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
-        <!-- 2026-12-02：H1 从口号改为站点品类（SEO 审计 P2），原口号降为副标题。
-             15:13 去掉与页眉 logo 重复的品牌名；15:37 站长觉得「收录与发现」拗口、
-             又和下一句口号「被更多人看见」语义重叠，定稿「独立开发者作品库」——
-             名词性定位，不跟口号讲同一件事；核心关键词保留，「收录」交给 title。
-             两行都复用 .hero h1 / .hero .hero-title 同一套样式；窄屏仍一起隐藏，靠 hero-tagline 定位。 -->
-        <h1>独立开发者作品库</h1>
-        <p class="hero-title">每一个用心的作品，<br class="hero-br" />都值得<span class="grad">被更多人看见</span></p>
+        <!-- 2026-12-02：H1 从口号改为站点品类（SEO 审计 P2），名词性定位「独立开发者作品库」，核心关键词保留，「收录」交给 title。
+             2026-12-16 站长拍板删掉原副标题口号「每一个用心的作品，都值得被更多人看见」（看腻了、无信息量、与 H1 语义重叠）；
+             口号删除后窄屏仍靠 .hero-tagline 定位，桌面首屏只留 H1 + 收录说明 + 搜索 + 数据条，内容更快露出。 -->
+        <h1>独立开发者作品库<button type="button" class="hero-collapse" id="heroCollapseBtn" title="收起首页完整介绍">收起介绍</button><button type="button" class="hero-expand" id="heroExpandBtn" title="展开首页完整介绍">展开介绍</button></h1>
         <!-- 手机端才显示的一行定位：大标题在窄屏是藏掉的，没有这行新访客不知道这是什么站 -->
         <!-- 2026-12-04：窄屏把 .site-header 整行收掉后（.header-inner height:0 + .logo display:none），
              首屏第一行只剩「大家的作品」，看不出这是谁的站。补一个只显示在窄屏的品牌行，
              不恢复整个 header——底 tab 和搜索覆盖层都是按「头栏不存在」的布局做的，恢复会挤掉首屏一排作品。 -->
         <div class="hero-brand-m" aria-label="造梦橱窗"><span class="logo-mark" aria-hidden="true"></span>造梦橱窗</div>
-        <p class="hero-tagline"><b>大家的作品</b> · 网站 / 小程序 / 智能体 / 软件，每周更新，点开就能直接用，<button type="button" class="hero-link hero-link-mini hero-mini-open" title="点开看本站小程序码，微信扫码直达">小程序版更顺手 ›</button></p>
         <!-- 2026-12-04 站长定：/column 内容不多，不占首屏黄金位。原「编辑精选」入口撤掉，
              底部页脚「逛逛」组已有「软件精选」指向 /column，入口仍在。手机端这行只留「开源好物」。
              2026-12-03 B 方案原文：手机端顶导隐藏、PC 的首屏直达行也隐藏，给原创内容留一条可见入口。 -->
@@ -520,7 +530,7 @@
              改成白底细描边的一条：四格累计数字竖排（数字大、单位小、竖线分隔），
              行尾单独挂一条排队预告（未来态，不混进累计数字里）。
              累计数据走 /api/site-scale（路径不能叫 site-stats，那个已被访问统计占用）；
-             queued7d 同接口下发，只数未来 7 天内到点公开上架的定时作品，0 件时预告整条收起。
+             queued3d 同接口下发，只数未来 3 天内到点公开上架的定时作品，0 件时预告整条收起（2026-12-16 由 7 天收成 3 天）。
              取不到就整条 hidden，不占位也不显示破折号。 -->
         <!-- 首页顶部横幅（home-top，2026-12-13 站点：从筛选条下方搬到统计数字正上方）：
              这条是后台广告位，内容是「【造梦】推广联盟上线」那类横幅卡；空池时整块 display:none 不占位。
@@ -542,7 +552,8 @@
           </div>
           <span class="hs-queue" id="hsQueue" hidden>
             <i class="hs-queue-dot" aria-hidden="true"></i>
-            <span>未来 7 天，还有 <b id="hsQueued">—</b> 件新作排队上架</span>
+            <!-- 2026-12-16 站长定稿：3 天口径，文案按设计稿「未来 3 天，还有 N 件作品上架」。数字走 /api/site-scale 的 queued3d。 -->
+            <span>未来 3 天，还有 <b id="hsQueued">—</b> 件作品上架</span>
           </span>
           <span class="hs-queue-thumbs" id="hsQueueThumbs" hidden aria-label="即将上架的作品"></span>
         </div>
@@ -576,13 +587,6 @@
         <!-- 2026-11-26 站长给的参考图：搜索框下三条直达入口，用副标题原有的同名链接搬下来，
              不开新业务、不重复出现；id heroSubmitLink 跟着搬，setupHeader 的绑定不用改。
              手机端（≤640px）沿用小程序口径，这行整个不显示。 -->
-        <div class="hero-links" id="heroLinks">
-          <!-- 2026-12-04 站长定：/column 没多少软件，编辑精选撤出首屏；底部页脚「逛逛」组已有「软件精选」入口。
-               2026-12-03 B 方案原文：作品详情页降索引后，编辑原创内容站到首屏入口第一位。 -->
-          <button type="button" class="hero-link hero-link-go" id="heroSubmitLink" title="提交你的作品">提交作品<span class="hl-arrow" aria-hidden="true">→</span></button>
-          <a class="hero-link hero-link-go" href="/bar" title="去造梦酒馆投递灵感">投递灵感<span class="hl-arrow" aria-hidden="true">→</span></a>
-          <a class="hero-link hero-link-go" href="/open" title="站外收录的开源项目，只放外链">开源好物<span class="hl-arrow" aria-hidden="true">→</span></a>
-        </div>
         <!-- 大家在找：2026-11-14 从酒馆热搜榜搬来——「搜」归搜索区，酒馆只留想法。
              只放站内搜得到的词（点了落空结果是坑人的），12 条全出：种子词贴「热」、
              近期真被搜过的贴「新」，桌面折两行、手机只露前 4 个。点一下就是一次站内搜索。
@@ -617,13 +621,62 @@
            SSR 直出占位、#dm-boot 数据、app.js 接管逻辑全部原样（server.js 按 <!--SSR_FEATURED--> 注释替换，与位置无关）。 -->
       <div class="home-main-layout">
       <aside class="home-feat-side" id="homeFeatSide">
-        <!-- 2026-12-16 首页降密度：#adsHomeTop 从「本周精选」上方移到右栏最底部（见本 aside 末尾）。
-             第一眼先看到精选内容，不再被自适应广告压顶；节点本身不重建、id/class/slot 全部保留，
+        <!-- 2026-12-16 内容优先：发布入口集中到右栏顶部，原 hero 链接节点整体迁移，绑定不变。 -->
+        <section class="home-publish-cta" aria-labelledby="homePublishTitle">
+          <span class="home-publish-eyebrow">创作者入口</span>
+          <!-- 2026-12-16 站长定：卡片第二个入口由「投递灵感(酒馆)」换成「推荐自己作品」——酒馆不常用，
+               而灯火自荐位是作品的推广出口，和「提交作品」正好凑成投稿→推广的闭环。 -->
+          <h2 id="homePublishTitle">有作品？发布并推广</h2>
+          <p>把你的网站、小程序或软件放进作品库，让同好第一时间发现它；也能用灯火换推荐位，让它被更多人看见。</p>
+          <div class="hero-links" id="heroLinks">
+            <button type="button" class="hero-link hero-link-go" id="heroSubmitLink" title="提交你的作品">提交作品<span class="hl-arrow" aria-hidden="true">→</span></button>
+            <!-- 走 openRedeem() 全站委托（未登录也能先看效果），别加 data-nav，会和捕获委托的路由冲突。 -->
+            <a class="hero-link hero-link-go" href="/promote" data-join-promote title="用灯火给自己的作品换个推荐位">推荐自己作品<span class="hl-arrow" aria-hidden="true">→</span></a>
+          </div>
+        </section>
+        <!-- 2026-12-16 站长定：「找工具」从「昨日之星／本周精选」之间上移到创作者入口卡正下方（红箭头位置）。
+             复用 11-social.js 现有的 [data-home-find] 委托（点击调 openFindBot），不新增 JS/绑定；手机端隐藏不变。 -->
+        <!-- 2026-12-17 站长定：入口拆成并排两颗按钮——「搜工具」走关键词搜索弹层（openQuickSearch），
+             「AI 找工具」走找找对话框（openFindBot）；分别由 [data-home-quick] / [data-home-find] 委托接管。
+             手机端隐藏不变。 -->
+        <div class="home-findtool" id="homeFindTool">
+          <button type="button" class="hft-btn" data-home-quick aria-label="搜工具：按关键词搜作品">
+            <i class="ico" data-ico="search"></i><span>搜工具</span>
+          </button>
+          <button type="button" class="hft-btn hft-ai" data-home-find aria-label="AI 找工具：说一句想要的，让 AI 帮你找">
+            <i class="ico" data-ico="sparkle"></i><span>AI 找工具</span>
+          </button>
+        </div>
+        <!-- 2026-12-17 晚 站长定：梦友推荐·点亮一天从首页主栏挪到右栏（紧跟创作者入口 / 找工具之下）——
+             原位置夹在作品数据条与作品列表之间，不是站长本意。右栏只有 300px，改成紧凑作品条
+             （封面 + 标题 + 简介 + 作者 / 浏览），由 app.js 的 mountSpotlight() 从广告数据筛 slot=spotlight 渲染；
+             没人点亮整块 hidden，不留空壳。付费位照旧挂 data-ad + data-native-promo 走 adTrack 曝光/点击埋点。 -->
+        <section class="spotlight-section" id="spotlightSection" hidden aria-label="梦友推荐">
+          <div class="spotlight-head">
+            <h2 class="spotlight-title">梦友推荐</h2>
+            <a class="spotlight-more" href="/promote" data-nav data-join-promote title="花灯火把自己的作品点亮一天">点亮我的作品 →</a>
+          </div>
+          <p class="spotlight-sub">被灯火点亮的作品 · 展示 24 小时</p>
+          <div class="spotlight-grid" id="spotlightGrid"></div>
+        </section>
+        <!-- 2026-12-17：#adsHomeTop 谷歌广告位在「本周精选」正下方（右栏中段，见 featured-section 之后）。
+             第一眼先看到精选内容，广告不压顶；节点本身不重建、id/class/slot 全部保留，
              pushViewAds、ad-stats 记账、unfilled 收起逻辑都不受影响。 -->
         <!-- 预置等高骨架：精选数据回来前先占位，避免区块突然出现把下方内容推下去（抖动） -->
+      <!-- 2026-12-07 首页右栏「昨日之星」：昨天 0 点结算的全站每日冠军（ /stars 档案页的最新一位）。
+           数据走 /api/day-stars（app.js loadHomeStar 画卡），整卡（含亚季军行）与「往期」都跳 /stars 档案页。
+           手机端保留（跟精选/酒馆最热 ≤640 隐藏不同口径）：一张小卡正好当每天回来看看的钩子。 -->
+      <section class="home-star" id="homeStar" hidden>
+        <div class="section-head hbh-head">
+          <h2><i class="ico" data-ico="rank"></i> 昨日之星</h2>
+          <a class="hbh-more" href="/stars" title="看历届每日之星档案">往期 ›</a>
+        </div>
+        <div class="star-list" id="homeStarList"></div>
+      </section>
         <section class="featured-section" id="featuredSection">
         <div class="section-head featured-head">
           <h2><i class="ico" data-ico="sparkle"></i> 本周精选</h2>
+          <!-- 2026-12-16 站长要求：规则 ⓘ 紧挨标题，不再被 margin-left:auto 推到栏尾；换一批跟在图标后。 -->
           <span class="feat-info" id="featInfo">
             <button class="feat-info-btn" id="featInfoBtn" type="button" aria-label="精选规则说明" aria-expanded="false">
               <svg viewBox="0 0 20 20" width="15" height="15" fill="none" aria-hidden="true">
@@ -632,8 +685,9 @@
                 <circle cx="10" cy="14" r="1.05" fill="currentColor"/>
               </svg>
             </button>
-            <span class="feat-info-pop" role="tooltip">按近 14 天数据打分，取分数排名前 <span id="featTopN"><!--FEAT_TOP-->25</span> 的作品入选：获赞 ×5 ＋ 收藏 ×8 ＋ 评论 ×3 ＋ 访客 ×2 ＋ 回访加分（同一人最多再 +2）· 不设互动门槛、不按作者分摊名额 · 同分依次比访客、累计浏览 · 展示位每天随机轮换、当天固定，卡上的序号只是展示位、不代表名次（成绩请看日榜 / 近7日榜）· 卡上的打开/看过是累计数据</span>
+            <span class="feat-info-pop" role="tooltip">按近 14 天数据打分，取分数排名前 <span id="featTopN"><!--FEAT_TOP-->25</span> 的作品入选：获赞 ×2 ＋ 收藏 ×3 ＋ 评论 ×3 ＋ 跳转人数 ×0.1 ＋ 访客 ×1（超 40 人部分按 0.4 折算）＋ 回访加分（回访次数×0.01，同一人最多再 +0.1）· 不设互动门槛、不按作者分摊名额 · 同分依次比访客、累计浏览 · 展示位每天随机轮换、当天固定，卡上的序号只是展示位、不代表名次（成绩请看日榜 / 近7日榜）· 卡上的打开/看过是累计数据</span>
           </span>
+          <button type="button" class="featured-refresh" id="featRefresh" title="换一批精选作品">换一批 <span aria-hidden="true">↻</span></button>
           <div class="featured-nav">
             <button class="fn-btn" id="featPrev" aria-label="向左滑动" disabled>‹</button>
             <button class="fn-btn" id="featNext" aria-label="向右滑动" disabled>›</button>
@@ -659,6 +713,15 @@
           <span class="feat-bar-thumb" id="featThumb"></span>
         </div>
       </section>
+      <!-- 2026-12-17 站长定：谷歌广告位从右栏最底部挪到「本周精选」正下方（右栏中段），
+           并换成固定 300×250（slot 1506519636，V2EX 同款、站里酒馆右栏已验证的写法）。
+           原来用 slot 3262454437 的 auto 自适应在 300px 窄栏里 Google 判无合适创意，长期 unfill-optimized；
+           固定中等矩形才匹配 300px 右栏版心。记账靠 id、unfilled 收起靠 ins[data-ad-slot]，均不受影响。
+           放在精选与「酒馆最热」之间：第一眼仍是内容，广告落在视线中段而非压顶。 -->
+      <div class="adsense-unit" id="adsHomeTop">
+        <ins style="width:300px;height:250px"
+             data-ad-client="ca-pub-5526491839331555" data-ad-slot="1506519636"></ins>
+      </div>
       <!-- 2026-12-04 首页右栏「酒馆最热」：紧跟本周精选下方，取造梦酒馆近 7 日最热的闲聊帖。
            数据走 /api/bar/board?chats=5，前端过滤 kind=chat 只渲染闲聊（用户要「帖子」不要想法）。
            点击进帖子独立页 /bar/:id（openBarPostRoute 自带拉数据、返回还原首页滚动位置）。
@@ -669,16 +732,6 @@
           <a class="hbh-more" href="/bar" data-nav title="去造梦酒馆看更多">去酒馆 ›</a>
         </div>
         <div class="hbh-list" id="homeBarHotList"></div>
-      </section>
-      <!-- 2026-12-07 首页右栏「昨日之星」：昨天 0 点结算的全站每日冠军（ /stars 档案页的最新一位）。
-           数据走 /api/day-stars（app.js loadHomeStar 画卡），整卡（含亚季军行）与「往期」都跳 /stars 档案页。
-           手机端保留（跟精选/酒馆最热 ≤640 隐藏不同口径）：一张小卡正好当每天回来看看的钩子。 -->
-      <section class="home-star" id="homeStar" hidden>
-        <div class="section-head hbh-head">
-          <h2><i class="ico" data-ico="rank"></i> 昨日之星</h2>
-          <a class="hbh-more" href="/stars" title="看历届每日之星档案">往期 ›</a>
-        </div>
-        <div class="star-list" id="homeStarList"></div>
       </section>
       <!-- 2026-12-08 「此刻站里」：参考 AlternativeTo 首页的 And right now on the site，
            把最近的点赞 / 上架 / 合集 / 酒馆新帖排成一条时间线。数据走 /api/activity，60 秒刷新一次；
@@ -730,19 +783,22 @@
         <span class="home-survey-body"><strong>功能体验问卷</strong><small>哪里好用、哪里想改？告诉我们</small></span>
         <span class="home-survey-go" aria-hidden="true">›</span>
       </a>
-      <!-- 2026-12-16 首页降密度：从右栏顶部搬到底部。写法/记账/unfilled 收起全部沿用原样，
-           id=adsHomeTop、.adsense-unit 排除标记、slot 3262454437 一字未动。 -->
-      <div class="adsense-unit adsense-auto-unit" id="adsHomeTop">
-        <ins class="adsense-auto" style="display:block"
-             data-ad-client="ca-pub-5526491839331555" data-ad-slot="3262454437"
-             data-ad-format="auto" data-full-width-responsive="true"></ins>
-      </div>
+      <!-- 2026-12-16 站长：照首页改版设计稿，把推广联盟卡补到右栏最底部。
+           为什么放这：设计稿里它就是右栏最后一张卡；线上右栏末尾是「问卷→广告」，插在广告之后即为最下边。
+           为什么跳 /affiliate：站上推广联盟页现成的落地页，卡片「了解推广」指向它，不新开页面。
+           纯静态 <a data-nav> 走 SPA，无新 JS/无新 ID 绑定；样式见 style.css 的 .home-affiliate-cta。 -->
+      <a class="home-affiliate-cta" href="/affiliate" data-nav title="推广联盟上线：邀请好友得灯火，好友消费你得 30% 现金返现">
+        <span class="hac-eyebrow">造梦星选 · 推广联盟</span>
+        <h2>你的流量，也可以变现</h2>
+        <p>邀请好友得灯火，好友消费你得 30% 现金返现。</p>
+        <span class="hac-btn">了解更多 <span aria-hidden="true">→</span></span>
+      </a>
       </aside>
 
       <!-- 左栏：筛选行 + 列表头横幅（home-top）+ 作品列表（桌面双栏时占 minmax(0,1fr)，宽度跟着视口走；
            列数断点改为量左栏可用宽，见 app-src/01-core.js maxGalleryCols 的双栏口径） -->
       <div class="home-main-col">
-      <!-- AdSense 自适应单元 #adsHomeTop 已于 2026-12-16 搬到右栏最顶部（本周精选上方，见 .home-feat-side）。
+      <!-- AdSense 自适应单元 #adsHomeTop 在右栏「本周精选」正下方（右栏中段，见 .home-feat-side）。
            它本身是 width:100% 的自适应单元，不改宽高；左栏这里不再留位，别搬回来。 -->
 
       <!-- 「即将上线」版块 2026-11-13 撤出首页：还在做 / 等平台上架审核的作者常被这栏劝退
@@ -815,7 +871,7 @@
                 <circle cx="10" cy="14" r="1.05" fill="currentColor"/>
               </svg>
             </button>
-            <span class="feat-info-pop" role="tooltip"><b class="rt">随便逛逛 · 排序规则</b>· <b>先看没看过的</b>：在你还没看过的作品里随机挑，尽量让每件作品都有露面的机会。<br>· <b>这样才算「看过」</b>：往下滚动之后，卡片在屏幕中间停稳约 1.5 秒才算；刚刷新还没滚动、或快速划过的都不算。<br>· <b>看过的先让位</b>：看过的作品会先让给没看过的，这份名单只属于你，不影响其他访客看到它。<br>· <b>剩下的不够一屏</b>：会用「重温」补几张看过的；真翻到底可以点「随便翻翻」全站乱序翻页，或随时切回「最新 / 最热」。<br>· 一旦使用筛选或搜索，会自动切回「最新」排序。<br>· <b>想从头再看一遍</b>：点<button class="feat-info-link" id="resetSeenLink" type="button">清空已看</button>重新来过，浏览 / 访客统计不受影响。            </span>
+            <span class="feat-info-pop" role="tooltip"><b class="rt">随便逛逛 · 排序规则</b>· <b>先看没看过的</b>：在你还没看过的作品里随机挑，尽量让每件作品都有露面的机会。<br>· <b>这样才算「看过」</b>：往下滚动之后，卡片在屏幕中间停稳约 1.5 秒才算；刚刷新还没滚动、或快速划过的都不算——上面的「还有 N 件没逛过」也只在真看过时才减（自己的作品不推给自己，不计入）。<br>· <b>看过的先让位</b>：看过的作品会先让给没看过的，这份名单只属于你，不影响其他访客看到它。<br>· <b>剩下的不够一屏</b>：会用「重温」补几张看过的；真翻到底可以点「随便翻翻」全站乱序翻页，或随时切回「最新 / 最热」。<br>· 一旦使用筛选或搜索，会自动切回「最新」排序。<br>· <b>想从头再看一遍</b>：点<button class="feat-info-link" id="resetSeenLink" type="button">清空已看</button>重新来过，浏览 / 访客统计不受影响。            </span>
           </span>
           <!-- 2026-12-07 站长：计数行的 ⓘ 旁边常驻「清空已看」，不用先点开气泡再找。
                只在「随便逛逛」下露出；点法与气泡内/池空状态共用 wanderResetSeen。 -->
@@ -1058,8 +1114,23 @@
           <input type="checkbox" id="rankRemember"><i class="ico" data-ico="pin"></i><span>记住</span>
         </label>
       </div>
-      <p class="rank-legend pc-only"><i class="ico" data-ico="bolt"></i> <span id="rankLegendText">近30日榜 = 日均分：综合分 ÷ 在站天数（不足 7 天按 7 天算），只收近 30 天上架的作品。综合分 = 获赞×5 + 收藏×8 + 评论×3 + 跳转人数×6 + 访客×2（超 40 人部分按 0.4 折算）</span><button type="button" class="rank-rules-btn" id="rankRulesBtn"><i class="ico" data-ico="rules"></i> 榜单规则</button><button type="button" class="rank-rules-btn" id="rankBadgeBtn"><i class="ico" data-ico="medal"></i> 领徽章</button></p>
+      <p class="rank-legend pc-only"><i class="ico" data-ico="bolt"></i> <span id="rankLegendText">近30日榜 = 日均分：综合分 ÷ 在站天数（不足 7 天按 7 天算），只收近 30 天上架的作品。综合分 = 获赞×2 + 收藏×3 + 评论×3 + 跳转人数×0.1 + 访客×1（超 40 人部分按 0.4 折算）</span><button type="button" class="rank-rules-btn" id="rankRulesBtn"><i class="ico" data-ico="rules"></i> 榜单规则</button><button type="button" class="rank-rules-btn" id="rankBadgeBtn"><i class="ico" data-ico="medal"></i> 领徽章</button></p>
       <div class="rank-list pc-only" id="rankList"></div>
+      <!-- 类型榜单落地页入口（2026-12-17）：每个都是一个可收藏、可被搜索引擎收录的独立地址
+           /rank/<类型>，进来就是按该类型过滤好的榜单；SSR 标题/正文由 server.js 生成 -->
+      <nav class="rk-land" aria-label="按类型看榜单">
+        <span class="rk-land-label">按类型看榜：</span>
+        <a href="/rank/web" data-nav>网页</a>
+        <a href="/rank/mini" data-nav>小程序</a>
+        <a href="/rank/ios" data-nav>iOS</a>
+        <a href="/rank/android" data-nav>安卓</a>
+        <a href="/rank/windows" data-nav>Windows</a>
+        <a href="/rank/macos" data-nav>Mac</a>
+        <a href="/rank/linux" data-nav>Linux</a>
+        <a href="/rank/plugin" data-nav>浏览器插件</a>
+        <a href="/rank/bot" data-nav>机器人</a>
+        <a href="/rank/api" data-nav>API</a>
+      </nav>
       </div>
       <!-- 右栏：星梦期刊（周榜/月榜按期存档）+ 投放位 rank-side（星梦榜·右栏，2026-12-01 从旧 rank 合并位拆出）。
            2026-12-02 站长要求「期刊放上边」：期刊架升到右栏第一块，投放位退到它后面；
@@ -1675,7 +1746,7 @@
              · <b>推荐</b>：用灯火给自己的作品换个推荐位，可投到「作品详情页」「榜单页顶部」「首页第一格」；榜单页顶部在榜单列表之外、<b>不占名次编号</b>，带「推荐」角标。曝光包按位置 1-4 灯火/次（首页第一格最贵，一个点击按 30 次曝光折算），点击包只为真点开的人付费、去向可选「作品详情页」或「作品官网 / 下载链接」（跳站外按站内价 2 倍收），具体单价以投放面板的实时价为准；多人投同一位置时每次随机展示一条、各家机会均等；兑换成功后你自己的浏览器会临时优先显示你那条，方便确认投放生效（其他访客仍随机）；同一访客每天最多消耗你 1 次曝光（超出不扣灯火）；随时可撤下，到期没投完也按剩余额度退回；投放只在推荐卡被看到 / 被点开时计数，<b>不改变「最新」「最热」「随便逛逛」的排序</b>，作品在那几处被正常浏览、点开也不扣灯火；一件作品可以同时投几个位置，<b>每个位置单独计</b>，同一个人当天在每个位置最多各扣 1 次<br />
              · <b>赚灯火</b>：上传作品首件 +200（作品上线即到 100 盏，剩下 100 盏 24 小时无投诉到账）、之后每件 +50（上线 48 小时无投诉到账）、每日签到 5→5→10→10→20→20→30 七天一轮、第 7 天全勤共拿 100 盏（数字是每天拿多少，不是第几天；断一天就回到第 1 天的 5 盏重来，已经拿到的不倒扣）、微信小程序看激励视频每次 +30 盏（每天 3 次，与签到互不影响，网页签到卡也能扫码去领）、好友通过你的分享链接访问 +1、好友注册 +100（累计邀请注册满 5 人一次性 +2000、此后每满 5 人再 +3000，不封顶）、标注开源 +50、开源作品的 GitHub star 点「更新 star 奖励」同步后按 1:1 换灯火（100 以内当场到账）<br />
              · <b>榜单</b>：按访客、点赞、收藏等数据评出各类榜单；日榜让全站作品按当天新增数据同场竞技，每天 0 点结算出一位「昨日之星」、第二天全天展示，近7日榜给近 7 天上架的新作一个位置，高光榜让每件作品的最好一周永久留档。数据好的作品会被「本周精选」收录，精选只是随机展示位、不参与排名<br />
-             · <b>榜单怎么算</b>：综合分 = 获赞×5 + 收藏×8 + 评论×3 + 跳转人数×6 + 访客人数×2 + 回访加分（跳转只在日榜 / 7日飙升榜 / 30日飙升榜 / 近7日榜 / 近30日榜计入，按人去重、同一件作品的多个形态链接只算 1 次；总榜是累计分、不收这一项——小程序跳不出站外，天生拿不到这类点击，算进总分会给网页作品白送分；2026-12-04 起灯火不计分）。点赞同一身份对同一作品只计 1 次（登录按账号、匿名按网络），作者给自己点赞不计；评论只有登录用户发的计入综合分，作者自评不计。<b>访客按人去重，四个入口同一套规则</b>：登录了按账号认（换手机换电脑都是同一个人）、小程序没登录按微信那台设备、网页 / H5 / App 没登录按这台设备的浏览器（本机随机标识，不含个人信息）。所以网页、H5、小程序、App 的访问现在能公平地放在一起比；以前网页端按网络地址认人，手机流量一大片人共用一个出口，几十上百人被算成一个人，那才是不公平。访客系数 2 是各项里最低的，因为「点开看一眼」成本最轻；但一个人只算 1 个、反复刷新不重复计人头。真有人反复回来看的优秀作品另有很轻的<b>回访加分</b>：打开次数×0.1 ＋ 回访天数×0.1——次数含第一次、同一人最多计 10 次；天数一天算 1 天、同一人最多 10 天，所以同一个访客最多再加 2 分，想靠刷次数上榜，效率只有拉一个新访客（2 分）的四分之一。防刷照旧：作者自己打开不计、无浏览器标识的脚本丢弃、同一网络对同一作品限频，同一网络每天最多计 50 台设备访客。高光榜要求窗口内访客 ≥ 10 且至少 1 次真实互动</p>
+             · <b>榜单怎么算</b>：综合分 = 获赞×2 + 收藏×3 + 评论×3 + 跳转人数×0.1 + 访客人数×1（超 40 人部分按 0.4 折算）+ 回访加分（跳转计入日榜 / 7日飙升榜 / 30日飙升榜 / 近7日榜 / 近30日榜 / 总榜，按人去重、同一件作品的多个形态链接只算 1 次；高光榜是逐窗口回放、不计这一项；权重故意放轻——小程序跳不出站外、天生拿不到这类点击；2026-12-04 起灯火不计分）。点赞同一身份对同一作品只计 1 次（登录按账号、匿名按网络），作者给自己点赞不计；评论只有登录用户发的计入综合分，作者自评不计。<b>访客按人去重，四个入口同一套规则</b>：登录了按账号认（换手机换电脑都是同一个人）、小程序没登录按微信那台设备、网页 / H5 / App 没登录按这台设备的浏览器（本机随机标识，不含个人信息）。所以网页、H5、小程序、App 的访问现在能公平地放在一起比；以前网页端按网络地址认人，手机流量一大片人共用一个出口，几十上百人被算成一个人，那才是不公平。访客系数 1 是各项里最低的，因为「点开看一眼」成本最轻；但一个人只算 1 个、反复刷新不重复计人头，超 40 人的部分按 0.4 折算。真有人反复回来看的优秀作品另有很轻的<b>回访加分</b>：回访次数×0.01——同一个访客第 2 次打开起每次算 1 次回访、同一人最多计 10 次，所以同一个访客最多再加 0.1 分。防刷照旧：作者自己打开不计、无浏览器标识的脚本丢弃、同一网络对同一作品限频，同一网络每天最多计 50 台设备访客。高光榜要求窗口内访客 ≥ 10 且至少 1 次真实互动</p>
         </div>
       </div>
 
@@ -1805,6 +1876,126 @@
       <div class="adsense-unit view-ad" id="adsDiscoverBar">
         <ins class="adsense-728" style="width:728px;height:90px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="3262454437"></ins>
         <ins class="adsense-320" style="width:320px;height:100px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="9301249177"></ins>
+      </div>
+    </section>
+
+    <!-- 发现页新版（/find，2026-12-16）：轻量漫游页，先与旧 /discover 并行验证，满意后再换主入口。
+         结构只有四块：轻头版（标题 + 两个按钮）→ 场景胶囊 → 一批作品墙 → 底部广告位；
+         没有侧栏、没有排序筛选。数据与交互在 app-src/05-pages.js 的「发现页新版」块，样式 fd- 前缀。 -->
+    <section id="findView" style="display:none">
+      <div class="fd">
+        <header class="fd-head">
+          <div class="fd-copy">
+            <span class="fd-eyebrow"><span class="fd-dot" aria-hidden="true"></span>发现 · EXPLORE</span>
+            <h1 class="fd-title">今天，想逛点<span class="fd-hl">什么</span>？</h1>
+            <p class="fd-sub">不按热度排队，一次翻一批。点个场景换种心情，或者让手气替你挑一件——这里共有 <b id="fdTotal">—</b> 件认真做出来的小作品、<b id="fdSceneNum">13</b> 个生活场景。</p>
+          </div>
+          <div class="fd-actions">
+            <button type="button" class="fd-btn fd-btn-main" id="fdLucky"><span aria-hidden="true">🎲</span> 手气不错</button>
+            <button type="button" class="fd-btn fd-btn-ghost" id="fdShuffle"><span aria-hidden="true">↻</span> 换一批</button>
+          </div>
+        </header>
+        <div class="fd-scenes" id="fdScenes" role="tablist" aria-label="按场景逛"></div>
+        <div class="fd-bar">
+          <div class="fd-bar-info" id="fdBarInfo">正在翻找作品…</div>
+          <div class="fd-bar-hint">每批 20 件 · 看不完就换一批</div>
+        </div>
+        <section class="gallery fd-grid" id="fdWall" aria-live="polite"></section>
+        <div class="fd-empty" id="fdEmpty" style="display:none"></div>
+        <div class="fd-more" id="fdMoreWrap" style="display:none">
+          <button type="button" class="fd-btn fd-btn-ghost" id="fdMoreBtn">再逛 20 件 ↓</button>
+        </div>
+        <!-- 谷歌广告位：新页面必带（画面底部通栏），.view-ad 由页尾 pushViewAds 在可见时排队 -->
+        <div class="adsense-unit view-ad" id="adsFindBar">
+          <ins class="adsense-728" style="width:728px;height:90px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="3262454437"></ins>
+          <ins class="adsense-320" style="width:320px;height:100px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="9301249177"></ins>
+        </div>
+      </div>
+    </section>
+
+    <!-- 作品对比页（/compare，2026-12-17）：URL 带 ?ids=a,b,c（最多 3 件），选中作品并排对比；
+         搜索框从全量作品池挑作品加入，地址栏同步 ?ids= 方便复制分享；渲染逻辑在 05-pages.js「作品对比页」块。 -->
+    <section id="compareView" style="display:none">
+      <div class="cmpg">
+        <header class="cmpg-head">
+          <span class="cmpg-eyebrow"><span class="cmpg-dot" aria-hidden="true"></span>对比 · COMPARE</span>
+          <h1 class="cmpg-title">作品对比</h1>
+          <p class="cmpg-sub">把 2–3 件作品放在一起看：形态、收费、开源、场景、热度，一行一行摊开比。</p>
+        </header>
+        <div class="cmpg-picker">
+          <div class="cmpg-search-wrap">
+            <i class="ico" data-ico="search" aria-hidden="true"></i>
+            <input id="cmpgSearch" class="cmpg-search" type="search" placeholder="搜作品名或关键词，加入对比（最多 3 件）" autocomplete="off" aria-label="搜索要对比的作品" />
+            <div class="cmpg-sugs" id="cmpgSugs" hidden></div>
+          </div>
+          <div class="cmpg-chosen" id="cmpgChosen"></div>
+        </div>
+        <div id="cmpgBody" class="cmpg-body"></div>
+        <!-- 谷歌广告位：新页面必带，.view-ad 由页尾 pushViewAds 在可见时排队 -->
+        <div class="adsense-unit view-ad" id="adsCompareBar">
+          <ins class="adsense-728" style="width:728px;height:90px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="3262454437"></ins>
+          <ins class="adsense-320" style="width:320px;height:100px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="9301249177"></ins>
+        </div>
+      </div>
+    </section>
+
+    <!-- 上新页（/new，2026-12-17）：今天 / 近 7 天 / 近 30 天上架的新作品，按天上分组；
+         数据取 /api/works?pageSize=all 按 createdAt 倒序，渲染在 05-pages.js「上新页」块。 -->
+    <section id="newView" style="display:none">
+      <div class="newpg">
+        <header class="newpg-head">
+          <div class="newpg-copy">
+            <span class="newpg-eyebrow"><span class="newpg-dot" aria-hidden="true"></span>上新 · NEW</span>
+            <h1 class="newpg-title">最近上架的新作品</h1>
+            <p class="newpg-sub">按上架时间倒序，一天一天往下翻；刚上架的独立作品，值得先看到。</p>
+          </div>
+          <div class="newpg-tabs" id="newTabs" role="tablist" aria-label="按时间范围看上新">
+            <button type="button" role="tab" class="newpg-tab active" data-range="1" aria-selected="true">今天</button>
+            <button type="button" role="tab" class="newpg-tab" data-range="7" aria-selected="false">近 7 天</button>
+            <button type="button" role="tab" class="newpg-tab" data-range="30" aria-selected="false">近 30 天</button>
+          </div>
+        </header>
+        <div id="newBody" class="newpg-body"></div>
+        <div class="adsense-unit view-ad" id="adsNewBar">
+          <ins class="adsense-728" style="width:728px;height:90px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="3262454437"></ins>
+          <ins class="adsense-320" style="width:320px;height:100px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="9301249177"></ins>
+        </div>
+      </div>
+    </section>
+
+    <!-- 年度盘点页（/annual，2026-12-17）：当年收录规模、人气 TOP、形态与月份分布；
+         数据与渲染在 05-pages.js「年度盘点页」块，年份取当前年，来年自动复用。 -->
+    <section id="annualView" style="display:none">
+      <div class="anpg">
+        <header class="anpg-hero">
+          <span class="anpg-eyebrow"><span class="anpg-dot" aria-hidden="true"></span>年度盘点 · YEAR IN REVIEW</span>
+          <h1 class="anpg-title" id="anYearTitle">年度盘点</h1>
+          <p class="anpg-sub" id="anSub">正在整理这一年的作品…</p>
+          <div class="anpg-stats" id="anStats"></div>
+        </header>
+        <section class="anpg-sec">
+          <h2 class="anpg-h2">年度人气作品 TOP 20</h2>
+          <p class="anpg-note">按「点赞 × 5 + 收藏 × 8 + 浏览 × 0.2」估算的综合热度排，仅作回顾参考</p>
+          <div id="anTop" class="anpg-top"></div>
+        </section>
+        <div class="anpg-two">
+          <section class="anpg-sec">
+            <h2 class="anpg-h2">按形态分布</h2>
+            <div id="anTypes" class="anpg-bars"></div>
+          </section>
+          <section class="anpg-sec">
+            <h2 class="anpg-h2">按月份上新</h2>
+            <div id="anMonths" class="anpg-months"></div>
+          </section>
+        </div>
+        <section class="anpg-sec">
+          <h2 class="anpg-h2">热门分类</h2>
+          <div id="anCats" class="anpg-chips"></div>
+        </section>
+        <div class="adsense-unit view-ad" id="adsAnnualBar">
+          <ins class="adsense-728" style="width:728px;height:90px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="3262454437"></ins>
+          <ins class="adsense-320" style="width:320px;height:100px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="9301249177"></ins>
+        </div>
       </div>
     </section>
 
@@ -2188,6 +2379,10 @@
           <div class="fgroup">
             <span class="fg-label">逛逛</span>
             <a href="/tags" class="footer-link" data-nav>标签广场</a>
+            <!-- 2026-12-17 新页面入口：上新、对比、年度盘点；页脚是站内互通的主要发现口 -->
+            <a href="/new" class="footer-link" data-nav>今日上新</a>
+            <a href="/compare" class="footer-link" data-nav>作品对比</a>
+            <a href="/annual" class="footer-link" data-nav>年度盘点</a>
             <!-- 精选专栏 /column：站方编辑挑的软件，不收费上榜；与「推荐」（灯火自荐）、「广告」分开 -->
             <a href="/column" class="footer-link">软件精选</a>
             <a href="/about" class="footer-link">关于本站</a>
@@ -3633,6 +3828,9 @@
         <!-- 复制固定链接（2026-12-10）：人人可用，复制的是干净地址（设了 slug 就是 /w/<slug>，
              不带 ?ref= 分享码）。想带分享码传播请走上面的「分享卡片」。 -->
         <button class="btn-share btn-linkcopy" id="copyFixLink" title="复制这件作品的固定链接（干净地址，不带分享码）"><i class="ico b-ico" data-ico="link"></i><span class="sr-label">复制链接</span></button>
+        <!-- 作品对比（2026-12-17）：带上当前作品跳到 /compare?ids=<id>，进去再加一件就能并排比；
+             href 由 07-detail.js paintWorkSlug 每次渲染时按当前作品重写，data-nav 走 SPA 跳转 -->
+        <a class="btn-share btn-cmp" id="detailCompare" href="/compare" data-nav title="把这件作品和别的作品并排对比"><i class="ico b-ico" data-ico="scale"></i><span class="sr-label">对比</span></a>
         <!-- 作品档案（2026-12-04）：公开的证明页，带可复制的嵌入卡代码；所有人可见，浏览者也能拿去贴到自己站上 -->
         <!-- 2026-12-09 改：档案页仅作者可见，初始即隐藏防 SSR 首屏闪给浏览者；JS 按 w.owned 放开 -->
         <button class="btn-share btn-pack" id="casePageBtn" style="display:none" title="打开作品档案页：看公开数据、复制可嵌入的展示卡片"><i class="ico b-ico" data-ico="megaphone"></i> <span class="rail-word">作品档案</span></button>
@@ -4027,7 +4225,7 @@
         <details class="rr-qa">
           <summary><i class="ico" data-ico="bolt"></i> 高光榜是什么</summary>
           <div class="rr-a">
-            <p><b>高光榜 = 每件作品上架以来最亮的连续 7 天</b>：把作品每一天的「获赞×5 + 收藏×8 + 评论×3 + 当天访客×2 ＋ 回访加分」按天累加，找出总分最高的那段日子（不足 7 天按实际天数算，发布当天就能参与）。这是荣誉榜不是竞技榜——老作品的最好一周永久留档，不会每周清零；每行会标注这段「高光区间」是哪几天。上榜有门槛：窗口内访客 ≥ 10；访客按人去重（一台设备或一个账号算一人），一个人反复刷新也还是 1 个，刷不出榜位。新进入前 20 的作品 7 天内标「新上榜」（按首次进榜时间算，不是上架时间）。注：点赞自 2026-11-07 起才有时间戳，之前的窗口这项不计，分数略偏低，随时间自动变得更准。</p>
+            <p><b>高光榜 = 每件作品上架以来最亮的连续 7 天</b>：把作品每一天的「获赞×2 + 收藏×3 + 评论×3 + 当天访客×1（超 40 人部分按 0.4 折算）＋ 回访加分」按天累加，找出总分最高的那段日子（不足 7 天按实际天数算，发布当天就能参与）。这是荣誉榜不是竞技榜——老作品的最好一周永久留档，不会每周清零；每行会标注这段「高光区间」是哪几天。上榜有门槛：窗口内访客 ≥ 10；访客按人去重（一台设备或一个账号算一人），一个人反复刷新也还是 1 个，刷不出榜位。新进入前 20 的作品 7 天内标「新上榜」（按首次进榜时间算，不是上架时间）。注：点赞自 2026-11-07 起才有时间戳，之前的窗口这项不计，分数略偏低，随时间自动变得更准。</p>
           </div>
         </details>
         <details class="rr-qa" id="rrJournalQa">
@@ -4049,15 +4247,15 @@
           <summary>行尾的「跳转」是什么</summary>
           <div class="rr-a">
             <p>就是详情页里那颗「跳转官网」按钮（以及「源码」「小程序」「下载」这类站外按钮）——点了就真的离开本站、去对方那边看了。以前榜行上只有一个箭头图标加数字，看不出是什么东西；2026-12-13 起统一写成汉字，并且用单位把两套口径分开说清楚：</p>
-            <p><b>总榜写「跳转 24 次」——数的是跳出次数，点一次记一次。</b>同一个人点十次就是十次；同一件作品挂了官网和小程序两个链接，各点一次算两次。这一项只做展示，<b>不进总榜综合分</b>。</p>
-            <p><b>计分榜（日榜 / 7日飙升榜 / 30日飙升榜 / 近7日榜 / 近30日榜）写「跳转 5 人」——数的是人。</b>同一个人在一个统计窗口里只算 1 个，同一件作品挂了多个形态的链接也只合并算 1 个。综合分里这一项就是 5×6 = 30 分，行上的数字和总分能直接对上。</p>
-            <p><b>为什么总榜不算这一项：</b>一是<b>对小程序作品不公平</b>——微信不允许小程序跳到外部网站，小程序作品天生产生不了这类点击，把它算进总分会等于给网页作品白送分；二是总榜是上架以来的累计分、高光榜是逐窗口回放，都没法把点击补回过去的日子。所以这一项只在走「增量」的几个榜里按人数计分。</p>
+            <p><b>总榜写「跳转 24 次」——数的是跳出次数，点一次记一次。</b>同一个人点十次就是十次；同一件作品挂了官网和小程序两个链接，各点一次算两次。这一列只做展示；综合分里计的是按人去重后的「跳转人数×0.1」，<b>不是</b>这列累计次数。</p>
+            <p><b>计分榜（日榜 / 7日飙升榜 / 30日飙升榜 / 近7日榜 / 近30日榜）写「跳转 5 人」——数的是人。</b>同一个人在一个统计窗口里只算 1 个，同一件作品挂了多个形态的链接也只合并算 1 个。综合分里这一项就是 5×0.1 = 0.5 分，行上的数字和总分能直接对上。</p>
+            <p><b>为什么只给 0.1 这么轻：</b>微信不允许小程序跳到外部网站，小程序作品天生产生不了这类点击，权重给高了等于给网页作品白送分；但真有人点出去看，说明作品确实值得细看，所以留一个轻维度——4 次跳转才顶 1 次点赞（2 分）。总榜那列「累计次数」只做展示，打分统一按「按人去重的人数×0.1」；高光榜是逐窗口回放，拿不到按人去重的跳转，不计这一项。</p>
           </div>
         </details>
         <details class="rr-qa">
           <summary>综合分怎么算</summary>
           <div class="rr-a">
-            <p><b>综合分 = 获赞×5 + 收藏×8 + 评论×3 + 跳转人数×6 + 访客人数×2 ＋ 回访加分</b>（跳转只在日榜 / 7日飙升榜 / 30日飙升榜 / 近7日榜 / 近30日榜计入——总榜是累计分、高光榜是逐窗口回放，塞不进过去的日子，而且小程序跳不出站外、算进总榜对小程序作品不公平；按人去重，同一件作品的多个形态链接只算 1 次；2026-12-04 起灯火不再计入综合分；此前收到的历史灯火也不回改，只从公式里拿掉这一项）。获赞、收藏、评论都是「一个账号一票」：点赞同一身份（登录按账号、匿名按网络）对同一作品只计 1 次，作者给自己点赞不计；评论分只数登录用户发的评论，匿名评论和作者自评不计。访客分按「访客人数」算，一个人只算 1 个，同一个人反复打开不重复计人头；真有人反复回来看的作品另有<b>回访加分</b>：打开次数×0.1 ＋ 回访天数×0.1——次数含第一次、同一人最多计 10 次；天数一天算 1 天、同一人最多 10 天，所以同一个访客最多再加 2 分，想靠刷次数上榜，效率只有拉一个新访客（2 分）的四分之一。访客项的系数 2 是各项里最低的，因为「点开看一眼」是成本最轻的动作，比不过一次点赞（5 分）、一次收藏（8 分）这样的主动表态；但访客基数大，量上仍然能拉开作品之间的差距。</p>
+            <p><b>综合分 = 获赞×2 + 收藏×3 + 评论×3 + 跳转人数×0.1 + 访客人数×1（超 40 人部分按 0.4 折算）＋ 回访加分</b>（跳转计入日榜 / 7日飙升榜 / 30日飙升榜 / 近7日榜 / 近30日榜 / 总榜，按人去重，同一件作品的多个形态链接只算 1 次；高光榜是逐窗口回放、不计这一项；权重故意放轻：小程序跳不出站外、天生拿不到这类点击；2026-12-04 起灯火不再计入综合分；此前收到的历史灯火也不回改，只从公式里拿掉这一项）。获赞、收藏、评论都是「一个账号一票」：点赞同一身份（登录按账号、匿名按网络）对同一作品只计 1 次，作者给自己点赞不计；评论分只数登录用户发的评论，匿名评论和作者自评不计。访客分按「访客人数」算，一个人只算 1 个，同一个人反复打开不重复计人头，超 40 人的部分按 0.4 折算；真有人反复回来看的作品另有<b>回访加分</b>：回访次数×0.01——同一个访客第 2 次打开起每次算 1 次回访、同一人最多计 10 次，所以同一个访客最多再加 0.1 分。访客项的系数 1 是各项里最低的，因为「点开看一眼」是成本最轻的动作，比不过一次点赞（2 分）、一次收藏（3 分）这样的主动表态；但访客基数大，量上仍然能拉开作品之间的差距。</p>
           </div>
         </details>
         <details class="rr-qa">
@@ -4258,8 +4456,8 @@
         <!-- 2026-12-03：昵称挪到用户名上面——先定作品上显示的名字，再填只用于登录的用户名；填表时第一眼看到的也是要展示给别人的身份。 -->
         <label for="regNick">昵称（作品上显示这个名字）</label>
         <div class="nick-pick">
-          <input type="text" name="nickname" id="regNick" maxlength="16" autocomplete="off" placeholder="不改就先用用户名" />
-          <button type="button" class="nick-dice" id="regNickDice" title="随机换一个昵称"><span class="ico" data-ico="sparkle"></span>换一个</button>
+          <input type="text" name="nickname" id="regNick" maxlength="16" autocomplete="off" placeholder="点「随机」生成，或自己填一个" required />
+          <button type="button" class="nick-dice" id="regNickDice" title="随机生成一个昵称"><span class="ico" data-ico="sparkle"></span>随机</button>
         </div>
         <label>用户名（2-50 位，只用于登录）</label>
         <input type="text" name="username" required maxlength="50" autocomplete="username" />
@@ -4301,8 +4499,8 @@
         <input type="text" name="contact" id="codeRegContact" maxlength="120" autocomplete="off" inputmode="numeric" placeholder="11 位大陆手机号" />
         <label for="codeRegNick">昵称（作品上显示这个名字）</label>
         <div class="nick-pick">
-          <input type="text" name="nickname" id="codeRegNick" maxlength="16" autocomplete="off" placeholder="不改就先用随机名" />
-          <button type="button" class="nick-dice" id="codeRegNickDice" title="随机换一个昵称"><span class="ico" data-ico="sparkle"></span>换一个</button>
+          <input type="text" name="nickname" id="codeRegNick" maxlength="16" autocomplete="off" placeholder="点「随机」生成，或自己填一个" required />
+          <button type="button" class="nick-dice" id="codeRegNickDice" title="随机生成一个昵称"><span class="ico" data-ico="sparkle"></span>随机</button>
         </div>
         <label>密码（至少 6 位，注册后用它登录）</label>
         <div class="pw-wrap">
@@ -4426,6 +4624,30 @@
   </div>
   </template>
 
+  <!-- 海外投稿确认弹窗（2026-12-17）：非大陆出口 IP 的用户没有大陆手机号，短信核验走不通。
+       站长口径：海外出口（含挂梯子）放开作品投稿，但不能静默放行——必须在这里点一次确认；
+       确认后服务端把这类投稿并入 needReview 送智谱 AI 初审（见 /api/works 的 gateOverseas）。
+       只管投稿：私信 / 酒馆 / 想法仍走上面的 #phoneModal。 -->
+  <template id="dm-tpl-overseasConfirmModal" data-modal-root>
+  <div class="modal-mask" id="overseasConfirmModal" style="display:none">
+    <div class="modal modal-choice">
+      <div class="modal-head">
+        <h2>海外用户投稿确认</h2>
+        <button type="button" class="close-btn" id="overseasConfirmClose" title="关闭">✕</button>
+      </div>
+      <div class="choice-list">
+        <p>你当前的网络在<b>海外</b>：不用做手机号核验，可以直接提交作品。</p>
+        <p>提交的作品会先经过 <b>AI 内容审核</b>，通过后公开展示；没通过的会转人工复核，违规内容不会上线。</p>
+        <p>请确认你是海外用户，并已阅读、同意<a href="/rules" target="_blank" rel="noopener">《作品规范》</a>。</p>
+      </div>
+      <div class="choice-actions">
+        <button type="button" class="btn-primary" id="overseasConfirmOk">我已了解，继续投稿</button>
+        <button type="button" class="btn-ghost" id="overseasConfirmCancel">先不投稿</button>
+      </div>
+    </div>
+  </div>
+  </template>
+
   <!-- 预留手机号弹窗（2026-11-19）：短信通道还没开（开通即产生费用），先把愿意配合的人收下来。
        和上面的 #phoneModal 刻意分开：那个是「发码 + 核验」，这个是「只留号码」，
        所以这里既没有发码按钮，也不能说成「已实名」——文案必须让人一眼看懂「现在还没验证」。 -->
@@ -4494,7 +4716,7 @@
       <p class="bot-trial" id="botTrial" hidden></p>
     </div>
     <div class="site-bot" id="siteBot" role="button" tabindex="0" aria-label="打开小住客" aria-expanded="false">
-      <div class="bot-bubble">嗨～需要帮忙吗？</div>
+      <div class="bot-bubble">按 / 搜索，也可以直接说「我想找……」</div>
       <!-- 形象由 mascots.js 注入，用户可以在窗口底部换；下面这份机器人 SVG 是无脚本时的兜底 -->
       <div class="bot-figure" id="botFigure">
       <svg class="bot-svg" viewBox="0 0 120 126" aria-hidden="true">
@@ -4584,6 +4806,27 @@
     var skinNameEl = document.getElementById('botSkinName');
     var trialEl   = document.getElementById('botTrial');
     var curSkin = '';
+
+    /* 小住客气泡（2026-12-16）：默认机器人轮换站内功能提示，避免每次都只看到一句空泛招呼。
+       为什么只轮换默认形象：其他形象和节日皮肤已有专属台词，覆盖会丢角色感。
+       12 秒与气泡 CSS 动画同周期；只换文字，不新增动画，也不打断 hover 查看。 */
+    var BOT_HINTS = [
+      '按 / 搜索，也可以直接说「我想找……」',
+      '想找的工具还没出现？去「许愿」说说看',
+      '不知道看什么？去「榜单」捡点灵感',
+      '今天签到了吗？灯火攒着有用',
+      '挖到好作品，别忘点个「推荐」',
+      '每周只逛一会儿，也能跟上独立开发圈的新鲜事',
+      '有想做的点子？先发出来聊聊',
+      '喜欢就关注，更新了第一时间告诉你'
+    ];
+    function updateBotBubble(){
+      if (!bubbleEl || (curSkin && curSkin !== DEFAULT_SKIN)) return;
+      var i = Math.floor(Date.now() / 12000) % BOT_HINTS.length;
+      if (bubbleEl.textContent !== BOT_HINTS[i]) bubbleEl.textContent = BOT_HINTS[i];
+    }
+    updateBotBubble();
+    setInterval(updateBotBubble, 12000);
 
     /* ---------------- 形象专属动作（2026-11-09） ----------------
        每个形象带一件「拿手事」（mascots.js 里的 act），面板第一条按钮就是它。
@@ -4753,6 +4996,7 @@
       if (avatar) avatar.innerHTML = skin.svg;
       if (msgEl && skin.msg) msgEl.textContent = skin.msg;
       if (bubbleEl && skin.bubble) bubbleEl.textContent = skin.bubble;
+      updateBotBubble();
       if (skinNameEl) skinNameEl.textContent = skin.name;   // 入口右侧显示当前名字
       bot.setAttribute('aria-label', '打开小住客（' + skin.name + '）');
       refreshAct();                                            // 拿手事跟着形象换
@@ -5749,6 +5993,11 @@
     <div class="fb-box" role="dialog" aria-modal="true" aria-label="找找：用一句话找作品">
       <div class="fb-head">
         <div class="fb-title"><span class="fb-star" aria-hidden="true">✦</span>找找</div>
+        <!-- 2026-12-16 站长：赞助位从阿里智启 AI 换成字节火山引擎（返佣短链 volcengine.cgref.cn/s/xpn862zezw，参数原样保留）；data-badge-track=volcengine 走现成曝光/点击账，后台「广告」tab 见数 -->
+        <a class="fb-ai-credit" href="https://volcengine.cgref.cn/s/xpn862zezw" target="_blank" rel="sponsored noopener noreferrer" aria-label="本功能由字节 火山引擎 免费支持，了解火山引擎" data-badge-track="volcengine">
+          <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M8 1.5l1.55 4.95L14.5 8l-4.95 1.55L8 14.5 6.45 9.55 1.5 8l4.95-1.55L8 1.5z" fill="currentColor"/></svg>
+          <span>由字节 火山引擎 免费支持</span>
+        </a>
         <button class="fb-x" type="button" data-fb-close aria-label="关闭">
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
         </button>

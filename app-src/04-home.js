@@ -228,8 +228,8 @@ function imgFullKey(e) {
   else if (e.key === 'ArrowRight') imgFullShow(galState.idx + 1);
 }
 // 精选入选理由：告诉用户「它为什么被选进来」，而不是只丢一堆数据。
-// 后端按 分数 = 获赞×5 + 收藏×8 + 评论×3 + 访客×2 + 回访加分逐项算，
-// （2026-12-04 起灯火不计分；回访加分 = 打开次数×0.1 ＋ 回访天数×0.1，同一人各最多 10、合计最多 +2；它进总分但不进下面这个理由挑选）
+// 后端按 分数 = 获赞×2 + 收藏×3 + 评论×3 + 访客×1（超40人按0.4折算） + 跳转×0.1 + 回访加分 逐项算，
+// （2026-12-04 起灯火不计分；回访加分 = 回访次数×0.01，第 2 次打开起算、同一人最多 10 次，最多 +0.1；它进总分但不进下面这个理由挑选）
 // 哪个乘完权重最大就给哪个徽章（tip/fav/like/cmt/uv）；全零走 new。
 // （edit「编辑精选」已停用：后台手选不再进这 20 个名额，这一格留给老缓存兜底）
 const FEAT_REASONS = {
@@ -264,6 +264,19 @@ function featReasonHtml(w) {
   const r = FEAT_REASONS[w.featReason] || FEAT_REASONS.new;
   return `<span class="feat-reason ${r.cls}" title="${r.tip}">${r.text}</span>`;
 }
+// 2026-12-17 站长：首页右栏「本周精选」列表补出后台那颗 AI 打的短标签。
+// 独立标签（featTag：每日 AI 重生成 / 站长手打）优先，没设回落 AI 四字标签（featAiTag）；
+// 两样都没有就留空——不拿「本周热看 / 人气最高」这类数据角标凑数（站长嫌元词）。
+// 只在桌面 ≥1024 的右栏列表显示（style.css 只在那放出 .feat-title-tag），其他版面/手机端不重复露。
+function featTitleTagHtml(w) {
+  const t = w.featTag && w.featTag.text ? w.featTag : null;
+  if (t) {
+    return `<span class="feat-reason feat-title-tag" style="color:${t.color};background:${t.bg};border-color:${t.border}" title="AI 生成的短标签">${escapeHtml(t.text)}</span>`;
+  }
+  const ai = validFeatAiText(w.featAiTag);
+  if (ai) return `<span class="feat-reason is-new feat-title-tag" title="AI 根据作品详情生成的四字标签">${escapeHtml(ai)}</span>`;
+  return '';
+}
 // AI 四字标签是后台异步生成的：首屏/接口第一次拿到数据时可能还没好。
 // 只给那几张卡补一次角标，不重画整排 —— 整排替换会让轮播位置和 hover 都抖一下。
 function refreshPendingFeatAi(list) {
@@ -283,8 +296,17 @@ function refreshPendingFeatAi(list) {
         w.featReason = 'ai';
         for (const el of document.querySelectorAll('.featured-card')) {
           if (el.dataset.id === w.id) {
-            const badge = el.querySelector('.feat-reason');
+            // .feat-sub 在 DOM 里排在 .featured-body 前面，显式限定在 .feat-sub 里找，别误改标题后的右栏胶囊
+            const badge = el.querySelector('.feat-sub .feat-reason');
             if (badge) badge.outerHTML = featReasonHtml(w);
+            // 2026-12-17：右栏列表的标题胶囊同步补上（原先只有 .feat-sub 那颗角标）
+            const title = el.querySelector('.featured-title');
+            const tagHtml = featTitleTagHtml(w);
+            if (title && tagHtml) {
+              const oldTag = title.querySelector('.feat-title-tag');
+              if (oldTag) oldTag.outerHTML = tagHtml;
+              else title.insertAdjacentHTML('beforeend', tagHtml);
+            }
           }
         }
       }
@@ -322,8 +344,9 @@ function featCardHtml(w, i) {
         <div class="featured-body">
           <!-- 2026-12-04d 名字/一句话分两行：第一行 titleName 回落 title，第二行 titleTag 回落 featLine → introText。
                之前第一行是完整 title（名字+一句话挤一起）、第二行是正文首句 featLine，站长说层级不对。
-               title 属性（hover 提示）仍给完整标题，不丢信息；SSR 直出同口径（server.js ssrFeatCard）。 -->
-          <div class="featured-title" title="${escapeHtml(w.title)}">${escapeHtml(w.titleName || w.title)}</div>
+               title 属性（hover 提示）仍给完整标题，不丢信息；SSR 直出同口径（server.js ssrFeatCard）。
+               2026-12-17：名字包一层 .feat-name，标题行右侧补 .feat-title-tag（右栏列表显示 AI 短标签，其余版面隐藏）。 -->
+          <div class="featured-title" title="${escapeHtml(w.title)}"><span class="feat-name">${escapeHtml(w.titleName || w.title)}</span>${featTitleTagHtml(w)}</div>
           ${(w.titleTag || w.featLine || w.introText) ? `<div class="featured-intro">${escapeHtml(w.titleTag || w.featLine || w.introText)}</div>` : ''}
           <div class="featured-meta" title="累计：详情页被打开 ${w.pvAll || 0} 次，共 ${w.uvAll || 0} 位访客打开过（同一人只算 1 个，作者本人打开不计）"><span class="fm-i" title="累计被打开的次数：同一个人反复打开也会累加"><span class="ico s-ico">${ic('eye')}</span>${w.pvAll || 0} 次</span><span class="fm-i" title="累计有多少人打开过：同一个人只算 1 个，作者本人打开不计"><span class="ico s-ico">${ic('person')}</span>${w.uvAll || 0} 人</span>${(w.favs || 0) > 0 ? `<span class="fm-i fm-fav" title="被收藏次数"><span class="ico s-ico">${ic('star')}</span>${w.favs}</span>` : ''}</div>
         </div>
@@ -546,6 +569,38 @@ function setupFeatRail() {
   if (featRailTimer) { clearInterval(featRailTimer); featRailTimer = null; }
   if (!row || !dotsBox || !section || section.hidden) return;
   const reset = () => { dotsBox.hidden = true; dotsBox.innerHTML = ''; row.style.maxHeight = ''; row.style.overflowY = ''; };
+  // 2026-12-16 内容优先：右栏改为固定六条文字精选，不再套用六条分页轮播，避免空跑定时器。
+  if (document.querySelector('.hero-content-first')) {
+    reset();
+    // 2026-12-16 站长要求补「换一批」：接口榜单保持原顺序，只在当前 DOM 内按六条一轮换，
+    // 不伪造随机数据；重排后同步序号，保证前三名的颜色仍跟着真实展示位置走。
+    const refresh = $('featRefresh');
+    if (refresh && !refresh._bound) {
+      refresh._bound = true;
+      refresh.onclick = () => {
+        const cards = Array.from(row.querySelectorAll('.featured-card'));
+        if (cards.length <= FEAT_RAIL_PAGE || refresh.disabled) return;
+        refresh.disabled = true;
+        // 2026-12-16 站长要求：点击才快速转两圈，转完即停，避免常驻动画分散注意力。
+        const spinIcon = refresh.querySelector('span');
+        if (spinIcon) {
+          spinIcon.classList.remove('is-spinning');
+          void spinIcon.offsetWidth;
+          spinIcon.classList.add('is-spinning');
+        }
+        cards.slice(0, FEAT_RAIL_PAGE).forEach(card => row.appendChild(card));
+        row.querySelectorAll('.featured-card').forEach((card, i) => {
+          const no = card.querySelector('.feat-no');
+          if (no) no.textContent = String(i + 1);
+        });
+        setTimeout(() => {
+          refresh.disabled = false;
+          if (spinIcon) spinIcon.classList.remove('is-spinning');
+        }, 480);
+      };
+    }
+    return;
+  }
   // 2026-12-04 修：/w/ 等内页是整页模式，#homeView 被 CSS display:none。
   // 这时量到的卡片 rect 全是 0，会把 maxHeight 写成 0px 并建好圆点；
   // 之后 SPA 回首页，loadFeatured 因签名没变直接早退，右栏就只剩一条空壳 + 圆点。
@@ -1203,10 +1258,23 @@ let wanderFoldY = 0;                           // 建闸时的滚动位置：位
 let wanderWantTop = false;                     // 一次性意图：这次重取完把视口带回列表第一屏（清空已看 / 从头再翻）
 const wanderPending = new Set();               // 待批量上报的曝光 ids
 const wanderSeen5m = new Map();                // id -> ts：同作品 5 分钟内只报一次
-// 「还有 N 件没逛过」口径（2026-11-17 改）：服务端发卡即记 delivered，left = 没发过的件数；
-// 前端只负责展示，不再本地递减（两套口径打架会让刷新后计数回弹）。
+// 「还有 N 件没逛过」口径（2026-12-17 再改，站长反馈「清空已看后 826 变 781，跟文案矛盾」）：
+// 以前 left = 还没发到手的件数（发卡即扣 delivered），一清空/一刷新就先扣掉一整批 10 行，
+// 页面还没看就少几十件。现在展示用 unseen = 可推荐总数 − 真看过的（ids）：
+// 刚刷新/刚清空不会少；卡片在屏幕中间停稳 1.5 秒上报看过之后才减一（本地立刻减，见 wanderMarkSeen），
+// 刷新后由服务端 unseen 重新校准。left 仍保留原口径，只给「还有没有下一批」按钮用，不上屏。
 let wanderTotal = 0;
 let wanderLeft = 0;
+let wanderUnseen = 0;
+const wanderSeenLocal = new Set();             // 本次页面会话已减过计数的 id（防同一张重复减；清空已看时清掉）
+function paintWanderCount() {
+  if (wanderMode !== 'pool') return;
+  const wc = $('workCount');
+  if (!wc) return;
+  wc.textContent = wanderUnseen > 0
+    ? `共 ${wanderTotal} 件 · 还有 ${wanderUnseen} 件没逛过`
+    : `共 ${wanderTotal} 件 · 已全部翻完`;
+}
 const wanderRevisitIds = new Set();            // 服务端标过「重温」的 id：本就在已看名单，不该递减 left
 // 尾部整行对齐的寄存队列（2026-12-11）：坑位卡是「额外插入」的，一批 40 件在 5 列下本来正好 8 行，
 // 多插 2 张就会甩出孤零零一行 2 个（站长截图反馈）。做法：本批渲染完（把整行跨两列的 AdSense
@@ -1361,16 +1429,33 @@ async function doWanderReset(clearMarks) {
       body: JSON.stringify({ vid: visitorId(), clearMarks: !!clearMarks })
     });
     const d = await r.json().catch(() => null);
-    if (!d || !d.ok) return showToast((d && d.error) || '没清成，稍后再试', undefined, 'err');
+    if (!d || !d.ok) {
+      // 2026-12-17：重置接口限流 6 次/小时/IP，反复点会把配额耗尽；以前一律只提示「没清成，稍后再试」，
+      // 看着像按钮坏了。限流单独说清原因，免得站长以为「选了没反应」。
+      const msg = d && d.code === 'rate' ? '清得太频繁了，过一小时再试'
+        : ((d && d.error) || '没清成，稍后再试');
+      return showToast(msg, undefined, 'err');
+    }
     const what = d.cleared ? `已清空 ${d.cleared} 件，重新给你挑` : '已清空，重新给你挑';
     showToast(clearMarks ? what + '（打开过标记也清了）' : what + '（打开过标记保留）');
+    wanderSeenLocal.clear();   // 服务端已看名单也清了，本地减过的记录一起清（2026-12-17）
     if (state.sort === 'wander') {
       wanderClearState();
       wanderMode = 'pool'; wanderPage = 0;
       wanderWantTop = true;   // 入口在列表底部：重取完把视口带回第一屏，别让人自己拐回去
-      loadWanderIntoGallery(true);
+      wanderRefetchAfterReset();
     }
   } catch { showToast('网络异常，稍后再试', undefined, 'err'); }
+}
+
+// 2026-12-17 站长反馈：点「只重置推荐」后左侧「还有 N 件没逛过」没变化。
+// 重置接口当时其实已经成功（线上账：清空后 239ms 就发了新一批 36 张），但以前这里直接调
+// loadWanderIntoGallery(true)，它开头 `if (wanderBusy) return` 会静默丢掉——比如切标签页回来
+// 的静默刷新还没回来，服务器清了、页面既不重取也不改计数，看着就像没生效。
+// 改法：正在加载就等它收尾再重取（最多等 3 秒兜底），保证重置后一定拿到新计数。
+function wanderRefetchAfterReset(tries = 0) {
+  if (wanderBusy && tries < 50) { setTimeout(() => wanderRefetchAfterReset(tries + 1), 60); return; }
+  if (!wanderBusy) loadWanderIntoGallery(true);
 }
 
 // 池模式翻完的页内出口：没看过的全在屏上了，给一条「从头再翻」（= 清空已看重推，
@@ -1624,8 +1709,11 @@ async function loadWanderIntoGallery(reset = true, force = true) {
     syncViewClass(g);
     renderListLoader();   // 只在容器全空且空状态没挂着时才放「点灯」；空状态挂着就原地压暗
   }
-  await ensureAds();   // 随便逛逛首屏要插首页第一格那张推荐卡，先等广告数据到位
+  // 2026-12-17：以前 await ensureAds() 放在 try 外面——adsReady 这个 Promise 一旦 reject（广告数据
+  // 异常 / loadAds 里挂载广告槽抛错），这里就抛出且走不到 finally，wanderBusy 永远卡 true：
+  // 之后所有重取（切回来、清空已看后的重取）全部静默失效。挪进 try 并单独兜住，广告拉不到不挡列表。
   try {
+    try { await ensureAds(); } catch { /* 广告数据异常不该拖死列表加载（wanderBusy 必须能释放） */ }
     const reserve = wanderPromoReserve(reset);
     let size = wanderSize(reserve);
     // 随机翻翻是「同 nonce 按 size 切片发牌」，同一轮里换 size 会漏项；整轮锁死首屏那次算出来的张数
@@ -1664,6 +1752,13 @@ async function loadWanderIntoGallery(reset = true, force = true) {
     wanderLastAt = Date.now();
     wanderTotal = data.total || 0;
     wanderLeft = typeof data.left === 'number' ? data.left : 0;
+    // 2026-12-17：计数改用服务端 unseen（可推荐总数 − 真看过的），发出去的卡不扣；
+    // 老接口没下发 unseen 时退回旧口径，别显示成 0。
+    wanderUnseen = typeof data.unseen === 'number' ? data.unseen : wanderLeft;
+    // 2026-12-17 站长反馈「选了只重置推荐，左边计数没变化」：以前计数拖到整套渲染最后才写，
+    // 中间挂推荐卡 / 工具卡 / 整行对齐任何一步抛错都被外层 catch 吞掉，计数就停在旧值，
+    // 而服务端其实早清空了。数据一到先写计数，后面装饰步骤出错也不影响这行数字。
+    paintWanderCount();
     // 「新」角标分界线：首屏锁一次，后续批次沿用（服务端半小时内返回同一个值，
     // 所以翻到后面「新」也不会时有时无）；没有这个字段（老接口/模块降级）就一律不标
     if (reset || !WANDER_FRESH_SINCE) {
@@ -1802,11 +1897,13 @@ async function loadWanderIntoGallery(reset = true, force = true) {
       if (wanderMode === 'pool' && !state.hasMore) mountWanderPoolFoot();
     });
     if (reset) easeGalleryShrink(ghBefore);   // 只露 3 行后列表矮了一截：缩上来变成缓动，不抖
-    // 计数文案跟着按钮一起收：翻完了就别再说「还有 80 件没逛过」——没看过的都在屏上，
-    // 再配一条「已全部翻完」才不打架（滚下去曝光的递减也只在 hasMore 为真时才改写）
-    $('workCount').textContent = wanderMode === 'pool'
-      ? (state.hasMore ? `共 ${wanderTotal} 件 · 还有 ${wanderLeft} 件没逛过` : `共 ${wanderTotal} 件 · 已全部翻完`)
-      : `随机翻翻 · 第 ${wanderPage + 1} 批`;
+    // 计数文案：pool 模式用 unseen（看过才减，见 paintWanderCount）；翻完的「已全部翻完」
+    // 也只在真看过全部之后出现（unseen==0），不再跟着「下一批发完」提前跳出来（2026-12-17）
+    if (wanderMode === 'pool') {
+      paintWanderCount();
+    } else {
+      $('workCount').textContent = `随机翻翻 · 第 ${wanderPage + 1} 批`;
+    }
 
   } catch { /* 统计失败不影响页面 */ } finally {
     wanderBusy = false;
@@ -2023,9 +2120,18 @@ function wanderMarkSeen(id) {
   }
   wanderPending.add(id);
   if (!wanderFlushTimer) wanderFlushTimer = setTimeout(wanderFlushExpo, 300);
-  // 「还有 N 件没逛过」不再本地递减（2026-11-17）：服务端发卡即记 delivered，
-  // 下次取数 left 直接少一批。此前本地减、服务端靠曝光名单算，两套口径打架——
-  // 加载更多靠 exclude 消耗整池却不写曝光，刷新后 DOM 一清就冒出旧 left。
+  // 2026-12-17：「还有 N 件没逛过」改成本地「看过才减一」——这里只在卡片停稳 1.5 秒
+  // 确认看过时才走到，所以和文案口径一致；同一张只减一次（wanderSeenLocal），清空已看时清空。
+  if (wanderMode === 'pool' && !wanderSeenLocal.has(id)) {
+    wanderSeenLocal.add(id);
+    if (wanderUnseen > 0) wanderUnseen--;
+    paintWanderCount();
+    if (wanderUnseen <= 0 && state.sort === 'wander') {
+      state.hasMore = false;
+      $('loadMore').style.display = 'none';
+      mountWanderPoolFoot();
+    }
+  }
 }
 function wanderFlushExpo() {
   wanderFlushTimer = null;
@@ -2234,8 +2340,9 @@ async function loadSiteStats(force) {
     // 2026-12-13：第五格「次跳转外链」——后端已把 11-12 之前的盲区补记进去，前端只负责显示
     if (Number(d.outClicks) > 0) put('hsOutClicks', d.outClicks);
     // 2026-12-08：排队预告是「未来态」，跟前面四格累计数不是一个意思，单独收在行尾胶囊里。
+    // 2026-12-16 站长定稿：口径由 7 天收成 3 天（文案「未来 3 天，还有 N 件作品上架」），改读 queued3d。
     // 0 件或老接口没下发这个字段时整条收起，别显示「0 件排队」这种反而在报空档的文案。
-    const queued = Number(d.queued7d) || 0;
+    const queued = Number(d.queued3d) || 0;
     const qBox = $('hsQueue');
     if (qBox) qBox.hidden = queued <= 0;
     if (queued > 0) put('hsQueued', queued);

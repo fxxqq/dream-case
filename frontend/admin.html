@@ -6172,14 +6172,14 @@
         <td title="曝光包实付 ÷ 曝光包计费次数，只算买曝光包的订单；11-29 拆列，不再把点击包的钱摊进来"><b>${s.costPerViewPack ? s.costPerViewPack + ' 盏' : '—'}</b></td>
         <td title="点击包实付 ÷ 点击包计费次数，只算买点击包的订单"><b>${s.costPerClickPack ? s.costPerClickPack + ' 盏' : '—'}</b></td>
       </tr>`).join('')
-        // 站长 12-09：三枚固定徽章拆成三行分别看曝光/点击（之前并成一行看不清谁是谁），
-        // 没有投放单/灯火消耗的列留「—」；合计行仍用 fb 汇总，三枚相加不变。
+        // 站长 12-09：固定赞助位逐枚拆行分别看曝光/点击（之前并成一行看不清谁是谁），
+        // 没有投放单/灯火消耗的列留「—」；合计行仍用 fb 汇总，逐枚相加不变。12-16 起含找找弹窗的火山引擎。
         + (FB_STATS.badges || []).filter(b => {
             const t0 = b.total || {}; return (t0.impPv || 0) || (t0.clkPv || 0);
           }).map(b => {
             const t0 = b.total || {};
             return `<tr>
-        <td><b>页脚徽章 · ${esc(b.name)}</b><span class="tag" title="页脚固定合作徽章">合作徽章</span></td>
+        <td><b>固定赞助位 · ${esc(b.name)}</b><span class="tag" title="固定合作赞助位">合作赞助</span></td>
         <td>—</td>
         <td>${nf(t0.impPv || 0)}</td><td>${nf(t0.impUv || 0)}</td><td>—</td>
         <td>${nf(t0.clkPv || 0)}</td><td><b>${pct((t0.impPv || 0) ? (t0.clkPv || 0) / t0.impPv * 100 : 0)}</b></td>
@@ -6261,7 +6261,7 @@
           计费去重账存在服务器磁盘上（data/ad-bill.json），发版 / 重启不会把「今天已经扣过」忘掉，同一访客不会被重复扣 ·
           点击明细 2026-11-04 起才有，更早的点击只在「累计」里，窗口内会算成 0 ·
           <b>站长代投已算进曝光 / 点击 / 计费</b>（只统计不扣灯火，消耗仍为 0）·
-          <b>页脚三枚固定徽章</b>（新趣集 / Product Hunt / CakeGrowth）各占一行单列曝光 / 点击，并计入展示、点击合计，它们不是投放单、没有单数与消耗，UV 按徽章相加 ·
+          <b>固定赞助位</b>（新趣集 / Product Hunt / CakeGrowth 页脚徽章 + 字节火山引擎「找找」赞助位）各占一行单列曝光 / 点击，并计入展示、点击合计，它们不是投放单、没有单数与消耗，UV 按赞助位相加 ·
           <b>每日之星右栏自荐</b>的曝光按「卡实际展示在这个位置」统计（含随机位落过来的卡，不分站长代投 / 作者投放）；从 2026-12-09 版起才记，之前没有位置埋点补不回 ·
           只看效果不区分投放人，下单 / 暂停 / 撤下退款都在「产品推荐」页操作，这里只读。
         </div>`;
@@ -12601,11 +12601,12 @@
     // 同一位置挂多支时前台按这里的顺序轮流播放。
     let AD_SLOTS = [], AD_LIST = [], AD_EDIT = null, AD_IMG_REMOVED = false;
     let AD_GATE = {};   // 各广告位「每人每天最多展示几次」，后端可在 data/ad-gate.json 调（0 = 不限制）
-    let FB_STATS = { badges: [], daily: [] }; // 页脚三枚固定徽章（新趣集/Product Hunt/CakeGrowth）的曝光点击统计
+    let FB_STATS = { badges: [], daily: [] }; // 固定赞助位（新趣集/Product Hunt/CakeGrowth 三枚页脚徽章 + 找找弹窗字节火山引擎）的曝光点击统计
 
     // 2026-12-08 站长：推广看板只看曝光/点击，不区分谁投的。
-    // 三枚固定徽章不是灯火投放单，原来只在「广告位」页单列一本账；这里把它们的曝光/点击并进
+    // 固定赞助位不是灯火投放单，原来只在「广告位」页单列一本账；这里把它们的曝光/点击并进
     // 推广位统计表与合计。UV 按徽章相加（同一人点两枚会算两次），跟投放单逐单相加的口径一致。
+    // 2026-12-16 加火山引擎找找赞助位，同上并进合计。
     function fbPromoSums() {
       const badges = (FB_STATS && FB_STATS.badges) || [];
       return badges.reduce((a, b) => {
@@ -12817,8 +12818,8 @@
       </div>`;
     }
 
-    // 页脚三枚固定徽章单独统计（2026-12-08 补 Product Hunt）：不进灯火投放单，也不在广告位里挂广告，
-    // 但站长要能看到各自带来的曝光/点击，所以在这里单列一张卡。
+    // 固定赞助位单独统计（页脚三枚徽章 2026-12-08 补 Product Hunt、找找弹窗火山引擎 2026-12-16 补）：
+    // 不进灯火投放单，也不在广告位里挂广告，但站长要能看到各自带来的曝光/点击，所以在这里单列一张卡。
     function footerBadgeStatsHtml() {
       const badges = FB_STATS.badges || [];
       const daily = FB_STATS.daily || [];
@@ -12844,8 +12845,8 @@
       }).join('');
       return `<div class="card" style="padding:14px 18px;margin:14px 0">
         <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:10px">
-          <b style="font-size:14px">页脚固定徽章 · 曝光/点击</b>
-          <span style="font-size:11px;color:#9aa0b4">新趣集 / Product Hunt / CakeGrowth · 这里看逐枚明细，曝光 / 点击已并进「推荐效果」「产品推荐」的推广统计</span>
+          <b style="font-size:14px">固定赞助位 · 曝光/点击</b>
+          <span style="font-size:11px;color:#9aa0b4">新趣集 / Product Hunt / CakeGrowth / 字节火山引擎（找找）· 这里看逐枚明细，曝光 / 点击已并进「推荐效果」「产品推荐」的推广统计</span>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:10px">${cards || '<div style="color:#9aa0b4;font-size:12px">还没有统计数据</div>'}</div>
         ${rows ? `<table style="width:100%;margin-top:10px;border-collapse:collapse;font-size:11px">
@@ -13572,7 +13573,7 @@
           <b>平级</b>＝不分买家 / 代投，全池随机；<b>优先站长</b>＝代投先占位，买家单等代投撤下 / 到期。
           单条代投在「＋ 站长代投」弹窗里各自选（让位买家单 / 齐平随机 / 优先这条，默认让位买家单），单条设过就按单条的来；投出去以后在列表里那枚标签上直接点也能改（只在投 / 排队中的单，改完立即生效，不用撤了重挂）。
           只决定「挑哪条」，不动扣费和期限：没被挑中的单不扣额度、投放天数照走。<br />
-          <b>统计口径（12-09 站长）</b>：上面数字与「各推广位数据」已把站长代投单、页脚三枚固定徽章的曝光 / 点击一并算进来，只看效果不区分投放人；三枚徽章在表里各占一行，没有投放单和灯火消耗，所以不进单数 / 消耗列。<br />
+          <b>统计口径（12-09 站长）</b>：上面数字与「各推广位数据」已把站长代投单、固定赞助位（页脚三枚徽章 + 找找弹窗火山引擎）的曝光 / 点击一并算进来，只看效果不区分投放人；各赞助位在表里各占一行，没有投放单和灯火消耗，所以不进单数 / 消耗列。<br />
           <b>每日之星右栏自荐</b>的曝光按「卡实际展示在这个位置」统计（含随机位落过来的卡，不分站长代投 / 作者投放），从 2026-12-09 版起才有位置埋点、之前的补不回。<br />
           想看走势和点击率排行去「推荐效果」页。
         </div>

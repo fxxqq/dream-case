@@ -64,53 +64,48 @@ function avaChip(w) {
   return `<span class="ava-chip" aria-hidden="true"${style}>${escapeHtml(ch)}</span>`;
 }
 
-// 卡片数据行：零值不渲染（2026-11-09）。
-// 一件刚上架的作品最常被看到的不是「有人在用」，而是「0 赞 0 收藏」——这是首屏最贵的劝退。
-// 没有任何互动时，这一行只留发布时间；有数据才把对应的段显出来。
-// 收藏段必须始终留在 DOM 里（data-fav-count / data-fav-seg 要靠它实时改数），用 is-zero 隐藏。
-//
-// 2026-11-26：原来的「累计浏览数」（eye）换成「本周趋势」——绝对值只说明过去，
-// 趋势才回答「现在值不值得点开」。口径由服务端 weekTrendOf 算好（近 7 天 / 上一个 7 天的访客，按人去重）：
-//   本周多于上周 → 火苗 + 增长人数；
-//   本周少于上周 → 下降箭头 + 减少人数（即使是下滑也照实说，不粉饰）；
-//   与上周持平   → 火苗 + 本周人数；
-//   本周 0 人    → 不显示趋势（对在架作品来说「本周没人看」是劝退信息），回落累计浏览；
-//   新作品两周都是 0 且没有累计浏览 → 这一格整个不出现。
+// 2026-12-16 站长：火苗图形撤掉（看着像 emoji、容易被当各机器不一致），换纯矢量趋势箭头；
+// 上/下/平三个箭头都是内联 SVG、currentColor 跟随 is-up/is-down/is-flat 配色，各端渲染一致。
+// 图标库本身只有 trenddown 没有上升箭头，内联可只改本文件一个 hunk、不必动 icons.js 多发一个文件。
+const TREND_SVG = {
+  up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 7l-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/></svg>',
+  down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 17l-8.5-8.5-5 5L2 7"/><path d="M16 17h6v-6"/></svg>',
+  flat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16"/><path d="M17 9l3 3-3 3"/></svg>'
+};
+
+// 卡片数据行定稿（2026-12-16 站长）：只留「趋势 + 访问人数」两段。
+// 喜欢 ♡ / 收藏 ☆ / 评论 💬 全部撤掉——站内这些数普遍 0/1，摆出来劝退。
+// 点赞/收藏/评论按钮和详情页计数不受影响（走各自的 [data-*] 锚点，卡片只是不再显示数字）。
+// 趋势口径由服务端 weekTrendOf 算好（近 7 天 / 上一个 7 天的访客，按人去重）：
+//   本周多于上周 → 上箭头 + 增长人数；本周少于上周 → 下箭头 + 减少人数（照实说不粉饰）；
+//   与上周持平   → 平箭头 + 本周人数；本周 0 人 → 不显示趋势（只剩访问人数）。
 function trendSegHtml(w) {
   const cur = Number(w.weekUv) || 0;
   const prev = Number(w.weekUvPrev) || 0;
   if (cur > 0) {
     const d = cur - prev;
-    if (d > 0) {
-      return `<span class="stat-seg trend-seg is-up" title="本周 ${cur} 人看过，比上周多 ${d} 人"><span class="ico s-ico">${ic('flame')}</span>+${d}</span>`;
-    }
-    if (d < 0) {
-      return `<span class="stat-seg trend-seg is-down" title="本周 ${cur} 人看过，比上周少 ${-d} 人"><span class="ico s-ico">${ic('trenddown')}</span>${-d}</span>`;
-    }
-    return `<span class="stat-seg trend-seg is-flat" title="本周 ${cur} 人看过，与上周持平"><span class="ico s-ico">${ic('flame')}</span>${cur}</span>`;
+    // 2026-12-17 站长：趋势胶囊 hover 要用自定义气泡把口径说清（原生 title 要等一秒才冒）。
+    // 文案复用原来的 title，去掉 title 避免和气泡双重弹；aria-label 给读屏兜底。
+    if (d > 0) return `<span class="stat-seg trend-seg is-up" data-cot-tip="本周 ${cur} 人看过，比上周多 ${d} 人" aria-label="本周 ${cur} 人看过，比上周多 ${d} 人"><span class="ico s-ico">${TREND_SVG.up}</span>+${d}</span>`;
+    if (d < 0) return `<span class="stat-seg trend-seg is-down" data-cot-tip="本周 ${cur} 人看过，比上周少 ${-d} 人" aria-label="本周 ${cur} 人看过，比上周少 ${-d} 人"><span class="ico s-ico">${TREND_SVG.down}</span>${-d}</span>`;
+    return `<span class="stat-seg trend-seg is-flat" data-cot-tip="本周 ${cur} 人看过，与上周持平" aria-label="本周 ${cur} 人看过，与上周持平"><span class="ico s-ico">${TREND_SVG.flat}</span>${cur}</span>`;
   }
-  // 本周没人看：有累计数据就退回浏览数，别让数据行只剩日期
-  return (w.views || 0) > 0
-    ? `<span class="stat-seg" title="累计被打开 ${w.views} 次（本周暂无新访客）"><span class="ico s-ico">${ic('eye')}</span>${w.views}</span>`
-    : '';
+  return '';
+}
+
+// 访问人数：累计被打开次数，eye 是矢量图标（之前只在「本周 0 访客」时回落显示，现在有数就显示）
+function viewSegHtml(w) {
+  const v = Number(w.views) || 0;
+  return v > 0 ? `<span class="stat-seg" title="累计被打开 ${v} 次"><span class="ico s-ico">${ic('eye')}</span>${v}</span>` : '';
 }
 
 function cardStatsHtml(w) {
-  const cc = w.commentCount || 0;
   const seg = [];
-  // 2026-12-12 站长反馈：趋势段原来排在收藏数后面，正好紧贴右边的日期——日期是「2026-11-23」
-  // 这种十来位的绝对日期时，看着就像把「🔥+8」压住了。趋势提到最前面：它说的是「本周比上周」，
-  // 先读变化、再读赞藏评这些累计数，语义也更顺；日期旁边只剩一个淡色小数字，不再顶到胶囊。
-  // 位置换了，口径和 title 一个字都没动（涨/跌/持平仍是服务端 weekTrendOf 的结果）。
+  // 趋势在前（本周变化更值得先看），访问人数在后；两者都无值时数据行只剩日期。
   const trend = trendSegHtml(w);
   if (trend) seg.push(trend);
-  // 2026-12-01：审计指出卡片数字段只有图标、没有口径说明（精选卡早已有 title，普通卡这几段漏了）。
-  // 图标 + 悬浮解释是对的做法（数字本身不能再展开成「赞 53 · 收藏 3」，卡片空间不够），
-  // 这里把缺的 title 补齐；hover / 键盘 focus 都可读到，纯文案不动视觉。
-  if (w.likes > 0) seg.push(`<span class="stat-seg" title="被点赞的次数：同一身份对同一作品只计 1 次，作者给自己点赞不计"><span class="ico s-ico">${ic('heart')}</span>${w.likes}</span>`);
-  seg.push(`<span class="stat-seg fav-seg${(w.favs || 0) > 0 ? '' : ' is-zero'}" title="被收藏的次数" data-fav-seg="${w.id}"><span class="ico s-ico">${ic('star')}</span><span class="fav-num" data-fav-count="${w.id}" data-count="${w.favs || 0}" data-prefix="">${w.favs || 0}</span></span>`);
-  // 评论段常驻 DOM：刚有人评论时要从 0 变 1（paintCommentCount 负责显隐），不能在渲染时就砍掉
-  seg.push(`<span class="stat-seg cmt-seg${cc > 0 ? '' : ' is-zero'}" title="收到的评论条数" data-cmt-seg="${w.id}"><span class="ico s-ico">${ic('chat')}</span><span class="cmt-num" data-comment-count="${w.id}" data-count="${cc}" data-prefix="">${cc}</span></span>`);
+  const views = viewSegHtml(w);
+  if (views) seg.push(views);
   return seg.join('');
 }
 
@@ -402,6 +397,15 @@ function cardHtml(w, opts = {}) {
   // 主图 onload 后淡出（样式见 style.css「卡片封面模糊占位」）。只对本站上传图做 ——
   // /t/ 只认本站 /uploads 路径，站外封面没有缩图服务，不挂占位层保持原样。
   const lqip = w.thumb && String(w.thumb).indexOf('/uploads/') === 0 ? escapeHtml(imgUrl(w.thumb, 32)) : '';
+  // 2026-12-16 站长反馈发布预览封面空白：/t/ 缩图万一 404/坏缓存，就兜底回原图 /uploads/；
+  // 预览卡每次输入都会重画 innerHTML，封面再 lazy 可能一直等不到加载时机，改成 eager。
+  const rawThumb = String(w.thumb || '');
+  const thumbFallback = rawThumb.indexOf('/uploads/') === 0 ? rawThumb : '';
+  const imgFallbackOnError = thumbFallback
+    ? ` onerror="this.onerror=null;this.removeAttribute('srcset');this.removeAttribute('onerror');this.src='${escapeHtml(thumbFallback)}'"`
+    : '';
+  const imgLoadMode = opts.preview ? ' loading="eager"'
+    : (opts.eager ? ' fetchpriority="high"' : ' loading="lazy"');
   return `
     <div class="card${opts.rank ? ' rank-card' : ''}${ownTools && w.hidden ? ' is-self-hidden' : ''}" data-id="${w.id}">
       ${/* 投稿表单的实时预览用 span 占位：预览里的卡不可点，别让人以为点一下就能打开作品 */''}
@@ -410,7 +414,7 @@ function cardHtml(w, opts = {}) {
         ${opts.rank ? `<span class="rank-num${opts.rank <= 3 ? ' top3 r' + opts.rank : ''}" aria-label="第 ${opts.rank} 名">${opts.rank}</span>` : ''}
         <img class="card-img" src="${imgUrl(w.thumb, 400)}" srcset="${imgSet(w.thumb)}"
              sizes="(max-width: 640px) 45vw, (max-width: 1024px) 30vw, 260px"
-             alt="${escapeHtml(w.title)}" width="800" height="600"${opts.eager ? ' fetchpriority="high"' : ' loading="lazy"'} onload="this.closest('.card-img-wrap').classList.add('img-ld')" />
+             alt="${escapeHtml(w.title)}" width="800" height="600"${imgLoadMode}${imgFallbackOnError} onload="this.closest('.card-img-wrap').classList.add('img-ld')" />
         <span class="type-badge" title="${escapeHtml(types.join(' / '))}">${typeTextHtml(w)}</span>
         ${statusBadge}
         ${updAt && !opts.preview ? `<span class="card-updated" title="最近更新 ${escapeHtml(formatDate(updAt))}，非实时">有新更新</span>` : ''}
@@ -670,8 +674,9 @@ function bindCardNode(el) {
   // ---------- 我的主页卡片操作行（编辑 / 推荐 / 分享 / 固定链接 / 小程序 / 上架·下架） ----------
   // 悬停气泡（2026-12-13）：只给真能 hover 的设备挂；触屏没有悬停，靠 aria-label 和长按。
   // 120ms 就露（见 COT_TIP_DELAY），键盘 Tab 进来也露一颗，移开 / 点下去 / 滚走都收掉。
+  // 2026-12-17 站长：趋势胶囊也要 hover 出气泡解释「本周 X 人看过」，一并纳入（.stat-seg）。
   if (!window.matchMedia || window.matchMedia('(hover: hover)').matches) {
-    el.querySelectorAll('.cot-btn[data-cot-tip]').forEach(btn => {
+    el.querySelectorAll('.cot-btn[data-cot-tip], .stat-seg[data-cot-tip]').forEach(btn => {
       btn.addEventListener('pointerenter', () => {
         clearTimeout(cotTipTimer);
         cotTipTimer = setTimeout(() => cotTipShow(btn), COT_TIP_DELAY);
@@ -1259,6 +1264,7 @@ async function loadAds() {
     } catch { ADS = []; }
   }
   renderAllAdSlots();
+  mountSpotlight();   // 梦友推荐·点亮一天：首页右栏区块，数据回来后从广告池筛 spotlight 渲染紧凑作品条
   mountListPromo();   // 第一格宣传卡跟着广告数据一起刷新
   mountDiscoverPromo();   // 发现页第一格同理（人在发现页刷新广告数据时重插）
   mountDiscoverLamp();    // 一盏同理：广告数据晚于网格首绘时必须补挂，否则直接进 /discover 看不到
@@ -1493,7 +1499,7 @@ function observeAds(root) {
     }, { threshold: 0.5 });
   }
   // 灯火自荐位渲染成正常作品卡后也带 data-ad（data-native-promo），一并纳入曝光埋点
-  root.querySelectorAll('a.ad-card, .promo-card[data-ad], .card[data-native-promo], .work-row[data-native-promo]').forEach(el => adObserver.observe(el));
+  root.querySelectorAll('a.ad-card, .promo-card[data-ad], .card[data-native-promo], .work-row[data-native-promo], .spotlight-item[data-native-promo]').forEach(el => adObserver.observe(el));
 }
 
 // 推荐小条的缩略图兜底处理器已随白底小条样式一起下线（2026-11-10 统一走图文横幅，
@@ -1965,6 +1971,84 @@ function isPlainListView() {
 // 展示频控（每访客每天 3 次 / 代投每 IP 7 次）已改由服务端按 vid/IP 权威判定并在下发时剔除，
 // 前端不再做「7 天看 3 次本机」那套旧过滤——否则两套规则叠加、与「每天」口径冲突。
 // 2026-11-19 修：这里以前是「服务端排好序后 slice(0,5) 再抽」——在投超过 5 条时，排在后面的单子
+// 梦友推荐·点亮一天（2026-12-17）：首页右栏「梦友推荐」区域，展示被灯火点亮的 24h 作品。
+// 数据在服务端按 slot=spotlight 下发（visibleAdsFor 的 need 表给到 6 条），这里筛掉访客已关闭 /
+// 已屏蔽的作品，最多取 6 件。2026-12-17 晚站长定：从主栏（作品数据条与列表之间）挪到首页右栏，
+// 右栏只有 300px，原来套大卡 cardHtml 三张并排塞不下，改成紧凑作品条（左封面 + 右标题/简介/作者·浏览）；
+// 仍保留「今日点亮 · 剩 X 小时」角标——买断位必须能看出是付费推广且有时效（《互联网广告可识别性执法指南》）。
+// 没有 in 广告单元：这一块本身就是付费位，曝光/点击走 adTrack 埋点，和首格自荐卡同一套。
+const SPOTLIGHT_MAX = 6;
+function spotlightAds() {
+  const closed = adClosedMap();
+  const blocked = state.blocked || [];
+  return (ADS || [])
+    .filter(x => x.slot === 'spotlight' && (x.source === 'redeem' || x.source === 'admin'))
+    .filter(a => !isAdClosed(a, closed))
+    .filter(a => {
+      const wid = a.workId || String(a.url || '').split('/w/')[1] || '';
+      return !wid || !blocked.includes(wid);
+    })
+    .slice(0, SPOTLIGHT_MAX);
+}
+function spotlightLeftText(a) {
+  const end = Number(a.flatEndsAt || 0);
+  if (!end) return '今日点亮';
+  const h = Math.ceil((end - Date.now()) / 3600000);
+  return h > 0 ? `今日点亮 · 剩 ${h} 小时` : '今日点亮';
+}
+function mountSpotlight() {
+  const sec = $('spotlightSection');
+  const grid = $('spotlightGrid');
+  if (!sec || !grid) return;
+  const ads = spotlightAds();
+  if (!ads.length) { sec.hidden = true; grid.innerHTML = ''; return; }
+  // 买断位下发时带作品快照 work，用 cardTitleLines 取「名字 / 一句话」和主列表同口径；
+  // 没有快照的异常单跳过，不渲染空条。
+  const rows = ads.filter(a => a.work && a.work.id).map(a => {
+    const w = a.work;
+    const [ctName, ctIntro] = cardTitleLines(w);
+    const left = spotlightLeftText(a);
+    // 封面走 /t/ 缩图；万一缩图 404/坏缓存按 cardHtml 同口径回退原图，避免右栏出现裂图
+    const rawThumb = String(w.thumb || '');
+    const thumbFallback = rawThumb.indexOf('/uploads/') === 0 ? rawThumb : '';
+    const imgFallback = thumbFallback
+      ? ` onerror="this.onerror=null;this.removeAttribute('onerror');this.src='${escapeHtml(thumbFallback)}'"`
+      : '';
+    const author = escapeHtml(anamePlain(w) || '');
+    const views = Number(w.views) || 0;
+    // data-ad + data-native-promo：点击埋点走全局 [data-native-promo] 委托，曝光由 observeAds 记。
+    return `<div class="spotlight-cell">
+      <div class="spotlight-item" role="button" tabindex="0" data-id="${escapeHtml(w.id)}" data-ad="${escapeHtml(a.id)}" data-native-promo="1" aria-label="打开作品：${escapeHtml(ctName || w.title)}">
+        <span class="spotlight-thumb">
+          <img src="${imgUrl(w.thumb, 400)}" alt="${escapeHtml(w.title || '')}" loading="lazy" width="216" height="144"${imgFallback} />
+          <span class="spotlight-flag">${escapeHtml(left)}</span>
+        </span>
+        <span class="spotlight-body">
+          <span class="spotlight-name">${escapeHtml(ctName || w.title || '')}</span>
+          ${ctIntro && ctIntro !== ctName ? `<span class="spotlight-desc">${escapeHtml(ctIntro)}</span>` : ''}
+          <span class="spotlight-meta">
+            ${author ? `<span class="sp-author" title="作者：${author}">${author}</span>` : ''}
+            <span class="sp-stat" title="累计被打开 ${views} 次"><span class="ico s-ico">${ic('eye')}</span>${views}</span>
+          </span>
+        </span>
+      </div>
+    </div>`;
+  });
+  if (!rows.length) { sec.hidden = true; grid.innerHTML = ''; return; }
+  grid.innerHTML = rows.join('');
+  sec.hidden = false;
+  // 整条点击 / 回车开详情（与本周精选卡同口径）；曝光按 50% 可见记一次，和首格自荐卡同一套埋点。
+  grid.querySelectorAll('.spotlight-item').forEach(node => {
+    node.addEventListener('click', () => openWork(node.dataset.id));
+    node.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      openWork(node.dataset.id);
+    });
+  });
+  grid.querySelectorAll('.spotlight-cell').forEach(cell => observeAds(cell));
+}
+
 // 永远进不了候选池：状态是「在投」、天数照走，却一次都露不了脸，跟卡片上写的「各家机会均等」自相矛盾。
 // 「一次只显 1 条」本来就不需要候选上限，所以改成全池加权抽——与小程序端 pickForSlotMulti 的
 // 「先打乱再取」等价：N 条在投 = 每条 1/N。改这里别再加数字截断：截掉的是有资格上场的人，

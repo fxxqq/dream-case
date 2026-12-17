@@ -519,10 +519,12 @@ const detailScrollMemo = new Map();
 // openWork 重开弹窗是异步的（拉完数据才 showModal），所以弹窗内滚动等渲染出来再还原。
 let auHomeReturn = null;   // { path, id, y, sc }：跳走时的地址 / 作品 id / 背景页滚动 / 弹窗内滚动
 
-// 用 seq 令牌只让最后一次请求渲染，配合同 id 短窗去重，一次点击只压一条历史。
+// 用 seq 令牌只让最后一次请求渲染；同一件还在请求中时的重复点击用 openWorkPending 拦。
+// 2026-12-17 点击修复：原来按 800ms 时间窗拦双击（openWorkLastClick/OPEN_WORK_DBLCICK_MS）——
+// 但详情关掉后 0.8 秒内再点同一张卡也会被当成双击吞掉（表现＝点了没反应），
+// 改成只拦「同一件正在请求中」：请求一落地（成功/失败）就放行；已开着的详情仍由 display==='flex' 守。
 let openWorkSeq = 0;
-let openWorkLastClick = { id: '', at: 0 };
-const OPEN_WORK_DBLCICK_MS = 800;   // 同卡双击判定的窗口：两次点击间隔小于它就只算一次
+let openWorkPending = null;   // { id, seq } 同一件作品的在途请求
 
 // ---------- 定时发布提示（2026-12-08）----------
 // 未到点的定时作品只有作者本人能打开详情（服务端 /api/works/:id 放行 isOwner），提示条也只给作者本人。
@@ -642,18 +644,138 @@ function goCrumbHome() {
   } catch { /* 同上 */ }
 }
 
+// 详情数据行（点赞/收藏/评论在左栏，不在这里）：2026-12-17 从 openWork 提成独立函数。
+// 为什么提出：站长要求点完「打开网站」马上能看到跳出数——点击后重拉一次详情、就地重画这一行即可，
+// 不用重开弹窗（重开弹窗会闪、会跳滚动位置）。tl / linkEntries 可由调用方传入（openWork 本来就算过一份），
+// 不传就现算，保证行里的入口项和页面上真正渲染出来的按钮一一对应。
+function detailStatsHtml(w, tlArg, linkEntriesArg) {
+  const num = v => Number(v) || 0;
+  const statSeg = (label, value, title, icon = '', suffix = '次') => {
+    const n = num(value);
+    if (n <= 0) return '';
+    return `<span class="detail-stat-seg" title="${escapeHtml(title)}">${icon ? `<span class="ico s-ico">${ic(icon)}</span>` : ''}${label} <b>${n.toLocaleString('zh-CN')}</b> ${suffix}</span>`;
+  };
+  // 2026-12-14 站长：入口跳转项要像「看过X人 / 浏览Y次」一样显示「多少人打开、打开了多少次」。
+  const statSegUV = (label, uv, count, title) => {
+    const u = num(uv), n = num(count);
+    if (n <= 0) return '';
+    return `<span class="detail-stat-seg" title="${escapeHtml(title)}">${label} <b>${u.toLocaleString('zh-CN')}</b> 人 <b>${n.toLocaleString('zh-CN')}</b> 次</span>`;
+  };
+  const viewUv = num(w.viewsUv);
+  const viewCount = num(w.views);
+  const stats = [];
+  // 2026-12-16 站长：看过/浏览并成一句「X 人浏览了 Y 次」——原来两段都挂眼睛图标、并排读着像重复。
+  // 只有一项时退回单项文案，缺数据不摆 0；title 保留原口径，悬停仍看得到定义。
+  if (viewUv > 0 && viewCount > 0) {
+    const t = '累计 ' + viewUv + ' 位不同访客打开过（同一人只算 1 个），共浏览 ' + viewCount + ' 次（含同一人反复打开）';
+    stats.push(`<span class="detail-stat-seg" title="${escapeHtml(t)}"><b>${viewUv.toLocaleString('zh-CN')}</b> 人浏览了 <b>${viewCount.toLocaleString('zh-CN')}</b> 次</span>`);
+  } else if (viewCount > 0) {
+    stats.push(statSeg('浏览', viewCount, '累计详情页被打开次数，含同一人反复打开', 'eye'));
+  } else if (viewUv > 0) {
+    stats.push(statSeg('看过', viewUv, '累计打开过这件作品的不同访客数（同一人只算 1 个）', 'eye', '人'));
+  }
+  // 入口跳转数固定排在这里（浏览量之后、下载之前），具体几项要等下面按钮列表算完才知道，先留插入位。
+  const entryAt = stats.length;
+  const acts = w.actionStats || {};
+  stats.push(statSeg('下载', acts.download, '点击下载 / 应用商店入口的次数，不代表安装成功'));
+  // 2026-12-15 站长：详情页不再展示「扫码打开」「查看小程序码」两格——
+  // 前者与「打开网站」入口跳转高度重叠（都是去访问作品），后者只是点开看/存码的意图；
+  // 两类数字挤在一起只会让访客困惑，对 Web 作品尤其别扭。上报不动，作者数据页仍要用。
+  stats.push(statSeg('分享带来访问', w.shareVisits, '作者分享这件作品后带来的有效访问次数'));
+  // 活跃度：开源件有 pushed_at、或作者更新过，且明显晚于发布日期时才显示。
+  const activity = w.lastActivity || '';
+  const activeLater = activity && Date.parse(activity) - Date.parse(w.createdAt || 0) > 86400000;
+  if (w.createdAt) stats.push(`<span class="detail-stat-seg">发布于 ${formatDate(w.createdAt)}</span>`);
+  if (activeLater) stats.push(`<span class="detail-stat-seg detail-active" title="最近一次代码推送或作者更新，非实时">最近更新 ${formatDate(activity)}</span>`);
+
+  // 每颗按钮的真实跳出数（2026-12-12 站长口径）：只列页面上真的渲染出来的入口，一颗按钮一个数。
+  // 数字来自 /out 网关按 k 记账，只算真跳出去的（点开新窗口又立刻关掉、被拦的不进这个数）；
+  // 下载类入口不在这里列——它们已经汇总进上面的「下载」，同时列会让同一批点击出现两次。
+  // 链接锁死 / 灯火未解锁时按钮根本没渲染，历史数也不摆出来，免得又出现「看不到按钮却有个数」。
+  const tl = tlArg || typesOf(w);
+  let linkEntries = linkEntriesArg;
+  if (!linkEntries) {
+    const miniOnly = tl.length > 0 && tl.every(t => t === '小程序');
+    linkEntries = tl.map(t => ({ t, k: t, url: (w.links && w.links[t]) || '' })).filter(e => e.url);
+    if (!linkEntries.length && w.link) linkEntries.push({ t: null, k: 'link', url: w.link, miniIntro: miniOnly });
+    const siteUrl = String(w.site || '').trim();
+    const siteKey = canonLinkKey(siteUrl);
+    if (siteKey && !linkEntries.some(e => canonLinkKey(e.url) === siteKey)) linkEntries.unshift({ t: null, k: 'site', url: siteUrl, site: true });
+  }
+  const outKinds = w.outClicksByKind || {};
+  const outUvByKind = w.outClickUvByKind || {};
+  const entrySegs = [];
+  if (!w.linkLocked && !w.lampLocked) {
+    const seenKind = new Set();
+    linkEntries.forEach(e => {
+      if (actionOfType(e.t, e.site) === 'download') return;
+      const k = e.k || 'link';
+      if (seenKind.has(k)) return;
+      seenKind.add(k);
+      const n = num(outKinds[k]);
+      if (n <= 0) return;
+      const label = e.site ? '跳转官网'
+        : e.t ? String(LINK_LABEL[e.t] || '访问作品').replace(/^[^A-Za-z\u4e00-\u9fa5]+/, '')
+        : linkLabelOf(tl);
+      // 2026-12-16 站长：网站入口（显示文案「打开网站」或「跳转官网」）接在「X 人浏览了 Y 次」后面
+      // 说成「其中 Z 人去了官网」——只留人数（次数常与人数相等、摆出来是冗余），人数口径仍是按访客去重；
+      // App Store / Android 等其他形态入口维持原样。按最终 label 判断，Web 作品（截图那种）也能命中。
+      // 2026-12-17 站长：网站入口按钮文案「打开网站」改成「打开产品主页」（口径同 seo.js），统计行判断跟着改
+      if (label === '打开产品主页' || label === '跳转官网') {
+        const u = num(outUvByKind[k]);
+        if (u > 0) entrySegs.push(`<span class="detail-stat-seg" title="${escapeHtml('其中 ' + u + ' 人从网站入口真实跳转出去（同一人只算 1 人） / 累计跳出 ' + n + ' 次')}">其中 <b>${u.toLocaleString('zh-CN')}</b> 人去了官网</span>`);
+      } else {
+        // 2026-12-14 站长：其他入口项显示「多少人打开 / 打开了多少次」，与「看过 / 浏览」同口径。
+        entrySegs.push(statSegUV(label, outUvByKind[k], n, '多少人从这颗按钮真实跳转出去（同一人只算 1 人） / 累计跳出次数'));
+      }
+    });
+  }
+  if (entrySegs.length) stats.splice(entryAt, 0, ...entrySegs);
+  return stats.join('');
+}
+
+// 2026-12-17 实时跳出数：点完外链后 /out 网关立刻写 outlink-clicks.log，服务端写入回调里会让聚合缓存失效；
+// 这里约 0.8s（够网关落盘 + 302）和 2.4s（兜底慢网络）各重拉一次详情，只把统计相关字段盖回 state.currentWork
+// 并重画 #detailStats 这一行——不重开弹窗、不重发浏览上报（GET 详情本身不计 PV）。
+// 作品已被关掉/换成别的时直接丢弃，避免旧数据写到新页面上。
+let detailStatsRefreshTimers = [];
+function refreshDetailStatsOnce(id) {
+  fetch('/api/works/' + encodeURIComponent(id), { cache: 'no-store' })
+    .then(r => (r.ok ? r.json() : null))
+    .then(fresh => {
+      if (!fresh || fresh.error) return;
+      const cur = state.currentWork;
+      if (!cur || cur.id !== id) return;
+      cur.views = fresh.views;
+      cur.viewsUv = fresh.viewsUv;
+      cur.actionStats = fresh.actionStats;
+      cur.shareVisits = fresh.shareVisits;
+      cur.outClicksByKind = fresh.outClicksByKind || {};
+      cur.outClickUvByKind = fresh.outClickUvByKind || {};
+      const box = $('detailStats');
+      if (box) box.innerHTML = detailStatsHtml(cur);
+    })
+    .catch(() => {});
+}
+function scheduleDetailStatsRefresh(id) {
+  detailStatsRefreshTimers.forEach(clearTimeout);
+  detailStatsRefreshTimers = [
+    setTimeout(() => refreshDetailStatsOnce(id), 800),
+    setTimeout(() => refreshDetailStatsOnce(id), 2400)
+  ];
+}
+
 async function openWork(id, push = true, opts = {}) {
   if (!id) return;   // 没有 id（比如被误绑的工具卡）就别去请求 /api/works/undefined 报「作品不存在」
   ensureInteractiveSetups();
   if (push) {
     // 弹窗已经开着同一件作品：再点不重开（不然又压一条历史，关一次又弹回来）
     if (state.currentWork && state.currentWork.id === id && detailModal.style.display === 'flex') return;
-    const now = Date.now();
-    if (id === openWorkLastClick.id && now - openWorkLastClick.at < OPEN_WORK_DBLCICK_MS) return;   // 同卡双击只算一次
-    openWorkLastClick = { id, at: now };
+    if (openWorkPending && openWorkPending.id === id && openWorkPending.seq === openWorkSeq) return;   // 同一件还在请求中（双击/连点）
   }
   // 去重拦掉的调用不能走到这里自增 seq，否则在途的那次会被误判作废、弹窗一次都开不出来
   const seq = ++openWorkSeq;
+  if (push) openWorkPending = { id: id, seq: seq };
   // 进入前先记下「原来开的是哪件 + 弹窗是否开着 + 是否在详情链路上」：渲染完据此决定
   // 回顶还是还原旧位置。后退回 /w/xxx 时 route() 已先把弹窗关了，得看 history.state.dm；
   // 必须在下面 pushState 之前取，否则从列表新开也会被误判成详情链路内导航。
@@ -780,41 +902,8 @@ async function openWork(id, push = true, opts = {}) {
         : '';
     }
     // 数据行只放按钮里没有的数字：点赞 / 收藏 / 评论已在左侧操作条，不重复摆。
-    // 2026-12-12：补上详情页已有的真实体验数据；所有 0 值都不占位置。
-    // 2026-12-12 站长口径：入口跳转数按「页面上真实存在的按钮」逐个列，一颗按钮一个数；
-    // 原来那颗按钮被拆成「访问」+「跳转官网」两项，读起来像两次不同的动作，已取消。
-    // 「下载」统计的是点击下载入口次数，不是安装成功人数。
-    const num = v => Number(v) || 0;
-    const statSeg = (label, value, title, icon = '', suffix = '次') => {
-      const n = num(value);
-      if (n <= 0) return '';
-      return `<span class="detail-stat-seg" title="${escapeHtml(title)}">${icon ? `<span class="ico s-ico">${ic(icon)}</span>` : ''}${label} <b>${n.toLocaleString('zh-CN')}</b> ${suffix}</span>`;
-    };
-    // 2026-12-14 站长：入口跳转项要像「看过X人 / 浏览Y次」一样显示「多少人打开、打开了多少次」。
-    const statSegUV = (label, uv, count, title) => {
-      const u = num(uv), n = num(count);
-      if (n <= 0) return '';
-      return `<span class="detail-stat-seg" title="${escapeHtml(title)}">${label} <b>${u.toLocaleString('zh-CN')}</b> 人 <b>${n.toLocaleString('zh-CN')}</b> 次</span>`;
-    };
-    const viewUv = num(w.viewsUv);
-    const viewCount = num(w.views);
-    const stats = [];
-    if (viewUv > 0) stats.push(statSeg('看过', viewUv, '累计打开过这件作品的不同访客数（同一人只算 1 个）', 'eye', '人'));
-    if (viewCount > 0) stats.push(statSeg('浏览', viewCount, '累计详情页被打开次数，含同一人反复打开', 'eye'));
-    // 入口跳转数固定排在这里（浏览量之后、下载之前），具体几项要等下面按钮列表算完才知道，先留插入位。
-    const entryAt = stats.length;
-    const acts = w.actionStats || {};
-    stats.push(statSeg('下载', acts.download, '点击下载 / 应用商店入口的次数，不代表安装成功'));
-    // 2026-12-15 站长：详情页不再展示「扫码打开」「查看小程序码」两格——
-    // 前者与「打开网站」入口跳转高度重叠（都是去访问作品），后者只是点开看/存码的意图；
-    // 两类数字挤在一起只会让访客困惑，对 Web 作品尤其别扭。上报不动，作者数据页仍要用。
-    stats.push(statSeg('分享带来访问', w.shareVisits, '作者分享这件作品后带来的有效访问次数'));
-    // 活跃度：开源件有 pushed_at、或作者更新过，且明显晚于发布日期时才显示。
-    const activity = w.lastActivity || '';
-    const activeLater = activity && Date.parse(activity) - Date.parse(w.createdAt || 0) > 86400000;
-    if (w.createdAt) stats.push(`<span class="detail-stat-seg">发布于 ${formatDate(w.createdAt)}</span>`);
-    if (activeLater) stats.push(`<span class="detail-stat-seg detail-active" title="最近一次代码推送或作者更新，非实时">最近更新 ${formatDate(activity)}</span>`);
-    // detailStats 的赋值挪到按钮列表之后（入口跳转数要按实际渲染的按钮插进来），见下方 renderDetail 同段。
+    // 2026-12-17：数据行的拼装挪到顶层 detailStatsHtml()（openWork 里的同名代码块已删），
+    // 按钮渲染完后用同一口径再画一次，点完外链重拉详情也复用它。
     // 简介支持 Markdown：接口已把源码渲染成白名单 HTML（introHtml）；
     // 老数据/缓存里没有 introHtml 时退回纯文本，按换行显示
     renderQuickLook(w);   // 「一眼看懂」在简介之前：短句速览比长介绍更适合先看
@@ -923,31 +1012,7 @@ async function openWork(id, push = true, opts = {}) {
       ? '<span class="link-locked">平台上架审核中，暂时不能打开</span>'
       : linksHtml;
 
-    // 每颗按钮的真实跳出数（2026-12-12 站长口径）：只列页面上真的渲染出来的入口，一颗按钮一个数。
-    // 数字来自 /out 网关按 k 记账，只算真跳出去的（点开新窗口又立刻关掉、被拦的不进这个数）；
-    // 下载类入口不在这里列——它们已经汇总进上面的「下载」，同时列会让同一批点击出现两次。
-    // 链接锁死 / 灯火未解锁时按钮根本没渲染，历史数也不摆出来，免得又出现「看不到按钮却有个数」。
-    const outKinds = w.outClicksByKind || {};
-    const outUvByKind = w.outClickUvByKind || {};
-    const entrySegs = [];
-    if (!w.linkLocked && !w.lampLocked) {
-      const seenKind = new Set();
-      linkEntries.forEach(e => {
-        if (actionOfType(e.t, e.site) === 'download') return;
-        const k = e.k || 'link';
-        if (seenKind.has(k)) return;
-        seenKind.add(k);
-        const n = num(outKinds[k]);
-        if (n <= 0) return;
-        const label = e.site ? '跳转官网'
-          : e.t ? String(LINK_LABEL[e.t] || '访问作品').replace(/^[^A-Za-z\u4e00-\u9fa5]+/, '')
-          : linkLabelOf(tl);
-        // 2026-12-14 站长：入口项显示「多少人打开 / 打开了多少次」，与「看过 / 浏览」同口径。
-        entrySegs.push(statSegUV(label, outUvByKind[k], n, '多少人从这颗按钮真实跳转出去（同一人只算 1 人） / 累计跳出次数'));
-      });
-    }
-    if (entrySegs.length) stats.splice(entryAt, 0, ...entrySegs);
-    $('detailStats').innerHTML = stats.join('');
+    $('detailStats').innerHTML = detailStatsHtml(w, tl, linkEntries);
 
     // 平台入口太多（>3 个按钮）时收起来：只露前 3 个，其余折进「更多平台」，
     // 避免一排实心按钮把详情页头部挤成按钮墙
@@ -961,7 +1026,11 @@ async function openWork(id, push = true, opts = {}) {
     }
     // 点击埋点绑在真实跳转上：先上报再放行，锚点默认行为不动
     dlinks.querySelectorAll('.btn-link[data-act]').forEach(a => {
-      a.addEventListener('click', () => trackAction(w.id, a.dataset.act, a.dataset.atype));
+      a.addEventListener('click', () => {
+        trackAction(w.id, a.dataset.act, a.dataset.atype);
+        // 2026-12-17 站长要实时：点完外链 /out 立刻记账，隔一下重拉详情把「其中 N 人去了官网」就地刷新
+        scheduleDetailStatsRefresh(w.id);
+      });
     });
     // 解锁按钮：未登录先去登录；余额不足只提示怎么攒；够就直接扣（二次确认写清「全额转给作者」）
     const lampBtn = dlinks.querySelector('#lampUnlockBtn');
@@ -1362,7 +1431,9 @@ async function openWork(id, push = true, opts = {}) {
       }
       // 原地刷新（cameFromDetailChain 且 prevId === id：登录态刷新/解锁后重开），不动滚动
     }
-  } catch { showToast('作品加载失败', undefined, 'err'); }
+  } catch { showToast('作品加载失败', undefined, 'err'); } finally {
+    if (openWorkPending && openWorkPending.seq === seq) openWorkPending = null;   // 在途标记落地即清（成功/失败都清，下次点击立即生效）
+  }
 }
 
 // ---------- 评论与提问 ----------
@@ -1725,6 +1796,10 @@ async function copyWorkAbsUrl(w, okMsg) {
 function paintWorkSlug(w) {
   const fixBtn = $('copyFixLink');
   if (fixBtn) fixBtn.onclick = () => copyWorkAbsUrl(w);
+  // 2026-12-17 作品对比入口：href 跟着当前作品走，点进去就是 /compare?ids=<当前作品 id>，
+  // 在对比页再搜一件即可并排看；data-nav 由全局点击拦截接管（SPA 跳转，不整页刷新）
+  const cmpBtn = $('detailCompare');
+  if (cmpBtn) cmpBtn.setAttribute('href', '/compare?ids=' + encodeURIComponent(w.id));
 }
 
 function openWorkSlugModal(w) {

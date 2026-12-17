@@ -741,6 +741,52 @@ function hotSearchWords() {
   return base.includes('短剧生成') ? base : [...base, '短剧生成'];
 }
 
+/* ---------- 搜索下拉「在搜这些」的热词（2026-12-17 站长）----------
+   站长：「以前搜索框下不是有很多新词 热词」——指的是原首页「大家在找」那排 /api/search/hot 词条
+   （「热」= 种子词、「新」= 近 7 天真实被搜过的词）。12-16 内容优先改版把首页 .hero-hot 藏掉后，
+   下拉只剩 5 个分类名 + 短剧生成，站长要的「热词 + 最近搜索」就少了热词本体。
+   这里沿用同一接口、同一口径（滤掉 zero 词，热 → 新 稳定排序，最多 22 条），失败/空结果时
+   退回 hotSearchWords() 的分类兜底，保证下拉永远不是空的。 */
+const SG_HOT_LIMIT = 22;
+const SG_HOT_RANK = { '热': 0, '新': 1, '': 2 };
+let sgHotWords = null;        // null=未拿到（走分类兜底）；拿到后是 [{ w, badge }]
+let sgHotFetching = false;
+let sgHotFailedAt = 0;
+let sgHotWaiters = [];        // 在途期间的待重画回调：落地后统一触发，不丢掉打开瞬间那次
+
+function normalizeSgHotWords(items) {
+  const seen = new Set();
+  return (Array.isArray(items) ? items : [])
+    .filter(it => it && it.w && !it.zero)
+    .map(it => ({ w: String(it.w).trim(), badge: it.seed ? '热' : (it.win7 ? '新' : '') }))
+    .filter(x => x.w && !seen.has(x.w) && seen.add(x.w))
+    .sort((a, b) => SG_HOT_RANK[a.badge] - SG_HOT_RANK[b.badge])
+    .slice(0, SG_HOT_LIMIT);
+}
+
+// done：词条到货时回调（下拉正开着就重画一次）；已有数据/在途都会登记回调，落地后统一触发
+function loadSgHotWords(done) {
+  if (typeof done === 'function') {
+    if (sgHotWords) { done(); return; }
+    sgHotWaiters.push(done);
+  }
+  if (sgHotWords || sgHotFetching) return;
+  if (sgHotFailedAt && Date.now() - sgHotFailedAt < 15000) { sgHotWaiters = []; return; }   // 失败后 15s 内不反复打
+  sgHotFetching = true;
+  fetch('/api/search/hot?limit=' + SG_HOT_LIMIT)
+    .then(r => { if (!r.ok) throw new Error('hot'); return r.json(); })
+    .then(d => {
+      const words = normalizeSgHotWords(d && d.items);
+      if (words.length) sgHotWords = words;   // 空结果不缓存：保留分类兜底，下次打开再试
+    })
+    .catch(() => { sgHotFailedAt = Date.now(); })
+    .finally(() => {
+      sgHotFetching = false;
+      const waiters = sgHotWaiters; sgHotWaiters = [];
+      if (sgHotWords) waiters.forEach(fn => { try { fn(); } catch (e) {} });
+    });
+}
+
 // 搜索 = 一次全局查询：顺手把场景/形态/分类/开源/时间筛选复位。
 // 不复位的话，上次筛着「学习教育」再搜「小程序」会得到 0 条——看着像搜不到，其实是被筛选挡住了。
 function resetListFilters() {
@@ -1071,6 +1117,11 @@ function setupSearchSuggest() {
     findFbBtn.classList.add('sg-find-wish', 'sg-find-fb');
     findActs.appendChild(findFbBtn);
   }
+  // 2026-12-16 站长：找找作品并进上面的「找到这些」列表后，这块独立标题不再显示，
+  // findBlock 退为列表下方的「来源说明 + 动作」条。标题设了 display:flex，
+  // 光加 hidden 盖不住，得用 inline display:none（不动线上那张巨大的 style.css）。
+  const findHeadEl = findBlock && findBlock.querySelector('.sg-find-head');
+  if (findHeadEl) findHeadEl.style.display = 'none';
   // 这颗按钮页面初始化时就建好，搜索词是后来才有的：每次找找区露出都刷新预填词，
   // 并跟字面零命中那颗 .sg-r-fb 互斥——同一屏两颗同样功能的链看起来像 bug。
   const syncFindFb = () => {
@@ -1120,16 +1171,41 @@ function setupSearchSuggest() {
     if (el) el.remove();
   };
 
-  const chip = (word, hot) => {
+  const chip = (word, hot, badge) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.dataset.kw = word;
     b.className = hot ? 'sg-hot' : '';
-    b.textContent = word;
+    if (badge) {
+      // 热/新角标沿用原首页「大家在找」的配色（热红 / 新绿，底用 10%~14% 透明）；
+      // 不用 .hh-badge：那条全局样式被主题化改成 17px 白字圆点，要 .hero-hot 里才上色，搬进下拉会看不清
+      const i = document.createElement('i');
+      i.style.cssText = 'display:inline-block;font-style:normal;font-size:9px;font-weight:600;line-height:1;'
+        + 'padding:2px 3px;border-radius:4px;margin-right:4px;transform:translateY(-1px);';
+      i.style.color = badge === '热' ? '#d8434f' : '#0d9463';
+      i.style.background = badge === '热' ? 'rgba(216,67,79,.12)' : 'rgba(13,148,99,.14)';
+      i.textContent = badge;
+      b.appendChild(i);
+      b.appendChild(document.createTextNode(word));
+    } else {
+      b.textContent = word;
+    }
     return b;
   };
 
-  // 空框默认态：最近搜索 + 在搜这些，不占位置给结果
+  // 「在搜这些」：真实热词到货就摆 22 枚 热/新 词；没到/拉失败先拿分类兜底，绝不空着
+  const paintHot = () => {
+    const hotBox = $('sgHot');
+    if (!hotBox) return;
+    hotBox.textContent = '';
+    if (sgHotWords && sgHotWords.length) {
+      sgHotWords.forEach(x => hotBox.appendChild(chip(x.w, true, x.badge)));
+    } else {
+      hotSearchWords().forEach(w => hotBox.appendChild(chip(w, true)));
+    }
+  };
+
+  // 空框默认态：最近搜索 + 在搜这些（热词），不占位置给结果
   const render = () => {
     sugSeq++; resetSg('');   // 清空后，还没回来的旧搜索结果不能再冒出来
     cancelFind(); hideFind(); // 空框回到「最近搜索 / 在搜这些」，找找区也一并收干净
@@ -1145,25 +1221,31 @@ function setupSearchSuggest() {
       histBox.textContent = '';
       hist.forEach(w => histBox.appendChild(chip(w, false)));
     }
-    const hotBox = $('sgHot');
-    if (hotBox) {
-      hotBox.textContent = '';
-      hotSearchWords().forEach(w => hotBox.appendChild(chip(w, true)));
-    }
+    paintHot();
+    // 热词还没到：这次打开顺手拉，回来后如果用户还停在空框默认态就重画（打字/有结果时不打扰）
+    if (!sgHotWords) loadSgHotWords(() => { if (!panel.hidden && !input.value.trim()) paintHot(); });
   };
 
   // 边打边搜：命中作品一行一件列在输入框下，点一下进详情。
   // 2026-11-26 站长：下方隔着「本周精选」，搜索结果根本看不见——不再靠下面那张列表。
-  const resultRow = w => {
+  // 2026-12-16 站长：字面结果与「找找」结果并进同一张列表，每行带来源角标，
+  // 别再分两个区块。src='find' 是 AI 找的（紫「AI找找」），否则是字面搜索（灰「搜索」）。
+  // 两类行共用 .sg-result 外观，点击委托按 a.sg-result 统一处理，不写第二套。
+  const resultRow = (w, src) => {
+    const isAI = src === 'find';
     const a = document.createElement('a');
-    a.className = 'sg-result';
+    a.className = 'sg-result' + (isAI ? ' sg-ai-row' : '');   // sg-ai-row 只做重画锚点，不带特殊外观
     a.href = '/w/' + encodeURIComponent(w.id);
     const name = w.titleName || w.title || '';
     const sub = [w.authorName || '', (w.categories && w.categories[0]) || ''].filter(Boolean).join(' · ');
     const thumb = w.thumb
       ? `<img class="sg-r-thumb" src="${escapeHtml(imgUrl(w.thumb, 400))}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()" />`
       : `<span class="sg-r-thumb sg-r-thumb-empty">${escapeHtml((name || '·').slice(0, 1))}</span>`;
-    a.innerHTML = `${thumb}<span class="sg-r-body"><span class="sg-r-title">${escapeHtml(name)}</span>${sub ? `<span class="sg-r-sub">${escapeHtml(sub)}</span>` : ''}</span><span class="sg-r-arrow" aria-hidden="true">›</span>`;
+    // 角标颜色走主题变量（--tk96/--muted），深浅色都跟得住；AI 那颗复用现成的 .sg-find-badge
+    const badge = isAI
+      ? '<span class="sg-find-badge">AI找找</span>'
+      : '<span class="sg-src-badge" style="flex:none;padding:1px 6px;border-radius:999px;background:var(--tk96);color:var(--muted);font-size:10px;font-weight:600;letter-spacing:.02em;">搜索</span>';
+    a.innerHTML = `${thumb}<span class="sg-r-body"><span class="sg-r-title">${escapeHtml(name)}</span>${sub ? `<span class="sg-r-sub">${escapeHtml(sub)}</span>` : ''}</span>${badge}<span class="sg-r-arrow" aria-hidden="true">›</span>`;
     return a;
   };
 
@@ -1196,9 +1278,15 @@ function setupSearchSuggest() {
     clearTimeout(findDebounce); clearTimeout(findPollTimer);
     findDebounce = findPollTimer = null;
   };
+  // 2026-12-16 站长：找找结果并进 #sgResults 后，AI 行以 .sg-ai-row 为锚，
+  // 切词/清空/报错时要把它们一并摘掉，别残留到下一轮冒充新结果。
+  const clearAiRows = () => {
+    if (resultsBox) resultsBox.querySelectorAll('.sg-ai-row').forEach(el => el.remove());
+  };
   const hideFind = () => {
     findVisible = false; findLast = null; findKey = '';
     if (findBlock) findBlock.hidden = true;
+    clearAiRows();
     if (findList) findList.textContent = '';
     if (findCount) findCount.textContent = '';
     setFindNote('');
@@ -1206,53 +1294,53 @@ function setupSearchSuggest() {
     if (askBlock) askBlock.hidden = false;       // 这块收起时把原来的「说一句话」入口还回去
   };
 
-  // 找找结果行：跟字面的 .sg-result 同款，多一枚来源角标。
-  // 类名仍带 sg-result —— 面板的点击委托按 a.sg-result 统一处理跳转/记历史，别再写第二套。
-  const findRow = w => {
-    const a = document.createElement('a');
-    a.className = 'sg-result sg-find-item';
-    a.href = '/w/' + encodeURIComponent(w.id);
-    const name = w.titleName || w.title || '';
-    const sub = [w.authorName || '', (w.categories && w.categories[0]) || ''].filter(Boolean).join(' · ');
-    const thumb = w.thumb
-      ? `<img class="sg-r-thumb" src="${escapeHtml(imgUrl(w.thumb, 400))}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()" />`
-      : `<span class="sg-r-thumb sg-r-thumb-empty">${escapeHtml((name || '·').slice(0, 1))}</span>`;
-    a.innerHTML = `${thumb}<span class="sg-r-body"><span class="sg-r-title">${escapeHtml(name)}</span>${sub ? `<span class="sg-r-sub">${escapeHtml(sub)}</span>` : ''}</span><span class="sg-find-badge">找找</span><span class="sg-r-arrow" aria-hidden="true">›</span>`;
-    return a;
-  };
+  // 找找结果行：2026-12-16 起跟字面结果同用 resultRow(w, 'find')，只换来源角标，
+  // 仍带 .sg-result / .sg-ai-row —— 点击委托按 a.sg-result 统一处理跳转/记历史，别写第二套。
 
   // 用 findLast 按当前 sgSeen 重画一遍。字面结果续页回来 sgSeen 会变，
   // 所以找找请求成功和字面首页回来都会调它，去重口径永远跟眼前这张列表一致。
+  // 2026-12-16 站长：AI 结果不再单独占一块，去重后直接追加到 #sgResults 末尾，
+  // 每行带「AI找找」角标，跟字面「搜索」行排在同一张列表里。
   const paintFind = () => {
-    if (!findBlock || !findLast || !findVisible) return;
+    if (!findLast || !findVisible) return;
     const d = findLast;
     const all = (d && d.items) || [];
     const fresh = all.filter(w => w && w.id && !sgSeen.has(w.id)).slice(0, FIND_SG_SHOW);
-    if (findList) {
-      findList.textContent = '';
-      fresh.forEach(w => findList.appendChild(findRow(w)));
+    if (findList) findList.textContent = '';   // 结果回来了，清掉说明区里的加载骨架
+    clearAiRows();   // 先摘掉上一批 AI 行，下面按最新去重结果重画，避免翻页/切词残留
+    if (resultsBox) {
+      // 插在「已经到底了 / 翻一翻」那行之前，AI 行永远是列表里的作品行，不跟页脚混在一起
+      const foot = resultsBox.querySelector('.sg-r-foot');
+      fresh.forEach(w => {
+        const row = resultRow(w, 'find');
+        if (foot) resultsBox.insertBefore(row, foot);
+        else resultsBox.appendChild(row);
+      });
     }
     if (findCount) findCount.textContent = fresh.length ? `${fresh.length} 件` : '';
+    // 独立的「找找」标题块不再展示作品，只保留一句来源说明 + 动作出口，挂在列表下方
+    if (findBlock) findBlock.hidden = false;
     if (findActs) findActs.hidden = false;
     syncFindFb();   // 动作行露出了：刷新反馈按钮的预填词，并跟字面零命中那颗互斥
     if (!fresh.length) {
       // 已经在上面了 → 别再给「去许愿」这种空手出口；真一件没有才给。
       if (findWishBtn) findWishBtn.hidden = !!all.length;
-      setFindNote(all.length ? '找找翻到的都已经在上面了' : '这句也没翻到正面对得上的', all.length ? '' : 'is-blunt');
+      setFindNote(all.length ? '找找翻到的都已经在上面列表里了' : '这句也没翻到正面对得上的', all.length ? '' : 'is-blunt');
       return;
     }
     if (findWishBtn) findWishBtn.hidden = false;
     // 数字用眼前真正摆出来的件数，不用服务端那句 reply 里的总数（那边最多 5 件，下拉只摆 3 件）
     const n = fresh.length;
     const note = d.solid
-      ? (d.kwLabel ? `找找按「${d.kwLabel}」翻到 ${n} 件` : `找找翻到 ${n} 件`)
-      : `只有沾边的 ${n} 件`;
+      ? (d.kwLabel ? `其中 ${n} 件由「找找」按「${d.kwLabel}」翻到 · 见上方「AI找找」角标` : `其中 ${n} 件由「找找」翻到 · 见上方「AI找找」角标`)
+      : `另有 ${n} 件只是沾边 · 见上方「AI找找」角标`;
     setFindNote(note, d.solid ? '' : 'is-blunt');
   };
 
   const findError = (q, seq) => {
     if (seq !== findSeq) return;
     findLast = null;
+    clearAiRows();   // 2026-12-16：报错时把上一批 AI 行也摘掉，别让旧结果挂在重试提示上
     if (findList) findList.textContent = '';
     if (findCount) findCount.textContent = '';
     setFindNote('');
@@ -1367,7 +1455,9 @@ function setupSearchSuggest() {
         resultsBox.appendChild(resultRow(w));
         added++;
       });
-      if (!append) paintFind();   // 字面首页定了，按最新 sgSeen 重画找找区（去重）
+      // 2026-12-16：AI 行已并进本列表，首页/翻页后都要按最新 sgSeen 重画去重，
+      // 并把 AI 行挪到新追加的字面行之后（paintFind 里插在页脚前）。
+      paintFind();
       if (!sgMore) {
         foot = sgFoot();
         if (foot) foot.textContent = sgTotal ? `已经到底了 · 共 ${sgTotal} 件` : '已经到底了';
@@ -1511,6 +1601,9 @@ function setupSearchSuggest() {
   // 2026-11-30 站长再确认：回车也一样只出下拉，下边列表/筛选栏一律不动——中间隔着每日精选，
   // 下面变了用户根本不知道搜过。把 open 挂到输入框上给全局点击委托调用，避免那边重写一份下拉状态。
   input._sgOpen = open;
+  // 2026-12-16 站长要求：点搜索图标也直接展开建议，不用再点一次输入框。
+  const searchIcon = input.closest('.search-box')?.querySelector('.search-icon');
+  if (searchIcon) searchIcon.addEventListener('click', e => { e.stopPropagation(); input.focus(); open(true); });
   input.addEventListener('focus', () => open(true));
   // 有词就边打边把结果列在框下；清空了回到「最近搜索 / 在搜这些」
   input.addEventListener('input', () => open(false));
@@ -1652,6 +1745,9 @@ function setupSearchSuggest() {
     setTimeout(() => { if (document.activeElement !== input) close(); }, 150);
   });
   window.addEventListener('hashchange', close);
+  // 2026-12-17：热词预热——页面初始化就拉一次，首次点开搜索框时 22 枚 热/新 词基本已在手，
+  // 不用先闪一下分类兜底再换（接口失败时 render 里还会按 15s 冷却重试）
+  loadSgHotWords();
 }
 
 // ---------- 找找：用一句话找作品 ----------
@@ -1712,7 +1808,8 @@ function fbIntro() {
   });
   const note = document.createElement('div');
   note.className = 'fb-intro-note';
-  note.textContent = '它把这句话翻成检索条件，再去站里的作品里真翻一遍。';
+  // 2026-12-16：把技术流程说成用户能感知的好处，同时明确结果来自站内真实作品。
+  note.textContent = 'AI 会理解你的需求，再从站内真实作品里逐一筛选。';
   card.appendChild(note);
   box.appendChild(card);
   fbScrollEnd();
@@ -1758,9 +1855,14 @@ function fbChips(words) {
   fbScrollEnd();
 }
 
-function fbRenderItems(items) {
+function fbRenderItems(items, askQ) {
   const box = fbLog();
   if (!box) return;
+  // 找找结果点开要能被作者看板的「搜索词带来浏览」归因：详情 view 的来源靠点开前 URL 里的
+  // ?q= 判定（behaviorSource）。这里把这次问的整句话挂到链接上，点开时 trackWorkView 上报的
+  // path 就带 q=，与 logFind 补记的 a=search(q=整句,f=find) 串起来（2026-12-16）。
+  // 只影响这条详情页 URL 的 query，不改展示、不影响 openWork 的 id 解析（它只取 pathname）。
+  const qp = askQ ? '?q=' + encodeURIComponent(askQ) : '';
   const wrap = document.createElement('div');
   wrap.className = 'fb-items';
   // 2026-11-14 晚 站长改口径：图片带上也行。缩略图 46px 挂回左侧；挂不出来的（没图/加载失败）
@@ -1773,7 +1875,7 @@ function fbRenderItems(items) {
     const thumb = it.thumb
       ? `<img class="fb-it-thumb" src="${escapeHtml(imgUrl(it.thumb, 400))}" alt="${escapeHtml(name)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()" />`
       : `<span class="fb-it-thumb fb-it-thumb-empty">${escapeHtml((name || '·').slice(0, 1))}</span>`;
-    return `<a class="fb-item" href="/w/${encodeURIComponent(it.id)}">
+    return `<a class="fb-item" href="/w/${encodeURIComponent(it.id)}${qp}">
       ${thumb}
       <span class="fb-it-body">
         <span class="fb-it-t">${escapeHtml(name)}</span>
@@ -1818,13 +1920,14 @@ async function fbAsk(text) {
     const r = await fetch('/api/find', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ q })
+      // 带本机 vid：服务端 logFind 靠它认人，把这句提问记进行为流水做「搜索→点开」归因（2026-12-16）
+      body: JSON.stringify({ q, vid: visitorId() })
     });
     const d = await r.json();
     if (thinking) thinking.remove();
     if (!r.ok) { fbMsg('bot', d.error || '找找这会儿不在，先用上面的搜索框试试'); return; }
     fbMsg('bot', d.reply || '');
-    if (d.items && d.items.length) fbRenderItems(d.items);
+    if (d.items && d.items.length) fbRenderItems(d.items, d.q);
     const chips = d.chips && d.chips.length ? d.chips : (d.empty ? FIND_FALLBACK_CHIPS : []);
     fbChips(chips);
     if (!d.solid) fbWishAct(q);
@@ -1895,13 +1998,38 @@ document.addEventListener('click', e => {
     }
     return;
   }
-  if (e.target.closest('#sgAsk') || e.target.closest('#heroFindGo')) {
+  // 2026-12-17 站长定：右栏「搜工具」按钮 → 复用 `/` 快捷搜索弹层（同一个 #searchInput），不另做一套搜索。
+  if (e.target.closest('[data-home-quick]')) {
+    if (typeof closeFindBot === 'function' && findBotState && findBotState.open) closeFindBot();
+    openQuickSearch();
+    return;
+  }
+  if (e.target.closest('#sgAsk') || e.target.closest('#heroFindGo') || e.target.closest('[data-home-find]')) {
+    // 2026-12-16 站长定：搜索框内 AI 按钮也要先收起快捷搜索层，避免两个搜索界面叠在一起。
+    if (e.target.closest('.search-ai-btn')) closeQuickSearch(false);
     const seed = ($('searchInput') && $('searchInput').value.trim()) || '';
     openFindBot(seed);
     if (seed.length >= 2) fbAsk(seed);
     return;
   }
   if (e.target.closest('#heroFindBtn')) openFindBot('');
+});
+
+// 老访客首屏收缩（2026-12-16 站长）：点 H1 旁的「展开介绍」恢复完整首屏，并记住不再收
+// （localStorage.dm_hero_full=1，index.html 头部内联脚本认它）。委托挂在 document 上，
+// 05-pages.js 的 ensureHomeH1 重建 H1 时补出来的按钮也照样能点。
+document.addEventListener('click', e => {
+  if (!e.target.closest('#heroExpandBtn')) return;
+  try { localStorage.setItem('dm_hero_full', '1'); } catch (err) { /* 隐私模式存不了，本次会话内照样展开 */ }
+  document.documentElement.classList.remove('returning');
+});
+
+// 收起介绍（与上面展开对称）：点 H1 旁的「收起介绍」重新收起首屏，并清掉 dm_hero_full，
+// 下次访问按老访客口径保持收起（index.html 内联脚本见 dm_seen + dm_hero_full 判定）。
+document.addEventListener('click', e => {
+  if (!e.target.closest('#heroCollapseBtn')) return;
+  try { localStorage.removeItem('dm_hero_full'); } catch (err) { /* 隐私模式存不了，本次会话内照样收起 */ }
+  document.documentElement.classList.add('returning');
 });
 
 // 酒馆图文帖的缩略图：捕获阶段截住，点图只放大，不要连带打开帖子详情
@@ -3658,9 +3786,11 @@ window.__wtagData = window.__wtagData || null;   // 缓存 /api/tags 候选池�
 // 只管这一条导航露不露面，不改关注、不 POST dismiss、不影响推荐；游客也能用。
 // 隐私模式写不进 localStorage 时用内存兜底，至少本次会话里不会刚藏上又冒出来。
 const WTAG_HIDDEN_KEY = 'dm_wtag_strip_hidden';
+// 2026-12-16 站长要求：全站去掉「按标签逛逛」整条导航（首页 + 发现页），对所有访客生效。
+// 让显隐判定恒为真，两处渲染入口原有的 hidden 判断就会短路，连标签接口都不拉。
+// 若要恢复，删掉下面这行 return、还原 05-pages.js 的设置开关即可（备份见 .bak-wtagoff-20261216）。
 function wtagStripHidden() {
-  if (window.__wtagStripHiddenMem) return true;
-  try { return localStorage.getItem(WTAG_HIDDEN_KEY) === '1'; } catch { return false; }
+  return true;
 }
 function setWtagStripHidden(v) {
   window.__wtagStripHiddenMem = !!v;

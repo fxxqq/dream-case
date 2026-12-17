@@ -40,6 +40,7 @@ async function init() {
     zmPath() === '/column' || zmPath().startsWith('/column/') ||
     zmPath() === '/en' || zmPath() === '/en/column' ||   // 英文面整页 SSR（2026-12-03），漏了会被当垃圾删掉
     zmPath() === '/alipay/pay' || zmPath() === '/alipay/return' ||   // 支付宝付款页 / 回跳页：整页 SSR，漏了会被当垃圾删掉
+    zmPath().startsWith('/rank/scene/') ||   // 场景作品榜落地页（2026-12-17）：整页 SSR，漏了会被当垃圾删掉只剩空首页
     zmPath() === '/stars';   // 每日之星档案页：整页 SSR，漏了会被当垃圾删掉只剩首页
   if (!keepSeo) removeSeoBlock();
   // 先按上次的登录态快照把右上角画出来（此刻首绘还没发生，视觉上零跳变），
@@ -116,10 +117,9 @@ async function init() {
   else if (state.pendingClaim) showClaimPrompt();
   loadGuestNotices();  // 未登录访客：顶部公告条（登录用户不展示，走铃铛）
   startNoticePoll();   // 有未读消息就点亮铃铛，之后每 60 秒补一次
-  if (state.user && Number(state.user.unreadNotices || 0) > 0) {
-    setTimeout(() => showToast(`你有 ${state.user.unreadNotices} 条新消息，${noticeTipText()}`, 5000), 800);
-    loadNotices(true);
-  }
+  // 开页先拉一次站内消息点亮铃铛；「你有 N 条新消息」的弹窗交给 loadNotices 内部的指纹去重
+  // 统一判断——同一批未读 / 被合并翻回未读的老消息不会再一开页就弹（2026-12-17 站长反馈）。
+  if (state.user) loadNotices(true);
   claimPwaBonus();  // PWA（添加到主屏幕）里打开且已登录：一次性领 200 盏灯火
   // 剩下的都是「补齐类」元数据：分类、工具清单、广告位，并行拉，回来后再刷新依赖它们的面板
   await Promise.all([loadCategories(), loadTools(), ensureAds()]);

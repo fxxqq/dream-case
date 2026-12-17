@@ -655,13 +655,26 @@ function setupUploadForm() {
       key,
       '资料我不用一次给齐：一段简介、官网链接，或者一篇介绍它的文章链接，有哪个给哪个；链接打不开我把正文贴过来。缺什么问我就行，别自己编；提交前把整理好的作品信息发我确认一次再调接口。'
     ].join('\n');
+    // 复制话术前先查手机号核验（2026-12-17 站长定）：密钥投稿服务端同样要过 publishGate，
+    // 不在这里先拦住，用户把话术丢给 AI、AI 整理完资料才吃到 403 needPhone，白忙一场。
+    // 没核验就弹核验窗（海外出口照投稿口径弹「海外投稿确认」），验证通过后由 after 接着复制话术。
+    const feedGate = async after => {
+      if (!state.user) { openAuth('login'); return false; }
+      const ok = await ensurePhoneVerified(after, '让 AI 替我投稿', { works: true });
+      // 只有真的弹了手机核验窗才改状态文案；海外确认点了取消不走这句，免得说错原因
+      const pm = $('phoneModal');
+      if (!ok && pm && pm.style.display === 'flex') feedStatus('投稿前需要先核验手机号，验证通过后会自动把话术复制给你。');
+      return ok;
+    };
     // 生成/换新共用一条路：auto=true 是首次展开时「没钥匙就直接生成」，auto=false 是手动换钥匙。
     // POST 每次都会作废旧钥匙，所以自动路径只在 GET 明确说「还没有密钥」时走，绝不每次展开都轮换。
     const issueKey = async (auto) => {
-      const hadKey = aiFeedRotate.textContent.indexOf('换一把') !== -1;
-      if (!auto && hadKey && !confirm('换新钥匙？之前配置过的 AI 助手会立刻投不了稿，需要用新钥匙重新配一次。')) return;
       aiFeedRotate.disabled = true;
       try {
+        // 核验放在换钥匙确认之前：验证完 after 重进本函数时只弹一次确认框
+        if (!(await feedGate(() => issueKey(auto)))) return;
+        const hadKey = aiFeedRotate.textContent.indexOf('换一把') !== -1;
+        if (!auto && hadKey && !confirm('换新钥匙？之前配置过的 AI 助手会立刻投不了稿，需要用新钥匙重新配一次。')) return;
         const r = await fetch('/api/me/publish-key', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -719,13 +732,15 @@ function setupUploadForm() {
         feedStatus('状态没查到，点下面的按钮生成即可', 'err');
       } finally { aiFeedRotate.disabled = false; }
     });
-    aiFeedCopy.addEventListener('click', () => {
+    aiFeedCopy.addEventListener('click', async () => {
       const key = aiFeedKey.value.trim();
       if (!/^pk[0-9a-f]{48}$/i.test(key)) {
         feedStatus('先登录拿到密钥，或把完整密钥贴进输入框；打码版不能用。', 'err');
         aiFeedKey.focus();
         return;
       }
+      // 复制话术前同样先过手机核验：验证成功后重新触发本按钮，走完整流程把话术复制出去
+      if (!(await feedGate(() => aiFeedCopy.click()))) return;
       navigator.clipboard && navigator.clipboard.writeText(feedText(key)).then(
         () => feedStatus('已复制！粘贴给你的 AI 助手就行。', 'ok'),
         () => feedStatus('复制失败，浏览器没给剪贴板权限，请手动全选复制', 'err')
@@ -2567,6 +2582,7 @@ function setupUploadForm() {
   const PREVIEW_BLANK = 'data:image/svg+xml;utf8,' + encodeURIComponent(
     '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><rect width="800" height="600" fill="#f2f0f8"/><text x="400" y="310" text-anchor="middle" font-family="sans-serif" font-size="30" fill="#9a94b5">第一张作品图就是封面</text></svg>');
   let previewSig = '';
+  let previewCoverShown = null;
   function updateCardLivePreview(force) {
     if (!previewBox) return;
     const name = String((form.wname && form.wname.value) || '').trim();
@@ -2595,7 +2611,23 @@ function setupUploadForm() {
       paid: pc.paid, paidModel: pc.paidModel,
       lampPrice: form.lampPrice ? form.lampPrice.value : ''
     };
+    // 2026-12-16 输入一个字就整卡重画会把封面 <img> 也重建，正在解码时封面就闪灰；
+    // 封面没变就把上一张已加载好的 img 节点直接搬进新卡，文字照旧实时刷。
+    let keepCoverImg = null;
+    if (cover === previewCoverShown) {
+      const oldImg = previewBox.querySelector('.card-img');
+      if (oldImg && oldImg.complete && oldImg.naturalWidth > 0) keepCoverImg = oldImg;
+    }
     previewBox.innerHTML = cardHtml(w, { preview: true });
+    previewCoverShown = cover;
+    if (keepCoverImg) {
+      const freshImg = previewBox.querySelector('.card-img');
+      if (freshImg) {
+        freshImg.replaceWith(keepCoverImg);
+        const wrap = keepCoverImg.closest('.card-img-wrap');
+        if (wrap) wrap.classList.add('img-ld');
+      }
+    }
   }
   if (previewBox) {
     form.addEventListener('input', () => updateCardLivePreview());
@@ -3218,12 +3250,14 @@ function setupUploadForm() {
     // 实名核验：2026-12-12 起每一次投稿都先核验（取消「第一次放行」，验一次永久有效）。
     // 绑定成功后 requestSubmit 重走一遍提交：表单内容、图片、勾选都还在，
     // 校验会再过一遍；重入时 status.bound 已为 true，不会递归。
+    // 2026-12-17 海外放宽：传 { works: true }，非大陆出口 IP 的账号改弹「海外投稿确认」，
+    // 确认后照常往下提交（作品由服务端送智谱 AI 初审）；大陆出口照旧弹手机核验窗。
     if (state.user) {
       const formEl = e.target;
       const ok = await ensurePhoneVerified(() => {
         try { formEl.requestSubmit(); }
         catch { const b2 = $('submitBtn'); if (b2) b2.click(); }   // 旧浏览器不支持 requestSubmit 就模拟点击
-      }, '投稿');
+      }, '投稿', { works: true });
       if (!ok) return;
     }
 
