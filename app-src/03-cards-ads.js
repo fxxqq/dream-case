@@ -449,10 +449,16 @@ function listHtml(w, opts = {}) {
   const [ctName, ctIntro] = cardTitleLines(w);
   const juryChip = juryChipHtml(w, true);   // 认定票占多数才出（口径见 juryChipHtml）；放 meta 行首，
   // H5 的 .row-meta 是 nowrap+ellipsis，放行尾会被整段截掉，入口等于不存在
+  // 2026-12-17：列表行缩略图也补失败兜底——主卡 card-img 早有 onerror 回原图，
+  // 列表行却漏了，/t/ 缩图一旦 404/坏缓存就是一块灰白空图（与主卡观感不一致）。
+  const rawThumbRow = String(w.thumb || '');
+  const rowFallback = rawThumbRow.indexOf('/uploads/') === 0
+    ? ` onerror="this.onerror=null;this.removeAttribute('onerror');this.src='${escapeHtml(rawThumbRow)}'"`
+    : '';
   return `
     <div class="work-row" data-id="${w.id}">
       <a class="card-link" href="/w/${w.id}" aria-label="查看《${escapeHtml(w.title)}》完整页面"></a>
-      <img class="row-thumb" src="${imgUrl(w.thumb, 400)}" alt="${escapeHtml(w.title)}" loading="lazy" />
+      <img class="row-thumb" src="${imgUrl(w.thumb, 400)}" alt="${escapeHtml(w.title)}" loading="lazy"${rowFallback} />
       <div class="row-main">
         <div class="row-title">${w.pinned ? '<span class="pin-badge row-pin">置顶</span>' : ''}${limitedRewardHtml(w, 'row-lt')}<span class="row-name">${escapeHtml(ctName)}</span></div>
         ${ctIntro ? `<div class="row-intro">${escapeHtml(ctIntro)}</div>` : ''}
@@ -929,11 +935,17 @@ function patchWorkInList(w) {
       const isRow = el.classList.contains('work-row');
       // 随便逛逛的「重温 / 新」角标是渲染时才挂的（作品数据里没有），换卡时原地读出来再贴回去
       const wasRevisit = !!el.querySelector('.wander-re');
+      // 2026-12-17：榜单名次角标同理，是 /api/discover 才算出来的字段，编辑返回的 w 没带，旧卡那枚原样搬过来
+      const oldRank = el.querySelector('.wander-rank, .row-rank');
       // 作者主页的作品卡带操作行：编辑保存 / 上下架后就地换卡时，操作行要跟回去（首页 #gallery 不带）
       const ownerTools = !isRow && !!w.owned && !!el.closest('#authorGallery');
       const raw = isRow ? listHtml(w) : cardHtml(w, ownerTools ? { ownerTools: true } : {});
       const tpl = document.createElement('div');
       tpl.innerHTML = decorateWanderCard(raw, w, isRow, wasRevisit);
+      if (oldRank && !tpl.querySelector('.wander-rank, .row-rank')) {
+        const anchor = tpl.querySelector(isRow ? '.row-title' : '.card-img-wrap');
+        if (anchor) anchor.insertBefore(oldRank.cloneNode(true), anchor.firstChild);
+      }
       const fresh = tpl.firstElementChild;
       if (!fresh) return;
       el.replaceWith(fresh);
@@ -2654,6 +2666,16 @@ document.addEventListener('click', e => {
   e.preventDefault();
   e.stopPropagation();
   openRedeem();
+}, true);
+
+// 2026-12-17 站长：内测中入口（如首页梦友推荐的「点亮我的作品」）点击只轻提示，不跳转、不弹窗。
+// 走捕获阶段，避免父级卡片/导航委托抢先处理；文案取 data-beta-toast，缺省「功能内测中」。
+document.addEventListener('click', e => {
+  const t = e.target.closest && e.target.closest('[data-beta-toast]');
+  if (!t) return;
+  e.preventDefault();
+  e.stopPropagation();
+  showToast(t.getAttribute('data-beta-toast') || '功能内测中');
 }, true);
 
 // 服务端渲染的作品页（搜索引擎落地页）上的按钮：单独委托一次，

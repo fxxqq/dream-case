@@ -2050,6 +2050,12 @@ async function loadAuthor(name) {
     const hs = $('authorHideStrip');
     if (hs) hs.style.display = 'none';
   }
+  // 小程序直达链接补全条同理：换人先收干净，别把上一位（自己）的「补链接」条闪在别人主页骨架期。
+  // 2026-12-17：这条和找找条一样带 dataset.open，一并复位，免得下次回自己主页继承上回的展开态
+  {
+    const ml = $('authorMiniLinkStrip');
+    if (ml) { ml.style.display = 'none'; ml.dataset.open = '0'; }
+  }
   // 造梦日志同样换人先收干净：上一位作者的日志不能闪在别人的主页上；
   // 新主页一律从作品 tab 起，日志视图（含广告位）连同旧内容一起收起来
   {

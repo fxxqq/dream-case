@@ -1765,6 +1765,7 @@
               <button class="tab" data-tab="discover">随便逛逛</button>
               <button class="tab" data-tab="outlinks">外链点击</button>
               <button class="tab" data-tab="behavior">行为流水</button>
+              <button class="tab" data-tab="comparestats" title="对比工具的真实使用账：/compare 打开、发现页弹窗对比、形成的对比组合、从对比点进作品">对比工具</button>
             </div>
           </div>
           <div class="side-block" data-sgroup="产品" data-open="1">
@@ -3842,6 +3843,7 @@
       if (tab === 'redeem') return loadRedeemEffects();
       if (tab === 'discover') return loadDiscover();
       if (tab === 'worksurface') return loadWorkSurfaceStats();
+      if (tab === 'comparestats') return loadCompareStats();
       if (tab === 'adsense') return loadAdsenseStats();
       if (tab === 'featured') return loadFeaturedAdmin();
       if (tab === 'opensub') return loadOpenSub();
@@ -3923,6 +3925,82 @@
       if (go) go.onclick = () => { wsQ = (($('wsQ') || {}).value || '').trim(); loadWorkSurfaceStats(); };
       const rf = $('wsRefresh');
       if (rf) rf.onclick = () => loadWorkSurfaceStats();
+    }
+
+    // ---- 对比工具 tab（2026-12-17）----
+    // 回答「自己做的作品对比到底有没有人用」：/compare 页打开、发现页弹窗对比、形成对比组合、从对比点进作品。
+    // 只读，数据来自 /api/admin/compare-stats（记在 data/compare-stats.json）；站长本人与排除名单不进账。
+    let cmpSpan = 7;
+    async function loadCompareStats() {
+      try {
+        renderCompareStats(await api('/api/admin/compare-stats?days=' + cmpSpan));
+      } catch (e) {
+        if (e.status === 401 || e.status === 403) return backToLogin('口令已失效，请重新输入');
+        panel.innerHTML = '<div class="empty">加载失败：' + esc(e.message) + '</div>';
+      }
+    }
+    function renderCompareStats(d) {
+      const t = d.totals || {};
+      const spans = [[1, '今天'], [7, '近 7 天'], [30, '近 30 天'], [90, '近 90 天']];
+      const num = n => Number(n) || 0;
+      const pvuv = x => (num(x && x.pv) + ' / ' + num(x && x.uv));
+      const tile = (val, name, hint) => `<div class="stat-tile"${hint ? ` title="${esc(hint)}"` : ''}><b>${esc(String(val))}</b><span>${name}</span></div>`;
+      const dayRows = Array.isArray(d.byDay) ? d.byDay : [];
+      const works = Array.isArray(d.topWorks) ? d.topWorks : [];
+      const combos = Array.isArray(d.topCombos) ? d.topCombos : [];
+      panel.innerHTML = `
+        <div class="blk-toolbar">
+          <select id="cmpSpan" title="统计窗口">${spans.map(([v, n]) => `<option value="${v}"${v === cmpSpan ? ' selected' : ''}>${n}</option>`).join('')}</select>
+          <button type="button" class="btn-ghost" id="cmpRefresh">刷新</button>
+          <span class="blk-count">${esc(d.from || '')} ~ ${esc(d.to || '')} · ${dayRows.length} 天有记录</span>
+        </div>
+        <div class="stats blk-stats">
+          ${tile(pvuv(t.page), '打开对比页 次/人', '/compare 页面被打开的次数 / 人数')}
+          ${tile(pvuv(t.modal), '弹窗对比 次/人', '发现页勾选后点「开始对比」成功弹出对比表')}
+          ${tile(pvuv(t.combo), '形成对比组合 次/人', '真正并排看了一组 2–3 件作品')}
+          ${tile(num(t.out && t.out.pv), '从对比点进作品', '在对比表里点作品标题去详情页的次数')}
+        </div>
+        <div class="blk-sec-title">按天</div>
+        <div class="blk-wrap"><table class="blk-table">
+          <thead><tr><th>日期</th><th>打开对比页<br>次 / 人</th><th>弹窗对比<br>次 / 人</th><th>对比组合<br>次 / 人</th><th>点进作品</th></tr></thead>
+          <tbody>${dayRows.length ? dayRows.slice().reverse().map(r => `
+            <tr>
+              <td>${esc(r.day)}</td>
+              <td>${num(r.pagePv)} / ${num(r.pageUv)}</td>
+              <td>${num(r.modalPv)} / ${num(r.modalUv)}</td>
+              <td>${num(r.comboPv)} / ${num(r.comboUv)}</td>
+              <td>${num(r.outPv)}</td>
+            </tr>`).join('') : `<tr><td colspan="5"><div class="empty">这个窗口还没有人用过对比工具</div></td></tr>`}</tbody>
+        </table></div>
+        <div class="blk-sec-title">被比最多的作品</div>
+        <div class="blk-wrap"><table class="blk-table">
+          <thead><tr><th>作品</th><th>作者</th><th>被比次数</th><th>被点开次数</th></tr></thead>
+          <tbody>${works.length ? works.map(w => `
+            <tr>
+              <td>${w.alive ? `<a class="blk-link" href="/w/${encodeURIComponent(w.id)}" target="_blank" rel="noopener">${esc(w.title)}</a>` : esc(w.title)}<span class="blk-sub">ID ${esc(w.id)}</span></td>
+              <td>${esc(w.author || '—')}</td>
+              <td><b>${num(w.combo)}</b></td>
+              <td>${num(w.out)}</td>
+            </tr>`).join('') : `<tr><td colspan="4"><div class="empty">还没有作品被放进对比</div></td></tr>`}</tbody>
+        </table></div>
+        <div class="blk-sec-title">最常被放在一起比的作品组合</div>
+        <div class="blk-wrap"><table class="blk-table">
+          <thead><tr><th>组合</th><th>次数</th></tr></thead>
+          <tbody>${combos.length ? combos.map(x => `
+            <tr>
+              <td>${(x.titles || []).map((ti, i) => `<a class="blk-link" href="/w/${encodeURIComponent(x.ids[i])}" target="_blank" rel="noopener">${esc(ti)}</a>`).join(' <span style="color:var(--muted)">VS</span> ')}</td>
+              <td><b>${num(x.count)}</b></td>
+            </tr>`).join('') : `<tr><td colspan="2"><div class="empty">还没有对比组合记录</div></td></tr>`}</tbody>
+        </table></div>
+        <div class="blk-note">
+          口径：<b>打开对比页</b>＝进入 /compare 一次（含从详情页点「对比」带作品进来）；<b>弹窗对比</b>＝发现页勾选后点「开始对比」成功弹出对比表；<b>对比组合</b>＝真正并排展示了一组 2–3 件作品，每换一次组合记一次；<b>点进作品</b>＝在对比表里点作品标题去详情页。<br />
+          人数按访客键当天去重（登录按账号、未登录按本机访客 ID），跨天窗口按人再去重一次；同一组作品不论顺序都算同一组。<br />
+          站长本人与「流量统计排除名单」里的访客不进这本账；数据保留 90 天。对比页空态那排「大家常比的」是按人气凑的起手推荐，不是这里的真实数据。
+        </div>`;
+      const sel = $('cmpSpan');
+      if (sel) sel.onchange = () => { cmpSpan = Number(sel.value) || 7; loadCompareStats(); };
+      const rf = $('cmpRefresh');
+      if (rf) rf.onclick = () => loadCompareStats();
     }
 
     // ---- 谷歌广告 tab（2026-12-11）----

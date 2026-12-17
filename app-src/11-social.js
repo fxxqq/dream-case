@@ -1745,9 +1745,13 @@ function setupSearchSuggest() {
     setTimeout(() => { if (document.activeElement !== input) close(); }, 150);
   });
   window.addEventListener('hashchange', close);
-  // 2026-12-17：热词预热——页面初始化就拉一次，首次点开搜索框时 22 枚 热/新 词基本已在手，
-  // 不用先闪一下分类兜底再换（接口失败时 render 里还会按 15s 冷却重试）
-  loadSgHotWords();
+  // 2026-12-17：热词预热——首页初始化就拉一次，首次点开搜索框时 22 枚 热/新 词基本已在手，
+  // 不用先闪一下分类兜底再换（接口失败时 render 里还会按 15s 冷却重试）；
+  // 非首页（/w/ 详情直出时 ensureInteractiveSetups 会跑到这里）等空闲再预热，别跟详情评论抢连接，
+  // 用户真点开搜索框时 render 里也会即时补拉。
+  if (zmPath() === '/') loadSgHotWords();
+  else if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(() => loadSgHotWords(), { timeout: 3000 });
+  else setTimeout(loadSgHotWords, 1500);
 }
 
 // ---------- 找找：用一句话找作品 ----------

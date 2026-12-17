@@ -288,6 +288,14 @@ function paintBarWatchBtn(btn, watching, count) {
   btn.title = watching ? '已追更：这条有新回应会通知你，再点一下取消' : '追更后，这条有新回应会通知你';
   btn.innerHTML = barWatchLabel(watching, count);
 }
+// 2026-12-17：独立阅读页左栏那枚追更是竖排大图标按钮（.bp-rail-btn），DOM 结构跟列表/弹窗的
+// 横排圆钮不同；toggleBarWatch 的成功回写要单独重绘它，别拿 barWatchLabel 把大图标盖小、丢掉竖排文字。
+function paintBarRailWatch(btn, watching, count) {
+  if (!btn) return;
+  btn.classList.toggle('is-on', !!watching);
+  btn.title = watching ? '已追更：这条有新回应会通知你，再点一下取消' : '追更这一帖';
+  btn.innerHTML = `<span class="bp-rail-ico">${ic('bell', 18)}</span><span class="bp-rail-t">追更</span>${count ? `<span class="bp-rail-n">${Number(count)}</span>` : ''}`;
+}
 // 帖子/想法收藏按钮（2026-12-01）：跟追更是两码事——追更等后续回应，收藏是自己留档、进「我的收藏」。
 // 图标用 fav（实心星），收藏后 is-on 变亮；数字是「被收藏次数」，0 不显示，和追更同款口径。
 function barFavLabel(faved, count) {
@@ -944,8 +952,10 @@ async function toggleBarWatch(kind, id, btn) {
     if (kind === 'post' && chatModalId === id && chatModalData) {
       chatModalData.watching = d.watching; chatModalData.watchCount = d.watchCount;
     }
-    document.querySelectorAll(`.bar-row[data-id="${id}"] [data-bar-watch], #chatModalBody [data-bar-watch], #barPostView [data-bar-watch]`)
+    document.querySelectorAll(`.bar-row[data-id="${id}"] [data-bar-watch], #chatModalBody [data-bar-watch], #barPostView [data-bar-watch]:not(.bp-rail-btn)`)
       .forEach(b => paintBarWatchBtn(b, d.watching, d.watchCount));
+    document.querySelectorAll('#barPostView .bp-rail-btn[data-bp-watch]')
+      .forEach(b => paintBarRailWatch(b, d.watching, d.watchCount));
     if (barPostActive() && barPostRouteData && barPostRouteData.id === id) {
       barPostRouteData.watching = d.watching;
       barPostRouteData.watchCount = d.watchCount;
@@ -1632,6 +1642,11 @@ async function bumpBarPostViews(id, item) {
 async function openBarPostRoute(id, push = false) {
   const body = $('bpBody');
   if (!body) return;
+  // 2026-12-17 站长反馈从首页「酒馆最热」卡片切进来点「追更」没反应：这一支直调
+  // openBarPostRoute、绕过 route()，setupWish() 没跑过 → bpRail / bpBody 的点击委托
+  // 根本没绑上（刷新走 route() 的 isBarPost 分支才绑）。setupWish 自带 _init 幂等，
+  // 挪进入口，任何路径进来都先把委托绑齐。
+  setupWish();
   if (push) {
     sessionStorage.setItem('dmBarPostFrom', JSON.stringify({
       path: location.pathname, search: location.search, y: window.scrollY

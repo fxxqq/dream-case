@@ -50,9 +50,26 @@ async function prefetchWorkData(id) {
   } catch (_) { /* 预取失败静默，不影响正常打开 */ }
   finally { pfInflight.delete(key); }
 }
+// 2026-12-17：/w/:id 的 SSR 把详情 JSON 直接写进 #dm-work-boot（与 /api/works/:id 同口径，见 server.js）。
+// 直开/刷新详情页时先用这份，省掉一次接口往返（慢网下要排在十几个首屏请求后面等 6 连接）；
+// 一次性消费：之后换作品、回看同一件再打开仍走 /api/works/:id 拿实时数据。
+function consumeWorkBoot(id) {
+  const el = document.getElementById('dm-work-boot');
+  if (!el || el.dataset.used === '1') return null;
+  let boot = null;
+  try { boot = JSON.parse(el.textContent || 'null'); } catch { return null; }
+  if (!boot || !boot.data) return null;
+  const want = String(id);
+  if (String(boot.key) !== want && String(boot.data.id) !== want) return null;
+  el.dataset.used = '1';
+  el.textContent = '';
+  return boot.data;
+}
 async function fetchWorkDetail(id) {
   const hit = consumeWorkData(id);
   if (hit) return hit;
+  const bootHit = consumeWorkBoot(id);
+  if (bootHit) return bootHit;
   const res = await fetch('/api/works/' + id);
   return await res.json();
 }
@@ -578,6 +595,40 @@ function openSchedNowConfirm(w) {
   showModal(m);
 }
 
+// 链接体检提醒（2026-12-17）：最新巡检把作品外链判成 404/410 时，只在详情页右栏提示作者本人。
+// 数据来自 /api/works/:id 的 w.linkHealth（服务端仅对作者下发），公开面不显示；
+// 作者改了链接或巡检转正常（下次报告不再有这条）自动消失，不需要手动关。
+function paintLinkHealthTip(w) {
+  const tip = $('detailLinkHealth');
+  if (!tip) return;
+  const lh = (w && w.owned && w.linkHealth && Array.isArray(w.linkHealth.items)) ? w.linkHealth : null;
+  const btn = $('linkHealthEdit');
+  const txt = $('detailLinkHealthText');
+  if (!lh || !lh.items.length) {
+    tip.style.display = 'none';
+    if (btn) btn.onclick = null;
+    return;
+  }
+  const d = new Date(lh.at || '');
+  const day = isNaN(d.getTime()) ? '' : `${d.getMonth() + 1}-${String(d.getDate()).padStart(2, '0')}`;
+  const urls = lh.items.slice(0, 3).map(it => {
+    const s = String(it.url || '').replace(/^https?:\/\//i, '');
+    const short = s.length > 46 ? s.slice(0, 44) + '…' : s;
+    return `<b title="${escapeHtml(it.url || '')}">${escapeHtml(short)}</b>`;
+  }).join('、');
+  const more = lh.items.length > 3 ? ` 等 ${lh.items.length} 条` : '';
+  if (txt) {
+    txt.innerHTML = `${day ? day + ' ' : ''}巡检时这个地址打不开（HTTP 404）：${urls}${more}。`
+      + '换过地址的话点下面改一下；只是机房临时抽风可以忽略。';
+  }
+  if (btn) btn.onclick = () => {
+    const eb = $('editWork');
+    if (eb) eb.click();
+    else showToast('刷新页面后再试', undefined, 'err');
+  };
+  tip.style.display = '';
+}
+
 function paintSchedTip(w) {
   const tip = $('detailSchedTip');
   if (!tip) return;
@@ -723,7 +774,9 @@ function detailStatsHtml(w, tlArg, linkEntriesArg) {
       // 2026-12-17 站长：网站入口按钮文案「打开网站」改成「打开产品主页」（口径同 seo.js），统计行判断跟着改
       if (label === '打开产品主页' || label === '跳转官网') {
         const u = num(outUvByKind[k]);
-        if (u > 0) entrySegs.push(`<span class="detail-stat-seg" title="${escapeHtml('其中 ' + u + ' 人从网站入口真实跳转出去（同一人只算 1 人） / 累计跳出 ' + n + ' 次')}">其中 <b>${u.toLocaleString('zh-CN')}</b> 人去了官网</span>`);
+        // 2026-12-17 站长：按钮叫「打开产品主页」，统计行也跟着说「打开了产品主页」；跳转官网入口仍说「去了官网」
+        const tail = label === '打开产品主页' ? '打开了产品主页' : '去了官网';
+        if (u > 0) entrySegs.push(`<span class="detail-stat-seg" title="${escapeHtml('其中 ' + u + ' 人从网站入口真实跳转出去（同一人只算 1 人） / 累计跳出 ' + n + ' 次')}">其中 <b>${u.toLocaleString('zh-CN')}</b> 人${tail}</span>`);
       } else {
         // 2026-12-14 站长：其他入口项显示「多少人打开 / 打开了多少次」，与「看过 / 浏览」同口径。
         entrySegs.push(statSegUV(label, outUvByKind[k], n, '多少人从这颗按钮真实跳转出去（同一人只算 1 人） / 累计跳出次数'));
@@ -1013,6 +1066,8 @@ async function openWork(id, push = true, opts = {}) {
       : linksHtml;
 
     $('detailStats').innerHTML = detailStatsHtml(w, tl, linkEntries);
+    // 每次渲染都走一遍：作者自己的作品才可能显示；换到别人的作品时自动收起（2026-12-17）
+    paintLinkHealthTip(w);
 
     // 平台入口太多（>3 个按钮）时收起来：只露前 3 个，其余折进「更多平台」，
     // 避免一排实心按钮把详情页头部挤成按钮墙

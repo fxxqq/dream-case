@@ -654,7 +654,8 @@
         <section class="spotlight-section" id="spotlightSection" hidden aria-label="梦友推荐">
           <div class="spotlight-head">
             <h2 class="spotlight-title">梦友推荐</h2>
-            <a class="spotlight-more" href="/promote" data-nav data-join-promote title="花灯火把自己的作品点亮一天">点亮我的作品 →</a>
+            <!-- 2026-12-17 站长：梦友推荐「点亮我的作品」暂未开放，点击只轻提示「功能内测中」；去掉 data-nav/data-join-promote 防止跳 /promote，走 [data-beta-toast] 全站委托 -->
+            <a class="spotlight-more" href="javascript:void(0)" role="button" data-beta-toast="功能内测中" title="花灯火把自己的作品点亮一天">点亮我的作品 →</a>
           </div>
           <p class="spotlight-sub">被灯火点亮的作品 · 展示 24 小时</p>
           <div class="spotlight-grid" id="spotlightGrid"></div>
@@ -781,6 +782,14 @@
       <a class="home-survey-card" href="/survey" title="花约 1 分钟告诉我们你的体验，全部题目选填">
         <span class="home-survey-icon"><i class="ico" data-ico="edit"></i></span>
         <span class="home-survey-body"><strong>功能体验问卷</strong><small>哪里好用、哪里想改？告诉我们</small></span>
+        <span class="home-survey-go" aria-hidden="true">›</span>
+      </a>
+      <!-- 2026-12-17 站长：问卷入口正下方加「企业入驻」入口，跳现成的 /enterprise 自助入驻页。
+           为什么复用 .home-survey-card：右栏常驻入口样式已定型，沿用同一套图标槽+两行文字+箭头，
+           不为一张卡新造样式；用 briefcase 图标跟问卷的 edit 区分；独立页整页跳转，不加 data-nav。 -->
+      <a class="home-survey-card" href="/enterprise" title="不收费，填一页资料，当场发布品牌橱窗">
+        <span class="home-survey-icon"><i class="ico" data-ico="briefcase"></i></span>
+        <span class="home-survey-body"><strong>企业入驻</strong><small>不收费，填一页资料，当场发布品牌橱窗</small></span>
         <span class="home-survey-go" aria-hidden="true">›</span>
       </a>
       <!-- 2026-12-16 站长：照首页改版设计稿，把推广联盟卡补到右栏最底部。
@@ -3841,6 +3850,16 @@
       </div>
       <!-- 右栏：体验链接、二维码、作者名片、自荐位；互动操作已移到最左一列 -->
       <div class="detail-aside">
+        <!-- 链接体检提醒（2026-12-17）：最新一轮外链巡检判成 404/410 的链接，只提示作者本人
+             （/api/works/:id 仅对作者下发 linkHealth）；公开面暂不标记，等连续两轮都判 404 再说。
+             复用 .sched-tip 的卡片样式，不新增 CSS。 -->
+        <div class="sched-tip" id="detailLinkHealth" style="display:none">
+          <div class="sched-tip-head"><span class="ico" data-ico="warn"></span><b>链接体检提醒 · 仅你可见</b></div>
+          <p class="sched-tip-text" id="detailLinkHealthText"></p>
+          <div class="sched-tip-acts">
+            <button type="button" class="owner-btn is-now" id="linkHealthEdit">去编辑链接</button>
+          </div>
+        </div>
         <!-- 定时发布提示（2026-12-08）：未到点的定时作品只有作者本人能打开，
              在右栏最上面把「什么时候上线 + 可以改时间 / 立即发布」说清，别让人翻回投稿表单找。 -->
         <div class="sched-tip" id="detailSchedTip" style="display:none">

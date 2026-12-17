@@ -10884,11 +10884,13 @@ button.install-mini b { display: block; margin-top: 2px; color: var(--primary); 
   padding: 10px 46px 10px 16px; max-width: 100%;
 }
 .ad-badge {
-  align-self: center; font-size: 8px; line-height: 1.35; padding: 1px 3px;
+  align-self: center; font-size: 10px; font-weight: 600; line-height: 1.35; padding: 1px 4px;
   border-radius: 3px; background: var(--tk96); color: #6b7091; letter-spacing: .04em;
   flex: none; justify-self: start;   /* cols-4 栅格（badge cta 同行）默认 stretch 会把徽标拉成横贯卡片的色条 */
   /* 2026-11-29 站长截图：「自荐」两字在窄卡片里被挤成上下两行。角标和按钮一样不折行。 */
   white-space: nowrap;
+  /* 2026-12-17：角标 8px→10px 并加粗——第三方审计反馈「广告」标识过小过浅、与自然内容难区分，
+     放大字号是最低风险的改善；颜色/背景仍走主题变量，不动色阶，避免深浅主题失衡。 */
 }
 /* 积分兑换来的「推荐」用暖色徽标，和运营的「广告」区分开 */
 .ad-badge.is-redeem { background: #ffe9c6; color: #8f5806; }
@@ -11391,8 +11393,8 @@ button.install-mini b { display: block; margin-top: 2px; color: var(--primary); 
 }
 .ad-card.ad-text-card:hover { box-shadow: none; }
 .ad-card.ad-text-card .ad-badge {
-  background: transparent; color: #a0a4ba;
-  font-size: 8px; border: 1px solid var(--tk90); padding: 0 4px; line-height: 1.5;
+  background: transparent; color: #8b90a6;
+  font-size: 10px; font-weight: 600; border: 1px solid var(--tk90); padding: 0 4px; line-height: 1.5;
 }
 .ad-card.ad-text-card .ad-title { color: #565b72; font-weight: 500; }
 .ad-card.ad-text-card .ad-desc { color: #a0a4ba; opacity: 1; }
@@ -23336,10 +23338,13 @@ html #homeView .hero.hero-content-first .hero-stats[hidden] { display: none; }
     align-items: start !important;
   }
   /* 紫色 eyebrow（复刻设计稿 .eyebrow2）：收录说明做成小字+渐变圆点，排到标题上方 */
+  /* 2026-12-17：眉标字号 11.5→14px——第三方审计与站长均反馈 PC 端这行「收录独立开发者…」
+     偏小读起来吃力；它已是当前 content-first 布局下头部唯一的定位副标题，不再是纯装饰眉标。
+     只改字号，颜色/字重/渐变圆点保持设计原样；此规则在 @media(min-width:641px) 内，移动端不受影响。 */
   html #homeView .hero.hero-content-first .hero-sub {
     grid-area: eyebrow !important;
     display: inline-flex !important; align-items: center !important; gap: 6px !important;
-    margin: 0 !important; font-size: 11.5px !important; font-weight: 700 !important;
+    margin: 0 !important; font-size: 14px !important; font-weight: 700 !important;
     color: var(--primary-dark) !important;
   }
   html #homeView .hero.hero-content-first .hero-sub::before {
@@ -23680,3 +23685,46 @@ html #homeView .hero.hero-content-first > .hero-search-row { display: none !impo
   .home-feat-side .featured-title .feat-title-tag { display: inline-flex; flex: none; align-items: center; padding: 2px 4px; font-size: 9.5px; line-height: 1.25; border-radius: 5px; }
 }
 /* ============ 右栏「本周精选」列表补 AI 短标签 结束 ============ */
+
+/* ============ 2026-12-17 首页「随便逛逛」榜单名次角标 ============
+   站长：随便逛逛补上「xx榜第几」。名次由服务端 /api/discover 按优先级挑好一枚下发（见 server.js wanderRankMap），
+   前端只负责画；颜色沿用首屏 .hs-kind 那套温度分色，每个榜一色：
+   高光榜金、总榜靛、近30日榜青、30日飙升紫、近7日榜蓝、7日飙升玫红、日榜橙。
+   网格卡压在封面右上角，和「新 / 打开过」同列：榜单角标占第一枚，别的由 CSS 依次往下让行；
+   手机列表行（无封面）缩成标题前的小方块，跟 row-new / row-re 一排。 */
+.wander-rank {
+  position: absolute; top: 8px; right: 10px; z-index: 4;
+  font-size: 11px; line-height: 1; padding: 4px 8px; border-radius: 999px;
+  letter-spacing: .02em; font-weight: 600; white-space: nowrap;
+  color: #fff; background: rgba(35, 29, 52, .86);
+  box-shadow: 0 2px 8px rgba(30, 30, 70, .18);
+  pointer-events: none;
+}
+.wander-rank.rk-peak, .row-rank.rk-peak { background: #f5b323; color: #4a3200; }
+.wander-rank.rk-all, .row-rank.rk-all { background: #4a4fb5; color: #fff; }
+.wander-rank.rk-month, .row-rank.rk-month { background: #0d7a8c; color: #fff; }
+.wander-rank.rk-monthhot, .row-rank.rk-monthhot { background: #8b3ea6; color: #fff; }
+.wander-rank.rk-week, .row-rank.rk-week { background: #3a6bb8; color: #fff; }
+.wander-rank.rk-weekhot, .row-rank.rk-weekhot { background: #b8346b; color: #fff; }
+.wander-rank.rk-day, .row-rank.rk-day { background: #c25a12; color: #fff; }
+/* 右上角已被「开发中/等审核（.card-stage）/ 有新更新 / 置顶」占住时，榜单角标让到第二行 */
+.card-img-wrap:has(.card-stage) .wander-rank,
+.card-img-wrap:has(.card-updated) .wander-rank,
+.card-img-wrap:has(.pin-badge) .wander-rank { top: 40px; }
+/* 有榜单角标时，「新 / 打开过」默认让到第二行；上面那类角标也在时再让一格到第三行 */
+.card-img-wrap:has(.wander-rank) .wander-new,
+.card-img-wrap:has(.wander-rank) .wander-re { top: 40px; }
+.card-img-wrap:has(.wander-rank):has(.card-stage) .wander-new,
+.card-img-wrap:has(.wander-rank):has(.card-stage) .wander-re,
+.card-img-wrap:has(.wander-rank):has(.card-updated) .wander-new,
+.card-img-wrap:has(.wander-rank):has(.card-updated) .wander-re,
+.card-img-wrap:has(.wander-rank):has(.pin-badge) .wander-new,
+.card-img-wrap:has(.wander-rank):has(.pin-badge) .wander-re { top: 72px; }
+/* 右上角角标更宽了，左上形态胶囊提前收窄，别两截字撞在一起（同 .wander-new 那条的口径） */
+.card-img-wrap:has(.wander-rank) .type-badge { max-width: calc(100% - 108px); }
+.row-rank {
+  flex: 0 0 auto; display: inline-flex; align-items: center;
+  font-size: 10px; line-height: 1; font-weight: 600;
+  padding: 3px 6px; border-radius: 5px; letter-spacing: .02em;
+  white-space: nowrap; vertical-align: 1px;
+}

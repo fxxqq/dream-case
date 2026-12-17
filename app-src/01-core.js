@@ -1824,3 +1824,15 @@ function rdEnhance(railSel, bodySel, kind) {
 document.addEventListener('click', e => {
   if (rdTocPanel && !e.target.closest('.rd-toc-panel') && !e.target.closest('[data-rd-toc]')) rdCloseToc();
 });
+
+// ---------- 作品对比工具使用埋点（2026-12-17）----------
+// 站长想知道「自己做的对比工具到底有没有人用」：/compare 页打开（page）、发现页弹窗对比（modal）、
+// 形成一组 2–3 件对比（combo，带作品 id）、从对比表点进作品（out，带 id）。
+// 只报事实、失败静默；服务端按访客键去重人数，站长本人与流量排除名单不进账（同广告账）。
+function trackCompare(t, ids) {
+  try {
+    const body = JSON.stringify({ t: t, ids: Array.isArray(ids) ? ids.slice(0, 3) : [] });
+    if (navigator.sendBeacon) navigator.sendBeacon('/api/compare/track', new Blob([body], { type: 'application/json' }));
+    else fetch('/api/compare/track', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: body }).catch(() => {});
+  } catch (e) { /* 埋点失败不影响浏览 */ }
+}

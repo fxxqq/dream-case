@@ -5337,7 +5337,7 @@ function affRef() { return String((state.user && state.user.id) || ''); }
 // 兼容旧调用：推广联盟现在是独立页面，不再弹窗。
 function openAffiliateModal() { navigate('/affiliate'); }
 function renderAffiliatePage() {
-  affTab = 'members';   // 2026-12-10：默认邀请成员，推广素材在 hero，达人榜放第三
+  // 2026-12-17：从作者主页返回时保留上次选中的 tab，不再每次进页都重置为邀请成员。
   affMemberUid = '';
   return loadAffiliatePanel();
 }

@@ -3892,7 +3892,7 @@ const RANK_TYPE_SLUG_TO_TYPE = {
 // ---------- 作品对比页（/compare?ids=a,b,c，2026-12-17） ----------
 // 和发现页的对比弹窗是两套入口：这里是可以直接分享的独立页，2-3 件作品并排摊开对比；
 // ids 同步在地址栏（replaceState，不触发 route 重绘），选中的作品按池子里的 id 查。
-const cmpgState = { ids: [], pool: null };
+const cmpgState = { ids: [], pool: null, lastCombo: '' };
 function cmpgParseIds() {
   const raw = (new URLSearchParams(location.search).get('ids') || '').trim();
   return raw ? raw.split(',').map(s => s.trim()).filter(Boolean).slice(0, 3) : [];
@@ -3945,6 +3945,12 @@ function cmpgRenderBody() {
   if (!body) return;
   const pool = cmpgState.pool || [];
   const list = cmpgState.ids.map(id => pool.find(w => w.id === id)).filter(Boolean);
+  // 2026-12-17 对比工具使用账：真正并排凑出 ≥2 件才算一组对比；同一组合只记一次，换组合再记
+  if (list.length >= 2) {
+    const ids = list.map(w => w.id);
+    const ck = ids.slice().sort().join('|');
+    if (ck !== cmpgState.lastCombo) { cmpgState.lastCombo = ck; trackCompare('combo', ids); }
+  }
   if (!list.length) {
     // 空态：给几件按人气排序的作品当起手，点一下就能加入对比
     const hot = pool.slice().sort((a, b) => ((b.likes || 0) * 5 + (b.favs || 0) * 8 + (b.views || 0) * 0.2) - ((a.likes || 0) * 5 + (a.favs || 0) * 8 + (a.views || 0) * 0.2)).slice(0, 6);
@@ -3955,7 +3961,7 @@ function cmpgRenderBody() {
       + '</div>';
     return;
   }
-  const headCols = list.map(w => '<th><a class="cmpg-th-title" href="' + escapeHtml(workPath(w)) + '" data-nav>' + escapeHtml(w.title) + '</a><span class="cmpg-th-author">@' + escapeHtml(w.authorName || anamePlain(w)) + '</span></th>').join('');
+  const headCols = list.map(w => '<th><a class="cmpg-th-title" href="' + escapeHtml(workPath(w)) + '" data-nav data-cmpg-out="' + escapeHtml(w.id) + '">' + escapeHtml(w.title) + '</a><span class="cmpg-th-author">@' + escapeHtml(w.authorName || anamePlain(w)) + '</span></th>').join('');
   const rows = CMPG_ROWS.map(([label, key]) => '<tr><th>' + label + '</th>' + list.map(w => '<td>' + cmpgValueHtml(w, key) + '</td>').join('') + '</tr>').join('');
   const hint = list.length < 2
     ? '再加 ' + (2 - list.length) + ' 件就能并排对比（最多 3 件）'
@@ -4012,6 +4018,7 @@ async function renderComparePage() {
   cmpgSyncUrl();
   cmpgRenderChosen();
   cmpgRenderBody();
+  trackCompare('page');   // 2026-12-17 对比工具使用账：/compare 页被打开一次（含带 ids 深链）
   const inp = $('cmpgSearch');
   cmpgRenderSugs(inp ? inp.value : '');
 }
@@ -4030,6 +4037,11 @@ async function renderComparePage() {
     cmpgAdd(b.getAttribute('data-cmpg-add'));
   };
   if (bodyEl) bodyEl.addEventListener('click', onAdd);
+  // 2026-12-17 对比工具使用账：在对比表里点作品标题去详情算一次「点进作品」
+  if (bodyEl) bodyEl.addEventListener('click', e => {
+    const a = e.target instanceof Element ? e.target.closest('[data-cmpg-out]') : null;
+    if (a) trackCompare('out', [a.getAttribute('data-cmpg-out')]);
+  });
   if (sugs) sugs.addEventListener('click', onAdd);
   if (chosen) chosen.addEventListener('click', e => {
     const b = e.target instanceof Element ? e.target.closest('[data-cmpg-rm]') : null;

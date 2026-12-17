@@ -379,6 +379,9 @@
     '哪里好用、哪里想改？告诉我们': 'What works well, what needs changing? Tell us',
     '花约 1 分钟告诉我们你的体验，全部题目选填':
       'About 1 minute — all questions optional',
+    '企业入驻': 'List your business',
+    '不收费，填一页资料，当场发布品牌橱窗':
+      'Free to list — fill in one page and publish your brand showcase right away',
     '嗨～需要帮忙吗？': 'Hi~ need a hand?',
     '按 / 搜索，也可以直接说「我想找……」': 'Press / to search, or just say what you are looking for',
     '想找的工具还没出现？去「许愿」说说看': 'Wish there were a tool for that? Leave a wish',

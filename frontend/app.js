@@ -1824,6 +1824,18 @@ function rdEnhance(railSel, bodySel, kind) {
 document.addEventListener('click', e => {
   if (rdTocPanel && !e.target.closest('.rd-toc-panel') && !e.target.closest('[data-rd-toc]')) rdCloseToc();
 });
+
+// ---------- 作品对比工具使用埋点（2026-12-17）----------
+// 站长想知道「自己做的对比工具到底有没有人用」：/compare 页打开（page）、发现页弹窗对比（modal）、
+// 形成一组 2–3 件对比（combo，带作品 id）、从对比表点进作品（out，带 id）。
+// 只报事实、失败静默；服务端按访客键去重人数，站长本人与流量排除名单不进账（同广告账）。
+function trackCompare(t, ids) {
+  try {
+    const body = JSON.stringify({ t: t, ids: Array.isArray(ids) ? ids.slice(0, 3) : [] });
+    if (navigator.sendBeacon) navigator.sendBeacon('/api/compare/track', new Blob([body], { type: 'application/json' }));
+    else fetch('/api/compare/track', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: body }).catch(() => {});
+  } catch (e) { /* 埋点失败不影响浏览 */ }
+}
 const ME_SNAPSHOT_KEY = 'dm_me_snapshot';
 function saveMeSnapshot() {
   try {
@@ -5404,10 +5416,16 @@ function listHtml(w, opts = {}) {
   const [ctName, ctIntro] = cardTitleLines(w);
   const juryChip = juryChipHtml(w, true);   // 认定票占多数才出（口径见 juryChipHtml）；放 meta 行首，
   // H5 的 .row-meta 是 nowrap+ellipsis，放行尾会被整段截掉，入口等于不存在
+  // 2026-12-17：列表行缩略图也补失败兜底——主卡 card-img 早有 onerror 回原图，
+  // 列表行却漏了，/t/ 缩图一旦 404/坏缓存就是一块灰白空图（与主卡观感不一致）。
+  const rawThumbRow = String(w.thumb || '');
+  const rowFallback = rawThumbRow.indexOf('/uploads/') === 0
+    ? ` onerror="this.onerror=null;this.removeAttribute('onerror');this.src='${escapeHtml(rawThumbRow)}'"`
+    : '';
   return `
     <div class="work-row" data-id="${w.id}">
       <a class="card-link" href="/w/${w.id}" aria-label="查看《${escapeHtml(w.title)}》完整页面"></a>
-      <img class="row-thumb" src="${imgUrl(w.thumb, 400)}" alt="${escapeHtml(w.title)}" loading="lazy" />
+      <img class="row-thumb" src="${imgUrl(w.thumb, 400)}" alt="${escapeHtml(w.title)}" loading="lazy"${rowFallback} />
       <div class="row-main">
         <div class="row-title">${w.pinned ? '<span class="pin-badge row-pin">置顶</span>' : ''}${limitedRewardHtml(w, 'row-lt')}<span class="row-name">${escapeHtml(ctName)}</span></div>
         ${ctIntro ? `<div class="row-intro">${escapeHtml(ctIntro)}</div>` : ''}
@@ -5884,11 +5902,17 @@ function patchWorkInList(w) {
       const isRow = el.classList.contains('work-row');
       // 随便逛逛的「重温 / 新」角标是渲染时才挂的（作品数据里没有），换卡时原地读出来再贴回去
       const wasRevisit = !!el.querySelector('.wander-re');
+      // 2026-12-17：榜单名次角标同理，是 /api/discover 才算出来的字段，编辑返回的 w 没带，旧卡那枚原样搬过来
+      const oldRank = el.querySelector('.wander-rank, .row-rank');
       // 作者主页的作品卡带操作行：编辑保存 / 上下架后就地换卡时，操作行要跟回去（首页 #gallery 不带）
       const ownerTools = !isRow && !!w.owned && !!el.closest('#authorGallery');
       const raw = isRow ? listHtml(w) : cardHtml(w, ownerTools ? { ownerTools: true } : {});
       const tpl = document.createElement('div');
       tpl.innerHTML = decorateWanderCard(raw, w, isRow, wasRevisit);
+      if (oldRank && !tpl.querySelector('.wander-rank, .row-rank')) {
+        const anchor = tpl.querySelector(isRow ? '.row-title' : '.card-img-wrap');
+        if (anchor) anchor.insertBefore(oldRank.cloneNode(true), anchor.firstChild);
+      }
       const fresh = tpl.firstElementChild;
       if (!fresh) return;
       el.replaceWith(fresh);
@@ -7611,6 +7635,16 @@ document.addEventListener('click', e => {
   openRedeem();
 }, true);
 
+// 2026-12-17 站长：内测中入口（如首页梦友推荐的「点亮我的作品」）点击只轻提示，不跳转、不弹窗。
+// 走捕获阶段，避免父级卡片/导航委托抢先处理；文案取 data-beta-toast，缺省「功能内测中」。
+document.addEventListener('click', e => {
+  const t = e.target.closest && e.target.closest('[data-beta-toast]');
+  if (!t) return;
+  e.preventDefault();
+  e.stopPropagation();
+  showToast(t.getAttribute('data-beta-toast') || '功能内测中');
+}, true);
+
 // 服务端渲染的作品页（搜索引擎落地页）上的按钮：单独委托一次，
 // 否则从搜索进来的人点了「访问/下载」全落在统计之外——那批人恰恰是最真实的用户
 document.addEventListener('click', e => {
@@ -7689,18 +7723,26 @@ async function loadHeroHot() {
   }
 }
 
+// 2026-12-17：服务端把形态元数据直出进页面壳（window.__DM_TYPE_META__，见 server.js injectTypeMetaBoot），
+// 首屏同步套用、零请求；init() 里那句 await loadTypeMeta() 不再白等一个来回，/w/ 详情页的 route() 立刻开跑。
+// 拿不到直出数据（异常/老页）时照旧回落 /api/type-meta。
+function applyTypeMeta(meta) {
+  if (!Array.isArray(meta) || !meta.length) return false;
+  TYPES = ['全部', ...meta.map(t => t.name)];
+  meta.forEach(t => {
+    TYPE_ICONS[t.name] = t.icon || '✨';
+    // 后台给形态配了图标 key 就用 SVG（单色、可随 CSS 转白），否则回退 emoji
+    if (t.svg) TYPE_SVG[t.name] = t.svg;
+  });
+  return true;
+}
+
 async function loadTypeMeta() {
-  try {
-    const meta = await (await fetch('/api/type-meta')).json();
-    if (Array.isArray(meta) && meta.length) {
-      TYPES = ['全部', ...meta.map(t => t.name)];
-      meta.forEach(t => {
-        TYPE_ICONS[t.name] = t.icon || '✨';
-        // 后台给形态配了图标 key 就用 SVG（单色、可随 CSS 转白），否则回退 emoji
-        if (t.svg) TYPE_SVG[t.name] = t.svg;
-      });
-    }
-  } catch { /* 用本地兜底列表 */ }
+  if (!applyTypeMeta(window.__DM_TYPE_META__)) {
+    try {
+      applyTypeMeta(await (await fetch('/api/type-meta')).json());
+    } catch { /* 用本地兜底列表 */ }
+  }
   renderTypePicker();
   renderFilters();
 }
@@ -9128,6 +9170,22 @@ function isWanderNew(w) {
   return !!t && t >= WANDER_FRESH_SINCE;
 }
 
+// 2026-12-17 站长：首页「随便逛逛」卡片补「xx榜第几」。
+// 服务端 /api/discover 每张卡只下发一枚（rankKind / rankNo），已经按榜单优先级挑好：
+// 高光榜 > 总榜 > 近30日榜 > 30日飙升 > 近7日榜 > 7日飙升 > 日榜（见 server.js wanderRankMap）。
+// 文案跟榜单页同口径；颜色沿用首屏 .hs-kind 那套温度分色（每个榜一色，CSS 见 style.css）。
+const WANDER_RANK_LABEL = {
+  peak: '高光榜', all: '总榜', month: '近30日榜', monthhot: '30日飙升',
+  week: '近7日榜', weekhot: '7日飙升', day: '日榜'
+};
+function wanderRankOf(w) {
+  const kind = w && w.rankKind;
+  const n = Number(w && w.rankNo);
+  const base = WANDER_RANK_LABEL[kind];
+  if (!base || !(n > 0)) return null;
+  return { kind, text: base + '第' + n };
+}
+
 // 随便逛逛的两种卡脸各贴各的角标：
 // - 网格卡：角标进图区右上角（左上角是形态胶囊，右下是收藏/分享，都占着）
 // - 列表行（手机默认视图）：没有封面图，「新」做成标题前的小 chip
@@ -9139,25 +9197,32 @@ function wanderCardHtml(item) {
 }
 
 function decorateWanderCard(html, w, isRow, revisit = !!(w && w.revisit)) {
+  const rank = wanderRankOf(w);
   // 2026-12-12：列表行以前只认「新」，打开过的一律没标（手机默认视图根本看不到这个信息）。
   // 「新」仍优先——一件既新又打开过的，先说信息量更大的那个；两者都只占标题前一个 chip 位。
+  // 2026-12-17：榜单名次角标排在它们前面（名次是成绩，新/打开过是浏览提示）
   if (isRow) {
-    if (isWanderNew(w)) return html.replace('<div class="row-title">', '<div class="row-title"><span class="row-new">新</span>');
-    if (revisit) return html.replace('<div class="row-title">', '<div class="row-title"><span class="row-re">打开过</span>');
-    return html;
+    const chips = [];
+    if (rank) chips.push(`<span class="row-rank rk-${rank.kind}">${rank.text}</span>`);
+    if (isWanderNew(w)) chips.push('<span class="row-new">新</span>');
+    else if (revisit) chips.push('<span class="row-re">打开过</span>');
+    if (!chips.length) return html;
+    return html.replace('<div class="row-title">', '<div class="row-title">' + chips.join(''));
   }
   const isNew = isWanderNew(w);
-  if (!isNew && !revisit) return html;
+  if (!rank && !isNew && !revisit) return html;
   // 右上角可能已经有「开发中 / 等上架审核」徽标：新作品撞上它的概率不低，
   // 撞了就往下让一行（is-below），别两个胶囊叠成一坨。
   // 两个角标都 pointer-events:none（别挡卡片点击），所以不挂 title——hover 不到等于没有
   const below = isComing(w) ? ' is-below' : '';
   // 2026-12-13：文案「看过」→「打开过」，明说这个标是「点进详情页看过」，跟排序的「已看」区分
-  const badge = isNew
-    ? `<span class="wander-new${below}">新</span>`
-    : `<span class="wander-re${below}">打开过</span>`;
+  const badge = (isNew || revisit)
+    ? (isNew ? `<span class="wander-new${below}">新</span>` : `<span class="wander-re${below}">打开过</span>`)
+    : '';
+  // 2026-12-17：榜单角标占右上第一枚，新/打开过由 CSS 往下让一行（style.css「随便逛逛榜单名次角标」段）
+  const rankHtml = rank ? `<span class="wander-rank rk-${rank.kind}">${rank.text}</span>` : '';
   // 同上：封面容器可能带 --lqip 的 style，按开标签整体匹配，别用死字符串（2026-12-11）
-  return html.replace(/(<div class="card-img-wrap"[^>]*>)/, m => m + badge);
+  return html.replace(/(<div class="card-img-wrap"[^>]*>)/, m => m + rankHtml + badge);
 }
 
 // 点进详情统计：主列表上只统计随便逛逛批次的点击（最新/最热不算曝光点击）。全局只绑一次
@@ -9858,7 +9923,11 @@ async function loadHomeBarHot(force) {
     list._hbhBound = 1;
     list.addEventListener('click', e => {
       const card = e.target.closest('button[data-hbh]');
-      if (card) openBarPostRoute(card.dataset.hbh, true);
+      if (!card) return;
+      // 2026-12-17：首屏刚起时酒馆分包可能还在预取，直接调 openBarPostRoute 会 ReferenceError
+      // 表现成点了没反应；等分包到位再开，真加载失败给一句提示别静默。
+      ZMLazy.need('bar').then(function () { openBarPostRoute(card.dataset.hbh, true); })
+        .catch(function () { showToast('网络不稳，稍后再试', undefined, 'err'); });
     });
   }
   if (homeBarHotLoading) return;
@@ -10072,7 +10141,7 @@ function liveAgo(at) {
   return Math.floor(s / 86400) + ' 天前';
 }
 
-const LIVE_ICON = { like: 'heart', new: 'sparkle', collection: 'shelf', post: 'wish' };
+const LIVE_ICON = { like: 'heart', new: 'sparkle', fav: 'fav', visit: 'globe', download: 'arrowout', collection: 'shelf', post: 'wish' };
 
 // 一行放不下「谁做了什么 + 作品全名 + 时间」，所以拆两行：动作带时间在上，标题在下。
 // 标题按类型包书名号，超长交给 CSS 省略，不再让书名号被截掉半截。
@@ -10148,13 +10217,14 @@ async function loadHomeCollections() {
   const refresh = () => {
     // 只刷新精选区（数据没变连 DOM 都不动）＋详情弹窗里的精选标签，
     // 不重载页面、不打断浏览，滚动位置和轮播位置都保留。
-    // 榜单/酒馆/作者页上没有精选区，别白拉两个接口（pageshow 在首次加载时也会触发一次）
+    // 榜单/酒馆/作者页上没有精选区，别白拉接口（pageshow 在首次加载时也会触发一次）
+    // 2026-12-17：详情页 /w/ 也排除——详情正文自带 featured 标记、画廊是藏着的；
+    // 以前 pageshow/聚焦会白拉 /api/featured，还连带 loadWanderIntoGallery 拉一整屏逛逛列表。
     if (zmPath() === '/bar') { loadUpcoming(); return; }   // 酒馆右栏「即将上线」跟着后台静默同步
-    const needFeat = zmPath() === '/' || zmPath().startsWith('/w/');
-    if (!needFeat) return;
+    if (zmPath() !== '/') return;
     loadFeatured();
     // 2026-12-10：数据条一并补拉——它只在 init 拉过一次，切回标签页/聚焦时若首屏那次失败就永远空着
-    if (zmPath() === '/') { loadHomeBarHot(); loadHomeStar(); loadSiteStats(); loadHomeLive(); loadHomeCollections(); }   // 首页右栏跟着后台静默同步（详情页没有这些容器）
+    loadHomeBarHot(); loadHomeStar(); loadSiteStats(); loadHomeLive(); loadHomeCollections();   // 首页右栏跟着后台静默同步
     if (state.sort === 'wander') loadWanderIntoGallery(true, false);   // 节流版：聚焦时不会反复取卡推进队列
   };
   if ('BroadcastChannel' in window) {
@@ -14773,7 +14843,7 @@ const RANK_TYPE_SLUG_TO_TYPE = {
 // ---------- 作品对比页（/compare?ids=a,b,c，2026-12-17） ----------
 // 和发现页的对比弹窗是两套入口：这里是可以直接分享的独立页，2-3 件作品并排摊开对比；
 // ids 同步在地址栏（replaceState，不触发 route 重绘），选中的作品按池子里的 id 查。
-const cmpgState = { ids: [], pool: null };
+const cmpgState = { ids: [], pool: null, lastCombo: '' };
 function cmpgParseIds() {
   const raw = (new URLSearchParams(location.search).get('ids') || '').trim();
   return raw ? raw.split(',').map(s => s.trim()).filter(Boolean).slice(0, 3) : [];
@@ -14826,6 +14896,12 @@ function cmpgRenderBody() {
   if (!body) return;
   const pool = cmpgState.pool || [];
   const list = cmpgState.ids.map(id => pool.find(w => w.id === id)).filter(Boolean);
+  // 2026-12-17 对比工具使用账：真正并排凑出 ≥2 件才算一组对比；同一组合只记一次，换组合再记
+  if (list.length >= 2) {
+    const ids = list.map(w => w.id);
+    const ck = ids.slice().sort().join('|');
+    if (ck !== cmpgState.lastCombo) { cmpgState.lastCombo = ck; trackCompare('combo', ids); }
+  }
   if (!list.length) {
     // 空态：给几件按人气排序的作品当起手，点一下就能加入对比
     const hot = pool.slice().sort((a, b) => ((b.likes || 0) * 5 + (b.favs || 0) * 8 + (b.views || 0) * 0.2) - ((a.likes || 0) * 5 + (a.favs || 0) * 8 + (a.views || 0) * 0.2)).slice(0, 6);
@@ -14836,7 +14912,7 @@ function cmpgRenderBody() {
       + '</div>';
     return;
   }
-  const headCols = list.map(w => '<th><a class="cmpg-th-title" href="' + escapeHtml(workPath(w)) + '" data-nav>' + escapeHtml(w.title) + '</a><span class="cmpg-th-author">@' + escapeHtml(w.authorName || anamePlain(w)) + '</span></th>').join('');
+  const headCols = list.map(w => '<th><a class="cmpg-th-title" href="' + escapeHtml(workPath(w)) + '" data-nav data-cmpg-out="' + escapeHtml(w.id) + '">' + escapeHtml(w.title) + '</a><span class="cmpg-th-author">@' + escapeHtml(w.authorName || anamePlain(w)) + '</span></th>').join('');
   const rows = CMPG_ROWS.map(([label, key]) => '<tr><th>' + label + '</th>' + list.map(w => '<td>' + cmpgValueHtml(w, key) + '</td>').join('') + '</tr>').join('');
   const hint = list.length < 2
     ? '再加 ' + (2 - list.length) + ' 件就能并排对比（最多 3 件）'
@@ -14893,6 +14969,7 @@ async function renderComparePage() {
   cmpgSyncUrl();
   cmpgRenderChosen();
   cmpgRenderBody();
+  trackCompare('page');   // 2026-12-17 对比工具使用账：/compare 页被打开一次（含带 ids 深链）
   const inp = $('cmpgSearch');
   cmpgRenderSugs(inp ? inp.value : '');
 }
@@ -14911,6 +14988,11 @@ async function renderComparePage() {
     cmpgAdd(b.getAttribute('data-cmpg-add'));
   };
   if (bodyEl) bodyEl.addEventListener('click', onAdd);
+  // 2026-12-17 对比工具使用账：在对比表里点作品标题去详情算一次「点进作品」
+  if (bodyEl) bodyEl.addEventListener('click', e => {
+    const a = e.target instanceof Element ? e.target.closest('[data-cmpg-out]') : null;
+    if (a) trackCompare('out', [a.getAttribute('data-cmpg-out')]);
+  });
   if (sugs) sugs.addEventListener('click', onAdd);
   if (chosen) chosen.addEventListener('click', e => {
     const b = e.target instanceof Element ? e.target.closest('[data-cmpg-rm]') : null;
@@ -17134,6 +17216,12 @@ async function loadAuthor(name) {
     const hs = $('authorHideStrip');
     if (hs) hs.style.display = 'none';
   }
+  // 小程序直达链接补全条同理：换人先收干净，别把上一位（自己）的「补链接」条闪在别人主页骨架期。
+  // 2026-12-17：这条和找找条一样带 dataset.open，一并复位，免得下次回自己主页继承上回的展开态
+  {
+    const ml = $('authorMiniLinkStrip');
+    if (ml) { ml.style.display = 'none'; ml.dataset.open = '0'; }
+  }
   // 造梦日志同样换人先收干净：上一位作者的日志不能闪在别人的主页上；
   // 新主页一律从作品 tab 起，日志视图（含广告位）连同旧内容一起收起来
   {
@@ -18523,9 +18611,26 @@ async function prefetchWorkData(id) {
   } catch (_) { /* 预取失败静默，不影响正常打开 */ }
   finally { pfInflight.delete(key); }
 }
+// 2026-12-17：/w/:id 的 SSR 把详情 JSON 直接写进 #dm-work-boot（与 /api/works/:id 同口径，见 server.js）。
+// 直开/刷新详情页时先用这份，省掉一次接口往返（慢网下要排在十几个首屏请求后面等 6 连接）；
+// 一次性消费：之后换作品、回看同一件再打开仍走 /api/works/:id 拿实时数据。
+function consumeWorkBoot(id) {
+  const el = document.getElementById('dm-work-boot');
+  if (!el || el.dataset.used === '1') return null;
+  let boot = null;
+  try { boot = JSON.parse(el.textContent || 'null'); } catch { return null; }
+  if (!boot || !boot.data) return null;
+  const want = String(id);
+  if (String(boot.key) !== want && String(boot.data.id) !== want) return null;
+  el.dataset.used = '1';
+  el.textContent = '';
+  return boot.data;
+}
 async function fetchWorkDetail(id) {
   const hit = consumeWorkData(id);
   if (hit) return hit;
+  const bootHit = consumeWorkBoot(id);
+  if (bootHit) return bootHit;
   const res = await fetch('/api/works/' + id);
   return await res.json();
 }
@@ -19051,6 +19156,40 @@ function openSchedNowConfirm(w) {
   showModal(m);
 }
 
+// 链接体检提醒（2026-12-17）：最新巡检把作品外链判成 404/410 时，只在详情页右栏提示作者本人。
+// 数据来自 /api/works/:id 的 w.linkHealth（服务端仅对作者下发），公开面不显示；
+// 作者改了链接或巡检转正常（下次报告不再有这条）自动消失，不需要手动关。
+function paintLinkHealthTip(w) {
+  const tip = $('detailLinkHealth');
+  if (!tip) return;
+  const lh = (w && w.owned && w.linkHealth && Array.isArray(w.linkHealth.items)) ? w.linkHealth : null;
+  const btn = $('linkHealthEdit');
+  const txt = $('detailLinkHealthText');
+  if (!lh || !lh.items.length) {
+    tip.style.display = 'none';
+    if (btn) btn.onclick = null;
+    return;
+  }
+  const d = new Date(lh.at || '');
+  const day = isNaN(d.getTime()) ? '' : `${d.getMonth() + 1}-${String(d.getDate()).padStart(2, '0')}`;
+  const urls = lh.items.slice(0, 3).map(it => {
+    const s = String(it.url || '').replace(/^https?:\/\//i, '');
+    const short = s.length > 46 ? s.slice(0, 44) + '…' : s;
+    return `<b title="${escapeHtml(it.url || '')}">${escapeHtml(short)}</b>`;
+  }).join('、');
+  const more = lh.items.length > 3 ? ` 等 ${lh.items.length} 条` : '';
+  if (txt) {
+    txt.innerHTML = `${day ? day + ' ' : ''}巡检时这个地址打不开（HTTP 404）：${urls}${more}。`
+      + '换过地址的话点下面改一下；只是机房临时抽风可以忽略。';
+  }
+  if (btn) btn.onclick = () => {
+    const eb = $('editWork');
+    if (eb) eb.click();
+    else showToast('刷新页面后再试', undefined, 'err');
+  };
+  tip.style.display = '';
+}
+
 function paintSchedTip(w) {
   const tip = $('detailSchedTip');
   if (!tip) return;
@@ -19196,7 +19335,9 @@ function detailStatsHtml(w, tlArg, linkEntriesArg) {
       // 2026-12-17 站长：网站入口按钮文案「打开网站」改成「打开产品主页」（口径同 seo.js），统计行判断跟着改
       if (label === '打开产品主页' || label === '跳转官网') {
         const u = num(outUvByKind[k]);
-        if (u > 0) entrySegs.push(`<span class="detail-stat-seg" title="${escapeHtml('其中 ' + u + ' 人从网站入口真实跳转出去（同一人只算 1 人） / 累计跳出 ' + n + ' 次')}">其中 <b>${u.toLocaleString('zh-CN')}</b> 人去了官网</span>`);
+        // 2026-12-17 站长：按钮叫「打开产品主页」，统计行也跟着说「打开了产品主页」；跳转官网入口仍说「去了官网」
+        const tail = label === '打开产品主页' ? '打开了产品主页' : '去了官网';
+        if (u > 0) entrySegs.push(`<span class="detail-stat-seg" title="${escapeHtml('其中 ' + u + ' 人从网站入口真实跳转出去（同一人只算 1 人） / 累计跳出 ' + n + ' 次')}">其中 <b>${u.toLocaleString('zh-CN')}</b> 人${tail}</span>`);
       } else {
         // 2026-12-14 站长：其他入口项显示「多少人打开 / 打开了多少次」，与「看过 / 浏览」同口径。
         entrySegs.push(statSegUV(label, outUvByKind[k], n, '多少人从这颗按钮真实跳转出去（同一人只算 1 人） / 累计跳出次数'));
@@ -19486,6 +19627,8 @@ async function openWork(id, push = true, opts = {}) {
       : linksHtml;
 
     $('detailStats').innerHTML = detailStatsHtml(w, tl, linkEntries);
+    // 每次渲染都走一遍：作者自己的作品才可能显示；换到别人的作品时自动收起（2026-12-17）
+    paintLinkHealthTip(w);
 
     // 平台入口太多（>3 个按钮）时收起来：只露前 3 个，其余折进「更多平台」，
     // 避免一排实心按钮把详情页头部挤成按钮墙
@@ -22158,9 +22301,13 @@ function setupSearchSuggest() {
     setTimeout(() => { if (document.activeElement !== input) close(); }, 150);
   });
   window.addEventListener('hashchange', close);
-  // 2026-12-17：热词预热——页面初始化就拉一次，首次点开搜索框时 22 枚 热/新 词基本已在手，
-  // 不用先闪一下分类兜底再换（接口失败时 render 里还会按 15s 冷却重试）
-  loadSgHotWords();
+  // 2026-12-17：热词预热——首页初始化就拉一次，首次点开搜索框时 22 枚 热/新 词基本已在手，
+  // 不用先闪一下分类兜底再换（接口失败时 render 里还会按 15s 冷却重试）；
+  // 非首页（/w/ 详情直出时 ensureInteractiveSetups 会跑到这里）等空闲再预热，别跟详情评论抢连接，
+  // 用户真点开搜索框时 render 里也会即时补拉。
+  if (zmPath() === '/') loadSgHotWords();
+  else if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(() => loadSgHotWords(), { timeout: 3000 });
+  else setTimeout(loadSgHotWords, 1500);
 }
 
 // ---------- 找找：用一句话找作品 ----------
@@ -24732,11 +24879,27 @@ async function init() {
   captureFr();    // 再处理 ?fr=：从 refStore 拿到分享者，渠道归因才带得上作者
   captureClaimToken();   // 匿名投稿进度页带来的 ?claimToken=：投稿人本人才能认领那个作品
   captureCodeClaim();    // 链接带来的 ?c=<暗号>（主链或详情页都行，兼容 ?claim=）：打开→确认→登录/注册后当场认领
-  loadFooterFriends();  // 页脚友情链接（后台可配，空则不展示）
+  // 2026-12-17 详情页首屏减负（/w/:id 正文直出后）：页脚友链 / 站外灵感 / 站点统计 / 外宣平台清单
+  // 都不是首屏内容，先等 load + 空闲再拉，把同域连接先留给详情评论、登录态与广告位。
+  const workFirst = zmPath().startsWith('/w/');
+  const idleRun = fn => {
+    if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(fn, { timeout: 2500 });
+    else setTimeout(fn, 1200);
+  };
+  const runSoon = fn => {
+    if (document.readyState === 'complete') idleRun(fn);
+    else window.addEventListener('load', () => idleRun(fn), { once: true });
+  };
+  const loadSiteChrome = () => {
+    loadFooterFriends();  // 页脚友情链接（后台可配，空则不展示）
+    loadLd246Ai();        // 站外灵感：链滴 AI 精选（未配 Token 时接口返回 enabled:false，函数直接退出）
+    loadFooterStats();    // 页脚站点 PV/UV + 提交作品引导
+  };
+  if (workFirst) runSoon(loadSiteChrome); else loadSiteChrome();
   setupFooterBadgeTracking(); // 三枚固定徽章（含 12-08 补的 Product Hunt）的曝光/点击上报
-  loadLd246Ai();        // 站外灵感：链滴 AI 精选（未配 Token 时接口返回 enabled:false，函数直接退出）
-  loadFooterStats();    // 页脚站点 PV/UV + 提交作品引导
-  ZMLazy.on('grow', 'loadPlatforms');   // 外宣指南平台清单：分包到了顺手预取，详情页点「外宣包」时不用等
+  // 外宣指南平台清单：分包到了顺手预取，详情页点「外宣包」时不用等；详情页首屏也后置
+  if (workFirst) runSoon(() => ZMLazy.on('grow', 'loadPlatforms'));
+  else ZMLazy.on('grow', 'loadPlatforms');
   // 支持 /?q=关键词 直接进入搜索结果（与站点搜索结构化数据一致）
   const q = (new URLSearchParams(location.search).get('q') || '').trim();
   if (q) {
@@ -24748,9 +24911,11 @@ async function init() {
   const hadUser = !!state.user;   // restoreMeSnapshot 画出来的快照态，用来判断要不要补刷详情
   const meReady = loadMe();
   await loadTypeMeta();
-  // 首屏叠层卡：直接吃服务端直出的 BOOT.featured，无需等接口；窄屏时 CSS 已藏掉整块，
+  // 首屏叠层卡：直接吃服务端直出的 BOOT.heroPool，无需等接口；窄屏时 CSS 已藏掉整块，
   // 这里仍会建 DOM 但不启动定时器（省电）。放在 route() 之前，切首页时卡片已经就位。
-  setupHeroShowcase();
+  // 2026-12-17：只有首页有这块；其它页（尤其 /w/ 详情直出）BOOT 没池子，以前会白拉
+  // /api/hero/pool + /api/featured 再建一份藏着的 DOM。切回首页时 route() 会 restore/兜底补上。
+  if (zmPath() === '/') setupHeroShowcase();
   // 先把当前页面画出来：该页自己的数据（榜单/列表/详情）立刻开始拉。
   // 原来这行在 6 个接口串行 await 的最后，/rank 要等 5 个来回才开始请求榜单，
   // 4G 节流下实测白等 2.6 秒，期间屏幕上还是首页——「换页总先加载首页」就是这么来的。
@@ -24779,17 +24944,28 @@ async function init() {
   // 两种入口同屏只弹一个：暗号链接是「当场认领」，优先级高于投稿凭据。
   if (state.pendingCodeClaim) showCodeClaimPrompt();
   else if (state.pendingClaim) showClaimPrompt();
-  loadGuestNotices();  // 未登录访客：顶部公告条（登录用户不展示，走铃铛）
+  // 未登录访客：顶部公告条（登录用户不展示，走铃铛）；详情页首屏不急需，等空闲再补
+  if (workFirst) runSoon(loadGuestNotices); else loadGuestNotices();
   startNoticePoll();   // 有未读消息就点亮铃铛，之后每 60 秒补一次
   // 开页先拉一次站内消息点亮铃铛；「你有 N 条新消息」的弹窗交给 loadNotices 内部的指纹去重
   // 统一判断——同一批未读 / 被合并翻回未读的老消息不会再一开页就弹（2026-12-17 站长反馈）。
   if (state.user) loadNotices(true);
   claimPwaBonus();  // PWA（添加到主屏幕）里打开且已登录：一次性领 200 盏灯火
   // 剩下的都是「补齐类」元数据：分类、工具清单、广告位，并行拉，回来后再刷新依赖它们的面板
-  await Promise.all([loadCategories(), loadTools(), ensureAds()]);
-  // route() 在上一行之前就把首页列表拉完了，那时 state.tools 还是空的（工具卡只挂 0 条），
-  // 数据回来列表不会自己重挂 → 首屏永远看不到工具卡。这里补挂一次（mountToolCards 自己会先清旧槽位，重复调安全）。
-  mountToolCards();
+  // 2026-12-17 详情页：分类/工具清单只有首页筛选、榜单、投稿表单会用到，等 load 后空闲再补；
+  // 广告位数据详情页那只 .ad-slot-detail 要用，仍立刻拉。
+  if (workFirst) {
+    await ensureAds();
+    runSoon(() => {
+      loadCategories();
+      Promise.resolve(loadTools()).then(mountToolCards);
+    });
+  } else {
+    await Promise.all([loadCategories(), loadTools(), ensureAds()]);
+    // route() 在上一行之前就把首页列表拉完了，那时 state.tools 还是空的（工具卡只挂 0 条），
+    // 数据回来列表不会自己重挂 → 首屏永远看不到工具卡。这里补挂一次（mountToolCards 自己会先清旧槽位，重复调安全）。
+    mountToolCards();
+  }
   // 分类/形态选项补齐后重绘榜单筛选栏（H5 重绘 tab 栏，PC 只补形态下拉的数字）
   if (zmPath() === '/rank') { if (isH5View()) renderRankFilterBarH5(); else renderRankTypePanel(); }
   setupEmojiFloatDismiss(); // 闲聊回应框的表情浮层：点外面/滚动时收起（全局只绑一次）
@@ -26214,13 +26390,16 @@ async function openCompare() {
       fetch('/api/works/' + encodeURIComponent(id), { cache: 'no-store' })
         .then(r => r.ok ? r.json() : null).catch(() => null)))).filter(Boolean);
     if (list.length < 2) throw new Error('有作品已经下架了，重新选一下');
+    // 2026-12-17 对比工具使用账：弹窗对比成功弹出记一次，并把这一组作品记进对比组合
+    trackCompare('modal');
+    trackCompare('combo', list.map(w => w.id));
     const rows = [
       ['形态', 'type'], ['分类', 'cat'], ['收费', 'paid'], ['灯火解锁', 'lamp'],
       ['开源', 'os'], ['最近更新', 'updated'], ['浏览', 'views'], ['点赞', 'likes'],
       ['收藏', 'favs'], ['阶段', 'stage']
     ];
     body.innerHTML = `<div class="cmp-scroll"><table class="cmp-table">
-      <thead><tr><th>对比项</th>${list.map(w => `<th><a href="/w/${encodeURIComponent(w.id)}" data-nav>${escapeHtml(w.title)}</a><span>@${escapeHtml(anamePlain(w))}</span></th>`).join('')}</tr></thead>
+      <thead><tr><th>对比项</th>${list.map(w => `<th><a href="/w/${encodeURIComponent(w.id)}" data-nav data-cmpg-out="${escapeHtml(w.id)}">${escapeHtml(w.title)}</a><span>@${escapeHtml(anamePlain(w))}</span></th>`).join('')}</tr></thead>
       <tbody>${rows.map(([label, key]) => `<tr><th>${label}</th>${list.map(w => `<td>${compareValueHtml(w, key)}</td>`).join('')}</tr>`).join('')}</tbody>
     </table></div>`;
   } catch (e) { body.innerHTML = `<p class="cm-empty">${escapeHtml(e.message || '读取失败')}</p>`; }
@@ -26232,6 +26411,12 @@ function setupCompare() {
   });
   // 退出按钮、弹窗里的「清空选择」都回到浏览态
   document.querySelectorAll('.cat-compare-exit').forEach(b => { b.onclick = () => setCompareMode(false); });
+  // 2026-12-17 对比工具使用账：弹窗对比表里点作品标题去详情算一次「点进作品」
+  const cmpBody = $('compareBody');
+  if (cmpBody) cmpBody.addEventListener('click', e => {
+    const a = e.target instanceof Element ? e.target.closest('[data-cmpg-out]') : null;
+    if (a) trackCompare('out', [a.getAttribute('data-cmpg-out')]);
+  });
   paintCompareCount();
   // 带 ?compare= 进来的（收藏的对比链接）直接落到对比模式，勾选框才看得见
   if (compareIds.size) setCompareMode(true);

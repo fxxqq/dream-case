@@ -53,18 +53,26 @@ async function loadHeroHot() {
   }
 }
 
+// 2026-12-17：服务端把形态元数据直出进页面壳（window.__DM_TYPE_META__，见 server.js injectTypeMetaBoot），
+// 首屏同步套用、零请求；init() 里那句 await loadTypeMeta() 不再白等一个来回，/w/ 详情页的 route() 立刻开跑。
+// 拿不到直出数据（异常/老页）时照旧回落 /api/type-meta。
+function applyTypeMeta(meta) {
+  if (!Array.isArray(meta) || !meta.length) return false;
+  TYPES = ['全部', ...meta.map(t => t.name)];
+  meta.forEach(t => {
+    TYPE_ICONS[t.name] = t.icon || '✨';
+    // 后台给形态配了图标 key 就用 SVG（单色、可随 CSS 转白），否则回退 emoji
+    if (t.svg) TYPE_SVG[t.name] = t.svg;
+  });
+  return true;
+}
+
 async function loadTypeMeta() {
-  try {
-    const meta = await (await fetch('/api/type-meta')).json();
-    if (Array.isArray(meta) && meta.length) {
-      TYPES = ['全部', ...meta.map(t => t.name)];
-      meta.forEach(t => {
-        TYPE_ICONS[t.name] = t.icon || '✨';
-        // 后台给形态配了图标 key 就用 SVG（单色、可随 CSS 转白），否则回退 emoji
-        if (t.svg) TYPE_SVG[t.name] = t.svg;
-      });
-    }
-  } catch { /* 用本地兜底列表 */ }
+  if (!applyTypeMeta(window.__DM_TYPE_META__)) {
+    try {
+      applyTypeMeta(await (await fetch('/api/type-meta')).json());
+    } catch { /* 用本地兜底列表 */ }
+  }
   renderTypePicker();
   renderFilters();
 }
@@ -1492,6 +1500,22 @@ function isWanderNew(w) {
   return !!t && t >= WANDER_FRESH_SINCE;
 }
 
+// 2026-12-17 站长：首页「随便逛逛」卡片补「xx榜第几」。
+// 服务端 /api/discover 每张卡只下发一枚（rankKind / rankNo），已经按榜单优先级挑好：
+// 高光榜 > 总榜 > 近30日榜 > 30日飙升 > 近7日榜 > 7日飙升 > 日榜（见 server.js wanderRankMap）。
+// 文案跟榜单页同口径；颜色沿用首屏 .hs-kind 那套温度分色（每个榜一色，CSS 见 style.css）。
+const WANDER_RANK_LABEL = {
+  peak: '高光榜', all: '总榜', month: '近30日榜', monthhot: '30日飙升',
+  week: '近7日榜', weekhot: '7日飙升', day: '日榜'
+};
+function wanderRankOf(w) {
+  const kind = w && w.rankKind;
+  const n = Number(w && w.rankNo);
+  const base = WANDER_RANK_LABEL[kind];
+  if (!base || !(n > 0)) return null;
+  return { kind, text: base + '第' + n };
+}
+
 // 随便逛逛的两种卡脸各贴各的角标：
 // - 网格卡：角标进图区右上角（左上角是形态胶囊，右下是收藏/分享，都占着）
 // - 列表行（手机默认视图）：没有封面图，「新」做成标题前的小 chip
@@ -1503,25 +1527,32 @@ function wanderCardHtml(item) {
 }
 
 function decorateWanderCard(html, w, isRow, revisit = !!(w && w.revisit)) {
+  const rank = wanderRankOf(w);
   // 2026-12-12：列表行以前只认「新」，打开过的一律没标（手机默认视图根本看不到这个信息）。
   // 「新」仍优先——一件既新又打开过的，先说信息量更大的那个；两者都只占标题前一个 chip 位。
+  // 2026-12-17：榜单名次角标排在它们前面（名次是成绩，新/打开过是浏览提示）
   if (isRow) {
-    if (isWanderNew(w)) return html.replace('<div class="row-title">', '<div class="row-title"><span class="row-new">新</span>');
-    if (revisit) return html.replace('<div class="row-title">', '<div class="row-title"><span class="row-re">打开过</span>');
-    return html;
+    const chips = [];
+    if (rank) chips.push(`<span class="row-rank rk-${rank.kind}">${rank.text}</span>`);
+    if (isWanderNew(w)) chips.push('<span class="row-new">新</span>');
+    else if (revisit) chips.push('<span class="row-re">打开过</span>');
+    if (!chips.length) return html;
+    return html.replace('<div class="row-title">', '<div class="row-title">' + chips.join(''));
   }
   const isNew = isWanderNew(w);
-  if (!isNew && !revisit) return html;
+  if (!rank && !isNew && !revisit) return html;
   // 右上角可能已经有「开发中 / 等上架审核」徽标：新作品撞上它的概率不低，
   // 撞了就往下让一行（is-below），别两个胶囊叠成一坨。
   // 两个角标都 pointer-events:none（别挡卡片点击），所以不挂 title——hover 不到等于没有
   const below = isComing(w) ? ' is-below' : '';
   // 2026-12-13：文案「看过」→「打开过」，明说这个标是「点进详情页看过」，跟排序的「已看」区分
-  const badge = isNew
-    ? `<span class="wander-new${below}">新</span>`
-    : `<span class="wander-re${below}">打开过</span>`;
+  const badge = (isNew || revisit)
+    ? (isNew ? `<span class="wander-new${below}">新</span>` : `<span class="wander-re${below}">打开过</span>`)
+    : '';
+  // 2026-12-17：榜单角标占右上第一枚，新/打开过由 CSS 往下让一行（style.css「随便逛逛榜单名次角标」段）
+  const rankHtml = rank ? `<span class="wander-rank rk-${rank.kind}">${rank.text}</span>` : '';
   // 同上：封面容器可能带 --lqip 的 style，按开标签整体匹配，别用死字符串（2026-12-11）
-  return html.replace(/(<div class="card-img-wrap"[^>]*>)/, m => m + badge);
+  return html.replace(/(<div class="card-img-wrap"[^>]*>)/, m => m + rankHtml + badge);
 }
 
 // 点进详情统计：主列表上只统计随便逛逛批次的点击（最新/最热不算曝光点击）。全局只绑一次
@@ -2222,7 +2253,11 @@ async function loadHomeBarHot(force) {
     list._hbhBound = 1;
     list.addEventListener('click', e => {
       const card = e.target.closest('button[data-hbh]');
-      if (card) openBarPostRoute(card.dataset.hbh, true);
+      if (!card) return;
+      // 2026-12-17：首屏刚起时酒馆分包可能还在预取，直接调 openBarPostRoute 会 ReferenceError
+      // 表现成点了没反应；等分包到位再开，真加载失败给一句提示别静默。
+      ZMLazy.need('bar').then(function () { openBarPostRoute(card.dataset.hbh, true); })
+        .catch(function () { showToast('网络不稳，稍后再试', undefined, 'err'); });
     });
   }
   if (homeBarHotLoading) return;
@@ -2436,7 +2471,7 @@ function liveAgo(at) {
   return Math.floor(s / 86400) + ' 天前';
 }
 
-const LIVE_ICON = { like: 'heart', new: 'sparkle', collection: 'shelf', post: 'wish' };
+const LIVE_ICON = { like: 'heart', new: 'sparkle', fav: 'fav', visit: 'globe', download: 'arrowout', collection: 'shelf', post: 'wish' };
 
 // 一行放不下「谁做了什么 + 作品全名 + 时间」，所以拆两行：动作带时间在上，标题在下。
 // 标题按类型包书名号，超长交给 CSS 省略，不再让书名号被截掉半截。
@@ -2512,13 +2547,14 @@ async function loadHomeCollections() {
   const refresh = () => {
     // 只刷新精选区（数据没变连 DOM 都不动）＋详情弹窗里的精选标签，
     // 不重载页面、不打断浏览，滚动位置和轮播位置都保留。
-    // 榜单/酒馆/作者页上没有精选区，别白拉两个接口（pageshow 在首次加载时也会触发一次）
+    // 榜单/酒馆/作者页上没有精选区，别白拉接口（pageshow 在首次加载时也会触发一次）
+    // 2026-12-17：详情页 /w/ 也排除——详情正文自带 featured 标记、画廊是藏着的；
+    // 以前 pageshow/聚焦会白拉 /api/featured，还连带 loadWanderIntoGallery 拉一整屏逛逛列表。
     if (zmPath() === '/bar') { loadUpcoming(); return; }   // 酒馆右栏「即将上线」跟着后台静默同步
-    const needFeat = zmPath() === '/' || zmPath().startsWith('/w/');
-    if (!needFeat) return;
+    if (zmPath() !== '/') return;
     loadFeatured();
     // 2026-12-10：数据条一并补拉——它只在 init 拉过一次，切回标签页/聚焦时若首屏那次失败就永远空着
-    if (zmPath() === '/') { loadHomeBarHot(); loadHomeStar(); loadSiteStats(); loadHomeLive(); loadHomeCollections(); }   // 首页右栏跟着后台静默同步（详情页没有这些容器）
+    loadHomeBarHot(); loadHomeStar(); loadSiteStats(); loadHomeLive(); loadHomeCollections();   // 首页右栏跟着后台静默同步
     if (state.sort === 'wander') loadWanderIntoGallery(true, false);   // 节流版：聚焦时不会反复取卡推进队列
   };
   if ('BroadcastChannel' in window) {

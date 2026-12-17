@@ -68,11 +68,27 @@ async function init() {
   captureFr();    // 再处理 ?fr=：从 refStore 拿到分享者，渠道归因才带得上作者
   captureClaimToken();   // 匿名投稿进度页带来的 ?claimToken=：投稿人本人才能认领那个作品
   captureCodeClaim();    // 链接带来的 ?c=<暗号>（主链或详情页都行，兼容 ?claim=）：打开→确认→登录/注册后当场认领
-  loadFooterFriends();  // 页脚友情链接（后台可配，空则不展示）
+  // 2026-12-17 详情页首屏减负（/w/:id 正文直出后）：页脚友链 / 站外灵感 / 站点统计 / 外宣平台清单
+  // 都不是首屏内容，先等 load + 空闲再拉，把同域连接先留给详情评论、登录态与广告位。
+  const workFirst = zmPath().startsWith('/w/');
+  const idleRun = fn => {
+    if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(fn, { timeout: 2500 });
+    else setTimeout(fn, 1200);
+  };
+  const runSoon = fn => {
+    if (document.readyState === 'complete') idleRun(fn);
+    else window.addEventListener('load', () => idleRun(fn), { once: true });
+  };
+  const loadSiteChrome = () => {
+    loadFooterFriends();  // 页脚友情链接（后台可配，空则不展示）
+    loadLd246Ai();        // 站外灵感：链滴 AI 精选（未配 Token 时接口返回 enabled:false，函数直接退出）
+    loadFooterStats();    // 页脚站点 PV/UV + 提交作品引导
+  };
+  if (workFirst) runSoon(loadSiteChrome); else loadSiteChrome();
   setupFooterBadgeTracking(); // 三枚固定徽章（含 12-08 补的 Product Hunt）的曝光/点击上报
-  loadLd246Ai();        // 站外灵感：链滴 AI 精选（未配 Token 时接口返回 enabled:false，函数直接退出）
-  loadFooterStats();    // 页脚站点 PV/UV + 提交作品引导
-  ZMLazy.on('grow', 'loadPlatforms');   // 外宣指南平台清单：分包到了顺手预取，详情页点「外宣包」时不用等
+  // 外宣指南平台清单：分包到了顺手预取，详情页点「外宣包」时不用等；详情页首屏也后置
+  if (workFirst) runSoon(() => ZMLazy.on('grow', 'loadPlatforms'));
+  else ZMLazy.on('grow', 'loadPlatforms');
   // 支持 /?q=关键词 直接进入搜索结果（与站点搜索结构化数据一致）
   const q = (new URLSearchParams(location.search).get('q') || '').trim();
   if (q) {
@@ -84,9 +100,11 @@ async function init() {
   const hadUser = !!state.user;   // restoreMeSnapshot 画出来的快照态，用来判断要不要补刷详情
   const meReady = loadMe();
   await loadTypeMeta();
-  // 首屏叠层卡：直接吃服务端直出的 BOOT.featured，无需等接口；窄屏时 CSS 已藏掉整块，
+  // 首屏叠层卡：直接吃服务端直出的 BOOT.heroPool，无需等接口；窄屏时 CSS 已藏掉整块，
   // 这里仍会建 DOM 但不启动定时器（省电）。放在 route() 之前，切首页时卡片已经就位。
-  setupHeroShowcase();
+  // 2026-12-17：只有首页有这块；其它页（尤其 /w/ 详情直出）BOOT 没池子，以前会白拉
+  // /api/hero/pool + /api/featured 再建一份藏着的 DOM。切回首页时 route() 会 restore/兜底补上。
+  if (zmPath() === '/') setupHeroShowcase();
   // 先把当前页面画出来：该页自己的数据（榜单/列表/详情）立刻开始拉。
   // 原来这行在 6 个接口串行 await 的最后，/rank 要等 5 个来回才开始请求榜单，
   // 4G 节流下实测白等 2.6 秒，期间屏幕上还是首页——「换页总先加载首页」就是这么来的。
@@ -115,17 +133,28 @@ async function init() {
   // 两种入口同屏只弹一个：暗号链接是「当场认领」，优先级高于投稿凭据。
   if (state.pendingCodeClaim) showCodeClaimPrompt();
   else if (state.pendingClaim) showClaimPrompt();
-  loadGuestNotices();  // 未登录访客：顶部公告条（登录用户不展示，走铃铛）
+  // 未登录访客：顶部公告条（登录用户不展示，走铃铛）；详情页首屏不急需，等空闲再补
+  if (workFirst) runSoon(loadGuestNotices); else loadGuestNotices();
   startNoticePoll();   // 有未读消息就点亮铃铛，之后每 60 秒补一次
   // 开页先拉一次站内消息点亮铃铛；「你有 N 条新消息」的弹窗交给 loadNotices 内部的指纹去重
   // 统一判断——同一批未读 / 被合并翻回未读的老消息不会再一开页就弹（2026-12-17 站长反馈）。
   if (state.user) loadNotices(true);
   claimPwaBonus();  // PWA（添加到主屏幕）里打开且已登录：一次性领 200 盏灯火
   // 剩下的都是「补齐类」元数据：分类、工具清单、广告位，并行拉，回来后再刷新依赖它们的面板
-  await Promise.all([loadCategories(), loadTools(), ensureAds()]);
-  // route() 在上一行之前就把首页列表拉完了，那时 state.tools 还是空的（工具卡只挂 0 条），
-  // 数据回来列表不会自己重挂 → 首屏永远看不到工具卡。这里补挂一次（mountToolCards 自己会先清旧槽位，重复调安全）。
-  mountToolCards();
+  // 2026-12-17 详情页：分类/工具清单只有首页筛选、榜单、投稿表单会用到，等 load 后空闲再补；
+  // 广告位数据详情页那只 .ad-slot-detail 要用，仍立刻拉。
+  if (workFirst) {
+    await ensureAds();
+    runSoon(() => {
+      loadCategories();
+      Promise.resolve(loadTools()).then(mountToolCards);
+    });
+  } else {
+    await Promise.all([loadCategories(), loadTools(), ensureAds()]);
+    // route() 在上一行之前就把首页列表拉完了，那时 state.tools 还是空的（工具卡只挂 0 条），
+    // 数据回来列表不会自己重挂 → 首屏永远看不到工具卡。这里补挂一次（mountToolCards 自己会先清旧槽位，重复调安全）。
+    mountToolCards();
+  }
   // 分类/形态选项补齐后重绘榜单筛选栏（H5 重绘 tab 栏，PC 只补形态下拉的数字）
   if (zmPath() === '/rank') { if (isH5View()) renderRankFilterBarH5(); else renderRankTypePanel(); }
   setupEmojiFloatDismiss(); // 闲聊回应框的表情浮层：点外面/滚动时收起（全局只绑一次）
@@ -1550,13 +1579,16 @@ async function openCompare() {
       fetch('/api/works/' + encodeURIComponent(id), { cache: 'no-store' })
         .then(r => r.ok ? r.json() : null).catch(() => null)))).filter(Boolean);
     if (list.length < 2) throw new Error('有作品已经下架了，重新选一下');
+    // 2026-12-17 对比工具使用账：弹窗对比成功弹出记一次，并把这一组作品记进对比组合
+    trackCompare('modal');
+    trackCompare('combo', list.map(w => w.id));
     const rows = [
       ['形态', 'type'], ['分类', 'cat'], ['收费', 'paid'], ['灯火解锁', 'lamp'],
       ['开源', 'os'], ['最近更新', 'updated'], ['浏览', 'views'], ['点赞', 'likes'],
       ['收藏', 'favs'], ['阶段', 'stage']
     ];
     body.innerHTML = `<div class="cmp-scroll"><table class="cmp-table">
-      <thead><tr><th>对比项</th>${list.map(w => `<th><a href="/w/${encodeURIComponent(w.id)}" data-nav>${escapeHtml(w.title)}</a><span>@${escapeHtml(anamePlain(w))}</span></th>`).join('')}</tr></thead>
+      <thead><tr><th>对比项</th>${list.map(w => `<th><a href="/w/${encodeURIComponent(w.id)}" data-nav data-cmpg-out="${escapeHtml(w.id)}">${escapeHtml(w.title)}</a><span>@${escapeHtml(anamePlain(w))}</span></th>`).join('')}</tr></thead>
       <tbody>${rows.map(([label, key]) => `<tr><th>${label}</th>${list.map(w => `<td>${compareValueHtml(w, key)}</td>`).join('')}</tr>`).join('')}</tbody>
     </table></div>`;
   } catch (e) { body.innerHTML = `<p class="cm-empty">${escapeHtml(e.message || '读取失败')}</p>`; }
@@ -1568,6 +1600,12 @@ function setupCompare() {
   });
   // 退出按钮、弹窗里的「清空选择」都回到浏览态
   document.querySelectorAll('.cat-compare-exit').forEach(b => { b.onclick = () => setCompareMode(false); });
+  // 2026-12-17 对比工具使用账：弹窗对比表里点作品标题去详情算一次「点进作品」
+  const cmpBody = $('compareBody');
+  if (cmpBody) cmpBody.addEventListener('click', e => {
+    const a = e.target instanceof Element ? e.target.closest('[data-cmpg-out]') : null;
+    if (a) trackCompare('out', [a.getAttribute('data-cmpg-out')]);
+  });
   paintCompareCount();
   // 带 ?compare= 进来的（收藏的对比链接）直接落到对比模式，勾选框才看得见
   if (compareIds.size) setCompareMode(true);
