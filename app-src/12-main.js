@@ -255,25 +255,22 @@ async function loadFooterFriends() {
       '</a>';
   };
   try {
-    const list = await (await fetch('/api/friends')).json();
-    if (!Array.isArray(list) || !list.length) {
-      box.innerHTML = '<span class="ff-label">友情链接</span><div class="ff-body"><div class="ff-list"><span class="ff-empty">虚位以待</span>' + applyBtn + '</div></div>';
+    // 2026-12-18 站长：首页底部只展示「热门友链」，其余收进 /friends 独立页，
+    // 别把 20 多条全铺在页脚。热门口径与 /friends 页一致，直接吃 board 接口的 group=hot
+    // （近 30 天来访 >5 或后台置顶），人数口径只在服务端算、不外露。
+    const list = await (await fetch('/api/friends/board')).json();
+    const hot = Array.isArray(list) ? list.filter(f => f.group === 'hot') : [];
+    if (!hot.length) {
+      box.innerHTML = '<span class="ff-label">热门友链</span><div class="ff-body"><div class="ff-list">' + applyBtn + '</div></div>';
       return;
     }
-    const main = list.filter(f => !f.more);
-    const extra = list.filter(f => f.more);
-    // more 按钮放在主区网格最后格，视觉上还是同一批友链的尾部，不另起一整行标签。
-    const moreBtn = extra.length
-      ? '<button type="button" class="ff-more" data-friend-more="1" aria-expanded="false" title="收录满 10 天且近 30 天没有来量的友链">更多 ' + extra.length + '</button>'
-      : '';
-    const extraBox = extra.length
-      ? '<div class="ff-extra" hidden><div class="ff-list">' + extra.map(itemHtml).join('') + '</div></div>'
-      : '';
-    box.innerHTML = '<span class="ff-label">友情链接</span>' +
-      '<div class="ff-body"><div class="ff-list">' + main.map(itemHtml).join('') + moreBtn + applyBtn + '</div>' + extraBox + '</div>';
+    // 「更多」改为跳 /friends 的站内链接，不再原地展开一大盒（页脚要的是清爽）。
+    const moreLink = '<a class="ff-more" href="/friends" title="查看全部友链，按来访人数分热门 / 最新 / 更多">更多友链</a>';
+    box.innerHTML = '<span class="ff-label">热门友链</span>' +
+      '<div class="ff-body"><div class="ff-list">' + hot.map(itemHtml).join('') + moreLink + applyBtn + '</div></div>';
   } catch {
     // 列表拉不到就只展示申请入口，无害
-    box.innerHTML = '<span class="ff-label">友情链接</span><div class="ff-body"><div class="ff-list">' + applyBtn + '</div></div>';
+    box.innerHTML = '<span class="ff-label">热门友链</span><div class="ff-body"><div class="ff-list">' + applyBtn + '</div></div>';
   }
 }
 // 「更多」开合走 document 委托：「关于本站」弹窗克隆的整块页脚里那份同样能点。

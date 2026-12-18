@@ -18139,7 +18139,8 @@ const ADSENSE_UNITS = {
   adsWorksDataBar: { label: '作品数据 · 底部通栏', size: '728×90', page: '/works-data' },
   adsListBar: { label: '列表/分类页 · 底部通栏', size: '自适应', page: '/list' },
   adsFooterBar: { label: '全站页脚通栏', size: '自适应', page: '*' },
-  adsStandalone: { label: '独立内容页 · 底部通栏', size: '728×90', page: 'standalone' }
+  adsStandalone: { label: '独立内容页 · 底部通栏', size: '728×90', page: 'standalone' },
+  adsLiteDetail: { label: '极简版 · 详情底部横幅', size: '320×100', page: '/lite' }
 };
 const ADSENSE_PAGE_LABEL = {
   '/': '首页', '/rank': '榜单', '/discover': '发现页', '/creators': '创作者',
@@ -18149,7 +18150,8 @@ const ADSENSE_PAGE_LABEL = {
   '/tag': '标签页', '/affiliate': '推广联盟', '/me': '我的', '/favs': '我的收藏',
   '/likes': '我的点赞', '/following': '我关注的创作者', '/settings': '设置',
   '/tasks': '任务中心', '/medals': '造梦勋章', '/journals': '星梦期刊',
-  '/advertisers': '广告主', '/privacy': '隐私政策', '/mascots': '小住客', '/musicbox': '八音盒'
+  '/advertisers': '广告主', '/privacy': '隐私政策', '/mascots': '小住客', '/musicbox': '八音盒',
+  '/lite': '极简版'
 };
 const STANDALONE_PAGES = new Set(['/medals', '/journals', '/advertisers', '/privacy', '/mascots', '/musicbox']);
 const ADSENSE_MAX_UV_PER_DAY = 20000;   // 单格单日 UV 上限，防止被刷爆文件
@@ -36137,12 +36139,17 @@ app.get('/api/friends', (req, res) => {
   })));
 });
 
-// 友链榜单（公开，2026-12-17）：/friends 独立页用，按「来访人数」排名但绝不吐人数。
+// 友链榜单（公开，2026-12-17 建，2026-12-18 站长改分组）：/friends 独立页用，按「来访人数」排名但绝不吐人数。
 // 人数口径复用 friendRefStats 的 uv30（来源域名跨天去重访客）——这是友链真把人带进站的下限：
 // 微信/App 内打开、复制粘贴、对方加 noreferrer 都统计不到，摆出来既偏低又不公平，还会诱导友链刷量。
-// 排序档位：置顶 3 > 有真实来量 2（按人数降序）> 新链保护期 1（收录 14 天内）> 其余 0（按收录时间）。
-// 只吐 hot 布尔给前端挂「热门」徽章；uv / by 次数一律不外露。数组顺序即排名，前端照序渲染。
-const FRIEND_BOARD_FRESH_MS = 14 * 24 * 60 * 60 * 1000;
+// 2026-12-18 三组口径（站长定；14:40 门槛 10→5）：
+//   热门 = 近 30 天来访人数 > 5「或」后台置顶（常住）；
+//   最新 = 收录 30 天内（addedAt / appliedAt），只收最近 30 天的；
+//   更多 = 其余链接，按来访人数降序。
+// 顺序与互斥优先级：热门 > 最新 > 更多（刚上的若来访已 >5 也算热门，符合「热门优先」；置顶老链不会是最新）。
+// 只吐 group + hot/pinned/fresh 布尔给前端分组挂徽章；uv / by 次数一律不外露。数组顺序即排名。
+const FRIEND_BOARD_NEW_MS = 30 * 24 * 60 * 60 * 1000;
+const FRIEND_HOT_UV = 5;
 app.get('/api/friends/board', (req, res) => {
   const { uv30 } = friendRefStats();
   const now = Date.now();
@@ -36150,14 +36157,21 @@ app.get('/api/friends/board', (req, res) => {
     const k = friendRefKey(f.url);
     const uv = k ? (uv30[k] || 0) : 0;
     const t = Date.parse((f && (f.addedAt || f.appliedAt)) || '') || 0;
-    const fresh = !!t && (now - t < FRIEND_BOARD_FRESH_MS);
-    const tier = f.pinned ? 3 : (uv > 0 ? 2 : (fresh ? 1 : 0));
-    return { f, uv, t, fresh, tier };
+    const fresh = !!t && (now - t < FRIEND_BOARD_NEW_MS);
+    const hot = (uv > FRIEND_HOT_UV) || !!f.pinned;
+    return { f, uv, t, fresh, hot };
   });
-  rows.sort((a, b) => b.tier - a.tier || b.uv - a.uv || b.t - a.t || String(a.f.name).localeCompare(String(b.f.name)));
-  res.json(rows.map(({ f, uv, fresh }) => ({
-    name: f.name, desc: f.desc, url: f.url,
-    hot: uv > 0, pinned: !!f.pinned, fresh: !!fresh
+  // 组内排序：热门按人数降序(置顶先)、新上按时间降序(越新越前)、更多按人数降序。
+  const rank = (a, b) => a.groupRank - b.groupRank
+    || (a.group === 'hot' ? (Number(!!b.f.pinned) - Number(!!a.f.pinned)) : 0)
+    || (a.group === 'new' ? (b.t - a.t) : (b.uv - a.uv))
+    || b.t - a.t || String(a.f.name).localeCompare(String(b.f.name));
+  rows.forEach(r => { r.groupRank = r.hot ? 0 : (r.fresh ? 1 : 2); });
+  rows.sort(rank);
+  res.json(rows.map(r => ({
+    name: r.f.name, desc: r.f.desc, url: r.f.url, icon: r.f.icon || '',
+    group: r.hot ? 'hot' : (r.fresh ? 'new' : 'more'),
+    hot: r.hot, pinned: !!r.f.pinned, fresh: r.fresh && !r.hot
   })));
 });
 
@@ -36496,9 +36510,11 @@ app.post('/api/admin/friends', requireAdmin, (req, res) => {
   // addedAt：页脚隐藏闸按收录时间算。老友链没这个字段，按已满 10 天处理。
   // pinned：新增时就能勾「始终展示」，日后即使没来量也不隐藏
   const pinned = !!(req.body || {}).pinned;
-  friends.push({ name, desc, url, addedAt: new Date().toISOString(), pinned });
+  const fresh = { name, desc, url, addedAt: new Date().toISOString(), pinned };
+  friends.push(fresh);
   saveFriends();
   res.status(201).json({ ok: true });
+  ensureFriendIcon(fresh).catch(() => {});   // 异步抓图标，抓到自己写回，不阻塞后台保存
 });
 app.post('/api/admin/friends/reorder', requireAdmin, (req, res) => {
   const urls = Array.isArray(req.body && req.body.urls) ? req.body.urls.map(String) : null;
@@ -36541,11 +36557,14 @@ app.post('/api/admin/friends/update', requireAdmin, (req, res) => {
   const hasPinned = Object.prototype.hasOwnProperty.call(body, 'pinned');
   const pinned = hasPinned ? !!body.pinned : !!cur.pinned;
   if (cur.name === name && cur.url === url && String(cur.desc || '') === desc && pinned === !!cur.pinned && (!hasContact || String(cur.contact || '') === contact)) return res.json({ ok: true });   // 没改动，直接放过
+  const urlChanged = url !== cur.url;
   const next = Object.assign({}, cur, { name, desc, url, pinned });
+  if (urlChanged) delete next.icon;   // 网址换了旧图标就对不上了，先清掉再重抓
   if (hasContact) { if (contact) next.contact = contact; else delete next.contact; }
   friends[i] = next;   // 保留未来可能加的额外字段
   saveFriends();
   res.json({ ok: true });
+  if (urlChanged) ensureFriendIcon(next).catch(() => {});   // 异步重抓新网址的图标
 });
 
 // ---------- 推广清单（2026-11-17，整栏站长专属）----------
@@ -36696,6 +36715,86 @@ async function resolveSiteName(url) {
   const m = html.match(/<title[^>]*>([\s\S]{0,300}?)<\/title>/i);
   return m ? titleToName(m[1]) : '';
 }
+
+// ---------- 友链 icon（2026-12-18 站长要求「抓一下友链的icon」）----------
+// 为什么抓下来存本地：友链卡片过去用首字母色块，分不清谁是谁；用第三方 favicon 服务
+// 既泄露访客来源又受对方可用性影响，这里服务端抓对方站点图标、压成站内 webp，稳定可控。
+// 抓取复用 fetchHomeHtml 的公网/内网闸（isPrivateHost），图标地址再单独过一遍防 SSRF。
+const FRIEND_ICON_MAX = 2 * 1024 * 1024;
+function parseFriendIconUrl(html, homeUrl) {
+  let best = '';
+  const re = /<link\b[^>]*>/gi;
+  let m;
+  while ((m = re.exec(html))) {
+    const tag = m[0];
+    const relM = tag.match(/\brel\s*=\s*["']?([^"'\s>]+)/i);
+    const hrefM = tag.match(/\bhref\s*=\s*["']([^"']+)["']/i) || tag.match(/\bhref\s*=\s*([^\s>]+)/i);
+    if (!relM || !/\bicon\b/i.test(relM[1]) || !hrefM) continue;   // 只认 rel 含 icon 的（含 shortcut/apple-touch）
+    try {
+      const abs = new URL(hrefM[1].trim(), homeUrl).toString();
+      if (!/^https?:$/.test(new URL(abs).protocol)) continue;
+      // apple-touch-icon 通常更清晰，p 优先；png/webp/svg 次之；ico 兜底记下第一个
+      if (/apple-touch/i.test(relM[1]) || /\.(png|webp|svg)(\?|$)/i.test(abs)) return abs;
+      if (!best) best = abs;
+    } catch {}
+  }
+  if (best) return best;
+  try { return new URL('/favicon.ico', homeUrl).toString(); } catch { return ''; }
+}
+async function fetchFriendIcon(homeUrl) {
+  if (!sharpLib) return '';
+  const html = await fetchHomeHtml(homeUrl);
+  if (!html) return '';
+  const iconUrl = parseFriendIconUrl(html, homeUrl);
+  if (!iconUrl) return '';
+  let host = '';
+  try { host = new URL(iconUrl).hostname; } catch { return ''; }
+  if (isPrivateHost(host)) return '';
+  try {
+    const r = await fetch(iconUrl, {
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; DreamCaseFriendBot/1.0; +' + SITE_ORIGIN_DEFAULT + ')', 'Accept': 'image/*' },
+      signal: AbortSignal.timeout(6000), redirect: 'follow'
+    });
+    if (!r.ok) return '';
+    if (!/^image\//i.test(String(r.headers.get('content-type') || ''))) return '';
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (!buf.length || buf.length > FRIEND_ICON_MAX) return '';
+    // 文件名按归一 url 取哈希：同一站点每次抓取覆盖同一张，不堆积旧图
+    const name = 'ff-' + crypto.createHash('sha1').update(normFriendUrl(homeUrl)).digest('hex').slice(0, 16) + '.webp';
+    await sharpLib(buf, { failOn: 'none' }).rotate()
+      .resize(64, 64, { fit: 'contain', background: { r: 255, g: 255, b: 255, alpha: 0 } })
+      .webp({ quality: 82, effort: 4 }).toFile(path.join(UPLOAD_DIR, name));
+    return '/uploads/' + name;
+  } catch { return ''; }
+}
+// 给单条友链抓图标并落库（带并发去重：同一 url 同时只抓一次，失败不写字段下次可重试）
+const friendIconPending = new Map();
+async function ensureFriendIcon(f) {
+  if (!f || !f.url || f.icon) return (f && f.icon) || '';
+  const key = normFriendUrl(f.url);
+  if (friendIconPending.has(key)) return friendIconPending.get(key);
+  const job = (async () => {
+    const icon = await fetchFriendIcon(f.url);
+    if (icon) { f.icon = icon; saveFriends(); }
+    return icon || '';
+  })();
+  friendIconPending.set(key, job);
+  try { return await job; } finally { friendIconPending.delete(key); }
+}
+// 存量友链补抓（2026-12-18）：启动 15 秒后串行补抓，限速别一开机就打爆对方站。
+// 上限 FRIEND_MAX（50）覆盖全部友链，一次重启补齐，不留「下次重启才轮到」的尾巴；
+// 后台跑、unref 不阻塞启动。抓不到就留空，前端回退首字母头像。
+setTimeout(() => {
+  (async () => {
+    let done = 0;
+    for (const f of friends) {
+      if (f.icon) continue;
+      await ensureFriendIcon(f);
+      if (++done >= FRIEND_MAX) break;   // 防御性上界：正常不会有这么多缺图标的
+      await new Promise(r => setTimeout(r, 300));
+    }
+  })().catch(() => {});
+}, 15e3).unref();
 // 互链检测用的本站域名：正式域名 + 环境里配的（自定义域名 / 测试）。
 // 只认指向本站的 <a href>，不看文字 —— 「造梦橱窗」四个字写一堆但没链接是不算的。
 const BACKLINK_HOSTS = (() => {
@@ -36718,6 +36817,24 @@ function checkBacklink(html) {
     if (href && BACKLINK_RE.test(href)) return true;
   }
   return false;
+}
+// 自助上友链（2026-12-18 站长定）：检测到对方已挂本站链接就即时上架，跳过人工审核。
+// 为什么仍留容量闸：FRIEND_MAX 是页脚展示上限，满了就退回审核队列，不让申请凭空消失。
+// 返回 { ok } / { listed } / { full }，调用方按结果决定回什么话。
+function autoPublishFriend(name, url, intro, contact, me) {
+  if (friends.some(f => normFriendUrl(f.url) === normFriendUrl(url))) return { listed: true };
+  if (friends.length >= FRIEND_MAX) return { full: true };
+  const now = new Date().toISOString();
+  const f = {
+    name, desc: String(intro || '').trim().slice(0, FRIEND_DESC_MAX), url,
+    addedAt: now, appliedAt: now, linkBack: true
+  };
+  if (contact) f.contact = String(contact).slice(0, 100);
+  if (me) { f.username = me.username; f.userId = me.id; }
+  friends.push(f);
+  saveFriends();
+  ensureFriendIcon(f).catch(() => {});   // 异步抓图标，抓到自己写回
+  return { ok: true };
 }
 app.post('/api/friends/apply', async (req, res) => {
   const body = req.body || {};
@@ -36755,11 +36872,28 @@ app.post('/api/friends/apply', async (req, res) => {
       pend.linkBack = checkBacklink(ehtml);
       pend.checkedAt = new Date().toISOString();
     }
+    // 2026-12-18 自助上架：重复提交时若已检测到互链，直接上架，清掉队列里的那条
+    if (pend.linkBack) {
+      const auto = autoPublishFriend(pend.name, pend.url, pend.intro, pend.contact,
+        (me && pend.userId && pend.userId === me.id) ? me : null);
+      if (auto.ok) {
+        const i = friendReqs.indexOf(pend);
+        if (i !== -1) friendReqs.splice(i, 1);
+        saveFriendReqs();
+        return res.json({ ok: true, edited: true, autoApproved: true, name: pend.name,
+          message: '检测到你站上已挂造梦橱窗，友链已直接上架，刷新页面就能看到。' });
+      }
+      if (auto.full) {
+        saveFriendReqs();
+        return res.json({ ok: true, edited: true, autoApproved: false, name: pend.name,
+          message: '检测到互链了，但友链位已满，已保留在队列里，请稍后再试或联系站长。' });
+      }
+    }
     saveFriendReqs();
     return res.json({
       ok: true, edited: true, name: pend.name, linkBack: pend.linkBack,
       message: pend.linkBack
-        ? '申请已更新，还是原来那条在排队；这次检测到你站上挂了造梦橱窗'
+        ? '申请已更新，检测到你站上挂了造梦橱窗，会尽快上架'
         : '申请已更新，还是原来那条在排队，站长看到的就是你最新填的内容'
     });
   }
@@ -36770,10 +36904,6 @@ app.post('/api/friends/apply', async (req, res) => {
     return res.status(400).json({ error: '申请队列已满，请过段时间再来' });
   }
   // 名称不问申请者：抓对方 <title> 自己解析；抓不到（站点挂了 / 非 HTML / 内网）退回域名兜底
-  // 未登录提交必须留联系方式：审批结果发不了站内私信，否则这个申请永远没人回
-  if (!me && !contact) {
-    return res.status(400).json({ error: '未登录提交请留一个联系方式（邮箱 / 微信），审批结果发你那里' });
-  }
   let name = String(body.name || '').trim();
   // 一次抓取同时拿站名和互链结果，别抓两遍
   const html = await fetchHomeHtml(url);
@@ -36783,8 +36913,24 @@ app.post('/api/friends/apply', async (req, res) => {
   }
   if (!name) { try { name = new URL(url).hostname.replace(/^www\./, ''); } catch {} }
   name = name.slice(0, 20);
-  // 互链检测：把「对方有没有挂我们链接」这件费事的核查交给机器，收录决定仍归站长
+  // 互链检测：把「对方有没有挂我们链接」这件费事的核查交给机器
   const linkBack = checkBacklink(html);
+  // 2026-12-18 自助上架：检测到互链就直接进 friends，不用等审核、也不用留联系方式
+  if (linkBack) {
+    const auto = autoPublishFriend(name, url, intro, contact, me);
+    if (auto.ok) {
+      return res.status(201).json({ ok: true, autoApproved: true, name, linkBack: true,
+        message: '检测到你站上已挂造梦橱窗，友链已直接上架，刷新页面就能看到。' });
+    }
+    if (auto.listed) {
+      return res.status(400).json({ error: '这个网站已经在友链里了', code: 'listed' });
+    }
+    // auto.full：友链位满了，落到下面走审核队列（站长清理后处理）
+  }
+  // 没检测到互链 / 友链位已满 → 走人工审核。未登录必须留联系方式，否则审批结果没人通知。
+  if (!me && !contact) {
+    return res.status(400).json({ error: '未登录提交请留一个联系方式（邮箱 / 微信），审批结果发你那里' });
+  }
   friendReqs.push({
     id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
     name, url, intro, contact,
@@ -36797,10 +36943,10 @@ app.post('/api/friends/apply', async (req, res) => {
   });
   saveFriendReqs();
   res.status(201).json({
-    ok: true, name, linkBack,
+    ok: true, autoApproved: false, name, linkBack,
     message: linkBack
-      ? '已提交，检测到你站上挂了造梦橱窗，等站长点一下确认'
-      : '已提交。没检测到你站上的造梦橱窗链接（页脚加一个，站长会优先通过）'
+      ? '检测到互链，但友链位暂时满了，已进队列，站长清理后会优先通过'
+      : '已提交。没检测到你站上的造梦橱窗链接（页脚加一个，下次提交可直接上架）'
   });
 });
 // 我的友链申请记录：给弹窗「查看提交记录」用。认人口径与改申请一致（登录账号 / 同 IP），
@@ -39417,10 +39563,23 @@ function siteHeaderHtml(kind) {
   const begin = '<!--NAV_START-->', end = '<!--NAV_END-->';
   const a = tpl.indexOf(begin), b = tpl.indexOf(end);
   if (a < 0 || b < 0 || b < a) return '';
-  // 从真正的 <header> 标签开始取（模板顶部注释里不再出现这个字样，免得切错位置）
-  let out = tpl.slice(tpl.indexOf('<header class="site-header">'))
+  // 从真正的 <header> 标签开始、到 </header> 结束（2026-12-18）：模板在站头之后又加了页脚唯一源，
+  // 若 slice 到末尾会把页脚一起带进来，独立页就会出现两个 footer。这里必须切在 </header>。
+  const hStart = tpl.indexOf('<header class="site-header">'), hEnd = tpl.indexOf('</header>', hStart);
+  if (hStart < 0 || hEnd < 0) return '';
+  let out = tpl.slice(hStart, hEnd + '</header>'.length)
     .replace(tpl.slice(a, b + end.length), siteNavHtml(kind));
   return out.trim();
+}
+// 整段页脚（2026-12-18）：独立页用；唯一源是 site-shell.html 的 FOOTER_START/END。
+// 只服务独立页——首页 index.html 不调 injectSiteShell，保持它那份带友链墙/徽章/主题按钮的完整页脚。
+// 模板里 6 组文案已按首页对齐、交互按钮已降级成整页链接，这里原样取出即可，无 spa/plain 形态差异。
+function siteFooterHtml() {
+  const tpl = readSiteShell();
+  const begin = '<!--FOOTER_START-->', end = '<!--FOOTER_END-->';
+  const a = tpl.indexOf(begin), b = tpl.indexOf(end);
+  if (a < 0 || b < 0 || b < a) return '';
+  return tpl.slice(a + begin.length, b).trim();
 }
 // ---------- 百度统计（2026-11-28 站长接百度站长平台）----------
 // 性能口径：head 里只放这段 ~300B 的内联 loader，真正的 hm.js 等页面 load 完 + 浏览器空闲
@@ -39480,6 +39639,13 @@ function injectSiteShell(html, kind) {
     // 新页面留 <!--SITE_HEADER--> 占位；老页面还没改的，直接把手写 <header> 整段换掉
     if (html.indexOf('<!--SITE_HEADER-->') >= 0) html = html.replace('<!--SITE_HEADER-->', header);
     else html = html.replace(/<header class="site-header">[\s\S]*?<\/header>/, header);
+  }
+  // 页脚（2026-12-18）：同站头口径，唯一源 site-shell.html。老页面手写的 <footer class="site-footer">
+  // 整段换掉；新页面可留 <!--SITE_FOOTER--> 占位。privacy 这类没有页脚的页面正则不匹配，原样不动。
+  const footer = siteFooterHtml();
+  if (footer) {
+    if (html.indexOf('<!--SITE_FOOTER-->') >= 0) html = html.replace('<!--SITE_FOOTER-->', footer);
+    else html = html.replace(/<footer class="site-footer">[\s\S]*?<\/footer>/, footer);
   }
   html = html.replace('</head>', '<link rel="stylesheet" href="/site-shell.css" />\n</head>');
   // 中英文切换（2026-12-03）：所有独立页共用同一套文案词典与「中 / EN」胶囊。
@@ -39748,19 +39914,28 @@ function footerFriendsHtml() {
       '</a>';
   };
   if (!friends.length) {
-    return '<span class="ff-label">友情链接</span><div class="ff-body"><div class="ff-list"><span class="ff-empty">虚位以待</span>' + applyBtn + '</div></div>';
+    return '<span class="ff-label">热门友链</span><div class="ff-body"><div class="ff-list"><span class="ff-empty">虚位以待</span>' + applyBtn + '</div></div>';
   }
-  const { by30 } = friendRefStats();
-  const main = friends.filter(f => !friendGoesToMore(f, by30));
-  const extra = friends.filter(f => friendGoesToMore(f, by30));
-  const moreBtn = extra.length
-    ? '<button type="button" class="ff-more" data-friend-more="1" aria-expanded="false" title="收录满 10 天且近 30 天没有来量的友链">更多 ' + extra.length + '</button>'
+  // 2026-12-18 站长：首页底部只展示热门友链，其余的收进 /friends 独立页。
+  // 热门口径与 /friends 榜单一致（近 30 天来访 > FRIEND_HOT_UV 或后台置顶），
+  // 但这里只做显示分组，不吐人数。非热门不能从 DOM 删掉——对方站的互检爬虫
+  // 不跑 JS，靠抓首页 HTML 里的 <a> 判断造梦橱窗有没有链回它，删了就会被判「未检测到」。
+  // 所以把它们塞进 hidden 的 ff-extra 保留链接，视觉上仍只有热门一条横排。
+  const { uv30 } = friendRefStats();
+  const hotOf = f => {
+    const k = friendRefKey(f.url);
+    return (k ? (uv30[k] || 0) : 0) > FRIEND_HOT_UV || !!f.pinned;
+  };
+  const hot = friends.filter(hotOf);
+  const rest = friends.filter(f => !hotOf(f));
+  const hotList = (hot.length ? hot : friends).map(item).join('');
+  const moreLink = '<a class="ff-more" href="/friends" title="查看全部友链，按来访人数分热门 / 最新 / 更多">更多友链</a>';
+  // 爬虫可见的兜底：热门已经在主区，这里只补非热门；即便一条热门都没有也别让互检落空。
+  const extraBox = rest.length
+    ? '<div class="ff-extra" hidden><div class="ff-list">' + rest.map(item).join('') + '</div></div>'
     : '';
-  const extraBox = extra.length
-    ? '<div class="ff-extra" hidden><div class="ff-list">' + extra.map(item).join('') + '</div></div>'
-    : '';
-  return '<span class="ff-label">友情链接</span>' +
-    '<div class="ff-body"><div class="ff-list">' + main.map(item).join('') + moreBtn + applyBtn + '</div>' + extraBox + '</div>';
+  return '<span class="ff-label">热门友链</span>' +
+    '<div class="ff-body"><div class="ff-list">' + hotList + moreLink + applyBtn + '</div>' + extraBox + '</div>';
 }
 function injectFooterFriends(html) {
   if (!html || html.indexOf('id="footerFriends"') < 0) return html;
@@ -39790,13 +39965,22 @@ function shell(seoHead, bodyBlock, homeBlock = '', boot = null) {
   // 内页视觉与改前一致（仍是一行口号）。
   // 首页的 SEO 区块没有自己的 h1，品类 H1 + 口号副标题都保留，不在此列。
   if (/<h1[\s>]/.test((bodyBlock || '') + (homeBlock || '')) || (boot && boot.discoverHtml)) {
-    out = out.replace('<h1>独立开发者作品库</h1>', '');
+    // 2026-12-18：12-16 给品类 H1 加了收起/展开按钮后，旧的精确字符串 replace 匹配不上，
+    // 内页正文本该删掉的品类 H1 一直残留（/rank 等页抓到 5 个 H1，GEO 体检报 4 个）。
+    // 改正则兼容「带按钮 / 不带按钮」两种形态，保证一页只有一个 H1。
+    out = out.replace(/<h1>独立开发者作品库(?:<button\b[^>]*>[^<]*<\/button>)*<\/h1>/, '');
   }
   if (!(boot && boot.discoverHtml)) {
     out = out.replace(
       '<h1 id="discPcTitle">全部作品</h1>',
       '<p class="disc-pc-title" id="discPcTitle">全部作品</p>');
   }
+  // 2026-12-18：对比/上新/年度盘点是同一张 SPA 壳里的隐藏 section，标题写死成 <h1>，
+  // 爬虫统计整份 HTML 时全算上（首页 4 个 H1 的来源）。它们是内页视图标题，
+  // 降级为 h2；样式全挂在 class（.cmpg-title/.newpg-title/.anpg-title）上，视觉不变。
+  out = out.replace('<h1 class="cmpg-title">作品对比</h1>', '<h2 class="cmpg-title">作品对比</h2>');
+  out = out.replace('<h1 class="newpg-title">最近上架的新作品</h1>', '<h2 class="newpg-title">最近上架的新作品</h2>');
+  out = out.replace('<h1 class="anpg-title" id="anYearTitle">年度盘点</h1>', '<h2 class="anpg-title" id="anYearTitle">年度盘点</h2>');
   // 全站置顶横幅（2026-12-07）：放在 shell 的返回处而非模板缓存里——改数据不用等缓存过期。
   // 位置在站头之上、body 最顶端，独立于导航；登录/游客都可见，关闭状态走访客本机 localStorage。
   out = injectTopBanner(out);
@@ -44833,6 +45017,17 @@ function sendStandalone(res, file, admin) {
   out = enHtmlRewrite(out, res.req);
   return res.type('html').send(stripHtmlComments(out));
 }
+
+// 极简移动版（2026-12-18）：独立自包含单文件，不引主站 site-shell / style.css / app.js，
+// 只复用现有公开接口（/api/works、/api/me/brief、/api/me/checkin、/api/login、/api/register），
+// 不改任何现有页面与路由。广告由页面自己在详情页底部按需加载（见 lite.html）。
+// 刻意不进 SPA / sitemap，页面自带 noindex；走 devEnv 注入以兼容本地代理调试。
+app.get('/lite', (req, res) => {
+  let html;
+  try { html = fs.readFileSync(path.join(__dirname, 'frontend', 'lite.html'), 'utf-8'); }
+  catch { return res.status(500).send('页面暂时打不开，回 <a href="/">首页</a> 试试'); }
+  return res.type('html').send(devEnv.injectInto(html));
+});
 
 // 勋章页：独立静态页（不参与 SPA、不做 SSR、不进 sitemap）。
 // 内容全是登录用户的私人数据，爬虫收录了也没意义，页面自己带 noindex。

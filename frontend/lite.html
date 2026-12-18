@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="theme-color" content="#5b5bd6" />
+<meta name="robots" content="noindex,nofollow" />
+<title>造梦橱窗 · 极简版</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<meta name="google-adsense-account" content="ca-pub-5526491839331555" />
+<!-- 自建 Umami：只给真人加载，口径与全站独立页一致（2026-12-18） -->
+<script>
+(function () {
+  try {
+    if (navigator.webdriver || /bot|spider|crawl|slurp|headless|preview|lighthouse|chatgpt-user|perplexity-user|oai-searchbot|externalagent|facebookexternalhit/i.test(navigator.userAgent || '')) return;
+    var s = document.createElement('script');
+    s.src = 'https://v5pc.com/tongji/script.js';
+    s.setAttribute('data-website-id', 'c6bedb7a-6b8c-4e0b-b2b2-1c68ca7b78c7');
+    document.head.appendChild(s);
+  } catch (e) {}
+})();
+</script>
+<!-- 广告埋点：与 SPA/独立页同一份，只借它的请求通道（page / req / fill / imp），页面自己控制 push 时机 -->
+<script src="/ad-stats.js"></script>
+<style>
+:root{
+  --primary:#5b5bd6; --primary-d:#4b4bc0; --bg:#f5f6fa; --card:#fff;
+  --text:#1f2330; --muted:#868ca0; --line:#eceef4; --shadow:0 6px 22px rgba(40,44,90,.06);
+  --safe-b:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html{scrollbar-gutter:stable}
+body{
+  font-family:"PingFang SC","Microsoft YaHei",-apple-system,BlinkMacSystemFont,sans-serif;
+  background:var(--bg);color:var(--text);line-height:1.6;font-size:16px;
+  -webkit-font-smoothing:antialiased;padding-bottom:calc(64px + var(--safe-b));
+}
+button,input{font-family:inherit;font-size:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+a{color:var(--primary);text-decoration:none}
+
+/* 顶栏：极简，只留品牌与登录态（2026-12-18：不引 site-shell，避免把主站重导航带进来） */
+.topbar{
+  position:sticky;top:0;z-index:30;display:flex;align-items:center;justify-content:space-between;
+  height:56px;padding:0 16px;background:rgba(255,255,255,.94);backdrop-filter:blur(10px);
+  border-bottom:1px solid var(--line);
+}
+.brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:17px;letter-spacing:.3px}
+.brand .dot{width:22px;height:22px;border-radius:7px;background:linear-gradient(135deg,#7b7bf0,#5b5bd6);display:inline-block;position:relative}
+.brand .dot:after{content:"";position:absolute;inset:6px;border-radius:3px;background:#fff;opacity:.9}
+.brand .mini{font-size:11px;font-weight:600;color:var(--primary);background:#eeeefe;padding:2px 7px;border-radius:20px;letter-spacing:0}
+.me-chip{display:flex;align-items:center;gap:7px;font-size:14px;color:var(--muted);max-width:46vw}
+.me-chip img{width:28px;height:28px;border-radius:50%;object-fit:cover;background:#eef0f6}
+.me-chip .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.link-btn{color:var(--primary);font-weight:600;font-size:14px}
+
+.wrap{max-width:520px;margin:0 auto;padding:14px 14px 30px}
+
+/* 搜索 + 排序：只保留字面搜索与最新/热门两态，砍掉主站一整套筛选（2026-12-18） */
+.searchrow{display:flex;gap:9px;margin-bottom:12px}
+.searchbox{flex:1;display:flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--line);border-radius:13px;padding:0 13px;height:44px;box-shadow:var(--shadow)}
+.searchbox input{flex:1;border:0;outline:0;background:none;min-width:0}
+.searchbox input::placeholder{color:#b3b8c8}
+.searchbox svg{width:17px;height:17px;color:#aeb3c4;flex:none}
+.sortseg{display:flex;background:#fff;border:1px solid var(--line);border-radius:13px;padding:3px;box-shadow:var(--shadow);height:44px}
+.sortseg button{padding:0 12px;border-radius:10px;font-size:13px;font-weight:600;color:var(--muted)}
+.sortseg button.on{background:var(--primary);color:#fff}
+
+/* 作品卡：图 + 标题 + 一句话 + 作者·浏览，不堆徽章/灯火/趋势（2026-12-18 极简口径） */
+.card{display:flex;gap:12px;background:var(--card);border-radius:16px;padding:11px;margin-bottom:11px;box-shadow:var(--shadow);border:1px solid var(--line);cursor:pointer;transition:transform .12s}
+.card:active{transform:scale(.995)}
+.thumb{width:92px;height:92px;border-radius:12px;object-fit:cover;background:#eef0f6;flex:none}
+.thumb.ph{display:flex;align-items:center;justify-content:center;color:#c2c7d6;font-size:30px}
+.cinfo{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center}
+.ctitle{font-size:16px;font-weight:700;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ctag{font-size:13px;color:var(--muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cmeta{font-size:12px;color:#a3a8b9;margin-top:6px;display:flex;gap:10px}
+.cmeta b{font-weight:600;color:#9298ab}
+
+.list-tip{text-align:center;color:#a3a8b9;font-size:13px;padding:16px 0 4px}
+.empty{text-align:center;color:var(--muted);padding:54px 20px}
+.empty .e-ico{font-size:44px;opacity:.5}
+.empty p{margin-top:10px;font-size:14px}
+
+/* 详情：只展示主要功能，去掉灯火/打赏/评论/榜单等重功能（2026-12-18） */
+.det-hero{width:100%;border-radius:16px;display:block;background:#eef0f6;aspect-ratio:16/9;object-fit:cover}
+.det-hero.ph{display:flex;align-items:center;justify-content:center;color:#c2c7d6;font-size:56px}
+.det-h1{font-size:23px;font-weight:800;line-height:1.3;margin:16px 2px 4px}
+.det-tag{font-size:15px;color:var(--primary);font-weight:600;margin:0 2px}
+.det-meta{font-size:13px;color:var(--muted);margin:9px 2px 0;display:flex;gap:12px;flex-wrap:wrap}
+.sec{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:14px;box-shadow:var(--shadow)}
+.sec h2{font-size:15px;font-weight:700;margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.sec h2:before{content:"";width:4px;height:15px;border-radius:3px;background:var(--primary)}
+.pos{font-size:15px;color:#454b60;line-height:1.7}
+.md{font-size:15px;color:#33394b;line-height:1.75;overflow-wrap:anywhere}
+.md ul,.md ol{padding-left:20px;margin:6px 0}
+.md li{margin:5px 0}
+.md p{margin:8px 0}
+.md strong{color:#22273a}
+.md a{color:var(--primary);text-decoration:underline}
+.steps li{background:#f7f7fc;border-radius:10px;padding:8px 11px;margin:7px 0;font-size:14px}
+.cta{display:block;width:100%;height:52px;line-height:52px;text-align:center;background:var(--primary);color:#fff;border-radius:14px;font-size:16px;font-weight:700;margin-top:16px;box-shadow:0 8px 20px rgba(91,91,214,.28)}
+.cta:active{background:var(--primary-d)}
+.cta.ghost{background:#fff;color:var(--primary);border:1px solid var(--primary);box-shadow:none;margin-top:10px}
+
+/* 广告：详情正文之后的单个横幅，静态占位、进视口才加载，不悬浮不遮挡（2026-12-18） */
+.ad-slot{margin:22px 0 8px;text-align:center;min-height:1px}
+.ad-slot .ad-hint{font-size:11px;color:#c2c7d6;margin-bottom:6px;letter-spacing:.5px}
+.ad-slot ins{display:inline-block;width:320px;height:100px}
+.ad-slot.hidden{display:none}
+
+/* 签到 */
+.sign-hero{background:linear-gradient(135deg,#6d6de2,#5b5bd6);border-radius:20px;padding:22px;color:#fff;text-align:center;box-shadow:0 10px 26px rgba(91,91,214,.24)}
+.sign-num{font-size:52px;font-weight:800;line-height:1}
+.sign-num small{font-size:16px;font-weight:500;opacity:.85;margin-left:4px}
+.sign-sub{font-size:13px;opacity:.85;margin-top:6px}
+.week{display:flex;justify-content:space-between;gap:5px;margin-top:18px}
+.week .d{flex:1;text-align:center}
+.week .d .b{height:34px;border-radius:10px;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;margin-bottom:5px}
+.week .d.done .b{background:#fff;color:var(--primary)}
+.week .d.today .b{outline:2px solid #fff;outline-offset:2px}
+.week .d .l{font-size:11px;opacity:.8}
+.sign-btn{display:block;width:100%;height:52px;line-height:52px;text-align:center;background:#fff;color:var(--primary);border-radius:14px;font-size:17px;font-weight:800;margin-top:18px}
+.sign-btn:disabled{background:rgba(255,255,255,.2);color:#fff;cursor:default}
+.sign-note{text-align:center;color:var(--muted);font-size:12px;margin-top:12px;line-height:1.7}
+
+/* 我的 / 登录注册 */
+.profile{background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:var(--shadow)}
+.pf-head{display:flex;align-items:center;gap:13px;margin-bottom:16px}
+.pf-head img{width:56px;height:56px;border-radius:50%;background:#eef0f6;object-fit:cover}
+.pf-head .nm{font-size:19px;font-weight:700}
+.pf-head .sb{font-size:13px;color:var(--muted);margin-top:2px}
+.pf-stat{display:flex;gap:10px}
+.pf-stat div{flex:1;background:#f7f7fc;border-radius:12px;padding:12px;text-align:center}
+.pf-stat b{display:block;font-size:22px;color:var(--primary)}
+.pf-stat span{font-size:12px;color:var(--muted)}
+.logout{width:100%;height:46px;line-height:46px;text-align:center;color:#e05a5a;border:1px solid #f3d6d6;border-radius:12px;margin-top:18px;font-weight:600}
+.auth-tabs{display:flex;background:#eef0f6;border-radius:12px;padding:4px;margin-bottom:18px}
+.auth-tabs button{flex:1;height:38px;border-radius:9px;font-weight:700;color:var(--muted)}
+.auth-tabs button.on{background:#fff;color:var(--primary);box-shadow:var(--shadow)}
+.field{margin-bottom:13px}
+.field label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+.field input{width:100%;height:46px;border:1px solid var(--line);border-radius:12px;padding:0 13px;outline:0;background:#fff}
+.field input:focus{border-color:var(--primary)}
+.auth-submit{width:100%;height:50px;line-height:50px;text-align:center;background:var(--primary);color:#fff;border-radius:13px;font-weight:700;font-size:16px;margin-top:6px}
+.auth-foot{text-align:center;color:var(--muted);font-size:12px;margin-top:14px;line-height:1.7}
+
+/* 底部 tabbar */
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:40;display:flex;height:calc(58px + var(--safe-b));padding-bottom:var(--safe-b);background:rgba(255,255,255,.96);backdrop-filter:blur(10px);border-top:1px solid var(--line)}
+.tabbar button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:#9aa0b3;font-size:11px}
+.tabbar button.on{color:var(--primary);font-weight:700}
+.tabbar svg{width:22px;height:22px}
+
+/* 返回条（详情） */
+.backbar{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:14px;padding:2px 2px 12px;cursor:pointer}
+.backbar svg{width:18px;height:18px}
+
+/* 登录弹层 */
+.mask{position:fixed;inset:0;z-index:60;background:rgba(20,22,40,.45);display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:#fff;width:100%;max-width:520px;border-radius:20px 20px 0 0;padding:20px 20px calc(24px + var(--safe-b));animation:up .22s ease}
+@keyframes up{from{transform:translateY(30px);opacity:.6}to{transform:none;opacity:1}}
+.sheet .sh{font-size:18px;font-weight:800;text-align:center;margin-bottom:4px}
+.sheet .ss{font-size:13px;color:var(--muted);text-align:center;margin-bottom:18px}
+.sheet .x{position:absolute;top:12px;right:14px;font-size:24px;color:#b3b8c8;line-height:1}
+
+/* toast */
+#toast{position:fixed;left:50%;bottom:calc(84px + var(--safe-b));transform:translateX(-50%);z-index:80;background:rgba(31,35,48,.92);color:#fff;padding:10px 18px;border-radius:22px;font-size:14px;max-width:86vw;text-align:center;opacity:0;pointer-events:none;transition:opacity .2s,bottom .2s}
+#toast.on{opacity:1;bottom:calc(94px + var(--safe-b))}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="dot"></span><span>造梦橱窗</span><span class="mini">极简版</span></div>
+  <div id="meSlot"></div>
+</header>
+<main class="wrap" id="app"></main>
+<nav class="tabbar" id="tabbar">
+  <button data-go="#/home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>作品</span></button>
+  <button data-go="#/checkin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18M8 15l2 2 4-4"/></svg><span>签到</span></button>
+  <button data-go="#/me"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg><span>我的</span></button>
+</nav>
+<div id="modalRoot"></div>
+<div id="toast"></div>
+
+<script>
+/* 造梦橱窗 · 极简版前端（2026-12-18）
+   为什么自包含、不引 app.js/style.css：目标用户是被主站重功能与密集广告劝退的人，
+   这里只保留「看作品 / 登录 / 签到」，任何主站依赖都会把体量与干扰重新带回来。
+   所有数据走现有公开接口，不新增后端业务；唯一新增的是 /lite 出页路由与广告位埋点名。 */
+(function () {
+  var ADS_CLIENT = 'ca-pub-5526491839331555';
+  var ADS_SLOT_MOBILE = '9301249177';   // 320×100，与主站窄屏同一位
+  var ADS_UNIT = 'adsLiteDetail';       // 埋点位名（服务端 ADSENSE_UNITS 白名单里新增）
+  var app = document.getElementById('app');
+  var meSlot = document.getElementById('meSlot');
+  var tabbar = document.getElementById('tabbar');
+  var modalRoot = document.getElementById('modalRoot');
+  var toastEl = document.getElementById('toast');
+  var state = { me: { loggedIn: false }, checkin: null, list: [], page: 1, sort: 'hot', q: '', hasMore: true, loading: false, detail: null };
+  var adsState = { scriptLoaded: false, pushed: false, io: null, ins: null };
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
+  function imgUrl(u, w) { u = String(u || ''); return u.indexOf('/uploads/') === 0 ? '/t/' + w + '/' + u.slice('/uploads/'.length) : u; }
+  function toast(msg) { toastEl.textContent = msg; toastEl.classList.add('on'); clearTimeout(toast._t); toast._t = setTimeout(function () { toastEl.classList.remove('on'); }, 2200); }
+  function api(path, opts) {
+    opts = opts || {};
+    opts.headers = Object.assign({ 'accept': 'application/json' }, opts.headers || {});
+    if (opts.body && typeof opts.body !== 'string') { opts.headers['content-type'] = 'application/json'; opts.body = JSON.stringify(opts.body); }
+    opts.credentials = 'same-origin';
+    return fetch(path, opts).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, status: r.status, data: j }; }); })
+      .catch(function () { return { ok: false, status: 0, data: { error: '网络开小差了，稍后再试' } }; });
+  }
+
+  // ---------- 路由 ----------
+  function parseHash() {
+    var h = (location.hash || '#/home').slice(1);
+    var parts = h.split('/').filter(Boolean);
+    if (parts[0] === 'w' && parts[1]) return { view: 'detail', id: decodeURIComponent(parts[1]) };
+    if (parts[0] === 'checkin') return { view: 'checkin' };
+    if (parts[0] === 'me') return { view: 'me' };
+    return { view: 'home' };
+  }
+  function go(hash) { if (location.hash === hash) route(); else location.hash = hash; }
+  window.addEventListener('hashchange', route);
+
+  function syncNav(view) {
+    var map = { home: '#/home', detail: '#/home', checkin: '#/checkin', me: '#/me' };
+    Array.prototype.forEach.call(tabbar.querySelectorAll('button'), function (b) { b.classList.toggle('on', b.getAttribute('data-go') === map[view]); });
+  }
+
+  function route() {
+    cleanupAds();
+    var r = parseHash();
+    syncNav(r.view);
+    if (r.view === 'detail') renderDetail(r.id);
+    else if (r.view === 'checkin') renderCheckin();
+    else if (r.view === 'me') renderMe();
+    else renderHome();
+    window.scrollTo(0, 0);
+  }
+
+  // ---------- 登录态 / 签到态 ----------
+  function loadMe() {
+    return api('/api/me/brief').then(function (res) {
+      state.me = res.ok && res.data.loggedIn ? res.data : { loggedIn: false };
+      renderMeSlot();
+      return state.me;
+    });
+  }
+  function renderMeSlot() {
+    if (state.me.loggedIn) {
+      var av = state.me.avatar ? '<img src="' + esc(state.me.avatar) + '" alt="" onerror="this.style.display=\'none\'" />' : '';
+      meSlot.innerHTML = '<div class="me-chip" data-go="#/me">' + av + '<span class="nm">' + esc(state.me.name || '我') + '</span></div>';
+    } else {
+      meSlot.innerHTML = '<button class="link-btn" id="topLogin">登录 / 注册</button>';
+    }
+  }
+
+  // ---------- 首页：作品列表 ----------
+  function renderHome() {
+    state.list = []; state.page = 1; state.hasMore = true; state.q = '';
+    app.innerHTML =
+      '<div class="searchrow">' +
+        '<div class="searchbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="q" type="search" placeholder="搜作品名 / 关键词" autocomplete="off" /></div>' +
+        '<div class="sortseg"><button data-sort="hot" class="' + (state.sort === 'hot' ? 'on' : '') + '">热门</button><button data-sort="new" class="' + (state.sort === 'new' ? 'on' : '') + '">最新</button></div>' +
+      '</div><div id="listBox"><div class="list-tip">正在加载作品…</div></div>';
+    var qi = document.getElementById('q');
+    var t;
+    qi.addEventListener('input', function () { clearTimeout(t); t = setTimeout(function () { state.q = qi.value.trim(); state.page = 1; state.hasMore = true; state.list = []; fetchList(true); }, 320); });
+    Array.prototype.forEach.call(document.querySelectorAll('.sortseg button'), function (b) {
+      b.addEventListener('click', function () {
+        state.sort = b.getAttribute('data-sort');
+        Array.prototype.forEach.call(document.querySelectorAll('.sortseg button'), function (x) { x.classList.toggle('on', x === b); });
+        state.page = 1; state.hasMore = true; state.list = []; fetchList(true);
+      });
+    });
+    fetchList(false);
+  }
+  function fetchList(reset) {
+    if (state.loading) return;
+    state.loading = true;
+    var q = state.q ? '&q=' + encodeURIComponent(state.q) : '';
+    var sort = state.sort === 'hot' ? '&sort=hot' : '';
+    api('/api/works?page=' + state.page + '&pageSize=15' + q + sort).then(function (res) {
+      state.loading = false;
+      var items = res.ok && Array.isArray(res.data.items) ? res.data.items : [];
+      state.list = reset ? items : state.list.concat(items);
+      state.hasMore = items.length >= 15;
+      drawList();
+    });
+  }
+  function drawList() {
+    var box = document.getElementById('listBox');
+    if (!box) return;
+    if (!state.list.length) { box.innerHTML = '<div class="empty"><div class="e-ico">🔎</div><p>' + (state.q ? '没找到相关作品，换个词试试' : '还没有作品，稍后再来') + '</p></div>'; return; }
+    var html = state.list.map(function (w) {
+      var im = w.thumb || w.image;
+      var pic = im ? '<img class="thumb" src="' + esc(imgUrl(im, 400)) + '" alt="" loading="lazy" onerror="this.className=\'thumb ph\';this.textContent=\'✦\'" />' : '<div class="thumb ph">✦</div>';
+      var tag = w.titleTag || w.cardDesc || w.introText || '';
+      return '<div class="card" data-id="' + esc(w.id) + '">' + pic +
+        '<div class="cinfo"><div class="ctitle">' + esc(w.title) + '</div>' +
+        '<div class="ctag">' + esc(tag) + '</div>' +
+        '<div class="cmeta"><span>' + esc(w.authorName || w.author || '创作者') + '</span><span><b>' + (w.views || 0) + '</b> 次浏览</span></div></div></div>';
+    }).join('');
+    html += state.hasMore ? '<div class="list-tip" id="more">上拉加载更多</div>' : '<div class="list-tip">— 到底了 —</div>';
+    box.innerHTML = html;
+    Array.prototype.forEach.call(box.querySelectorAll('.card'), function (c) { c.addEventListener('click', function () { go('#/w/' + encodeURIComponent(c.getAttribute('data-id'))); }); });
+    var more = document.getElementById('more');
+    if (more) {
+      var io = new IntersectionObserver(function (es) { if (es[0].isIntersecting) { io.disconnect(); state.page++; fetchList(false); } }, { rootMargin: '200px' });
+      io.observe(more);
+    }
+  }
+
+  // ---------- 详情：只展示主要功能 ----------
+  function renderDetail(id) {
+    app.innerHTML = '<div class="backbar" id="back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>返回</div><div class="list-tip">正在加载…</div>';
+    document.getElementById('back').addEventListener('click', function () { go('#/home'); });
+    api('/api/works/' + encodeURIComponent(id)).then(function (res) {
+      if (!res.ok) { app.innerHTML = '<div class="empty"><div class="e-ico">😕</div><p>' + esc(res.data.error || '作品暂时打不开') + '</p></div>'; return; }
+      var w = res.data;
+      state.detail = w;
+      var im = (w.images && w.images[0]) || w.image || w.thumb;
+      var hero = im ? '<img class="det-hero" src="' + esc(imgUrl(im, 800)) + '" alt="" onerror="this.className=\'det-hero ph\';this.textContent=\'✦\'" />' : '<div class="det-hero ph">✦</div>';
+      var pos = w.positioning ? '<div class="sec"><h2>一句话定位</h2><div class="pos">' + esc(w.positioning) + '</div></div>' : '';
+      var main = w.introHtml ? '<div class="sec"><h2>主要功能</h2><div class="md">' + w.introHtml + '</div></div>' : (w.introText ? '<div class="sec"><h2>主要功能</h2><div class="md">' + esc(w.introText) + '</div></div>' : '');
+      var steps = (w.steps && w.steps.length) ? '<div class="sec"><h2>怎么上手</h2><ol class="md steps">' + w.steps.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol></div>' : '';
+      var url = w.site || w.link || '';
+      var cta = url ? '<a class="cta" href="' + esc(url) + '" target="_blank" rel="noopener nofollow">打开产品主页 →</a>' : '';
+      app.innerHTML =
+        '<div class="backbar" id="back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>返回</div>' +
+        hero +
+        '<h1 class="det-h1">' + esc(w.title) + '</h1>' +
+        (w.titleTag ? '<div class="det-tag">' + esc(w.titleTag) + '</div>' : '') +
+        '<div class="det-meta"><span>' + esc(w.authorName || w.author || '创作者') + '</span>' + (w.category ? '<span>' + esc(w.category) + '</span>' : '') + '<span>' + (w.views || 0) + ' 次浏览</span></div>' +
+        pos + main + steps + cta +
+        '<div class="ad-slot" id="adSlot"><div class="ad-hint">广告</div><ins class="lite-ad-ins" data-ad-client="' + ADS_CLIENT + '" data-ad-slot="' + ADS_SLOT_MOBILE + '" data-ad-format="auto"></ins></div>';
+      document.getElementById('back').addEventListener('click', function () { go('#/home'); });
+      setupAd();
+    });
+  }
+
+  // ---------- 广告：详情底部单个横幅，进视口才加载/填充，未填充即收起（2026-12-18） ----------
+  function loadAdsScript(cb) {
+    if (adsState.scriptLoaded || window.adsbygoogle) { adsState.scriptLoaded = true; cb(); return; }
+    var s = document.createElement('script');
+    s.async = true; s.crossOrigin = 'anonymous';
+    s.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=' + ADS_CLIENT;
+    s.onload = function () { adsState.scriptLoaded = true; cb(); };
+    s.onerror = function () { var slot = document.getElementById('adSlot'); if (slot) slot.classList.add('hidden'); };
+    document.head.appendChild(s);
+  }
+  function setupAd() {
+    var slot = document.getElementById('adSlot');
+    var ins = slot && slot.querySelector('ins');
+    if (!slot || !ins) return;
+    adsState.ins = ins;
+    // ins 初始不带 adsbygoogle 类，避免隐藏时把 push 队列吃掉（与全站口径一致）
+    adsState.io = new IntersectionObserver(function (es) {
+      if (!es[0].isIntersecting || adsState.pushed) return;
+      adsState.io.disconnect();
+      loadAdsScript(function () {
+        if (adsState.pushed || !document.body.contains(ins)) return;
+        adsState.pushed = true;
+        ins.classList.add('adsbygoogle');
+        try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch (e) {}
+        if (window.ZMAdStats) window.ZMAdStats.req(ADS_UNIT);
+        watchFill(ins, slot);
+      });
+    }, { rootMargin: '180px' });
+    adsState.io.observe(slot);
+  }
+  function watchFill(ins, slot) {
+    var done = false;
+    var t = setInterval(function () {
+      if (!document.body.contains(ins)) { clearInterval(t); return; }
+      var status = ins.getAttribute('data-ad-status');
+      var filled = ins.querySelector('iframe') || status === 'filled';
+      if (filled && !done) { done = true; clearInterval(t); if (window.ZMAdStats) { window.ZMAdStats.fill(ADS_UNIT); window.ZMAdStats.imp(ADS_UNIT); } }
+      else if (status === 'unfilled') { clearInterval(t); slot.classList.add('hidden'); }
+    }, 700);
+    setTimeout(function () { if (!done) clearInterval(t); }, 6000);
+  }
+  function cleanupAds() {
+    if (adsState.io) { try { adsState.io.disconnect(); } catch (e) {} adsState.io = null; }
+    adsState.ins = null; adsState.pushed = false;
+  }
+
+  // ---------- 签到 ----------
+  function renderCheckin() {
+    app.innerHTML = '<div class="list-tip">正在加载…</div>';
+    if (!state.me.loggedIn) { app.innerHTML = guestGate('登录之后才能签到，每天点一下领灯火'); bindLoginBtns(); return; }
+    api('/api/me/checkin').then(function (res) {
+      if (!res.ok) { app.innerHTML = guestGate('登录后即可每日签到'); bindLoginBtns(); return; }
+      state.checkin = res.data;
+      drawCheckin(res.data);
+    });
+  }
+  function guestGate(tip) {
+    return '<div class="empty"><div class="e-ico">🌙</div><p>' + esc(tip) + '</p><button class="cta" id="gateLogin" style="max-width:240px;margin:18px auto 0">登录 / 注册</button></div>';
+  }
+  function drawCheckin(c) {
+    var reward = c.todayPoints || 0;
+    var days = c.schedule || [];
+    var week = c.week || [];
+    var weekHtml = week.map(function (d) {
+      var lab = d.label || (d.date ? String(d.date).slice(-2) : '');
+      var done = d.done || d.signed;
+      return '<div class="d ' + (done ? 'done' : '') + ' ' + (d.today ? 'today' : '') + '"><div class="b">' + (done ? '✓' : esc(lab)) + '</div><div class="l">' + esc(d.weekLabel || lab) + '</div></div>';
+    }).join('');
+    var btn = c.done
+      ? '<button class="sign-btn" disabled>今日已签 ✓</button>'
+      : '<button class="sign-btn" id="doSign">点亮今日 · +' + reward + ' 盏</button>';
+    app.innerHTML =
+      '<div class="sign-hero"><div class="sign-num">' + (c.streak || 0) + '<small>天连续</small></div>' +
+      '<div class="sign-sub">累计签到 ' + (c.days || 0) + ' 天 · 已领 ' + (c.total || 0) + ' 盏灯火</div>' +
+      '<div class="week">' + weekHtml + '</div></div>' + btn +
+      '<div class="sign-note">' + (days.length ? '连签奖励：' + days.map(function (n) { return n; }).join(' · ') + ' 盏，7 天一轮' : '每天来点一下，连续签到灯火越来越多') + '</div>';
+    var b = document.getElementById('doSign');
+    if (b) b.addEventListener('click', function () {
+      b.disabled = true; b.textContent = '签到中…';
+      api('/api/me/checkin', { method: 'POST', body: '{}' }).then(function (res) {
+        if (res.ok && res.data.ok) { toast('签到成功 +' + (res.data.reward || 0) + ' 盏'); drawCheckin(res.data); }
+        else { toast((res.data && res.data.error) || '签到失败，稍后再试'); b.disabled = false; b.textContent = '点亮今日'; }
+      });
+    });
+  }
+
+  // ---------- 我的 / 登录注册 ----------
+  function renderMe() {
+    if (!state.me.loggedIn) { app.innerHTML = authHtml('login'); bindAuth(); return; }
+    api('/api/me/checkin').then(function (res) {
+      var c = res.ok ? res.data : {};
+      var av = state.me.avatar ? '<img src="' + esc(state.me.avatar) + '" alt="" onerror="this.style.display=\'none\'" />' : '<div class="thumb ph" style="width:56px;height:56px;border-radius:50%">✦</div>';
+      app.innerHTML =
+        '<div class="profile"><div class="pf-head">' + av + '<div><div class="nm">' + esc(state.me.name || '我') + '</div><div class="sb">造梦橱窗 · 极简版</div></div></div>' +
+        '<div class="pf-stat"><div><b>' + (c.streak || 0) + '</b><span>连续签到</span></div><div><b>' + (c.days || 0) + '</b><span>累计天数</span></div><div><b>' + (c.total || 0) + '</b><span>灯火</span></div></div>' +
+        '<div class="logout" id="logout">退出登录</div></div>';
+      document.getElementById('logout').addEventListener('click', function () {
+        api('/api/logout', { method: 'POST', body: '{}' }).then(function () { state.me = { loggedIn: false }; renderMeSlot(); renderMe(); toast('已退出登录'); });
+      });
+    });
+  }
+  function authHtml(mode) {
+    var isReg = mode === 'register';
+    return '<div class="profile"><div class="auth-tabs"><button data-m="login" class="' + (!isReg ? 'on' : '') + '">登录</button><button data-m="register" class="' + (isReg ? 'on' : '') + '">注册</button></div>' +
+      '<div class="field"><label>账号</label><input id="acc" type="text" autocomplete="username" placeholder="用户名 / 手机号 / 邮箱" /></div>' +
+      (isReg ? '<div class="field"><label>昵称（选填）</label><input id="nick" type="text" placeholder="作品上展示的名字" /></div>' : '') +
+      '<div class="field"><label>密码</label><input id="pwd" type="password" autocomplete="' + (isReg ? 'new-password' : 'current-password') + '" placeholder="至少 6 位" /></div>' +
+      '<button class="auth-submit" id="authGo">' + (isReg ? '注册并登录' : '登录') + '</button>' +
+      '<div class="auth-foot">账号密码与造梦橱窗主站通用<br />在这里登录不影响主站任何功能</div></div>';
+  }
+  function bindAuth() {
+    Array.prototype.forEach.call(document.querySelectorAll('.auth-tabs button'), function (b) {
+      b.addEventListener('click', function () { app.innerHTML = authHtml(b.getAttribute('data-m')); bindAuth(); });
+    });
+    var go = document.getElementById('authGo');
+    if (go) go.addEventListener('click', function () {
+      var acc = document.getElementById('acc').value.trim();
+      var pwd = document.getElementById('pwd').value;
+      var isReg = !!document.getElementById('nick');
+      var nick = isReg ? document.getElementById('nick').value.trim() : '';
+      if (!acc || !pwd) { toast('请把账号和密码填完整'); return; }
+      go.disabled = true; go.textContent = '请稍候…';
+      var path = isReg ? '/api/register' : '/api/login';
+      var body = isReg ? { username: acc, password: pwd, nickname: nick } : { username: acc, password: pwd };
+      api(path, { method: 'POST', body: body }).then(function (res) {
+        go.disabled = false; go.textContent = isReg ? '注册并登录' : '登录';
+        if (res.ok) { toast(isReg ? '注册成功，欢迎加入' : '登录成功'); loadMe().then(function () { route(); }); }
+        else { var e = (res.data && res.data.error) || '操作失败'; if (res.status === 404 && !isReg) { toast('这个账号还没注册，点「注册」创建'); } else toast(e); }
+      });
+    });
+  }
+  function bindLoginBtns() {
+    var g = document.getElementById('gateLogin');
+    if (g) g.addEventListener('click', openLoginSheet);
+  }
+  function openLoginSheet() {
+    modalRoot.innerHTML = '<div class="mask" id="mask"><div class="sheet" style="position:relative"><button class="x" id="x">×</button><div class="sh">登录造梦橱窗</div><div class="ss">登录后即可签到、拿灯火</div>' + authHtml('login') + '</div></div>';
+    document.getElementById('mask').addEventListener('click', function (e) { if (e.target.id === 'mask') closeSheet(); });
+    document.getElementById('x').addEventListener('click', closeSheet);
+    var sheet = modalRoot.querySelector('.sheet');
+    // 弹层里的登录成功后关掉弹层并刷新态（2026-12-18：不在 capture 里塞 removeEventListener，避免遮蔽全局 go）
+    var goBtn = sheet.querySelector('#authGo');
+    goBtn.addEventListener('click', function () {
+      var acc = sheet.querySelector('#acc').value.trim(), pwd = sheet.querySelector('#pwd').value;
+      if (!acc || !pwd) { toast('请把账号和密码填完整'); return; }
+      goBtn.disabled = true; goBtn.textContent = '请稍候…';
+      api('/api/login', { method: 'POST', body: { username: acc, password: pwd } }).then(function (res) {
+        goBtn.disabled = false; goBtn.textContent = '登录';
+        if (res.ok) { closeSheet(); toast('登录成功'); loadMe().then(function () { route(); }); }
+        else toast((res.data && res.data.error) || '登录失败');
+      });
+    });
+    // 弹层里点「注册」：跳到「我的」页用完整注册表单
+    var regTab = sheet.querySelector('.auth-tabs button[data-m="register"]');
+    if (regTab) regTab.addEventListener('click', function () { closeSheet(); go('#/me'); });
+  }
+  function closeSheet() { modalRoot.innerHTML = ''; }
+
+  // 顶栏登录按钮（全局事件委托，避免各视图重复绑定）
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest ? e.target.closest('#topLogin, .me-chip') : null;
+    if (!t) return;
+    if (t.id === 'topLogin') openLoginSheet();
+    else go('#/me');
+  });
+
+  // 启动
+  loadMe().then(route);
+})();
+</script>
+</body>
+</html>

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <meta name="robots" content="noindex,follow" />
 <title>友情链接 · 造梦橱窗</title>
-<meta name="description" content="造梦橱窗的友情链接：这些站点和我们一起陪独立开发者造梦，按来访人数排列。" />
+<meta name="description" content="造梦橱窗常逛的独立网站，按回访和新收录排序。欢迎申请友链。" />
 <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 <!-- 自建 Umami 基础统计（2026-11-28）；独立页不加载 recorder，回放/热图只在主应用壳采集 -->
 <link rel="preconnect" href="https://v5pc.com" crossorigin />
@@ -29,143 +29,322 @@
     摆出来既偏低又诱导刷量还伤友链关系（零来量被公开处刑）。所以前端只标「热门」，不露数字。
   - 申请弹窗复用 POST /api/friends/apply；独立页没有 SPA 的 friendModal，这里自带一份轻量表单。
   - 出站链接拼 utm_source=zm94.com，规则与前端 friendUtmUrl / 服务端 footerFriendUtmUrl 一致。
-  - 2026-12-17 采纳站长的三个选择：只标热门不露数字 / 置顶+来量降序+新链保护 / 新建独立页。
+  - 2026-12-17 采纳站长的三个选择：只标热门不露数字 / 常驻+来量降序+新链保护 / 新建独立页。
+  - 2026-12-18 站长：页面不出现「置顶」字眼——常驻友链照常计入热门，但不单独挂徽章。
 -->
 <style>
 :root{
-  --bg:#f7f7fb; --card:#fff; --text:#1f2330; --muted:#7a8095;
-  --primary:#5b5bd6; --border:#e6e8f0; --soft:#f4f3ff;
-  --hot:#b45309; --hot-bg:#fef3c7; --pin:#5b5bd6; --pin-bg:#eeeefc; --new:#0f8360; --new-bg:#e6f6f0;
+  color-scheme:light;
+  --bg:#f7f7fb; --card:#fff; --text:#202333; --muted:#70768a;
+  --primary:#6250d8; --primary-deep:#4938bd; --border:#e6e5ef; --soft:#f1efff;
+  --hot:#a84b0b; --hot-bg:#fff0df; --pin:#5946c9; --pin-bg:#eeebff; --new:#08765b; --new-bg:#e4f6ef;
+  --shadow-sm:0 2px 8px rgba(40,35,80,.04);
+  --shadow-md:0 14px 36px rgba(48,39,105,.09);
+  --shadow-lg:0 24px 70px rgba(48,39,105,.14);
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html{scrollbar-gutter:stable}
 body{
-  font-family:"PingFang SC","Microsoft YaHei",-apple-system,sans-serif;
-  background:var(--bg); color:var(--text); line-height:1.6;
-  -webkit-font-smoothing:antialiased;
-  display:flex; flex-direction:column; min-height:100vh;
+  font-family:"PingFang SC","Microsoft YaHei",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  background:
+    radial-gradient(circle at 8% 0%,rgba(98,80,216,.06),transparent 28rem),
+    radial-gradient(circle at 96% 18%,rgba(20,184,166,.05),transparent 24rem),
+    var(--bg);
+  color:var(--text);line-height:1.6;-webkit-font-smoothing:antialiased;
+  display:flex;flex-direction:column;min-height:100vh;
 }
 a{color:var(--primary);text-decoration:none}
-.wrap{max-width:1160px;margin:0 auto;padding:30px 20px 64px;width:100%;flex:1 0 auto}
+button,input{font:inherit}
+button{cursor:pointer}
+::selection{background:rgba(98,80,216,.18)}
+.wrap{max-width:1180px;margin:0 auto;padding:30px 20px 68px;width:100%;flex:1 0 auto}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 
-.hd{text-align:center;padding:8px 0 24px}
-.hd .eyebrow{display:inline-block;font-size:12px;letter-spacing:2px;color:var(--primary);background:var(--soft);border-radius:20px;padding:3px 14px}
-.hd h1{font-size:29px;font-weight:700;letter-spacing:.4px;margin-top:10px}
-.hd .sub{font-size:14px;color:var(--muted);margin-top:6px}
+/* 2026-12-18 站长二次反馈：顶部要突出下方友链，hero 从大白块改成紧凑横条（约 120px），轨道插画隐藏、标题 35→24、按钮统计并一行。 */
+.hero{
+  position:relative;isolation:isolate;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr);
+  align-items:center;gap:0;min-height:0;padding:16px 24px;
+  border:1px solid rgba(98,80,216,.13);border-radius:18px;
+  background:linear-gradient(120deg,#fbfaff 0%,#f2efff 52%,#eef8f8 100%);
+  box-shadow:var(--shadow-sm);
+}
+.hero::before{
+  content:"";position:absolute;inset:0;z-index:-1;opacity:.32;
+  background-image:radial-gradient(rgba(98,80,216,.22) .7px,transparent .8px);
+  background-size:18px 18px;
+  -webkit-mask-image:linear-gradient(90deg,transparent 32%,#000 100%);mask-image:linear-gradient(90deg,transparent 32%,#000 100%);
+}
+.hero-copy{position:relative;z-index:2;min-width:0}
+.eyebrow{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:700;letter-spacing:1.1px;color:var(--primary-deep);background:rgba(255,255,255,.76);border:1px solid rgba(98,80,216,.14);border-radius:999px;padding:4px 10px;box-shadow:var(--shadow-sm)}
+.eyebrow svg{width:13px;height:13px;flex:none}
+.hero h1{margin-top:7px;font-size:24px;line-height:1.2;letter-spacing:-.6px;font-weight:800}
+.hero h1 .accent{color:var(--primary);position:relative;white-space:nowrap}
+.hero h1 .accent::after{content:"";position:absolute;left:2px;right:2px;bottom:1px;height:5px;z-index:-1;border-radius:99px;background:rgba(98,80,216,.14);transform:rotate(-1deg)}
+.hero-sub{max-width:760px;margin-top:5px;font-size:12.5px;line-height:1.6;color:#62677b}
+.hero-bottom{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 18px;margin-top:11px}
+.hero-actions{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+.btn-primary,.btn-secondary{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:37px;border-radius:11px;padding:0 15px;font-size:13px;font-weight:700;transition:transform .18s ease,box-shadow .18s ease,background .18s ease,border-color .18s ease}
+.btn-primary{color:#fff;border:1px solid var(--primary);background:linear-gradient(135deg,var(--primary),#7a65ea);box-shadow:0 8px 18px rgba(98,80,216,.22)}
+.btn-primary:hover{transform:translateY(-1px);box-shadow:0 11px 24px rgba(98,80,216,.3)}
+.btn-secondary{color:#4f5265;border:1px solid rgba(98,80,216,.14);background:rgba(255,255,255,.8)}
+.btn-secondary:hover{transform:translateY(-1px);border-color:rgba(98,80,216,.32);background:#fff}
+.btn-primary svg,.btn-secondary svg{width:15px;height:15px;flex:none}
+.hero-stats{display:flex;flex-wrap:wrap;gap:8px 18px;color:#73788b;font-size:12px}
+.hero-stat{display:inline-flex;align-items:center;gap:6px}
+.hero-stat strong{color:#34374a;font-size:14px;font-variant-numeric:tabular-nums}
+.stat-dot{width:7px;height:7px;border-radius:50%;background:var(--primary);box-shadow:0 0 0 4px rgba(98,80,216,.1)}
+.stat-dot.warm{background:#e88a37;box-shadow:0 0 0 4px rgba(232,138,55,.12)}
 
-.sec{margin-top:26px}
-.sec-hd{display:flex;align-items:center;gap:10px;margin-bottom:13px}
-.sec-hd h2{font-size:17px;font-weight:600}
+/* 纯 CSS/SVG 轨道插画：站长要突出下方友链，横条形态下隐藏，保留 DOM 供日后恢复。 */
+.hero-art{position:relative;width:100%;max-width:236px;aspect-ratio:1;justify-self:end;display:none}
+.orbit{position:absolute;inset:8%;border:1px solid rgba(98,80,216,.16);border-radius:50%;transform:rotate(-16deg)}
+.orbit.o2{inset:20%;border-style:dashed;border-color:rgba(12,148,136,.22);transform:rotate(24deg)}
+.orbit.o3{inset:32%;border-color:rgba(98,80,216,.12);transform:rotate(0)}
+.orbit-core{position:absolute;left:50%;top:50%;width:70px;height:70px;transform:translate(-50%,-50%);display:grid;place-items:center;border-radius:20px;color:#fff;background:linear-gradient(145deg,#715de3,#4e3cc4);box-shadow:0 18px 42px rgba(79,60,196,.32),inset 0 1px 0 rgba(255,255,255,.32)}
+.orbit-core svg{width:32px;height:32px}
+.node{position:absolute;display:flex;align-items:center;gap:6px;padding:6px 9px;border:1px solid rgba(98,80,216,.13);border-radius:10px;background:rgba(255,255,255,.9);box-shadow:0 10px 25px rgba(55,45,110,.11);color:#4a4d61;font-size:11px;font-weight:700;white-space:nowrap;backdrop-filter:blur(8px)}
+.node i{width:8px;height:8px;border-radius:50%;background:var(--primary);box-shadow:0 0 0 4px rgba(98,80,216,.1)}
+.node.n1{left:3%;top:24%;transform:rotate(-4deg)}
+.node.n2{right:0;top:18%;transform:rotate(4deg)}
+.node.n2 i{background:#0ea892;box-shadow:0 0 0 4px rgba(14,168,146,.11)}
+.node.n3{left:10%;bottom:18%;transform:rotate(3deg)}
+.node.n3 i{background:#e88a37;box-shadow:0 0 0 4px rgba(232,138,55,.12)}
+.node.n4{right:2%;bottom:25%;transform:rotate(-3deg)}
+.node.n4 i{background:#d05a9d;box-shadow:0 0 0 4px rgba(208,90,157,.11)}
+.spark{position:absolute;color:rgba(98,80,216,.48);font-size:18px;line-height:1}
+.spark.s1{left:20%;top:9%}.spark.s2{right:19%;bottom:9%;color:rgba(14,168,146,.5)}
+
+.sec{margin-top:24px;scroll-margin-top:84px}
+.sec-hd{display:flex;align-items:center;gap:12px;margin-bottom:17px}
+.sec-title{display:flex;align-items:center;gap:10px;min-width:0}
+.sec-index{display:inline-grid;place-items:center;flex:none;width:28px;height:28px;border-radius:9px;background:var(--soft);color:var(--primary);font-size:11px;font-weight:800;letter-spacing:.4px}
+.sec-hd h2{font-size:20px;font-weight:800;letter-spacing:-.3px}
 .sec-hd .note{font-size:12px;color:var(--muted)}
-.sec-hd .rule{flex:1;height:1px;background:var(--border)}
+.sec-hd .rule{flex:1;height:1px;background:linear-gradient(90deg,var(--border),transparent)}
+.sec-count{flex:none;min-width:28px;padding:1px 8px;text-align:center;border-radius:999px;background:#eceaf5;color:#65697d;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
 
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;justify-items:stretch}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;justify-items:stretch}
+/* 2026-12-18 站长反馈卡片偏大：内边距 19/16→15/13、gap 13→9、头像 44→38、简介不再强制占两行，卡片 209→约 160px，信息不减。 */
 .fl-card{
-  display:flex;align-items:flex-start;gap:12px;min-width:0;
-  background:var(--card);border:1px solid var(--border);border-radius:14px;
-  padding:14px 15px;color:var(--text);transition:border-color .15s;
+  position:relative;isolation:isolate;display:flex;flex-direction:column;gap:9px;min-width:0;overflow:hidden;
+  padding:15px 16px 13px;color:var(--text);background:rgba(255,255,255,.92);border:1px solid var(--border);border-radius:16px;
+  box-shadow:var(--shadow-sm);transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease;
 }
-.fl-card:hover{border-color:var(--primary)}
-.fl-rank{
-  flex:none;font-size:19px;font-weight:700;line-height:1.3;color:#c7cad8;
-  font-variant-numeric:tabular-nums;min-width:26px;
-}
-.fl-body{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
-.fl-name{font-size:15px;font-weight:600;color:var(--text);display:flex;flex-wrap:wrap;align-items:center;gap:6px;line-height:1.4}
-.fl-desc{font-size:13px;color:var(--muted);line-height:1.5}
-.fl-go{flex:none;color:#b9bdcc;font-size:14px}
-.badge{display:inline-block;font-size:11px;font-weight:500;line-height:1.6;padding:0 7px;border-radius:999px;white-space:nowrap}
+.fl-card::after{content:"";position:absolute;right:-28px;top:-30px;width:96px;height:96px;border-radius:50%;background:radial-gradient(circle,rgba(98,80,216,.08),transparent 68%);z-index:-1;transition:transform .25s ease}
+.fl-card:hover{transform:translateY(-3px);border-color:rgba(98,80,216,.34);box-shadow:var(--shadow-md)}
+.fl-card:hover::after{transform:scale(1.25)}
+.fl-card:focus-visible{outline:3px solid rgba(98,80,216,.28);outline-offset:3px}
+.fl-top{display:flex;align-items:center;gap:12px;min-width:0;padding-right:28px}
+.fl-avatar{flex:none;display:grid;place-items:center;width:38px;height:38px;border-radius:12px;font-size:16px;font-weight:800;line-height:1;color:#fff;background:linear-gradient(145deg,#7562df,#5341c3);box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
+.fl-avatar.tone-1{background:linear-gradient(145deg,#169f91,#08786f)}
+.fl-avatar.tone-2{background:linear-gradient(145deg,#e69743,#c66a1d)}
+.fl-avatar.tone-3{background:linear-gradient(145deg,#d968a4,#ad417c)}
+.fl-avatar.tone-4{background:linear-gradient(145deg,#4f8fe8,#3067bb)}
+.fl-avatar.tone-5{background:linear-gradient(145deg,#657087,#414b61)}
+.fl-avatar.has-icon{background:#fff;border:1px solid var(--border);overflow:hidden;padding:5px}
+.fl-avatar.has-icon img{width:100%;height:100%;object-fit:contain;display:block}
+.fl-heading{min-width:0;flex:1}
+.fl-name{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:15px;font-weight:800;line-height:1.4;letter-spacing:-.15px;overflow-wrap:anywhere}
+.fl-host{margin-top:2px;color:#8a8fa1;font-size:11px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fl-rank{position:absolute;right:15px;top:13px;color:#d9d8e4;font-size:18px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.8px}
+.fl-desc{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;color:#6d7285;font-size:12.5px;line-height:1.6;overflow-wrap:anywhere}
+.fl-foot{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:auto;padding-top:9px;border-top:1px solid #f0eff5;color:#9296a7;font-size:11px}
+.fl-go{display:inline-flex;align-items:center;gap:5px;color:#777c90;font-weight:600;transition:color .18s ease,gap .18s ease}
+.fl-go svg{width:14px;height:14px}
+.fl-card:hover .fl-go{gap:8px;color:var(--primary)}
+.badge{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border-radius:999px;font-size:10px;font-weight:700;line-height:1.7;white-space:nowrap}
+.badge::before{content:"";width:4px;height:4px;border-radius:50%;background:currentColor;opacity:.8}
 .badge-hot{color:var(--hot);background:var(--hot-bg)}
 .badge-pin{color:var(--pin);background:var(--pin-bg)}
 .badge-new{color:var(--new);background:var(--new-bg)}
+#hotGrid .fl-card{background:linear-gradient(145deg,#fff 55%,#fffaf4);border-color:#efe3d6}
+#hotGrid .fl-card:hover{border-color:rgba(196,113,35,.36);box-shadow:0 14px 36px rgba(130,78,30,.1)}
 
-.apply-row{margin-top:28px;display:flex;justify-content:center}
-.apply-btn{
-  font:inherit;font-size:14px;font-weight:500;color:#fff;background:var(--primary);
-  border:0;border-radius:10px;padding:10px 22px;cursor:pointer;
+.empty-note{grid-column:1/-1;padding:34px 20px;text-align:center;color:var(--muted);font-size:13px;border:1px dashed #dddbe8;border-radius:16px;background:rgba(255,255,255,.55)}
+/* 2026-12-18：AdSense 加载后会给 ins 写行内 728px 宽度，独立页在这里按断点强制收口，避免手机横向溢出。 */
+.z-ad{overflow:hidden}
+@media(max-width:767px){.z-ad .z-ad-728{display:none!important}.z-ad .z-ad-320{display:inline-block!important;width:320px;max-width:100%;height:100px}}
+@media(min-width:768px){.z-ad .z-ad-320{display:none!important}.z-ad .z-ad-728{display:inline-block!important;width:728px;max-width:100%;height:90px}}
+.skeleton{pointer-events:none;min-height:140px}
+.skeleton::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 20%,rgba(255,255,255,.78) 48%,transparent 76%);transform:translateX(-100%);animation:shimmer 1.35s infinite}
+.sk-line{height:11px;border-radius:99px;background:#eeedf4}
+.sk-line.w40{width:40%}.sk-line.w70{width:70%}.sk-line.w90{width:90%}
+@keyframes shimmer{to{transform:translateX(100%)}}
+
+.apply-panel{
+  position:relative;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:24px;
+  margin-top:44px;padding:28px 30px;border:1px solid rgba(98,80,216,.14);border-radius:22px;
+  background:linear-gradient(120deg,#f0edff 0%,#f8f6ff 55%,#edf9f7 100%);box-shadow:var(--shadow-sm);
 }
-.apply-btn:hover{opacity:.92}
-.empty-note{font-size:13px;color:var(--muted);padding:14px 2px}
+.apply-panel::before{content:"";position:absolute;right:8%;top:-70px;width:190px;height:190px;border:1px solid rgba(98,80,216,.12);border-radius:50%;box-shadow:0 0 0 28px rgba(98,80,216,.035),0 0 0 56px rgba(98,80,216,.025)}
+.apply-copy{position:relative;z-index:1;min-width:0}
+.apply-copy h2{font-size:20px;font-weight:800;letter-spacing:-.3px}
+.apply-copy p{margin-top:5px;color:#6d7285;font-size:13px;line-height:1.7}
+.apply-panel .btn-primary{position:relative;z-index:1;flex:none}
 
-.site-footer{background:var(--card);border-top:1px solid var(--border);margin-top:auto}
-.ft-inner{max-width:1160px;margin:0 auto;padding:26px 20px}
-.ft-grid{display:flex;flex-wrap:wrap;gap:30px;justify-content:space-between}
-.ft-brand{max-width:420px}
+.site-footer{background:rgba(255,255,255,.82);border-top:1px solid var(--border);margin-top:auto;backdrop-filter:blur(10px)}
+.ft-inner{max-width:1180px;margin:0 auto;padding:30px 20px}
+.ft-grid{display:flex;flex-wrap:wrap;gap:34px;justify-content:space-between}
+.ft-brand{max-width:430px}
 .ft-name{font-size:15px}
 .ft-desc{display:block;font-size:12px;color:var(--muted);margin-top:6px;line-height:1.7}
 .ft-oss{display:flex;align-items:center;gap:6px;margin-top:10px;font-size:12px;color:var(--muted);line-height:1.7}
-.ft-links{display:flex;flex-wrap:wrap;gap:26px}
+.ft-links{display:flex;flex-wrap:wrap;gap:28px}
 .ft-group{display:flex;flex-direction:column;gap:6px;font-size:12px}
-.ft-group .ft-label{color:var(--text);font-weight:600;margin-bottom:2px}
+.ft-group .ft-label{color:var(--text);font-weight:700;margin-bottom:2px}
 .ft-group a{color:var(--muted)}
 .ft-group a:hover{color:var(--primary)}
-.ft-base{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-top:22px;padding-top:16px;border-top:1px solid var(--border);font-size:12px;color:var(--muted)}
+.ft-base{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-top:24px;padding-top:17px;border-top:1px solid var(--border);font-size:12px;color:var(--muted)}
 .ft-base a{color:var(--muted)}
 
-.modal-mask{position:fixed;inset:0;z-index:100;background:rgba(20,22,34,.42);display:flex;align-items:flex-start;justify-content:center;padding:12vh 16px 40px}
-.modal-mask[style*="none"]{display:none}
-.modal-card{position:relative;width:100%;max-width:460px;background:var(--card);border-radius:16px;padding:24px 24px 22px}
-.modal-close{position:absolute;top:12px;right:12px;width:30px;height:30px;border:0;background:transparent;color:var(--muted);font-size:22px;line-height:1;cursor:pointer;border-radius:8px}
-.modal-close:hover{background:var(--soft)}
-.modal-card h2{font-size:19px;font-weight:600}
-.modal-tip{font-size:13px;color:var(--muted);margin-top:6px;line-height:1.6}
-.f-form{margin-top:18px;display:flex;flex-direction:column;gap:14px}
-.f-field label{display:block;font-size:13px;font-weight:500;margin-bottom:6px}
-.f-field input{
-  width:100%;font:inherit;font-size:14px;color:var(--text);background:var(--bg);
-  border:1px solid var(--border);border-radius:9px;padding:10px 12px;outline:none;
-}
-.f-field input:focus{border-color:var(--primary)}
-.f-field .hint{font-size:12px;color:var(--muted);margin-top:4px}
+.modal-mask{position:fixed;inset:0;z-index:100;background:rgba(25,23,43,.48);display:flex;align-items:flex-start;justify-content:center;padding:10vh 16px 40px;backdrop-filter:blur(5px);animation:fade-in .16s ease}
+.modal-mask[hidden]{display:none}
+.modal-card{position:relative;width:100%;max-width:480px;padding:28px;border:1px solid rgba(255,255,255,.7);border-radius:22px;background:#fff;box-shadow:var(--shadow-lg);animation:modal-in .2s ease}
+.modal-close{position:absolute;top:14px;right:14px;display:grid;place-items:center;width:32px;height:32px;border:0;border-radius:10px;background:#f4f3f8;color:#74788b;font-size:22px;line-height:1;transition:background .15s ease,color .15s ease}
+.modal-close:hover{background:#ebe8f7;color:var(--primary)}
+.modal-icon{display:grid;place-items:center;width:42px;height:42px;margin-bottom:14px;border-radius:13px;background:var(--soft);color:var(--primary)}
+.modal-icon svg{width:21px;height:21px}
+.modal-card h2{font-size:21px;font-weight:800;letter-spacing:-.3px}
+.modal-tip{font-size:13px;color:var(--muted);margin-top:6px;line-height:1.7}
+.f-form{margin-top:20px;display:flex;flex-direction:column;gap:15px}
+.f-field label{display:block;font-size:13px;font-weight:700;margin-bottom:6px}
+.f-field input{width:100%;font-size:14px;color:var(--text);background:#faf9fd;border:1px solid #e3e1ec;border-radius:11px;padding:11px 12px;outline:none;transition:border-color .15s ease,box-shadow .15s ease,background .15s ease}
+.f-field input::placeholder{color:#a1a4b3}
+.f-field input:focus{border-color:rgba(98,80,216,.62);background:#fff;box-shadow:0 0 0 4px rgba(98,80,216,.1)}
+.f-field .hint{font-size:12px;color:var(--muted);margin-top:5px}
 .f-msg{font-size:13px;line-height:1.6;min-height:20px;color:var(--muted)}
-.f-msg.err{color:#c0392b}
-.f-msg.ok{color:var(--new)}
-.f-submit{font:inherit;font-size:14px;font-weight:500;color:#fff;background:var(--primary);border:0;border-radius:10px;padding:11px 18px;cursor:pointer}
-.f-submit:hover{opacity:.92}
-.f-submit:disabled{opacity:.6;cursor:default}
+.f-msg.err{color:#c0392b}.f-msg.ok{color:var(--new)}
+.f-submit{width:100%;min-height:44px;font-size:14px;font-weight:700;color:#fff;background:linear-gradient(135deg,var(--primary),#7a65ea);border:0;border-radius:12px;box-shadow:0 8px 20px rgba(98,80,216,.2);transition:opacity .15s ease,transform .15s ease}
+.f-submit:hover:not(:disabled){transform:translateY(-1px);opacity:.96}
+.f-submit:disabled{opacity:.58;cursor:default}
+@keyframes fade-in{from{opacity:0}to{opacity:1}}
+@keyframes modal-in{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
 
+@media(max-width:980px){
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:760px){
+  .hero{padding:15px 20px}
+  .apply-panel{padding:24px}
+}
 @media(max-width:640px){
-  .wrap{padding:22px 15px 48px}
-  .hd h1{font-size:24px}
-  .grid{grid-template-columns:1fr}
-  .ft-links{gap:20px}
+  .wrap{padding:16px 14px 48px}
+  .hero{padding:14px 16px;border-radius:16px}
+  .hero::before{-webkit-mask-image:linear-gradient(180deg,transparent 35%,#000);mask-image:linear-gradient(180deg,transparent 35%,#000)}
+  .hero h1{margin-top:6px;font-size:22px}
+  .hero-sub{margin-top:5px;font-size:12px;line-height:1.55}
+  .hero-bottom{margin-top:10px;gap:9px}
+  .btn-primary,.btn-secondary{min-height:36px;padding:0 13px;font-size:12.5px}
+  .sec{margin-top:24px}
+  .sec-hd{gap:8px;margin-bottom:13px}
+  .sec-hd h2{font-size:18px}
+  .sec-hd .note{display:none}
+  .grid{grid-template-columns:1fr;gap:11px}
+  .fl-card{padding:14px 15px 12px;border-radius:15px}
+  .fl-desc{min-height:0}
+  .apply-panel{flex-direction:column;align-items:flex-start;gap:18px;margin-top:32px;padding:23px 21px;border-radius:18px}
+  .apply-panel .btn-primary{width:100%}
+  .ft-inner{padding:26px 16px}
+  .ft-links{gap:22px}
+  .modal-mask{padding:7vh 12px 24px}
+  .modal-card{padding:24px 21px;border-radius:18px}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
 </style>
+<!-- 站头图标（2026-12-18）：本页「更多」下拉的 data-ico 靠 icons.js 水合成 SVG，漏引就整列只剩文字，和首页/其他独立页不一致。不能加 defer，页面一解析完就要把图标填好。 -->
+<script src="/icons.js"></script>
 </head>
 <body>
 <!-- 站头由服务端从 site-shell.html 注入，本页不手写 -->
 <!--SITE_HEADER-->
 
 <div class="wrap">
-  <header class="hd">
-    <span class="eyebrow">造梦橱窗 · 友情链接</span>
-    <h1>友情链接</h1>
-    <p class="sub">这些站点和我们一起，陪独立开发者把梦造下去。按来访人数排列，常有人从这儿回访的伙伴排在前面。</p>
+  <header class="hero">
+    <div class="hero-copy">
+      <span class="eyebrow">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+        友情链接
+      </span>
+      <h1>平时爱逛的<span class="accent">几个网站</span></h1>
+      <p class="hero-sub">这里收录了一批独立站点，方便大家发现与交流，也欢迎互换友链。</p>
+      <div class="hero-bottom">
+        <div class="hero-actions">
+          <button type="button" class="btn-primary" id="applyOpen">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            申请友链
+          </button>
+          <a class="btn-secondary" href="#moreSec">
+            浏览全部
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg>
+          </a>
+        </div>
+        <div class="hero-stats" aria-label="友链概况">
+          <span class="hero-stat"><i class="stat-dot" aria-hidden="true"></i><strong id="totalCount">—</strong> 个网站</span>
+          <span class="hero-stat"><i class="stat-dot warm" aria-hidden="true"></i><strong id="hotCount">—</strong> 个最近常有人来</span>
+        </div>
+      </div>
+    </div>
+    <div class="hero-art" aria-hidden="true">
+      <span class="orbit o1"></span><span class="orbit o2"></span><span class="orbit o3"></span>
+      <span class="orbit-core">
+        <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M18 30a8 8 0 0 0 12 .87l6-6a8 8 0 0 0-11.31-11.31L22 16.68"/><path d="M30 18a8 8 0 0 0-12-.87l-6 6a8 8 0 0 0 11.31 11.31L26 31.32"/></svg>
+      </span>
+      <span class="node n1"><i></i>独立开发</span>
+      <span class="node n2"><i></i>开源好物</span>
+      <span class="node n3"><i></i>创作分享</span>
+      <span class="node n4"><i></i>产品灵感</span>
+      <span class="spark s1">✦</span><span class="spark s2">✦</span>
+    </div>
   </header>
 
-  <!-- 热门友链：近 30 天有真实来人的站点，挂「热门」徽章；人数不公开 -->
+  <!-- 2026-12-18 站长改三组口径：热门(近30天来访>5 或 常驻) / 最近新上(30天内) / 更多(其余按来访人数) -->
+  <!-- 数据全部来自 /api/friends/board，服务端已分好组、排好序、只吐 group 布尔不吐人数 -->
   <section class="sec" id="hotSec" hidden>
     <div class="sec-hd">
-      <h2>热门友链</h2>
-      <span class="note">常有人回访</span>
+      <div class="sec-title"><span class="sec-index">01</span><h2>热门友链</h2></div>
+      <span class="note">近 30 天常有人来，或常驻的老朋友</span>
       <span class="rule"></span>
+      <span class="sec-count" id="hotSectionCount">0</span>
     </div>
     <div class="grid" id="hotGrid"></div>
   </section>
 
-  <!-- 全部友链：置顶 / 新收录 / 暂时没人回访的伙伴，按榜单顺序 -->
-  <section class="sec" id="allSec">
+  <section class="sec" id="newSec" hidden>
     <div class="sec-hd">
-      <h2>全部友链</h2>
-      <span class="note">按来访人数排列</span>
+      <div class="sec-title"><span class="sec-index">02</span><h2>最近新上</h2></div>
+      <span class="note">最近一个月新收录的站点</span>
       <span class="rule"></span>
+      <span class="sec-count" id="newSectionCount">0</span>
     </div>
-    <div class="grid" id="allGrid"><div class="empty-note">正在加载友链…</div></div>
+    <div class="grid" id="newGrid"></div>
   </section>
 
-  <div class="apply-row">
-    <button type="button" class="apply-btn" id="applyOpen">＋ 申请友链</button>
-  </div>
+  <section class="sec" id="moreSec">
+    <div class="sec-hd">
+      <div class="sec-title"><span class="sec-index">03</span><h2>更多友链</h2></div>
+      <span class="note">其余伙伴，按真实回访排序</span>
+      <span class="rule"></span>
+      <span class="sec-count" id="moreSectionCount">—</span>
+    </div>
+    <div class="grid" id="moreGrid" aria-live="polite" aria-busy="true">
+      <div class="fl-card skeleton" aria-hidden="true"><span class="fl-avatar"></span><span class="sk-line w40"></span><span class="sk-line w90"></span><span class="sk-line w70"></span></div>
+      <div class="fl-card skeleton" aria-hidden="true"><span class="fl-avatar"></span><span class="sk-line w40"></span><span class="sk-line w90"></span><span class="sk-line w70"></span></div>
+      <div class="fl-card skeleton" aria-hidden="true"><span class="fl-avatar"></span><span class="sk-line w40"></span><span class="sk-line w90"></span><span class="sk-line w70"></span></div>
+    </div>
+  </section>
+
+  <section class="apply-panel" aria-labelledby="applyTitle">
+    <div class="apply-copy">
+      <h2 id="applyTitle">你的网站也可以放在这里</h2>
+      <p>发我网址和一句介绍就行。如果你的站点已经挂了造梦橱窗的链接，提交后会自动上架；否则我会人工看一眼。</p>
+    </div>
+    <button type="button" class="btn-primary" id="applyOpenBottom">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      申请友链
+    </button>
+  </section>
 
   <!--ADSENSE-->
 </div>
@@ -195,11 +374,14 @@ a{color:var(--primary);text-decoration:none}
   </div>
 </footer>
 
-<div class="modal-mask" id="friendApplyModal" style="display:none" role="dialog" aria-modal="true" aria-label="申请友链">
+<div class="modal-mask" id="friendApplyModal" hidden role="dialog" aria-modal="true" aria-labelledby="friendApplyTitle">
   <div class="modal-card">
     <button type="button" class="modal-close" id="applyClose" aria-label="关闭">&times;</button>
-    <h2>申请友链</h2>
-    <p class="modal-tip">提交后站长会审核。建议先在贵站页脚挂上造梦橱窗的链接，通过更快。</p>
+    <div class="modal-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+    </div>
+    <h2 id="friendApplyTitle">申请友链</h2>
+    <p class="modal-tip">若你的站点已挂造梦橱窗链接，提交后自动上架；否则进入人工审核。未登录且走审核时需留联系方式。</p>
     <form class="f-form" id="friendApplyForm">
       <div class="f-field">
         <label for="fUrl">网站网址</label>
@@ -246,44 +428,79 @@ a{color:var(--primary);text-decoration:none}
   }
   function badges(r) {
     var out = '';
+    // 2026-12-18 站长：不出现「置顶」字眼——置顶友链照常进热门（board 已把 pinned 归到 hot），
+    // 只是不再单独挂徽章；页面上只有「热门 / 新」两种标记。
     if (r.hot) out += '<span class="badge badge-hot">热门</span>';
-    if (r.pinned) out += '<span class="badge badge-pin">置顶</span>';
     if (r.fresh && !r.hot) out += '<span class="badge badge-new">新</span>';
     return out;
   }
+  function domainOf(raw) {
+    try {
+      var u = new URL(String(raw || ''));
+      return u.hostname.replace(/^www\./i, '') || u.hostname;
+    } catch (e) { return String(raw || '').replace(/^https?:\/\//i, '').split('/')[0]; }
+  }
+  function avatarOf(r) {
+    var name = r.name;
+    // 2026-12-18：服务端抓到的站点图标优先；只认站内 /uploads/ff-*.webp，外链 icon 不渲染防注入
+    var icon = String(r.icon || '');
+    if (/^\/uploads\/ff-[A-Za-z0-9_-]+\.webp$/.test(icon)) {
+      // onerror 回退首字母：初始值放 data 属性里读，不拼进 JS 字符串，避免名字含引号时出错
+      var initial0 = String(name || '友').trim().charAt(0).toUpperCase() || '友';
+      return '<span class="fl-avatar has-icon" data-initial="' + esc(initial0) + '" aria-hidden="true"><img src="' + esc(icon) + '" alt="" loading="lazy" onerror="var p=this.parentNode;p.classList.remove(\'has-icon\');p.textContent=p.getAttribute(\'data-initial\')||\'友\';" /></span>';
+    }
+    var chars = Array.from(String(name || '').trim());
+    var initial = chars.length ? chars[0].toUpperCase() : '友';
+    var hash = 0;
+    for (var i = 0; i < String(name || '').length; i++) hash = (hash * 31 + String(name).charCodeAt(i)) >>> 0;
+    return '<span class="fl-avatar tone-' + (hash % 6) + '" aria-hidden="true">' + esc(initial) + '</span>';
+  }
   function card(r, i) {
     var desc = String(r.desc || '').trim();
-    return '<a class="fl-card" href="' + esc(friendUrl(r.url)) + '" target="_blank" rel="noopener nofollow">' +
-      '<span class="fl-rank">' + (i < 9 ? '0' + (i + 1) : (i + 1)) + '</span>' +
-      '<span class="fl-body">' +
-        '<span class="fl-name">' + esc(r.name) + badges(r) + '</span>' +
-        (desc ? '<span class="fl-desc">' + esc(desc) + '</span>' : '') +
+    var host = domainOf(r.url);
+    return '<a class="fl-card" href="' + esc(friendUrl(r.url)) + '" target="_blank" rel="noopener nofollow" aria-label="访问' + esc(r.name) + '（新窗口）">' +
+      '<span class="fl-rank" aria-hidden="true">' + (i < 9 ? '0' + (i + 1) : (i + 1)) + '</span>' +
+      '<span class="fl-top">' + avatarOf(r) +
+        '<span class="fl-heading">' +
+          '<span class="fl-name">' + esc(r.name) + badges(r) + '</span>' +
+          '<span class="fl-host">' + esc(host) + '</span>' +
+        '</span>' +
       '</span>' +
-      '<span class="fl-go" aria-hidden="true">↗</span>' +
+      (desc ? '<span class="fl-desc">' + esc(desc) + '</span>' : '<span class="fl-desc">一个值得逛逛的独立站点。</span>') +
+      '<span class="fl-foot"><span class="fl-go">去逛逛 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></span></span>' +
       '</a>';
   }
   fetch('/api/friends/board').then(function (r) { return r.ok ? r.json() : []; }).then(function (rows) {
     if (!Array.isArray(rows)) rows = [];
-    var hot = rows.filter(function (r) { return r.hot; });
-    var rest = rows.filter(function (r) { return !r.hot; });
-    var hotSec = document.getElementById('hotSec'), hotGrid = document.getElementById('hotGrid');
-    var allGrid = document.getElementById('allGrid');
-    if (hot.length) {
-      hotGrid.innerHTML = hot.map(card).join('');
-      hotSec.hidden = false;
-    } else {
-      hotSec.hidden = true;
-    }
+    // 2026-12-18 三组：服务端已按 group 分好并排好序，这里按 group 分桶照序渲染。
+    var groups = { hot: [], new: [], more: [] };
+    rows.forEach(function (r) { (groups[r.group] || groups.more).push(r); });
+    var hotSec = document.getElementById('hotSec'), newSec = document.getElementById('newSec');
+    var moreSec = document.getElementById('moreSec'), moreGrid = document.getElementById('moreGrid');
+    document.getElementById('totalCount').textContent = rows.length;
+    document.getElementById('hotCount').textContent = groups.hot.length;
+    document.getElementById('hotSectionCount').textContent = groups.hot.length;
+    document.getElementById('newSectionCount').textContent = groups.new.length;
+    document.getElementById('moreSectionCount').textContent = groups.more.length;
+    // 热门 / 新上：空组整段隐藏；更多：始终展示（空了给提示）
+    document.getElementById('hotGrid').innerHTML = groups.hot.map(card).join('');
+    hotSec.hidden = !groups.hot.length;
+    document.getElementById('newGrid').innerHTML = groups.new.map(card).join('');
+    newSec.hidden = !groups.new.length;
     if (!rows.length) {
-      allGrid.innerHTML = '<div class="empty-note">友链正在整理中，稍后再来看看。</div>';
+      moreGrid.innerHTML = '<div class="empty-note">友链正在整理中，稍后再来看看。</div>';
     } else {
-      allGrid.innerHTML = rest.length
-        ? rest.map(function (r, i) { return card(r, i + hot.length); }).join('')
+      moreGrid.innerHTML = groups.more.length
+        ? groups.more.map(function (r, i) { return card(r, i + groups.hot.length + groups.new.length); }).join('')
         : '<div class="empty-note">以上就是全部友链了。</div>';
     }
+    moreGrid.setAttribute('aria-busy', 'false');
   }).catch(function () {
-    var allGrid = document.getElementById('allGrid');
-    if (allGrid) allGrid.innerHTML = '<div class="empty-note">友链暂时加载失败，刷新页面再试试。</div>';
+    var moreGrid = document.getElementById('moreGrid');
+    if (moreGrid) {
+      moreGrid.innerHTML = '<div class="empty-note">友链暂时加载失败，刷新页面再试试。</div>';
+      moreGrid.setAttribute('aria-busy', 'false');
+    }
   });
 })();
 
@@ -293,13 +510,35 @@ a{color:var(--primary);text-decoration:none}
   var form = document.getElementById('friendApplyForm');
   var msg = document.getElementById('friendApplyMsg');
   var submit = document.getElementById('friendApplySubmit');
-  function open() { mask.style.display = 'flex'; document.body.style.overflow = 'hidden'; }
-  function close() { mask.style.display = 'none'; document.body.style.overflow = ''; }
+  var lastFocused = null;
+  function open() {
+    lastFocused = document.activeElement;
+    mask.hidden = false;
+    document.body.style.overflow = 'hidden';
+    var first = form.querySelector('input');
+    if (first) first.focus();
+  }
+  function close() {
+    mask.hidden = true;
+    document.body.style.overflow = '';
+    if (lastFocused && lastFocused !== document.body && typeof lastFocused.focus === 'function') lastFocused.focus();
+    else document.getElementById('applyOpen').focus();
+  }
   function say(text, kind) { msg.textContent = text; msg.className = 'f-msg' + (kind ? ' ' + kind : ''); }
   document.getElementById('applyOpen').addEventListener('click', open);
+  document.getElementById('applyOpenBottom').addEventListener('click', open);
   document.getElementById('applyClose').addEventListener('click', close);
   mask.addEventListener('click', function (e) { if (e.target === mask) close(); });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && mask.style.display !== 'none') close(); });
+  document.addEventListener('keydown', function (e) {
+    if (mask.hidden) return;
+    if (e.key === 'Escape') { close(); return; }
+    if (e.key !== 'Tab') return;
+    var focusable = Array.prototype.slice.call(mask.querySelectorAll('button:not(:disabled),input:not(:disabled),a[href]'));
+    if (!focusable.length) return;
+    var first = focusable[0], last = focusable[focusable.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  });
   form.addEventListener('submit', function (e) {
     e.preventDefault();
     var body = {
@@ -318,8 +557,12 @@ a{color:var(--primary);text-decoration:none}
     }).then(function (res) {
       var j = res.j || {};
       if (res.ok) {
+        // 2026-12-18 自助上架：互链检测通过会直接上架，刷新页面让新友链立刻出现
         say(j.message || '已提交，等站长审核。', 'ok');
         form.reset();
+        if (j.autoApproved) {
+          setTimeout(function () { location.reload(); }, 1400);
+        }
       } else {
         say(j.error || '提交失败，稍后再试。', 'err');
       }
