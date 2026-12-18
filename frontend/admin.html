@@ -2045,6 +2045,11 @@
                 <input type="text" name="summaryEn" maxlength="200" placeholder="One-line English summary" />
                 <label>英文介绍</label>
                 <textarea name="introEn" rows="3" maxlength="3000" placeholder="English introduction (Markdown supported)"></textarea>
+                <!-- 2026-12-18：海外链接 / 英文封面，只在英文面生效；中文面永远展示国内链接与原封面。 -->
+                <label>海外产品链接<span class="en-toggle-sub">（填了英文面只跳这里，不展示国内链接）</span></label>
+                <input type="url" name="linkOverseas" maxlength="500" placeholder="https://workbuddy.ai/invite?code=..." />
+                <label>英文封面图地址<span class="en-toggle-sub">（留空则沿用原封面；支持 /uploads/ 或 http(s)）</span></label>
+                <input type="text" name="imageEn" maxlength="300" placeholder="/uploads/workbuddy-en.png" />
                 <label class="en-toggle-label" style="margin-top:8px"><input type="checkbox" name="enOnly" id="adminEnOnly" /> 仅英文站展示<span class="en-toggle-sub">（2026-12-16：中文站隐藏，只在 /en 英文站出现；必须先填英文介绍）</span></label>
               </div>
             </div>
@@ -8221,11 +8226,12 @@
     function adminFillEnFields(src) {
       if (!adminEnToggleEl || !adminEnFieldsEl) return;
       const v = k => String((src && src[k]) || '').trim();
-      const has = v('titleEn') || v('summaryEn') || v('introEn');
+      const has = v('titleEn') || v('summaryEn') || v('introEn') || v('linkOverseas') || v('imageEn');
       adminEnToggleEl.checked = !!has;
       adminEnFieldsEl.hidden = !has;
       const set = (n, val) => { const el = workForm.elements[n]; if (el) el.value = val; };
       set('titleEn', v('titleEn')); set('summaryEn', v('summaryEn')); set('introEn', v('introEn'));
+      set('linkOverseas', v('linkOverseas')); set('imageEn', v('imageEn'));
       const enOnlyEl = workForm.elements.enOnly;
       if (enOnlyEl) enOnlyEl.checked = !!(src && src.enOnly === true);
     }
@@ -8234,7 +8240,7 @@
       adminEnToggleEl.checked = false;
       adminEnFieldsEl.hidden = true;
       const set = (n) => { const el = workForm.elements[n]; if (el) el.value = ''; };
-      set('titleEn'); set('summaryEn'); set('introEn');
+      set('titleEn'); set('summaryEn'); set('introEn'); set('linkOverseas'); set('imageEn');
       const enOnlyEl = workForm.elements.enOnly;
       if (enOnlyEl) enOnlyEl.checked = false;
     }
@@ -9763,6 +9769,8 @@
           titleEn: (workForm.elements.titleEn ? workForm.elements.titleEn.value : ''),
           summaryEn: (workForm.elements.summaryEn ? workForm.elements.summaryEn.value : ''),
           introEn: (workForm.elements.introEn ? workForm.elements.introEn.value : ''),
+          linkOverseas: (workForm.elements.linkOverseas ? workForm.elements.linkOverseas.value : ''),
+          imageEn: (workForm.elements.imageEn ? workForm.elements.imageEn.value : ''),
           enOnly: !!(workForm.elements.enOnly && workForm.elements.enOnly.checked),
           keywordsText: ($('workKeywords') ? $('workKeywords').value : ''),
           // 阶段 / 完成度 / 预计上线 + 一眼看懂五件套：后台草稿也要存全，

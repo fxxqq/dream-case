@@ -6968,8 +6968,11 @@ function isPlainListView() {
 // 从主栏（作品数据条与列表之间）挪到首页右栏，右栏只有 300px，原来套大卡 cardHtml 三张并排塞不下，
 // 改成紧凑作品条（左封面 + 右标题/简介/作者·浏览）；
 // 仍保留「今日点亮 · 剩 X 小时」角标——买断位必须能看出是付费推广且有时效（《互联网广告可识别性执法指南》）。
-// 没有 in 广告单元：这一块本身就是付费位，曝光/点击走 adTrack 埋点，和首格自荐卡同一套。
+// 没有 in 广告单元：付费条曝光/点击走 adTrack 埋点，和首格自荐卡同一套。
+// 2026-12-18 站长：这一块要补到 3 条。付费点亮优先；不足 3 条时用当日精选补位，
+// 补位条标「梦友在看」、不带 data-ad / data-native-promo，绝不冒充付费位或吃广告埋点。
 const SPOTLIGHT_MAX = 5;
+const SPOTLIGHT_MIN = 3;
 function spotlightAds() {
   const closed = adClosedMap();
   const blocked = state.blocked || [];
@@ -6988,48 +6991,72 @@ function spotlightLeftText(a) {
   const h = Math.ceil((end - Date.now()) / 3600000);
   return h > 0 ? `今日点亮 · 剩 ${h} 小时` : '今日点亮';
 }
+// 补位池直接用首屏直出的当日精选（BOOT.featured），跟右栏「本周精选」同一份数据，
+// 不额外发请求；已付费展示的、本人屏蔽掉的都不再补一次。
+function spotlightFillWorks(used, need) {
+  if (need <= 0) return [];
+  const blocked = state.blocked || [];
+  const pool = (BOOT && Array.isArray(BOOT.featured)) ? BOOT.featured : [];
+  const out = [];
+  for (const w of pool) {
+    if (!w || !w.id || used.has(w.id) || blocked.includes(w.id)) continue;
+    out.push(w);
+    if (out.length >= need) break;
+  }
+  return out;
+}
+function spotlightRow(w, flag, adId) {
+  // 作品快照用 cardTitleLines 取「名字 / 一句话」和主列表同口径；没有快照的异常单跳过。
+  if (!w || !w.id) return '';
+  const [ctName, ctIntro] = cardTitleLines(w);
+  // 封面走 /t/ 缩图；万一缩图 404/坏缓存按 cardHtml 同口径回退原图，避免右栏出现裂图
+  const rawThumb = String(w.thumb || '');
+  const thumbFallback = rawThumb.indexOf('/uploads/') === 0 ? rawThumb : '';
+  const imgFallback = thumbFallback
+    ? ` onerror="this.onerror=null;this.removeAttribute('onerror');this.src='${escapeHtml(thumbFallback)}'"`
+    : '';
+  const author = escapeHtml(anamePlain(w) || '');
+  const views = Number(w.views) || 0;
+  const paid = !!adId;
+  // 付费条才挂 data-ad + data-native-promo：点击走全局委托、曝光由 observeAds 记。
+  return `<div class="spotlight-cell"${paid ? ' data-paid="1"' : ''}>
+    <div class="spotlight-item${paid ? '' : ' is-free'}" role="button" tabindex="0" data-id="${escapeHtml(w.id)}"${paid ? ` data-ad="${escapeHtml(adId)}" data-native-promo="1"` : ''} aria-label="打开作品：${escapeHtml(ctName || w.title)}">
+      <span class="spotlight-thumb">
+        <img src="${imgUrl(w.thumb, 400)}" alt="${escapeHtml(w.title || '')}" loading="lazy" width="216" height="144"${imgFallback} />
+        <span class="spotlight-flag${paid ? '' : ' is-free'}">${escapeHtml(flag)}</span>
+      </span>
+      <span class="spotlight-body">
+        <span class="spotlight-name">${escapeHtml(ctName || w.title || '')}</span>
+        ${ctIntro && ctIntro !== ctName ? `<span class="spotlight-desc">${escapeHtml(ctIntro)}</span>` : ''}
+        <span class="spotlight-meta">
+          ${author ? `<span class="sp-author" title="作者：${author}">${author}</span>` : ''}
+          <span class="sp-stat" title="累计被打开 ${views} 次"><span class="ico s-ico">${ic('eye')}</span>${views}</span>
+        </span>
+      </span>
+    </div>
+  </div>`;
+}
 function mountSpotlight() {
   const sec = $('spotlightSection');
   const grid = $('spotlightGrid');
   if (!sec || !grid) return;
   const ads = spotlightAds();
-  if (!ads.length) { sec.hidden = true; grid.innerHTML = ''; return; }
-  // 买断位下发时带作品快照 work，用 cardTitleLines 取「名字 / 一句话」和主列表同口径；
-  // 没有快照的异常单跳过，不渲染空条。
-  const rows = ads.filter(a => a.work && a.work.id).map(a => {
-    const w = a.work;
-    const [ctName, ctIntro] = cardTitleLines(w);
-    const left = spotlightLeftText(a);
-    // 封面走 /t/ 缩图；万一缩图 404/坏缓存按 cardHtml 同口径回退原图，避免右栏出现裂图
-    const rawThumb = String(w.thumb || '');
-    const thumbFallback = rawThumb.indexOf('/uploads/') === 0 ? rawThumb : '';
-    const imgFallback = thumbFallback
-      ? ` onerror="this.onerror=null;this.removeAttribute('onerror');this.src='${escapeHtml(thumbFallback)}'"`
-      : '';
-    const author = escapeHtml(anamePlain(w) || '');
-    const views = Number(w.views) || 0;
-    // data-ad + data-native-promo：点击埋点走全局 [data-native-promo] 委托，曝光由 observeAds 记。
-    return `<div class="spotlight-cell">
-      <div class="spotlight-item" role="button" tabindex="0" data-id="${escapeHtml(w.id)}" data-ad="${escapeHtml(a.id)}" data-native-promo="1" aria-label="打开作品：${escapeHtml(ctName || w.title)}">
-        <span class="spotlight-thumb">
-          <img src="${imgUrl(w.thumb, 400)}" alt="${escapeHtml(w.title || '')}" loading="lazy" width="216" height="144"${imgFallback} />
-          <span class="spotlight-flag">${escapeHtml(left)}</span>
-        </span>
-        <span class="spotlight-body">
-          <span class="spotlight-name">${escapeHtml(ctName || w.title || '')}</span>
-          ${ctIntro && ctIntro !== ctName ? `<span class="spotlight-desc">${escapeHtml(ctIntro)}</span>` : ''}
-          <span class="spotlight-meta">
-            ${author ? `<span class="sp-author" title="作者：${author}">${author}</span>` : ''}
-            <span class="sp-stat" title="累计被打开 ${views} 次"><span class="ico s-ico">${ic('eye')}</span>${views}</span>
-          </span>
-        </span>
-      </div>
-    </div>`;
-  });
+  const paidRows = ads.filter(a => a.work && a.work.id).map(a => spotlightRow(a.work, spotlightLeftText(a), a.id)).filter(Boolean);
+  const used = new Set(ads.map(a => a.work && a.work.id).filter(Boolean));
+  const fills = spotlightFillWorks(used, SPOTLIGHT_MIN - paidRows.length);
+  const fillRows = fills.map(w => spotlightRow(w, '梦友在看', ''));
+  const rows = paidRows.concat(fillRows);
   if (!rows.length) { sec.hidden = true; grid.innerHTML = ''; return; }
   grid.innerHTML = rows.join('');
   sec.hidden = false;
-  // 整条点击 / 回车开详情（与本周精选卡同口径）；曝光按 50% 可见记一次，和首格自荐卡同一套埋点。
+  // 补位条不是广告，别把整块都写成「点亮」；角标已经各说各的，副标题跟着说清楚。
+  const sub = sec.querySelector('.spotlight-sub');
+  if (sub) {
+    sub.textContent = !fillRows.length ? '被灯火点亮的作品 · 展示 24 小时'
+      : !paidRows.length ? '梦友最近在看的作品'
+      : '点亮中的作品 · 24 小时；另有梦友最近在看';
+  }
+  // 整条点击 / 回车开详情（与本周精选卡同口径）；付费条曝光按 50% 可见记一次。
   grid.querySelectorAll('.spotlight-item').forEach(node => {
     node.addEventListener('click', () => openWork(node.dataset.id));
     node.addEventListener('keydown', e => {
@@ -7038,7 +7065,7 @@ function mountSpotlight() {
       openWork(node.dataset.id);
     });
   });
-  grid.querySelectorAll('.spotlight-cell').forEach(cell => observeAds(cell));
+  grid.querySelectorAll('.spotlight-cell[data-paid]').forEach(cell => observeAds(cell));
 }
 
 // 永远进不了候选池：状态是「在投」、天数照走，却一次都露不了脸，跟卡片上写的「各家机会均等」自相矛盾。
@@ -11286,7 +11313,7 @@ function navigate(path) {
 // 「我的收藏 / 我的点赞」已收编成独立页面 /favs、/likes（2026-11-12），
 // 原先从其他页跳首页再滚到列表区的 scrollWorksHeadSoon 不再有使用场景，函数已删。
 
-const SPA_VIEW_IDS = ['homeView', 'rankView', 'wishView', 'barComposeView', 'miniView', 'guideView', 'howtoView', 'authorView', 'listView', 'promoteView', 'lampShopView', 'discoverView', 'findView', 'compareView', 'newView', 'annualView', 'creatorsView', 'meView', 'settingsView', 'affiliateView', 'worksDataView', 'tasksView', 'favView', 'likeView', 'followView', 'barPostView', 'tagsView', 'tagView'];
+const SPA_VIEW_IDS = ['homeView', 'rankView', 'wishView', 'barComposeView', 'miniView', 'guideView', 'howtoView', 'authorView', 'listView', 'promoteView', 'lampShopView', 'discoverView', 'findView', 'compareView', 'newView', 'annualView', 'creatorsView', 'meView', 'myWorksView', 'settingsView', 'affiliateView', 'worksDataView', 'tasksView', 'favView', 'likeView', 'followView', 'barPostView', 'tagsView', 'tagView'];
 // 关详情弹窗退回时「不藏、不重播进场动画」的视图 id。route() 在 keepList 时写入，
 // showView()/closeAllViews() 消费；非退回路由一律是 null，行为与从前完全一致（2026-11-27）
 let keptEnterViewId = null;
@@ -11351,7 +11378,7 @@ function updateNavActive() {
   // /discover 已不在底栏（顶导仍保留入口），不再点亮任何底栏项，免得亮错格子。
   const p = zmPath();
   const tabKey = onWish ? 'bar'
-    : p === '/me' || p === '/following' || p.startsWith('/list/') ? 'me'
+    : p === '/me' || p === '/my-works' || p === '/following' || p.startsWith('/list/') ? 'me'
     : onRank ? 'rank'
     : (p === '/' || p.startsWith('/w/') || p.startsWith('/u/')) ? 'home'
     : (onDiscover || onGuide || onMini || onColumn || onCreators) ? ''   // 发现/指南/小程序专栏/精选专栏/造梦者书架不占 Tab，全部不亮
@@ -13086,7 +13113,12 @@ function renderSettingsPage() {
       ${nBlocked ? `<span class="st-val">${nBlocked} 项</span>` : ''}
       <span class="st-more">›</span>
     </button>
-    ${themeSettingRowHtml()}`;
+    ${themeSettingRowHtml()}
+    <button type="button" class="st-row st-logout" id="stLogout">
+      <span class="st-ico">${ic('logout', 18)}</span>
+      <span class="st-main"><b>退出登录</b><i>退出后本机不再记住账号，作品和灯火都还在</i></span>
+      <span class="st-more">›</span>
+    </button>`;
   $('stAva').onclick = openAvaModal;
   $('stNick').onclick = openNickModal;
   $('stSlug').onclick = openSlugModal;
@@ -13103,6 +13135,7 @@ function renderSettingsPage() {
   const ghRow = $('stGh'); if (ghRow) ghRow.onclick = openGhModal;
   const gRow = $('stG'); if (gRow) gRow.onclick = openGModal;
   $('stBlocked').onclick = () => openBlockedList('works');
+  $('stLogout').onclick = doLogout;
 }
 
 // 最近查看弹窗（2026-11-30）：浏览痕迹只存本机，作品标题/封面不落库。
@@ -13231,7 +13264,6 @@ function renderMePage() {
   const ck = state.user.checkin || {};
   const ckDone = !!ck.done;
   const mk = ck.makeup || {};           // 断签补签：只有真断了才出现入口
-  const ar = state.user.arrive || {};   // 今日到访那 2 盏（自动到账，不用点）
   const pts = Number(state.user.points || 0);
   const unread = Number(state.user.unreadNotices || 0);
   const works = Number(state.user.worksCount || 0);
@@ -13250,7 +13282,6 @@ function renderMePage() {
   card.innerHTML = `
     <div class="me-hero">
       <div class="me-hero-user">
-        ${avaHtml(name, state.user.avatar, 'me-ava2 me-ava2-user', false, state.user.username || name)}
         <div class="me-hero-main">
           <div class="me-hero-name">
             <b>${escapeHtml(name)}</b>
@@ -13260,7 +13291,7 @@ function renderMePage() {
         </div>
       </div>
       <div class="me-stats">
-        <a class="me-stat" href="/u/${encodeURIComponent(state.user.slug || state.user.id || state.user.username)}" data-nav><b>${works}</b><span>我的作品</span></a>
+        <a class="me-stat" href="/my-works" data-nav><b>${works}</b><span>我的作品 ›</span></a>
         <i class="me-stat-sep"></i>
         <button type="button" class="me-stat" id="meStatFavs"><b>${favs}</b><span>我的收藏</span></button>
         <i class="me-stat-sep"></i>
@@ -13276,14 +13307,13 @@ function renderMePage() {
       <button type="button" class="me-tile" id="meStats"><span class="me-tile-ico">${ic('bars', 20)}</span>作品数据</button>
       <button type="button" class="me-tile" id="meFav"><span class="me-tile-ico">${ic('fav', 20)}</span>我的收藏</button>
     </div>
-    <div class="me-ck-card">
-      <div class="me-ck-left">
-        <b>每日签到激励</b>
-        <span>${ck.streak ? `连续签到 ${ck.streak} 天` : '今天还没签到'}</span>
-      </div>
-      <span class="me-ck-lamp">${ic('lamp')}</span>
-      <button type="button" class="me-ck-btn me-checkin${ckDone ? ' is-done' : ''}" id="meCheckin"${ckDone ? ' disabled' : ''}>${ckDone ? '今日已签 ✓' : `签到 +${ck.todayPoints || 5} 灯火`}</button>
-      <p class="me-ck-tip">${ck.double ? `梦蝶加成：签到与补签 ×${ck.boostRate || 1.6} · ` : ''}${ar.points ? `每天打开站点自动 +${ar.points} 盏${ar.done ? '（今天已到账）' : ''} · ` : ''}灯火可兑换推荐位曝光 · <button type="button" class="me-ck-adlink" id="meCkAd">小程序看广告 +${ckAdOnce(ck)} 盏 ›</button>${Number(mk.gap) > 0 && mk.can ? `<br /><button type="button" class="me-ck-adlink" id="meCkMakeup">断签 ${Number(mk.gap)} 天，看视频补签 ›</button>` : ''}</p>
+    <div class="me-ck-slim">
+      <span class="me-ck-slim-ico">${ic('lamp', 16)}</span>
+      <button type="button" class="me-ck-slim-btn me-checkin${ckDone ? ' is-done' : ''}" id="meCheckin"${ckDone ? ' disabled' : ''}>${ckDone ? '今日已签 ✓' : `签到 +${ck.todayPoints || 5} 灯火`}</button>
+      <span class="me-ck-slim-links">
+        <button type="button" class="me-ck-slim-link" id="meCkAd">看视频再领 +${ckAdOnce(ck)} 盏 ›</button>
+        ${Number(mk.gap) > 0 && mk.can ? `<button type="button" class="me-ck-slim-link" id="meCkMakeup">补签 ${Number(mk.gap)} 天 ›</button>` : ''}
+      </span>
     </div>
     ${!state.user.hasPhone ? `
     <button type="button" class="me-task-bar me-keep-bar" id="mePhoneKeep">
@@ -13319,8 +13349,7 @@ function renderMePage() {
     </div>`}
     <div class="me-foot">
       <button type="button" class="me-foot-btn" id="meAbout">${ic('globe', 15)} 关于本站</button>
-      <a class="me-foot-btn" href="/settings" data-nav>${ic('gear', 15)} 账号设置</a>
-      <button type="button" class="me-foot-btn me-logout" id="meLogout">${ic('logout', 15)} 退出登录</button>
+      <a class="me-foot-btn" href="/settings" data-nav>${ic('gear', 15)} 账号设置 ›</a>
     </div>`;
   // 手机端头部已移掉，提交入口收进「我的」页（复用「＋ 提交作品」的完整打开逻辑：草稿恢复等）
   $('meSubmit').onclick = () => $('openUpload').click();
@@ -13354,7 +13383,6 @@ function renderMePage() {
   if (meCkMakeup) meCkMakeup.onclick = () => openCheckinAdQr('makeup');
   $('meAbout').onclick = openSiteInfo;
   bindMeFabTiles(card);
-  $('meLogout').onclick = doLogout;
   // 收藏预览：拉一次收藏作品，铺 3 条缩略卡 + 「查看全部」（手机端不渲染这块，跳过）
   const favListBox = $('meFavList');
   if (favListBox) (async () => {
@@ -13381,6 +13409,72 @@ function renderMePage() {
       favListBox.innerHTML = '<div class="me-fav-empty">收藏列表加载失败，稍后再试</div>';
     }
   })();
+}
+
+// ---------- 我的作品（独立页面 /my-works，2026-12-18）----------
+// 站长反馈「我的」页顶部几块太大、签到天数不重要；作品在作者主页是卡片墙太重，
+// 这里给一份紧凑列表：小缩略图 + 标题 + 关键数字，点行进详情。数据直接复用作者接口
+// /api/authors/:name 的 works（本人视角含自己下架的件），不另起一套接口。
+let mwAll = [];        // 本人作品全集（作者接口已按最新排）
+let mwShown = 0;       // 当前展开到第几条
+const MW_PAGE = 12;
+function mwRowHtml(w) {
+  const title = (typeof zmShowEn === 'function' && zmShowEn())
+    ? (zmEnField(w, 'titleEn', 'titleName') || zmEnField(w, 'titleEn', 'title') || w.title)
+    : (w.titleName || w.title || '');
+  const meta = [];
+  if (w.hidden) meta.push('已下架');
+  if (w.category) meta.push(w.category);
+  const likes = Number(w.likes || 0), views = Number(w.views || 0);
+  if (likes) meta.push(`${likes} 赞`);
+  if (views) meta.push(`${views} 次浏览`);
+  return `<a class="mw-row${w.hidden ? ' is-hidden' : ''}" href="/w/${w.id}" data-nav data-id="${escapeHtml(w.id)}">
+    <img class="mw-thumb" src="${imgUrl(w.thumb, 300)}" alt="" loading="lazy" onerror="this.classList.add('no-img')" />
+    <span class="mw-main">
+      <span class="mw-title">${escapeHtml(title)}</span>
+      <span class="mw-meta">${meta.map(escapeHtml).join(' · ') || '查看详情'}</span>
+    </span>
+    <i class="mw-go">›</i>
+  </a>`;
+}
+function paintMyWorks() {
+  const list = $('mwList'), more = $('mwMore'), empty = $('mwEmpty'), sub = $('mwSub');
+  if (!list) return;
+  if (!mwAll.length) {
+    list.style.display = 'none';
+    if (more) more.style.display = 'none';
+    if (sub) sub.textContent = '你已收录的作品，按最新发布排';
+    if (empty) empty.style.display = '';
+    return;
+  }
+  if (empty) empty.style.display = 'none';
+  list.style.display = '';
+  list.innerHTML = mwAll.slice(0, mwShown).map(mwRowHtml).join('');
+  if (sub) sub.textContent = `共 ${mwAll.length} 件 · 按最新发布排`;
+  if (more) {
+    more.style.display = mwShown < mwAll.length ? '' : 'none';
+    more.textContent = `展开更多（还有 ${mwAll.length - mwShown} 件）`;
+  }
+}
+async function renderMyWorksPage() {
+  const list = $('mwList');
+  if (!list) return;
+  const submit = $('mwSubmit');
+  if (submit) submit.onclick = () => $('openUpload').click();
+  const more = $('mwMore');
+  if (more) more.onclick = () => { mwShown = Math.min(mwShown + MW_PAGE, mwAll.length); paintMyWorks(); };
+  if (!state.user) { openAuth('login'); return; }
+  mwAll = []; mwShown = MW_PAGE;
+  list.innerHTML = '<div class="mw-loading">正在找回你的作品…</div>';
+  const ref = state.user.slug || state.user.id || state.user.username;
+  try {
+    const d = await (await fetch('/api/authors/' + encodeURIComponent(ref), { cache: 'no-store' })).json();
+    mwAll = Array.isArray(d.works) ? d.works : [];
+    mwShown = Math.min(MW_PAGE, mwAll.length);
+    paintMyWorks();
+  } catch {
+    list.innerHTML = '<div class="mw-loading">加载失败，稍后再试</div>';
+  }
 }
 
 // ---------- 分享归因：?ref= 落地 ----------
@@ -14627,6 +14721,16 @@ function route() {
     renderWorksDataPage();
     updateNavActive();
     restoreScroll();
+    return;
+  }
+  // 我的作品（独立页面 /my-works）：从「我的」页作品数字进来的紧凑列表。登录态内容，
+  // 未登录弹登录；列表由 renderMyWorksPage() 拉作者接口渲染，不收录。
+  if (path === '/my-works') {
+    showView('myWorksView');
+    setTitle('我的作品');
+    if (!state.user) openAuth('login');
+    renderMyWorksPage();
+    updateNavActive();
     return;
   }
   // 我的收藏 / 我的点赞：独立页面（2026-11-12 从首页「只看收藏/点赞」过滤态收编成专属路由，
@@ -18789,7 +18893,13 @@ function outLinkQuery(a) {
   const q = new URLSearchParams();
   q.set('workId', u.pathname.split('/').pop() || '');
   q.set('k', u.searchParams.get('k') || '');
+  // 2026-12-18：英文面的产品链接带 lang=en，预取/上报要和实际跳转同一口径，
+  // 否则预取到国内地址、点出去却是海外地址。
+  if (u.searchParams.get('lang') === 'en') q.set('lang', 'en');
   return q;
+}
+function outLangParam(w) {
+  return (w && w.enLink) || (typeof zmShowEn === 'function' && zmShowEn()) ? '&lang=en' : '';
 }
 function outLinkHit(a) {
   const key = a.getAttribute('href');
@@ -19842,7 +19952,7 @@ async function openWork(id, push = true, opts = {}) {
       const officialTag = official ? '<span class="official-flag" title="来自官方应用商店">官方</span>' : '';
       const name = e.site ? '产品主页' : e.miniIntro ? '了解详情' : e.t ? escapeHtml((LINK_LABEL[e.t] || '访问作品').replace(/^[^A-Za-z\u4e00-\u9fa5]+/, '')) : escapeHtml(linkLabelOf(tl));
       const sub = e.site ? OUT_SUB.site : (e.t ? (OUT_SUB[e.t] || '访问作品链接') : (e.miniIntro ? OUT_SUB['小程序'] : '访问作品链接'));
-      return `<a class="btn-link out-link-card" target="_blank" rel="ugc nofollow noopener" href="/out/${encodeURIComponent(w.id)}?k=${encodeURIComponent(e.k || '')}" data-act="${act}" data-atype="${escapeHtml(atype)}" title="站外链接：${escapeHtml(atype)} · 在新窗口打开">
+      return `<a class="btn-link out-link-card" target="_blank" rel="ugc nofollow noopener" href="/out/${encodeURIComponent(w.id)}?k=${encodeURIComponent(e.k || '')}${e.k === 'repo' ? '' : outLangParam(w)}" data-act="${act}" data-atype="${escapeHtml(atype)}" title="站外链接：${escapeHtml(atype)} · 在新窗口打开">
         <span class="olc-ico" aria-hidden="true">${ic(e.site ? 'globe' : (e.t && LINK_ICON[e.t]) || 'link')}</span>
         <span class="olc-main"><span class="olc-name">${name}${officialTag}</span><span class="olc-sub">${escapeHtml(sub)}</span></span>
         <span class="olc-arrow" aria-hidden="true">↗</span>

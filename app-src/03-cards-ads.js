@@ -1989,8 +1989,11 @@ function isPlainListView() {
 // 从主栏（作品数据条与列表之间）挪到首页右栏，右栏只有 300px，原来套大卡 cardHtml 三张并排塞不下，
 // 改成紧凑作品条（左封面 + 右标题/简介/作者·浏览）；
 // 仍保留「今日点亮 · 剩 X 小时」角标——买断位必须能看出是付费推广且有时效（《互联网广告可识别性执法指南》）。
-// 没有 in 广告单元：这一块本身就是付费位，曝光/点击走 adTrack 埋点，和首格自荐卡同一套。
+// 没有 in 广告单元：付费条曝光/点击走 adTrack 埋点，和首格自荐卡同一套。
+// 2026-12-18 站长：这一块要补到 3 条。付费点亮优先；不足 3 条时用当日精选补位，
+// 补位条标「梦友在看」、不带 data-ad / data-native-promo，绝不冒充付费位或吃广告埋点。
 const SPOTLIGHT_MAX = 5;
+const SPOTLIGHT_MIN = 3;
 function spotlightAds() {
   const closed = adClosedMap();
   const blocked = state.blocked || [];
@@ -2009,48 +2012,72 @@ function spotlightLeftText(a) {
   const h = Math.ceil((end - Date.now()) / 3600000);
   return h > 0 ? `今日点亮 · 剩 ${h} 小时` : '今日点亮';
 }
+// 补位池直接用首屏直出的当日精选（BOOT.featured），跟右栏「本周精选」同一份数据，
+// 不额外发请求；已付费展示的、本人屏蔽掉的都不再补一次。
+function spotlightFillWorks(used, need) {
+  if (need <= 0) return [];
+  const blocked = state.blocked || [];
+  const pool = (BOOT && Array.isArray(BOOT.featured)) ? BOOT.featured : [];
+  const out = [];
+  for (const w of pool) {
+    if (!w || !w.id || used.has(w.id) || blocked.includes(w.id)) continue;
+    out.push(w);
+    if (out.length >= need) break;
+  }
+  return out;
+}
+function spotlightRow(w, flag, adId) {
+  // 作品快照用 cardTitleLines 取「名字 / 一句话」和主列表同口径；没有快照的异常单跳过。
+  if (!w || !w.id) return '';
+  const [ctName, ctIntro] = cardTitleLines(w);
+  // 封面走 /t/ 缩图；万一缩图 404/坏缓存按 cardHtml 同口径回退原图，避免右栏出现裂图
+  const rawThumb = String(w.thumb || '');
+  const thumbFallback = rawThumb.indexOf('/uploads/') === 0 ? rawThumb : '';
+  const imgFallback = thumbFallback
+    ? ` onerror="this.onerror=null;this.removeAttribute('onerror');this.src='${escapeHtml(thumbFallback)}'"`
+    : '';
+  const author = escapeHtml(anamePlain(w) || '');
+  const views = Number(w.views) || 0;
+  const paid = !!adId;
+  // 付费条才挂 data-ad + data-native-promo：点击走全局委托、曝光由 observeAds 记。
+  return `<div class="spotlight-cell"${paid ? ' data-paid="1"' : ''}>
+    <div class="spotlight-item${paid ? '' : ' is-free'}" role="button" tabindex="0" data-id="${escapeHtml(w.id)}"${paid ? ` data-ad="${escapeHtml(adId)}" data-native-promo="1"` : ''} aria-label="打开作品：${escapeHtml(ctName || w.title)}">
+      <span class="spotlight-thumb">
+        <img src="${imgUrl(w.thumb, 400)}" alt="${escapeHtml(w.title || '')}" loading="lazy" width="216" height="144"${imgFallback} />
+        <span class="spotlight-flag${paid ? '' : ' is-free'}">${escapeHtml(flag)}</span>
+      </span>
+      <span class="spotlight-body">
+        <span class="spotlight-name">${escapeHtml(ctName || w.title || '')}</span>
+        ${ctIntro && ctIntro !== ctName ? `<span class="spotlight-desc">${escapeHtml(ctIntro)}</span>` : ''}
+        <span class="spotlight-meta">
+          ${author ? `<span class="sp-author" title="作者：${author}">${author}</span>` : ''}
+          <span class="sp-stat" title="累计被打开 ${views} 次"><span class="ico s-ico">${ic('eye')}</span>${views}</span>
+        </span>
+      </span>
+    </div>
+  </div>`;
+}
 function mountSpotlight() {
   const sec = $('spotlightSection');
   const grid = $('spotlightGrid');
   if (!sec || !grid) return;
   const ads = spotlightAds();
-  if (!ads.length) { sec.hidden = true; grid.innerHTML = ''; return; }
-  // 买断位下发时带作品快照 work，用 cardTitleLines 取「名字 / 一句话」和主列表同口径；
-  // 没有快照的异常单跳过，不渲染空条。
-  const rows = ads.filter(a => a.work && a.work.id).map(a => {
-    const w = a.work;
-    const [ctName, ctIntro] = cardTitleLines(w);
-    const left = spotlightLeftText(a);
-    // 封面走 /t/ 缩图；万一缩图 404/坏缓存按 cardHtml 同口径回退原图，避免右栏出现裂图
-    const rawThumb = String(w.thumb || '');
-    const thumbFallback = rawThumb.indexOf('/uploads/') === 0 ? rawThumb : '';
-    const imgFallback = thumbFallback
-      ? ` onerror="this.onerror=null;this.removeAttribute('onerror');this.src='${escapeHtml(thumbFallback)}'"`
-      : '';
-    const author = escapeHtml(anamePlain(w) || '');
-    const views = Number(w.views) || 0;
-    // data-ad + data-native-promo：点击埋点走全局 [data-native-promo] 委托，曝光由 observeAds 记。
-    return `<div class="spotlight-cell">
-      <div class="spotlight-item" role="button" tabindex="0" data-id="${escapeHtml(w.id)}" data-ad="${escapeHtml(a.id)}" data-native-promo="1" aria-label="打开作品：${escapeHtml(ctName || w.title)}">
-        <span class="spotlight-thumb">
-          <img src="${imgUrl(w.thumb, 400)}" alt="${escapeHtml(w.title || '')}" loading="lazy" width="216" height="144"${imgFallback} />
-          <span class="spotlight-flag">${escapeHtml(left)}</span>
-        </span>
-        <span class="spotlight-body">
-          <span class="spotlight-name">${escapeHtml(ctName || w.title || '')}</span>
-          ${ctIntro && ctIntro !== ctName ? `<span class="spotlight-desc">${escapeHtml(ctIntro)}</span>` : ''}
-          <span class="spotlight-meta">
-            ${author ? `<span class="sp-author" title="作者：${author}">${author}</span>` : ''}
-            <span class="sp-stat" title="累计被打开 ${views} 次"><span class="ico s-ico">${ic('eye')}</span>${views}</span>
-          </span>
-        </span>
-      </div>
-    </div>`;
-  });
+  const paidRows = ads.filter(a => a.work && a.work.id).map(a => spotlightRow(a.work, spotlightLeftText(a), a.id)).filter(Boolean);
+  const used = new Set(ads.map(a => a.work && a.work.id).filter(Boolean));
+  const fills = spotlightFillWorks(used, SPOTLIGHT_MIN - paidRows.length);
+  const fillRows = fills.map(w => spotlightRow(w, '梦友在看', ''));
+  const rows = paidRows.concat(fillRows);
   if (!rows.length) { sec.hidden = true; grid.innerHTML = ''; return; }
   grid.innerHTML = rows.join('');
   sec.hidden = false;
-  // 整条点击 / 回车开详情（与本周精选卡同口径）；曝光按 50% 可见记一次，和首格自荐卡同一套埋点。
+  // 补位条不是广告，别把整块都写成「点亮」；角标已经各说各的，副标题跟着说清楚。
+  const sub = sec.querySelector('.spotlight-sub');
+  if (sub) {
+    sub.textContent = !fillRows.length ? '被灯火点亮的作品 · 展示 24 小时'
+      : !paidRows.length ? '梦友最近在看的作品'
+      : '点亮中的作品 · 24 小时；另有梦友最近在看';
+  }
+  // 整条点击 / 回车开详情（与本周精选卡同口径）；付费条曝光按 50% 可见记一次。
   grid.querySelectorAll('.spotlight-item').forEach(node => {
     node.addEventListener('click', () => openWork(node.dataset.id));
     node.addEventListener('keydown', e => {
@@ -2059,7 +2086,7 @@ function mountSpotlight() {
       openWork(node.dataset.id);
     });
   });
-  grid.querySelectorAll('.spotlight-cell').forEach(cell => observeAds(cell));
+  grid.querySelectorAll('.spotlight-cell[data-paid]').forEach(cell => observeAds(cell));
 }
 
 // 永远进不了候选池：状态是「在投」、天数照走，却一次都露不了脸，跟卡片上写的「各家机会均等」自相矛盾。

@@ -2304,76 +2304,11 @@ function dmBetaDenied(res) {
   return res.status(403).json({ error: '私信暂时关闭了，过阵子再来', beta: true });
 }
 
-// 使用资格（2026-11-19 定稿，替换 11-16 的「7 天 + 酒馆 10 条」）：
-// 回话不设门槛，资格只挡「主动开新会话」——别人先找你，你随时能回（客服口子 + 正常社交都靠它）。
-// 门槛 = 注册满 3 天 + 下面三条「认真用过站」的证据任一条：
-//   ① 在造梦酒馆发过 3 条非灌水发言；② 有 1 件作品过审；③ 绑定了微信。
-//   任一条就够：写作的人不一定逛酒馆，逛酒馆的人不一定投稿，绑微信的人最省事。
-// 「非灌水」口径：散座帖子 ≥15 字（与灯火奖励的「有效帖」同标；常量就地自持，
-//   不引用 BAR_POST_MIN_LEN——那批灯火奖励还没发版，私信门槛不能依赖未上线的东西），
-//   回应没有现成口径，取 ≥10 字的底线挡「哈哈 / +1 / 签到」式刷数；想法池（吧台许愿）不算。
-// 为什么不用「同 IP 第几个号」：家庭 / 公司 / 校园 / 4G CGNAT 一个出口几百人，会连坐真人；
-//   而刷号的人换 IP 几秒钟、小程序建号记的是 deviceId 桶，永远拿「第一个」——规则只罚老实人。
-//   同 IP 只当排查信号（用户档案里本来就有 regIp，后台举报审核时顺手看），不当硬门槛。
-// 例外：站长永远可用；对站长说话也豁免（客服口子 + 「站长找上来的会话对方可回」都靠它）。
-const DM_MIN_AGE_DAYS = 3;
-const DM_MIN_AGE_MS = DM_MIN_AGE_DAYS * 86400000;
-// 刚拿到资格的这 4 天（3–7 天）每天只能主动开 1 个新会话，7 天后回到 DM_NEW_PER_DAY。
-// 批量骚扰的成本主要吃在「一天能开几个新会话」上，不在「注册第几天」。
-const DM_NEWBIE_DAYS = 7;
-const DM_NEWBIE_PER_DAY = 1;
-const DM_GATE_BAR_MSGS = 3;
-const DM_GATE_REPLY_MIN_LEN = 10;
-const DM_GATE_POST_MIN_LEN = 15;   // 帖子「非灌水」底线：≥15 字（同灯火奖励的有效帖口径）
-function dmBarSignalCount(uid) {
-  let n = 0;
-  for (const p of barPosts) {
-    if (!p || p.hidden) continue;
-    if (p.userId === uid && String(p.text || '').length >= DM_GATE_POST_MIN_LEN) n++;
-    const replies = Array.isArray(p.replies) ? p.replies : [];
-    for (const r of replies) {
-      if (!r || r.hidden) continue;
-      if (r.userId === uid && String(r.text || '').length >= DM_GATE_REPLY_MIN_LEN) n++;
-    }
-  }
-  return n;
-}
-// 有没有一件过审作品（下架 / 删除的不算）
-function dmHasPassedWork(uid) {
-  return works.some(w => w && w.userId === uid && !w.hidden && !w.deleted && isPublished(w));
-}
-// 微信绑定（扫码 / 小程序 merge 都写 u.wechat）；只认 openid，别把「小程序游客」当绑定
-function dmBoundWechat(u) {
-  return !!(u && u.wechat && (u.wechat.openid || u.wechat.unionid));
-}
-function dmEligibleOf(u) {
-  if (!u) return { ok: false, error: '账号不存在' };
-  if (isSiteOwner(u)) return { ok: true };
-  const born = Date.parse(u.createdAt || '');
-  if (isNaN(born) || Date.now() - born < DM_MIN_AGE_MS) {
-    const left = isNaN(born) ? DM_MIN_AGE_DAYS
-      : Math.max(1, Math.ceil((DM_MIN_AGE_MS - (Date.now() - born)) / 86400000));
-    return {
-      ok: false, gate: 'age',
-      error: `主动私信对注册满 ${DM_MIN_AGE_DAYS} 天的用户开放——这道小门槛是为了挡住骚扰和营销小号，不是针对你。还差 ${left} 天，很快就到啦（别人先找你的话，你现在就能回）`
-    };
-  }
-  // 三条证据任一条就够
-  if (dmBarSignalCount(u.id) >= DM_GATE_BAR_MSGS) return { ok: true };
-  if (dmHasPassedWork(u.id)) return { ok: true };
-  if (dmBoundWechat(u)) return { ok: true };
-  return {
-    ok: false, gate: 'signal',
-    error: `再做一件小事就能主动私信：在造梦酒馆认真聊满 ${DM_GATE_BAR_MSGS} 条、或者有 1 件作品过审、或者绑定微信——任一条都算。这道门槛只挡批量注册的营销号，不是针对你（别人先找你的话，你现在就能回）`
-  };
-}
-// 主动开新会话的日额度：刚过门槛的新人每天 1 个，满 7 天后 5 个（站长不限）
-function dmNewThreadCap(u) {
-  if (isSiteOwner(u)) return DM_NEW_PER_DAY;
-  const born = Date.parse((u && u.createdAt) || '');
-  const days = isNaN(born) ? 999 : (Date.now() - born) / 86400000;
-  return days < DM_NEWBIE_DAYS ? DM_NEWBIE_PER_DAY : DM_NEW_PER_DAY;
-}
+// 私信资格（2026-12-18 站长定：放开）：手机号核验是唯一的上线门槛。
+// 发消息走 publishGate()（服务端硬校验），前端点发送时也会先弹核验窗；验过一次永久有效。
+// 原来那套「注册满 3 天 + 酒馆 3 条 / 作品过审 / 绑微信」不再挡人：新号验完手机号就能主动开会话。
+// 下面这些不是资格，继续保留：不能给自己发、互相拉黑、对方设为只收聊过的人、会话被举报关闭，
+// 以及消息分钟 / 天限额和每天主动开新会话的上限——那是防批量骚扰的止损，不是「用不用得上私信」。
 
 let dmStore = readJSON('dms.json', null);
 if (!dmStore || typeof dmStore !== 'object') dmStore = { threads: [] };
@@ -2481,13 +2416,8 @@ function dmCanSend(from, to, existing) {
   if (!existing && dmPolicyOf(to) === 'known') {
     return { ok: false, error: '对方设置了只接收聊过的人的私信' };
   }
-  // 使用资格（2026-11-19）：只挡「主动开新会话」。已有会话（别人先找过你 / 你自己早开的）
-  // 一律放行——收到消息却回不了一句，比被营销号烦更难受。
-  // 站长豁免：站长找上门的会话对方可回，用户找站长（客服口子）也照常通。
-  if (!existing) {
-    const gate = dmEligibleOf(from);
-    if (!gate.ok && !isSiteOwner(to)) return gate;
-  }
+  // 2026-12-18 起这里不再看注册天数 / 发言 / 作品 / 微信：核验手机号由 /api/dm/send 的
+  // publishGate() 统一把关，验过就能发。其余拦截（拉黑、隐私设置、关闭会话）上面已处理。
   return { ok: true };
 }
 function dmThreadOut(t, uid) {
@@ -10044,6 +9974,9 @@ function publicWorkBase(w, user) {
     miniLink: lampLocked ? '' : normMiniLink(w.miniLink),
     ...(!lampLocked && w.links && Object.keys(w.links).length ? { links: w.links } : {}),
     image: w.image, thumb: w.thumb || w.image, qrcode: lampLocked ? '' : (w.qrcode || ''),
+    // 2026-12-18 英文面专用：海外产品链接 / 英文截图。中文面原样下发供后台回填，展示层一律不读；
+    // 只有 enDisplayOf 在英文请求里拿它们覆盖 link / image / thumb。
+    linkOverseas: w.linkOverseas || '', imageEn: w.imageEn || '',
     // 作品图标（favicon，选填）：编辑回填用；它是公开的品牌图标，不随灯火解锁锁住
     favicon: w.favicon || '',
     qrSrc: lampLocked ? '' : qr.src, qrReal: lampLocked ? false : !!qr.real,
@@ -10130,7 +10063,12 @@ function publicWorkBase(w, user) {
 // 中文请求（绝大多数）多一次 isEnNow() 判断，直接返回原对象；英文请求且 introEn 非空才复制覆盖。
 function publicWork(w, user) {
   const p = publicWorkBase(w, user);
-  return isEnNow() ? enDisplayOf(p) : p;
+  if (isEnNow()) return enDisplayOf(p);
+  // 2026-12-18：中文面连源码/接口都不漏海外地址与英文封面（站长口径「不展示海外字段」）。
+  // 后台列表走独立的 admin 接口拿原始字段，不受这里影响。
+  delete p.linkOverseas;
+  delete p.imageEn;
+  return p;
 }
 
 // ---------- 用户自建合集（2026-11-22） ----------
@@ -14727,16 +14665,14 @@ app.post('/api/dm/send', async (req, res) => {
   if (!chk.ok) return res.status(403).json({ error: chk.error });
 
   // 开新会话的日限额：只数「我主动开出来的」，别人找我聊不算我的额度。
-  // 额度按账号年龄分档：刚过 3 天门槛的新人每天 1 个，满 7 天后 5 个。
+  // 2026-12-18 放开后所有账号同一档（5 个/天），不再按注册天数把新号压到 1 个。
   if (!t) {
     const dayAgo = Date.now() - 86400000;
     const opened = dmThreads.filter(x => x.createdBy === user.id && Number(x.createdAt || 0) > dayAgo).length;
-    const cap = dmNewThreadCap(user);
+    const cap = DM_NEW_PER_DAY;
     if (opened >= cap) {
       return res.status(429).json({
-        error: cap <= DM_NEWBIE_PER_DAY
-          ? '刚开私信的这几天，每天先聊 1 位新朋友——明天再来吧（已有对话照常能聊）'
-          : `今天主动开的新对话够多了（${cap} 个），明天再来吧（已有对话照常能聊）`
+        error: `今天主动开的新对话够多了（${cap} 个），明天再来吧（已有对话照常能聊）`
       });
     }
   }
@@ -15665,7 +15601,13 @@ function resolveOutLink(req) {
   const w = works.find(x => x.id === id);
   if (!w || !isVisible(w)) return { status: 404, msg: '作品不存在或还没上线' };
   let url = '';
-  if (k === 'repo') url = w.repo || '';
+  // 2026-12-18：英文面填了海外链接的作品，所有产品入口都只跳海外地址——
+  // /out 是文件/接口，enHtmlRewrite 不会给它加 /en 前缀，所以语言靠链接上的 lang=en
+  // （或英文面 fetch 自动带的 x-zm-lang: en）传递；中文面两条旗都不成立，走原来的国内链接。
+  const wantEn = String(req.query.lang || '') === 'en' || isEnReq(req);
+  const overseas = wantEn ? safeEnLink(String(w.linkOverseas || '')) : '';
+  if (overseas && k !== 'repo') url = overseas;   // 源码仓库是独立证据，不跟着产品链接换海外
+  else if (k === 'repo') url = w.repo || '';
   else if (k === 'site') url = w.site || '';
   else if (k === 'link') url = w.link || '';
   else if (k && w.links) url = w.links[k] || '';
@@ -18147,7 +18089,7 @@ const ADSENSE_PAGE_LABEL = {
   '/bar': '造梦酒馆', '/bar/new': '酒馆写长文', '/mini': '小程序专栏',
   '/guide': '上手指南', '/howto': '玩法说明', '/works-data': '作品数据',
   '/list': '列表 / 分类', '/w': '作品详情', '/u': '作者主页', '/tags': '标签广场',
-  '/tag': '标签页', '/affiliate': '推广联盟', '/me': '我的', '/favs': '我的收藏',
+  '/tag': '标签页', '/affiliate': '推广联盟', '/me': '我的', '/my-works': '我的作品', '/favs': '我的收藏',
   '/likes': '我的点赞', '/following': '我关注的创作者', '/settings': '设置',
   '/tasks': '任务中心', '/medals': '造梦勋章', '/journals': '星梦期刊',
   '/advertisers': '广告主', '/privacy': '隐私政策', '/mascots': '小住客', '/musicbox': '八音盒',
@@ -23798,7 +23740,11 @@ const BADGE_DEFS = [
   // 那枚奖的是「说清了怎么改」，这枚奖的是「自己动手改了」。条件写「改动已并入站点」而不是
   // 「参与开发」，是为了有个能核的凭据：口头聊过不算，得真有一处改动落在站上。
   { key: 'forge_maker', t: 'L3', icon: 'hammer', name: '铸梦之人', cond: '参与本站开发，改动已并入站点',
-    note: '写代码、修 Bug、补底层——这些活在页面上看不见，但橱窗能立住，是因为后面有人在打铁。', by: '站长', canApply: true }
+    note: '写代码、修 Bug、补底层——这些活在页面上看不见，但橱窗能立住，是因为后面有人在打铁。', by: '站长', canApply: true },
+  // 解梦之人（2026-12-19 站长定）：奖给优质评论。质量机器判不了，纯站长手授、不开放申请。
+  // 和 L2 的 comment20「同梦之人」错开——那枚按条数自动结算，这枚按质量由站长点名，守住稀缺。
+  { key: 'interpreter', t: 'L3', icon: 'chat', name: '解梦之人', cond: '一条评论被站长记住',
+    note: '好评论比点赞难写。有人读完一个梦，肯把它读懂了再说出来，做东西的人看了会记着。这枚不多给，碰到一条算一条。', by: '站长' }
 ];
 
 // 造梦元老的名单：按 createdAt 排序取前 VETERAN_LIMIT 个账号。每次现算不缓存——
@@ -29540,9 +29486,16 @@ function enFieldsOf(body) {
   return {
     titleEn: s(b.titleEn, 100),
     summaryEn: s(b.summaryEn, 200),
-    introEn: s(b.introEn, 3000)
+    introEn: s(b.introEn, 3000),
+    // 2026-12-18 海外链接 / 英文封面：英文面只认这两个字段，中文面完全不展示。
+    // 外链仍走 /out 网关（resolveOutLink 按 lang=en 解析），所以这里只做限长+协议白名单，
+    // 真正的黑名单/点击留痕口径不变。封面允许站内 /uploads/ 与 http(s) 外链。
+    linkOverseas: safeEnLink(s(b.linkOverseas, 500)),
+    imageEn: safeEnImage(s(b.imageEn, 300))
   };
 }
+function safeEnLink(v) { return /^https?:\/\//i.test(v) ? v : ''; }
+function safeEnImage(v) { return (/^https?:\/\//i.test(v) || /^\/(uploads|wallpapers|promo-icons)\//i.test(v)) ? v : ''; }
 
 function cleanInline(v, max) {
   return String(v == null ? '' : v).replace(/\s+/g, ' ').replace(/[<>]/g, '').trim().slice(0, max);
@@ -34543,6 +34496,8 @@ app.post('/api/admin/works', requireAdmin, (req, res) => {
       // 英文标题/摘要（2026-12-03 /en）：英文面展示与 meta 用，同 introEn 的「没填留空」口径
       titleEn: String(req.body.titleEn || '').trim().slice(0, 100),
       summaryEn: String(req.body.summaryEn || '').trim().slice(0, 200),
+      linkOverseas: safeEnLink(String(req.body.linkOverseas || '').trim().slice(0, 500)),
+      imageEn: safeEnImage(String(req.body.imageEn || '').trim().slice(0, 300)),
       category: (cats => cats[0] || DEFAULT_CATEGORIES[0])(parseCats(req.body.categories)),
       categories: (cats => cats.length ? cats : [DEFAULT_CATEGORIES[0]])(parseCats(req.body.categories)),
       type: types[0],
@@ -35068,6 +35023,9 @@ app.put('/api/admin/works/:id', requireAdmin, (req, res) => {
     // 英文标题/摘要（2026-12-03 /en）：同 introEn 口径——不传不动，传空串清空
     if (req.body.titleEn !== undefined) w.titleEn = String(req.body.titleEn || '').trim().slice(0, 100);
     if (req.body.summaryEn !== undefined) w.summaryEn = String(req.body.summaryEn || '').trim().slice(0, 200);
+    // 海外链接 / 英文截图：不传不动、传空串清空，跟英文字段同一套口径。
+    if (req.body.linkOverseas !== undefined) w.linkOverseas = safeEnLink(String(req.body.linkOverseas || '').trim().slice(0, 500));
+    if (req.body.imageEn !== undefined) w.imageEn = safeEnImage(String(req.body.imageEn || '').trim().slice(0, 300));
     // 联盟佣金模式标记（后台代建/编辑用，仅后台可见）：CPA=注册/有效用户即结算，CPS=成交抽成，mixed=两者都有。
     // 只在后台列表挂角标，不进 publicWork，前台完全不下发。
     if (req.body.commissionType !== undefined) {
@@ -40069,6 +40027,12 @@ function enHtmlRewrite(html, req) {
   // 5) 站内链接加 /en 前缀：站头/页脚/卡片/SSR 正文里的 href 全覆盖，
   //    资源、API、跳转接口按 EN_SKIP_PREFIX 放行，免得 /api 被写成 /en/api。
   out = out.replace(/(\shref=")(\/[^"]*)(")/g, (m, a, href, c) => a + (EN_SKIP_PREFIX.test(href) ? href : enPath(href)) + c);
+  // 5b) /out 网关不进 /en 前缀，语言得显式带上：英文页点出去的链接要落到海外地址。
+  //     only append once; 中文页完全不走这里。
+  out = out.replace(/(\shref=")(\/out\/[^"]*)(")/g, (m, a, href, c) => {
+    if (/[?&]lang=en(?:&|$)/.test(href)) return m;
+    return a + href + (href.indexOf('?') >= 0 ? '&lang=en' : '?lang=en') + c;
+  });
   // 6) 首屏别闪中文首页：和 /en 专用页同一处理，route() 会按视图显示对应内容
   out = out.replace('<section id="homeView">', '<section id="homeView" style="display:none">');
   return out;
@@ -40160,6 +40124,17 @@ function enDisplayOf(p) {
   en.introText = introDigest(plain, 160);
   en.cardDesc = cardDigest(plain, 22);
   en.featLine = featLineDigest(plain);
+  // 2026-12-18 站长口径：填了海外链接的作品，英文面只展示海外链接，国内链接一个都不露；
+  // 中文面不受影响（这里根本不会执行）。删掉 links 是为了避免详情出现多颗指向国内地址的形态按钮。
+  const overseas = safeEnLink(String(p.linkOverseas || ''));
+  if (overseas) {
+    en.link = overseas;
+    delete en.links;
+    en.enLink = true;   // 前端/out 链接据此补 lang=en，网关才能解析到海外地址
+  }
+  // 英文截图同理：只在英文面顶替封面，中文面仍用原图。
+  const cover = safeEnImage(String(p.imageEn || ''));
+  if (cover) { en.image = cover; en.thumb = cover; }
   return en;
 }
 // 请求是否英文面：入口中间件打的 isEnPath，或前端/脚本显式带的 x-zm-lang 头
@@ -42809,6 +42784,18 @@ app.get('/publish', (req, res) => {
     title: `发布产品 - ${seo.SITE_NAME}`,
     description: '把你的网站、小程序或应用发布到造梦橱窗：上传封面、写清一句话介绍，提交后即可被更多人发现。',
     canonical: base + '/publish',
+    noindex: true
+  });
+  sendHtml(res, shell(headHtml, ''));
+});
+
+// 我的作品（独立页面 /my-works）：登录态内容，SPA 拉作者接口渲染紧凑列表，不收录
+app.get('/my-works', (req, res) => {
+  const base = seo.baseUrl(req);
+  const headHtml = seo.head({
+    title: `我的作品 - ${seo.SITE_NAME}`,
+    description: '查看你已收录的作品，按最新发布排列。',
+    canonical: base + '/my-works',
     noindex: true
   });
   sendHtml(res, shell(headHtml, ''));

@@ -30,7 +30,13 @@ function outLinkQuery(a) {
   const q = new URLSearchParams();
   q.set('workId', u.pathname.split('/').pop() || '');
   q.set('k', u.searchParams.get('k') || '');
+  // 2026-12-18：英文面的产品链接带 lang=en，预取/上报要和实际跳转同一口径，
+  // 否则预取到国内地址、点出去却是海外地址。
+  if (u.searchParams.get('lang') === 'en') q.set('lang', 'en');
   return q;
+}
+function outLangParam(w) {
+  return (w && w.enLink) || (typeof zmShowEn === 'function' && zmShowEn()) ? '&lang=en' : '';
 }
 function outLinkHit(a) {
   const key = a.getAttribute('href');
@@ -1083,7 +1089,7 @@ async function openWork(id, push = true, opts = {}) {
       const officialTag = official ? '<span class="official-flag" title="来自官方应用商店">官方</span>' : '';
       const name = e.site ? '产品主页' : e.miniIntro ? '了解详情' : e.t ? escapeHtml((LINK_LABEL[e.t] || '访问作品').replace(/^[^A-Za-z\u4e00-\u9fa5]+/, '')) : escapeHtml(linkLabelOf(tl));
       const sub = e.site ? OUT_SUB.site : (e.t ? (OUT_SUB[e.t] || '访问作品链接') : (e.miniIntro ? OUT_SUB['小程序'] : '访问作品链接'));
-      return `<a class="btn-link out-link-card" target="_blank" rel="ugc nofollow noopener" href="/out/${encodeURIComponent(w.id)}?k=${encodeURIComponent(e.k || '')}" data-act="${act}" data-atype="${escapeHtml(atype)}" title="站外链接：${escapeHtml(atype)} · 在新窗口打开">
+      return `<a class="btn-link out-link-card" target="_blank" rel="ugc nofollow noopener" href="/out/${encodeURIComponent(w.id)}?k=${encodeURIComponent(e.k || '')}${e.k === 'repo' ? '' : outLangParam(w)}" data-act="${act}" data-atype="${escapeHtml(atype)}" title="站外链接：${escapeHtml(atype)} · 在新窗口打开">
         <span class="olc-ico" aria-hidden="true">${ic(e.site ? 'globe' : (e.t && LINK_ICON[e.t]) || 'link')}</span>
         <span class="olc-main"><span class="olc-name">${name}${officialTag}</span><span class="olc-sub">${escapeHtml(sub)}</span></span>
         <span class="olc-arrow" aria-hidden="true">↗</span>

@@ -274,7 +274,7 @@ function navigate(path) {
 // 「我的收藏 / 我的点赞」已收编成独立页面 /favs、/likes（2026-11-12），
 // 原先从其他页跳首页再滚到列表区的 scrollWorksHeadSoon 不再有使用场景，函数已删。
 
-const SPA_VIEW_IDS = ['homeView', 'rankView', 'wishView', 'barComposeView', 'miniView', 'guideView', 'howtoView', 'authorView', 'listView', 'promoteView', 'lampShopView', 'discoverView', 'findView', 'compareView', 'newView', 'annualView', 'creatorsView', 'meView', 'settingsView', 'affiliateView', 'worksDataView', 'tasksView', 'favView', 'likeView', 'followView', 'barPostView', 'tagsView', 'tagView'];
+const SPA_VIEW_IDS = ['homeView', 'rankView', 'wishView', 'barComposeView', 'miniView', 'guideView', 'howtoView', 'authorView', 'listView', 'promoteView', 'lampShopView', 'discoverView', 'findView', 'compareView', 'newView', 'annualView', 'creatorsView', 'meView', 'myWorksView', 'settingsView', 'affiliateView', 'worksDataView', 'tasksView', 'favView', 'likeView', 'followView', 'barPostView', 'tagsView', 'tagView'];
 // 关详情弹窗退回时「不藏、不重播进场动画」的视图 id。route() 在 keepList 时写入，
 // showView()/closeAllViews() 消费；非退回路由一律是 null，行为与从前完全一致（2026-11-27）
 let keptEnterViewId = null;
@@ -339,7 +339,7 @@ function updateNavActive() {
   // /discover 已不在底栏（顶导仍保留入口），不再点亮任何底栏项，免得亮错格子。
   const p = zmPath();
   const tabKey = onWish ? 'bar'
-    : p === '/me' || p === '/following' || p.startsWith('/list/') ? 'me'
+    : p === '/me' || p === '/my-works' || p === '/following' || p.startsWith('/list/') ? 'me'
     : onRank ? 'rank'
     : (p === '/' || p.startsWith('/w/') || p.startsWith('/u/')) ? 'home'
     : (onDiscover || onGuide || onMini || onColumn || onCreators) ? ''   // 发现/指南/小程序专栏/精选专栏/造梦者书架不占 Tab，全部不亮
@@ -2074,7 +2074,12 @@ function renderSettingsPage() {
       ${nBlocked ? `<span class="st-val">${nBlocked} 项</span>` : ''}
       <span class="st-more">›</span>
     </button>
-    ${themeSettingRowHtml()}`;
+    ${themeSettingRowHtml()}
+    <button type="button" class="st-row st-logout" id="stLogout">
+      <span class="st-ico">${ic('logout', 18)}</span>
+      <span class="st-main"><b>退出登录</b><i>退出后本机不再记住账号，作品和灯火都还在</i></span>
+      <span class="st-more">›</span>
+    </button>`;
   $('stAva').onclick = openAvaModal;
   $('stNick').onclick = openNickModal;
   $('stSlug').onclick = openSlugModal;
@@ -2091,6 +2096,7 @@ function renderSettingsPage() {
   const ghRow = $('stGh'); if (ghRow) ghRow.onclick = openGhModal;
   const gRow = $('stG'); if (gRow) gRow.onclick = openGModal;
   $('stBlocked').onclick = () => openBlockedList('works');
+  $('stLogout').onclick = doLogout;
 }
 
 // 最近查看弹窗（2026-11-30）：浏览痕迹只存本机，作品标题/封面不落库。
@@ -2219,7 +2225,6 @@ function renderMePage() {
   const ck = state.user.checkin || {};
   const ckDone = !!ck.done;
   const mk = ck.makeup || {};           // 断签补签：只有真断了才出现入口
-  const ar = state.user.arrive || {};   // 今日到访那 2 盏（自动到账，不用点）
   const pts = Number(state.user.points || 0);
   const unread = Number(state.user.unreadNotices || 0);
   const works = Number(state.user.worksCount || 0);
@@ -2238,7 +2243,6 @@ function renderMePage() {
   card.innerHTML = `
     <div class="me-hero">
       <div class="me-hero-user">
-        ${avaHtml(name, state.user.avatar, 'me-ava2 me-ava2-user', false, state.user.username || name)}
         <div class="me-hero-main">
           <div class="me-hero-name">
             <b>${escapeHtml(name)}</b>
@@ -2248,7 +2252,7 @@ function renderMePage() {
         </div>
       </div>
       <div class="me-stats">
-        <a class="me-stat" href="/u/${encodeURIComponent(state.user.slug || state.user.id || state.user.username)}" data-nav><b>${works}</b><span>我的作品</span></a>
+        <a class="me-stat" href="/my-works" data-nav><b>${works}</b><span>我的作品 ›</span></a>
         <i class="me-stat-sep"></i>
         <button type="button" class="me-stat" id="meStatFavs"><b>${favs}</b><span>我的收藏</span></button>
         <i class="me-stat-sep"></i>
@@ -2264,14 +2268,13 @@ function renderMePage() {
       <button type="button" class="me-tile" id="meStats"><span class="me-tile-ico">${ic('bars', 20)}</span>作品数据</button>
       <button type="button" class="me-tile" id="meFav"><span class="me-tile-ico">${ic('fav', 20)}</span>我的收藏</button>
     </div>
-    <div class="me-ck-card">
-      <div class="me-ck-left">
-        <b>每日签到激励</b>
-        <span>${ck.streak ? `连续签到 ${ck.streak} 天` : '今天还没签到'}</span>
-      </div>
-      <span class="me-ck-lamp">${ic('lamp')}</span>
-      <button type="button" class="me-ck-btn me-checkin${ckDone ? ' is-done' : ''}" id="meCheckin"${ckDone ? ' disabled' : ''}>${ckDone ? '今日已签 ✓' : `签到 +${ck.todayPoints || 5} 灯火`}</button>
-      <p class="me-ck-tip">${ck.double ? `梦蝶加成：签到与补签 ×${ck.boostRate || 1.6} · ` : ''}${ar.points ? `每天打开站点自动 +${ar.points} 盏${ar.done ? '（今天已到账）' : ''} · ` : ''}灯火可兑换推荐位曝光 · <button type="button" class="me-ck-adlink" id="meCkAd">小程序看广告 +${ckAdOnce(ck)} 盏 ›</button>${Number(mk.gap) > 0 && mk.can ? `<br /><button type="button" class="me-ck-adlink" id="meCkMakeup">断签 ${Number(mk.gap)} 天，看视频补签 ›</button>` : ''}</p>
+    <div class="me-ck-slim">
+      <span class="me-ck-slim-ico">${ic('lamp', 16)}</span>
+      <button type="button" class="me-ck-slim-btn me-checkin${ckDone ? ' is-done' : ''}" id="meCheckin"${ckDone ? ' disabled' : ''}>${ckDone ? '今日已签 ✓' : `签到 +${ck.todayPoints || 5} 灯火`}</button>
+      <span class="me-ck-slim-links">
+        <button type="button" class="me-ck-slim-link" id="meCkAd">看视频再领 +${ckAdOnce(ck)} 盏 ›</button>
+        ${Number(mk.gap) > 0 && mk.can ? `<button type="button" class="me-ck-slim-link" id="meCkMakeup">补签 ${Number(mk.gap)} 天 ›</button>` : ''}
+      </span>
     </div>
     ${!state.user.hasPhone ? `
     <button type="button" class="me-task-bar me-keep-bar" id="mePhoneKeep">
@@ -2307,8 +2310,7 @@ function renderMePage() {
     </div>`}
     <div class="me-foot">
       <button type="button" class="me-foot-btn" id="meAbout">${ic('globe', 15)} 关于本站</button>
-      <a class="me-foot-btn" href="/settings" data-nav>${ic('gear', 15)} 账号设置</a>
-      <button type="button" class="me-foot-btn me-logout" id="meLogout">${ic('logout', 15)} 退出登录</button>
+      <a class="me-foot-btn" href="/settings" data-nav>${ic('gear', 15)} 账号设置 ›</a>
     </div>`;
   // 手机端头部已移掉，提交入口收进「我的」页（复用「＋ 提交作品」的完整打开逻辑：草稿恢复等）
   $('meSubmit').onclick = () => $('openUpload').click();
@@ -2342,7 +2344,6 @@ function renderMePage() {
   if (meCkMakeup) meCkMakeup.onclick = () => openCheckinAdQr('makeup');
   $('meAbout').onclick = openSiteInfo;
   bindMeFabTiles(card);
-  $('meLogout').onclick = doLogout;
   // 收藏预览：拉一次收藏作品，铺 3 条缩略卡 + 「查看全部」（手机端不渲染这块，跳过）
   const favListBox = $('meFavList');
   if (favListBox) (async () => {
@@ -2369,6 +2370,72 @@ function renderMePage() {
       favListBox.innerHTML = '<div class="me-fav-empty">收藏列表加载失败，稍后再试</div>';
     }
   })();
+}
+
+// ---------- 我的作品（独立页面 /my-works，2026-12-18）----------
+// 站长反馈「我的」页顶部几块太大、签到天数不重要；作品在作者主页是卡片墙太重，
+// 这里给一份紧凑列表：小缩略图 + 标题 + 关键数字，点行进详情。数据直接复用作者接口
+// /api/authors/:name 的 works（本人视角含自己下架的件），不另起一套接口。
+let mwAll = [];        // 本人作品全集（作者接口已按最新排）
+let mwShown = 0;       // 当前展开到第几条
+const MW_PAGE = 12;
+function mwRowHtml(w) {
+  const title = (typeof zmShowEn === 'function' && zmShowEn())
+    ? (zmEnField(w, 'titleEn', 'titleName') || zmEnField(w, 'titleEn', 'title') || w.title)
+    : (w.titleName || w.title || '');
+  const meta = [];
+  if (w.hidden) meta.push('已下架');
+  if (w.category) meta.push(w.category);
+  const likes = Number(w.likes || 0), views = Number(w.views || 0);
+  if (likes) meta.push(`${likes} 赞`);
+  if (views) meta.push(`${views} 次浏览`);
+  return `<a class="mw-row${w.hidden ? ' is-hidden' : ''}" href="/w/${w.id}" data-nav data-id="${escapeHtml(w.id)}">
+    <img class="mw-thumb" src="${imgUrl(w.thumb, 300)}" alt="" loading="lazy" onerror="this.classList.add('no-img')" />
+    <span class="mw-main">
+      <span class="mw-title">${escapeHtml(title)}</span>
+      <span class="mw-meta">${meta.map(escapeHtml).join(' · ') || '查看详情'}</span>
+    </span>
+    <i class="mw-go">›</i>
+  </a>`;
+}
+function paintMyWorks() {
+  const list = $('mwList'), more = $('mwMore'), empty = $('mwEmpty'), sub = $('mwSub');
+  if (!list) return;
+  if (!mwAll.length) {
+    list.style.display = 'none';
+    if (more) more.style.display = 'none';
+    if (sub) sub.textContent = '你已收录的作品，按最新发布排';
+    if (empty) empty.style.display = '';
+    return;
+  }
+  if (empty) empty.style.display = 'none';
+  list.style.display = '';
+  list.innerHTML = mwAll.slice(0, mwShown).map(mwRowHtml).join('');
+  if (sub) sub.textContent = `共 ${mwAll.length} 件 · 按最新发布排`;
+  if (more) {
+    more.style.display = mwShown < mwAll.length ? '' : 'none';
+    more.textContent = `展开更多（还有 ${mwAll.length - mwShown} 件）`;
+  }
+}
+async function renderMyWorksPage() {
+  const list = $('mwList');
+  if (!list) return;
+  const submit = $('mwSubmit');
+  if (submit) submit.onclick = () => $('openUpload').click();
+  const more = $('mwMore');
+  if (more) more.onclick = () => { mwShown = Math.min(mwShown + MW_PAGE, mwAll.length); paintMyWorks(); };
+  if (!state.user) { openAuth('login'); return; }
+  mwAll = []; mwShown = MW_PAGE;
+  list.innerHTML = '<div class="mw-loading">正在找回你的作品…</div>';
+  const ref = state.user.slug || state.user.id || state.user.username;
+  try {
+    const d = await (await fetch('/api/authors/' + encodeURIComponent(ref), { cache: 'no-store' })).json();
+    mwAll = Array.isArray(d.works) ? d.works : [];
+    mwShown = Math.min(MW_PAGE, mwAll.length);
+    paintMyWorks();
+  } catch {
+    list.innerHTML = '<div class="mw-loading">加载失败，稍后再试</div>';
+  }
 }
 
 // ---------- 分享归因：?ref= 落地 ----------
@@ -3615,6 +3682,16 @@ function route() {
     renderWorksDataPage();
     updateNavActive();
     restoreScroll();
+    return;
+  }
+  // 我的作品（独立页面 /my-works）：从「我的」页作品数字进来的紧凑列表。登录态内容，
+  // 未登录弹登录；列表由 renderMyWorksPage() 拉作者接口渲染，不收录。
+  if (path === '/my-works') {
+    showView('myWorksView');
+    setTitle('我的作品');
+    if (!state.user) openAuth('login');
+    renderMyWorksPage();
+    updateNavActive();
     return;
   }
   // 我的收藏 / 我的点赞：独立页面（2026-11-12 从首页「只看收藏/点赞」过滤态收编成专属路由，

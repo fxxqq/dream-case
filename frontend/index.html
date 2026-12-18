@@ -2041,6 +2041,22 @@
       <div class="me-menu" id="meMenu"></div>
     </section>
 
+    <!-- 我的作品（独立页面 /my-works）：从「我的」页作品数字进来的紧凑列表，按最新排序。
+         登录态内容，SPA 自己渲染，不收录；复用 /api/authors/:name 的 works（本人视角含下架件）。 -->
+    <section id="myWorksView" style="display:none">
+      <div class="page-head">
+        <h2 class="page-title"><i class="ico" data-ico="edit"></i> 我的作品</h2>
+        <p id="mwSub">你已收录的作品，按最新发布排</p>
+      </div>
+      <div id="mwList" class="mw-list"><div class="mw-loading">加载中…</div></div>
+      <div class="mw-more-wrap"><button type="button" class="btn-ghost" id="mwMore" style="display:none">展开更多</button></div>
+      <div class="empty" id="mwEmpty" style="display:none">
+        <div class="empty-icon"><i class="ico" data-ico="palette"></i></div>
+        <p>还没有收录作品——点「提交作品」把你的工具、网站或小程序放上来</p>
+        <button type="button" class="btn-primary" id="mwSubmit">去提交作品</button>
+      </div>
+    </section>
+
     <!-- 账号设置（独立页面 /settings）：下拉菜单里的二级展开收进来，设置项以后只会变多，塞菜单里装不下。
          行内容由 app.js 的 renderSettingsPage() 按登录态 / 开通的登录方式动态渲染，点行仍复用各自弹窗 -->
     <section id="settingsView" style="display:none">
