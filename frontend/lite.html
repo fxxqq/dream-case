@@ -39,12 +39,9 @@ button,input{font-family:inherit;font-size:inherit;color:inherit}
 button{cursor:pointer;border:0;background:none}
 a{color:var(--primary);text-decoration:none}
 
-/* 顶栏：极简，只留品牌与登录态（2026-12-18：不引 site-shell，避免把主站重导航带进来） */
-.topbar{
-  position:sticky;top:0;z-index:30;display:flex;align-items:center;justify-content:space-between;
-  height:56px;padding:0 16px;background:rgba(255,255,255,.94);backdrop-filter:blur(10px);
-  border-bottom:1px solid var(--line);
-}
+/* 顶栏：2026-12-19 站长要求「不要顶部的感觉」，整条隐藏；登录/账户仍在「我的」页。
+   保留 DOM 是为了不动登录态渲染，极简版首屏直接从搜索框开始。 */
+.topbar{display:none}
 .brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:17px;letter-spacing:.3px}
 .brand .dot{width:22px;height:22px;border-radius:7px;background:linear-gradient(135deg,#7b7bf0,#5b5bd6);display:inline-block;position:relative}
 .brand .dot:after{content:"";position:absolute;inset:6px;border-radius:3px;background:#fff;opacity:.9}
@@ -57,9 +54,13 @@ a{color:var(--primary);text-decoration:none}
 .wrap{max-width:520px;margin:0 auto;padding:14px 14px 30px}
 
 /* 搜索 + 排序：只保留字面搜索与最新/热门两态，砍掉主站一整套筛选（2026-12-18） */
-/* 首页搜索+排序滚动吸顶：贴在 topbar 下方，伪元素铺背景盖住滚过的内容（2026-12-19） */
-.searchrow{display:flex;gap:9px;margin-bottom:12px;position:sticky;top:56px;z-index:29}
+/* 首页搜索+排序滚动吸顶：顶栏已去掉，直接贴顶；伪元素铺背景盖住滚过的内容（2026-12-19） */
+.searchrow{display:flex;flex-wrap:wrap;gap:8px 9px;margin-bottom:12px;position:sticky;top:0;z-index:29}
 .searchrow:before{content:"";position:absolute;inset:-10px -14px;z-index:-1;background:var(--bg);box-shadow:0 6px 12px -6px rgba(40,44,90,.12)}
+.catchips{display:flex;gap:7px;width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:1px 0 2px}
+.catchips::-webkit-scrollbar{display:none}
+.catchip{flex:none;height:30px;padding:0 12px;border-radius:16px;border:1px solid var(--line);background:#fff;color:#6b7185;font-size:12.5px;font-weight:600;white-space:nowrap}
+.catchip.on{background:var(--primary);border-color:var(--primary);color:#fff}
 .searchbox{flex:1;min-width:0;display:flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--line);border-radius:13px;padding:0 13px;height:44px;box-shadow:var(--shadow)}
 .searchbox input{flex:1;border:0;outline:0;background:none;min-width:0}
 .searchbox input::placeholder{color:#b3b8c8}
@@ -117,9 +118,13 @@ a{color:var(--primary);text-decoration:none}
 .d-author-name{font-size:13px;color:#454b60;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .d-cat{font-size:11px;color:var(--muted);background:#f2f3f8;border-radius:6px;padding:3px 8px}
 .d-stats{display:flex;border-top:1px solid #f0f0f5;padding-top:12px}
-.d-stats div{flex:1;text-align:center;display:flex;flex-direction:column;gap:2px}
+.d-stat{flex:1;text-align:center;display:flex;flex-direction:column;gap:2px;background:none;border:0;padding:2px 0;margin:0;font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.d-stat:active{opacity:.55}
 .d-stats b{font-size:17px;color:var(--primary)}
 .d-stats span{font-size:11px;color:var(--muted)}
+.d-stat.on b{color:#ff5c7a}
+.d-stat.on.fav b{color:#f2a93b}
+.d-stat.on span{color:#454b60;font-weight:600}
 .d-rel-sec{margin-top:20px}
 .d-rel-sec h2{font-size:15px;font-weight:700;margin:0 2px 10px;display:flex;align-items:center;gap:8px}
 .d-rel-sec h2:before{content:"";width:4px;height:15px;border-radius:3px;background:var(--primary)}
@@ -169,6 +174,12 @@ a{color:var(--primary);text-decoration:none}
 .rank-num.top1{color:#f5a623}.rank-num.top2{color:#8e97ab}.rank-num.top3{color:#d08a5a}
 .rank-card .ctitle{font-size:14px}
 .rank-metric{font-size:12px;color:var(--primary);font-weight:600}
+/* 2026-12-19 站长：榜单作者行以前没做单行截断，作者名带括号公司全称时换行成两行、
+   还把右侧「0.3 热度」的「热度」拆成两字；与 dt-row/lv-card 同口径改成单行省略号，
+   作者名吃掉剩余宽度，热度固定不压缩。 */
+.rank-card .cmeta span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.rank-card .cmeta span:first-child{flex:1}
+.rank-card .cmeta .rank-metric{flex:none}
 /* 高光榜：标题前的小角标 + 高光区间副行（口径同主站） */
 .rk-mini-tag{display:inline-block;margin-right:6px;padding:1px 6px;border-radius:6px;background:#fff1e2;color:#e08b2c;font-size:11px;font-weight:700;vertical-align:1px}
 .rk-mini-tag.live{background:#eaf7ee;color:#2fa55a}
@@ -189,8 +200,6 @@ a{color:var(--primary);text-decoration:none}
 .me-profile-slim{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
 .me-profile-slim .nm{font-size:18px;font-weight:700}
 .me-profile-slim .sb{font-size:13px;color:var(--muted)}
-.me-foot-links{display:flex;justify-content:center;margin-top:22px;padding-bottom:8px}
-.me-logout-link{font-size:13px;color:#b0b4c4;padding:6px 12px}
 .me-loading{text-align:center;color:var(--muted);font-size:13px;padding:26px 0}
 
 /* ===== 我的：APP 个人中心卡片版（2026-12-19 站长要「像 APP 一样」） ===== */
@@ -213,9 +222,11 @@ a{color:var(--primary);text-decoration:none}
 .pc-hero-meta{min-width:0}
 .pc-hero-name{font-size:20px;font-weight:800;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pc-hero-sub{font-size:12px;opacity:.82;margin-top:3px}
-.pc-hero-home{position:absolute;right:14px;top:16px;z-index:1;font-size:12px;color:#fff;opacity:.92;
-  background:rgba(255,255,255,.16);border-radius:20px;padding:4px 11px}
+.pc-hero-actions{position:absolute;right:14px;top:16px;z-index:1;display:flex;align-items:center;gap:8px}
+.pc-hero-home{font-size:12px;color:#fff;opacity:.92;background:rgba(255,255,255,.16);border-radius:20px;padding:4px 11px}
 .pc-hero-home span{font-size:15px;margin-left:2px}
+.pc-hero-more{width:28px;height:28px;display:flex;align-items:center;justify-content:center;color:#fff;opacity:.92;background:rgba(255,255,255,.16);border-radius:50%}
+.pc-hero-more svg{width:15px;height:15px}
 /* 数据带：叠在头图下沿的白卡，四等分 */
 .pc-stats{margin:-22px 12px 0;position:relative;z-index:2;display:flex;background:#fff;
   border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:13px 4px}
@@ -245,6 +256,7 @@ a{color:var(--primary);text-decoration:none}
   box-shadow:var(--shadow);display:flex;flex-direction:column;align-items:center;gap:8px;
   font-size:12px;color:var(--text);text-decoration:none;-webkit-tap-highlight-color:transparent}
 .pc-grid-i:active{transform:scale(.97)}
+.pc-grid-i:only-child{grid-column:1/-1}
 .pc-grid-ico{width:42px;height:42px;border-radius:13px;display:flex;align-items:center;justify-content:center}
 .pc-grid-ico svg{width:22px;height:22px}
 .g-rank{background:#fff2e2;color:#e08b2c}
@@ -338,6 +350,69 @@ button.pc-card{text-align:left;font-family:inherit;cursor:pointer}
 .auth-submit{width:100%;height:50px;line-height:50px;text-align:center;background:var(--primary);color:#fff;border-radius:13px;font-weight:700;font-size:16px;margin-top:6px}
 .auth-foot{text-align:center;color:var(--muted);font-size:12px;margin-top:14px;line-height:1.7}
 
+/* ===== 发现（微信朋友圈式动态流，2026-12-19 晚改版）=====
+   照微信朋友圈：白底时间线，左头头像 + 蓝昵称，下方正文，再下面 3 列方图九宫格，
+   底部灰色时间 + 右侧「··」小按钮；顶部一条浅灰导航栏居中「发现」，右侧齿轮进设置。 */
+body.on-discover{background:#fff}
+body.on-discover .wrap{padding:0 0 24px}
+.feed-nav{position:sticky;top:0;z-index:35;height:48px;display:flex;align-items:center;justify-content:center;background:#f7f7f7;border-bottom:1px solid #e6e6e6}
+.feed-nav b{font-size:17px;font-weight:600;color:#191919;letter-spacing:.5px}
+.fn-set{position:absolute;right:4px;top:0;width:44px;height:48px;display:flex;align-items:center;justify-content:center;color:#191919;padding:0}
+.fn-set:active{opacity:.5}
+.fn-set svg{width:21px;height:21px}
+/* 发现页设置开关行 */
+.fs-row{display:flex;align-items:center;gap:12px;padding:14px 4px;border-bottom:1px solid #eef0f5}
+.fs-row:last-of-type{border-bottom:0}
+.fs-txt{flex:1;min-width:0}
+.fs-txt b{display:block;font-size:15px;color:#2b3040;margin-bottom:4px}
+.fs-txt span{display:block;font-size:12.5px;color:var(--muted);line-height:1.5}
+.fs-sw{position:relative;flex:none;width:46px;height:27px;border:0;border-radius:27px;background:#d7dae4;cursor:pointer;transition:background .18s;padding:0}
+.fs-sw.on{background:var(--primary)}
+.fs-sw:after{content:"";position:absolute;top:3px;left:3px;width:21px;height:21px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2);transition:transform .18s}
+.fs-sw.on:after{transform:translateX(19px)}
+.fs-note{font-size:12px;color:var(--muted);line-height:1.6;padding:12px 4px 2px}
+
+.feed-list{padding:0 16px}
+.f-item{display:flex;gap:10px;padding:16px 0 15px;position:relative}
+.f-item:after{content:"";position:absolute;left:52px;right:0;bottom:0;height:1px;background:#efefef;transform:scaleY(.5)}
+.f-item:last-child:after{display:none}
+.f-ava{flex:none;width:42px;height:42px;border-radius:4px;object-fit:cover;background:#eef0f6}
+.f-ava.ph{display:flex;align-items:center;justify-content:center;font-size:17px;color:#fff;background:linear-gradient(135deg,#8f8ff2,#5b5bd6);font-weight:700}
+.f-body{flex:1;min-width:0}
+.f-name{color:#576b95;font-size:15.5px;font-weight:600;line-height:1.35;margin-bottom:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.f-text{color:#191919;font-size:15.5px;line-height:1.52;overflow-wrap:anywhere;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.f-text:active{opacity:.6}
+.f-text .f-verb{color:#576b95}
+.f-quote{color:#7f7f7f;font-size:14px;line-height:1.5;margin-top:5px;overflow-wrap:anywhere}
+.f-grid{margin-top:8px;cursor:pointer;-webkit-tap-highlight-color:transparent;display:grid;gap:3px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.f-grid:active{opacity:.82}
+.f-grid.n1{grid-template-columns:minmax(0,1fr);max-width:210px}
+.f-grid.n1 img{aspect-ratio:auto;max-height:260px;min-height:88px;object-fit:cover}
+.f-grid img{width:100%;aspect-ratio:1;object-fit:cover;display:block;background:#f0f0f0;border-radius:2px}
+.f-grid img.ph{display:flex;align-items:center;justify-content:center;color:#c2c7d6;font-size:20px;background:#f0f0f0}
+.f-foot{display:flex;align-items:center;justify-content:space-between;margin-top:10px;min-height:22px}
+.f-time{font-size:12.5px;color:#b2b2b2}
+.f-more{width:34px;height:22px;border-radius:4px;background:#f7f7f7;display:flex;align-items:center;justify-content:center;gap:3px;padding:0}
+.f-more i{display:block;width:3px;height:3px;border-radius:50%;background:#576b95}
+.f-more:active{background:#ededed}
+/* 榜单动态：朋友圈里像一条转发的清单，浅灰块 + 名次 */
+.f-ranklist{margin-top:8px;border-radius:4px;overflow:hidden;background:#f7f7f7}
+.f-rank-hd{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border-bottom:1px solid #ececec}
+.f-rank-hd b{font-size:12.5px;color:#576b95;font-weight:600}
+.f-rank-hd span{font-size:11px;color:#a8a8a8}
+.f-rank-row{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid #ececec;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.f-rank-row:last-child{border-bottom:0}
+.f-rank-row:active{background:#efefef}
+.f-rank-no{flex:none;width:18px;height:18px;border-radius:3px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;background:#e8e8e8;color:#8a8a8a}
+.f-rank-row:nth-child(2) .f-rank-no{background:#ffe9c9;color:#c47c1a}
+.f-rank-row:nth-child(3) .f-rank-no{background:#ffe0c2;color:#b3651a}
+.f-rank-row:nth-child(4) .f-rank-no{background:#ffd6ad;color:#a5550f}
+.f-rank-tt{flex:1;min-width:0;font-size:13.5px;color:#333;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.f-rank-sc{flex:none;font-size:11.5px;color:#a8a8a8}
+/* 触底加载更多 */
+.feed-more{padding:18px 0 26px;text-align:center;color:#b2b2b2;font-size:12.5px;cursor:pointer}
+.feed-more.loading{color:#8a8a8a}
+
 /* 底部 tabbar */
 .tabbar{position:fixed;left:0;right:0;bottom:0;z-index:40;display:flex;height:calc(58px + var(--safe-b));padding-bottom:var(--safe-b);background:rgba(255,255,255,.96);backdrop-filter:blur(10px);border-top:1px solid var(--line)}
 .tabbar button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:#9aa0b3;font-size:11px}
@@ -345,16 +420,29 @@ button.pc-card{text-align:left;font-family:inherit;cursor:pointer}
 .tabbar svg{width:22px;height:22px}
 
 /* 返回条（详情） */
-.backbar{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:14px;padding:2px 2px 12px;cursor:pointer}
+/* 返回条：长详情往下翻时吸在顶部（顶栏已隐藏），随时能退回上一页（2026-12-19） */
+.backbar{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:14px;padding:4px 2px 12px;cursor:pointer;position:sticky;top:0;z-index:29}
+.backbar:before{content:"";position:absolute;inset:-14px -14px -8px;z-index:-1;background:var(--bg)}
 .backbar svg{width:18px;height:18px}
 
 /* 登录弹层 */
 .mask{position:fixed;inset:0;z-index:60;background:rgba(20,22,40,.45);display:flex;align-items:flex-end;justify-content:center}
-.sheet{background:#fff;width:100%;max-width:520px;border-radius:20px 20px 0 0;padding:20px 20px calc(24px + var(--safe-b));animation:up .22s ease}
+.sheet{background:#fff;width:100%;max-width:520px;max-height:92vh;overflow-y:auto;border-radius:20px 20px 0 0;padding:20px 20px calc(24px + var(--safe-b));animation:up .22s ease}
 @keyframes up{from{transform:translateY(30px);opacity:.6}to{transform:none;opacity:1}}
 .sheet .sh{font-size:18px;font-weight:800;text-align:center;margin-bottom:4px}
 .sheet .ss{font-size:13px;color:var(--muted);text-align:center;margin-bottom:18px}
 .sheet .x{position:absolute;top:12px;right:14px;font-size:24px;color:#b3b8c8;line-height:1}
+.prof-row{display:flex;align-items:center;gap:14px;margin-bottom:16px}
+.prof-ava{width:64px;height:64px;border-radius:50%;object-fit:cover;background:#eef0f6;flex:none}
+.prof-ava.ph{display:flex;align-items:center;justify-content:center;font-size:26px;color:#b9becd}
+.prof-ava-side{flex:1;min-width:0}
+.prof-ava-side .acct-btn{width:auto;display:inline-block;height:38px;line-height:36px;padding:0 16px;margin:0;font-size:13.5px;border-radius:19px}
+.prof-tip{font-size:12px;color:var(--muted);line-height:1.6;margin:-6px 0 12px}
+.prof-ava-side .prof-tip{margin:6px 0 0}
+.acct-btn{display:block;width:100%;height:46px;line-height:46px;text-align:center;color:var(--text);border:1px solid var(--line);border-radius:12px;font-size:15px;font-weight:600;background:#fff;margin-bottom:9px}
+.acct-btn:active{background:#f7f7fc}
+.acct-logout{display:block;width:100%;height:46px;line-height:46px;text-align:center;color:#e05a5a;border:1px solid #f3d6d6;border-radius:12px;font-size:15px;font-weight:600;background:#fff;margin-top:4px}
+.acct-logout:active{background:#fff6f6}
 
 /* 微信扫码登录（2026-12-18）：入口按钮 + 弹层内扫码视图，手机微信内长按识别/普通浏览器存相册 */
 .wx-entry{display:block;width:100%;height:46px;line-height:46px;text-align:center;background:#07c160;color:#fff;border-radius:12px;font-size:16px;font-weight:700}
@@ -389,6 +477,7 @@ button.pc-card{text-align:left;font-family:inherit;cursor:pointer}
 <main class="wrap" id="app"></main>
 <nav class="tabbar" id="tabbar">
   <button data-go="#/home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>作品</span></button>
+  <button data-go="#/discover"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5 5-2z"/></svg><span>发现</span></button>
   <button data-go="#/rank"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h12v4a6 6 0 0 1-12 0V3zM6 5H3v2a3 3 0 0 0 3 3M18 5h3v2a3 3 0 0 1-3 3M12 13v4M8 21h8M9 17h6"/></svg><span>榜单</span></button>
   <button data-go="#/me"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg><span>我的</span></button>
 </nav>
@@ -409,8 +498,13 @@ button.pc-card{text-align:left;font-family:inherit;cursor:pointer}
   var tabbar = document.getElementById('tabbar');
   var modalRoot = document.getElementById('modalRoot');
   var toastEl = document.getElementById('toast');
-  var state = { me: { loggedIn: false }, checkin: null, list: [], page: 1, sort: 'wander', q: '', hasMore: true, loading: false, detail: null,
-    rank: { period: 'week', by: 'hot' }, data: { by: 'views' }, detailFrom: '' };
+  var state = { me: { loggedIn: false }, checkin: null, list: [], page: 1, sort: 'wander', q: '', cat: '', hasMore: true, loading: false, detail: null,
+    rank: { period: 'week', by: 'hot' }, data: { by: 'views' }, detailFrom: '', view: '' };
+  var catsCache = null;   // 分类列表缓存（公开接口，一次会话内不重复拉）
+  // 进详情前把来源页整块 DOM 收着（含已滑出来的分页、搜索框内容、滚动高度）：
+  // 从详情退回时原样挂回，不重拉接口也不回顶。只留最近一份，切去别的页就丢。
+  var viewStash = null;
+  function viewKeyOf(r) { return r.view === 'list' ? 'list:' + (r.kind || 'works') : r.view; }
 
   // 逛逛去重用的访客号（与主站 dm_vid 同一套，已在别处登录则服务端按 u: 优先认人）
   function visitorId() {
@@ -425,7 +519,16 @@ button.pc-card{text-align:left;font-family:inherit;cursor:pointer}
   var adsState = { scriptLoaded: false, pushed: false, io: null, ins: null };
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
-  function imgUrl(u, w) { u = String(u || ''); return u.indexOf('/uploads/') === 0 ? '/t/' + w + '/' + u.slice('/uploads/'.length) : u; }
+  // 缩略图档位吸附（2026-12-19）：服务端 /t/:size 只认 THUMB_SIZES=[32,400,800,1200,1600]，
+  // 之前这里把调用方随手写的 80/120/160/200 直接拼进 /t/，全部 404 → 极简版图片大面积不显示。
+  // 就近吸附到合法档（小图给 32，其余取 >= 请求宽度的最近档），一处修覆盖全部调用点。
+  function imgUrl(u, w) {
+    u = String(u || '');
+    if (u.indexOf('/uploads/') !== 0) return u;
+    var SIZES = [32, 400, 800, 1200, 1600], pick = SIZES[SIZES.length - 1];
+    for (var i = 0; i < SIZES.length; i++) { if (SIZES[i] >= (w || 400)) { pick = SIZES[i]; break; } }
+    return '/t/' + pick + '/' + u.slice('/uploads/'.length);
+  }
   function toast(msg, ms) { toastEl.textContent = msg; toastEl.classList.add('on'); clearTimeout(toast._t); toast._t = setTimeout(function () { toastEl.classList.remove('on'); }, ms || 2200); }
   // 设备分流（2026-12-19）：android / ios / pc，只按 UA，iPadOS 桌面模式靠触点数认出来
   function deviceKind() {
@@ -456,6 +559,7 @@ button.pc-card{text-align:left;font-family:inherit;cursor:pointer}
     if (parts[0] === 'favs') return { view: 'list', kind: 'favs' };
     if (parts[0] === 'lamps') return { view: 'list', kind: 'lamps' };
     if (parts[0] === 'rank') return { view: 'rank' };
+    if (parts[0] === 'discover') return { view: 'discover' };
     if (parts[0] === 'me') return { view: 'me' };
     return { view: 'home' };
   }
@@ -469,17 +573,41 @@ button.pc-card{text-align:left;font-family:inherit;cursor:pointer}
   window.addEventListener('hashchange', route);
 
   function syncNav(view) {
-    var map = { home: '#/home', detail: '#/home', rank: '#/rank', me: '#/me', data: '#/me', list: '#/me' };
+    var map = { home: '#/home', detail: '#/home', discover: '#/discover', rank: '#/rank', me: '#/me', data: '#/me', list: '#/me' };
     Array.prototype.forEach.call(tabbar.querySelectorAll('button'), function (b) { b.classList.toggle('on', b.getAttribute('data-go') === map[view]); });
   }
 
   function route() {
     cleanupAds();
     var r = parseHash();
+    var key = viewKeyOf(r);
+    var fromDetail = state.view === 'detail';
+    // 进详情前先收来源页（详情里再点相关作品不覆盖，退回来仍回最初那个列表）
+    if (r.view === 'detail' && state.view && state.view !== 'detail' && !viewStash) {
+      viewStash = { key: state.view, nodes: Array.prototype.slice.call(app.childNodes), y: window.scrollY || 0 };
+    }
+    // 从详情退回：来源页 DOM 挂回去，停在离开时的高度
+    if (fromDetail && r.view !== 'detail' && viewStash && viewStash.key === key) {
+      var st = viewStash;
+      viewStash = null;
+      app.innerHTML = '';
+      st.nodes.forEach(function (n) { app.appendChild(n); });
+      state.view = key;
+      document.body.classList.toggle('on-me', r.view === 'me');
+      document.body.classList.toggle('on-discover', r.view === 'discover');
+      syncNav(r.view);
+      window.scrollTo(0, st.y);
+      requestAnimationFrame(function () { window.scrollTo(0, st.y); });
+      return;
+    }
+    if (r.view !== 'detail') viewStash = null;
+    state.view = key;
     // 「我的」页自己有完整账户头图，把顶栏那枚重复的小头像收掉（游客态的登录按钮一起收，页内已有登录卡）
     document.body.classList.toggle('on-me', r.view === 'me');
+    document.body.classList.toggle('on-discover', r.view === 'discover');
     syncNav(r.view);
     if (r.view === 'detail') renderDetail(r.id);
+    else if (r.view === 'discover') renderDiscover();
     else if (r.view === 'rank') renderRank();
     else if (r.view === 'data') renderData();
     else if (r.view === 'list') renderListView(r.kind);
@@ -507,11 +635,12 @@ button.pc-card{text-align:left;font-family:inherit;cursor:pointer}
 
   // ---------- 首页：作品列表 ----------
   function renderHome() {
-    state.list = []; state.page = 1; state.hasMore = true; state.q = '';
+    state.list = []; state.page = 1; state.hasMore = true; state.q = ''; state.cat = '';
     app.innerHTML =
       '<div class="searchrow">' +
         '<div class="searchbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="q" type="search" placeholder="搜作品名 / 关键词" autocomplete="off" /></div>' +
         '<div class="sortseg"><button data-sort="wander" class="' + (state.sort === 'wander' ? 'on' : '') + '">随便看看</button><button data-sort="hot" class="' + (state.sort === 'hot' ? 'on' : '') + '">热门</button><button data-sort="new" class="' + (state.sort === 'new' ? 'on' : '') + '">最新</button></div>' +
+        '<div class="catchips" id="catChips"></div>' +
       '</div><div id="listBox"><div class="list-tip">正在加载作品…</div></div>';
     var qi = document.getElementById('q');
     var t;
@@ -524,10 +653,13 @@ button.pc-card{text-align:left;font-family:inherit;cursor:pointer}
     Array.prototype.forEach.call(document.querySelectorAll('.sortseg button'), function (b) {
       b.addEventListener('click', function () {
         state.sort = b.getAttribute('data-sort');
+        // 随便看看是发牌，不带分类；切回随便看看时把分类也清掉，别有筛选却不生效
+        if (state.sort === 'wander' && state.cat) { state.cat = ''; syncCatChips(); }
         syncSortBtns();
         state.page = 1; state.hasMore = true; state.list = []; fetchList(true);
       });
     });
+    renderCats();
     fetchList(false);
   }
   function syncSortBtns() {
@@ -535,11 +667,44 @@ button.pc-card{text-align:left;font-family:inherit;cursor:pointer}
       x.classList.toggle('on', x.getAttribute('data-sort') === state.sort);
     });
   }
+  function syncCatChips() {
+    Array.prototype.forEach.call(document.querySelectorAll('#catChips .catchip'), function (x) {
+      x.classList.toggle('on', (x.getAttribute('data-cat') || '') === (state.cat || ''));
+    });
+  }
+  function renderCats() {
+    function paint(list) {
+      var box = document.getElementById('catChips');
+      if (!box) return;
+      if (!list.length) { box.style.display = 'none'; return; }
+      box.innerHTML = list.map(function (c) {
+        var v = c === '全部' ? '' : c;
+        return '<button type="button" class="catchip' + (v === (state.cat || '') ? ' on' : '') + '" data-cat="' + esc(v) + '">' + esc(c) + '</button>';
+      }).join('');
+      Array.prototype.forEach.call(box.querySelectorAll('.catchip'), function (b) {
+        b.addEventListener('click', function () {
+          var v = b.getAttribute('data-cat') || '';
+          if (v === (state.cat || '')) return;
+          state.cat = v;
+          syncCatChips();
+          // 逛逛发牌不支持分类筛选，选了分类自动切到最新（与搜索同一口径）
+          if (state.cat && state.sort === 'wander') { state.sort = 'new'; syncSortBtns(); }
+          state.page = 1; state.hasMore = true; state.list = []; fetchList(true);
+        });
+      });
+    }
+    if (catsCache) { paint(catsCache); return; }
+    api('/api/categories').then(function (res) {
+      var list = res.ok && Array.isArray(res.data) ? res.data : [];
+      if (list.length) catsCache = list;
+      paint(list);
+    });
+  }
   function fetchList(reset) {
     if (state.loading) return;
     state.loading = true;
     // 随便看看：走 /api/discover 按访客去重发牌；加载更多把屏上已有 id 带进去，服务端不再重发
-    if (state.sort === 'wander' && !state.q) {
+    if (state.sort === 'wander' && !state.q && !state.cat) {
       var params = 'size=15&vid=' + encodeURIComponent(visitorId());
       if (!reset && state.list.length) {
         var exclude = state.list.slice(-200).map(function (w) { return w.id; }).join(',');
@@ -558,8 +723,9 @@ button.pc-card{text-align:left;font-family:inherit;cursor:pointer}
       return;
     }
     var q = state.q ? '&q=' + encodeURIComponent(state.q) : '';
+    var cat = state.cat ? '&category=' + encodeURIComponent(state.cat) : '';
     var sort = state.sort === 'hot' ? '&sort=hot' : '';
-    api('/api/works?page=' + state.page + '&pageSize=15' + q + sort).then(function (res) {
+    api('/api/works?page=' + state.page + '&pageSize=15' + q + cat + sort).then(function (res) {
       state.loading = false;
       var items = res.ok && Array.isArray(res.data.items) ? res.data.items : [];
       state.list = reset ? items : state.list.concat(items);
@@ -570,7 +736,7 @@ button.pc-card{text-align:left;font-family:inherit;cursor:pointer}
   function drawList() {
     var box = document.getElementById('listBox');
     if (!box) return;
-    if (!state.list.length) { box.innerHTML = '<div class="empty"><div class="e-ico">🔎</div><p>' + (state.q ? '没找到相关作品，换个词试试' : '还没有作品，稍后再来') + '</p></div>'; return; }
+    if (!state.list.length) { box.innerHTML = '<div class="empty"><div class="e-ico">🔎</div><p>' + (state.q ? '没找到相关作品，换个词试试' : (state.cat ? '这个分类暂时没有作品，换一个看看' : '还没有作品，稍后再来')) + '</p></div>'; return; }
     var html = state.list.map(function (w) {
       var im = w.thumb || w.image;
       var pic = im ? '<img class="thumb" src="' + esc(imgUrl(im, 160)) + '" alt="" loading="lazy" onerror="this.className=\'thumb ph\';this.textContent=\'✦\'" />' : '<div class="thumb ph">✦</div>';
@@ -580,7 +746,7 @@ button.pc-card{text-align:left;font-family:inherit;cursor:pointer}
     }).join('');
     html += state.hasMore ? '<div class="list-tip" id="more">上拉加载更多</div>' : '<div class="list-tip">— 到底了 —</div>';
     box.innerHTML = html;
-    Array.prototype.forEach.call(box.querySelectorAll('.card'), function (c) { c.addEventListener('click', function () { state.detailFrom = ''; go('#/w/' + encodeURIComponent(c.getAttribute('data-id'))); }); });
+    Array.prototype.forEach.call(box.querySelectorAll('.card'), function (c) { c.addEventListener('click', function () { state.detailFrom = '#/home'; go('#/w/' + encodeURIComponent(c.getAttribute('data-id'))); }); });
     var more = document.getElementById('more');
     if (more) {
       var io = new IntersectionObserver(function (es) { if (es[0].isIntersecting) { io.disconnect(); state.page++; fetchList(false); } }, { rootMargin: '200px' });
@@ -613,11 +779,18 @@ button.pc-card{text-align:left;font-family:inherit;cursor:pointer}
 
       // 标题 / 作者行（纯文字，不跳 PC）/ 数据条
       var av = w.authorAvatar ? '<img class="d-av" src="' + esc(imgUrl(w.authorAvatar, 80)) + '" alt="" onerror="this.style.display=\'none\'" />' : '<span class="d-av ph">✦</span>';
+      // 喜欢 / 收藏（2026-12-19 站长）：数据条前两项就是按钮，登录态看服务端，游客看本机已赞标记
+      var liked = state.me.loggedIn ? w.liked === true : (function () { try { return localStorage.getItem('liked:' + w.id) === '1'; } catch (e) { return false; } })();
+      var faved = w.faved === true;
       var head = '<div class="d-card d-head">' +
         '<h1 class="d-h1">' + esc(w.title) + '</h1>' +
         (w.titleTag ? '<div class="d-tag">' + esc(w.titleTag) + '</div>' : '') +
         '<div class="d-author">' + av + '<span class="d-author-name">' + esc(w.authorName || w.author || '创作者') + '</span>' + (w.category ? '<span class="d-cat">' + esc(w.category) + '</span>' : '') + '</div>' +
-        '<div class="d-stats"><div><b>' + (w.likes || 0) + '</b><span>赞</span></div><div><b>' + (w.favs || 0) + '</b><span>藏</span></div><div><b>' + (w.views || 0) + '</b><span>浏览</span></div></div>' +
+        '<div class="d-stats">' +
+          '<button type="button" class="d-stat' + (liked ? ' on' : '') + '" id="dLike" aria-pressed="' + liked + '" aria-label="' + (liked ? '取消喜欢' : '喜欢') + '"><b id="dLikeNum">' + (w.likes || 0) + '</b><span id="dLikeLb">' + (liked ? '已喜欢' : '喜欢') + '</span></button>' +
+          '<button type="button" class="d-stat fav' + (faved ? ' on' : '') + '" id="dFav" aria-pressed="' + faved + '" aria-label="' + (faved ? '取消收藏' : '收藏') + '"><b id="dFavNum">' + (w.favs || 0) + '</b><span id="dFavLb">' + (faved ? '已收藏' : '收藏') + '</span></button>' +
+          '<div class="d-stat" style="cursor:default"><b>' + (w.views || 0) + '</b><span>浏览</span></div>' +
+        '</div>' +
         '</div>';
 
       var pos = w.positioning ? '<div class="sec"><h2>一句话定位</h2><div class="pos">' + esc(w.positioning) + '</div></div>' : '';
@@ -638,8 +811,51 @@ button.pc-card{text-align:left;font-family:inherit;cursor:pointer}
         gallery + head + pos + main + steps + cta + relSec +
         '<div class="ad-slot" id="adSlot"><div class="ad-hint">广告</div><ins class="lite-ad-ins" data-ad-client="' + ADS_CLIENT + '" data-ad-slot="' + ADS_SLOT_MOBILE + '" data-ad-format="auto"></ins></div>';
       document.getElementById('back').addEventListener('click', goBackFromDetail);
+      // 点赞：接口游客可用（按 IP 去重），自己的作品服务端返回 self 不算数
+      var likeBtn = document.getElementById('dLike');
+      if (likeBtn) likeBtn.addEventListener('click', function () {
+        if (likeBtn.disabled) return;
+        var on = !likeBtn.classList.contains('on');
+        likeBtn.disabled = true;
+        api('/api/works/' + encodeURIComponent(w.id) + '/like', { method: 'POST', body: { on: on } }).then(function (r) {
+          likeBtn.disabled = false;
+          if (!r.ok) { toast((r.data && r.data.error) || '操作失败，稍后再试'); return; }
+          if (r.data && r.data.self) { toast('不能给自己的作品点喜欢'); return; }
+          var now = r.data && r.data.liked === true;
+          w.liked = now;
+          if (typeof r.data.likes === 'number') w.likes = r.data.likes;
+          likeBtn.classList.toggle('on', now);
+          likeBtn.setAttribute('aria-pressed', String(now));
+          likeBtn.setAttribute('aria-label', now ? '取消喜欢' : '喜欢');
+          document.getElementById('dLikeNum').textContent = w.likes || 0;
+          document.getElementById('dLikeLb').textContent = now ? '已喜欢' : '喜欢';
+          try { if (now) localStorage.setItem('liked:' + w.id, '1'); else localStorage.removeItem('liked:' + w.id); } catch (e) {}
+          toast(now ? '已喜欢' : '已取消喜欢');
+        });
+      });
+      // 收藏：跟账号走，未登录先引导登录（和主站口径一致）
+      var favBtn = document.getElementById('dFav');
+      if (favBtn) favBtn.addEventListener('click', function () {
+        if (favBtn.disabled) return;
+        if (!state.me.loggedIn) { toast('登录后才能收藏，收藏会跟着账号走'); openLoginSheet(); return; }
+        var on = !favBtn.classList.contains('on');
+        favBtn.disabled = true;
+        api('/api/works/' + encodeURIComponent(w.id) + '/fav', { method: 'POST', body: { on: on } }).then(function (r) {
+          favBtn.disabled = false;
+          if (!r.ok) { toast((r.data && r.data.error) || '操作失败，稍后再试'); return; }
+          var now = r.data && r.data.faved === true;
+          w.faved = now;
+          if (typeof r.data.favs === 'number') w.favs = r.data.favs;
+          favBtn.classList.toggle('on', now);
+          favBtn.setAttribute('aria-pressed', String(now));
+          favBtn.setAttribute('aria-label', now ? '取消收藏' : '收藏');
+          document.getElementById('dFavNum').textContent = w.favs || 0;
+          document.getElementById('dFavLb').textContent = now ? '已收藏' : '收藏';
+          toast(now ? '已收藏，可在「我的收藏」里找到' : '已取消收藏');
+        });
+      });
       Array.prototype.forEach.call(app.querySelectorAll('.d-rel-i'), function (el) {
-        el.addEventListener('click', function () { state.detailFrom = ''; go('#/w/' + encodeURIComponent(el.getAttribute('data-id'))); });
+        el.addEventListener('click', function () { go('#/w/' + encodeURIComponent(el.getAttribute('data-id'))); });
       });
       setupAd();
     });
@@ -711,6 +927,130 @@ button.pc-card{text-align:left;font-family:inherit;cursor:pointer}
         else { toast((res.data && res.data.error) || '签到失败，稍后再试'); b.disabled = false; b.textContent = '点亮今日 · 签到'; }
       });
     });
+  }
+
+  // ---------- 发现：朋友圈式动态流（数据走 /api/lite/feed，只读聚合接口）----------
+  // 类型 → 角标文案；榜单三类共用金色角标。时间显示跟微信朋友圈一致的口吻。
+  var FEED_KIND = {
+    new: { tag: '上架', cls: 'k-new' }, like: { tag: '赞', cls: 'k-like' },
+    fav: { tag: '藏', cls: 'k-fav' }, visit: { tag: '访问', cls: 'k-visit' },
+    post: { tag: '酒馆', cls: 'k-post' }, comment: { tag: '评论', cls: 'k-comment' },
+    'rank-week': { tag: '周榜', cls: 'k-rank' }, 'rank-month': { tag: '月榜', cls: 'k-rank' },
+    'rank-daystar': { tag: '昨日之星', cls: 'k-rank' }
+  };
+  function feedAgo(at) {
+    var t = Number(at) || 0, d = Date.now() - t;
+    if (d < 0) d = 0;
+    if (d < 60000) return '刚刚';
+    if (d < 3600000) return Math.floor(d / 60000) + ' 分钟前';
+    if (d < 86400000) return Math.floor(d / 3600000) + ' 小时前';
+    if (d < 172800000) return '昨天';
+    if (d < 604800000) return Math.floor(d / 86400000) + ' 天前';
+    var dt = new Date(t);
+    return (dt.getMonth() + 1) + '月' + dt.getDate() + '日';
+  }
+  // 发现流分页状态（2026-12-19 站长：下拉要能继续拉）
+  var feedState = { offset: 0, hasMore: true, loading: false, io: null };
+  // 单条动态渲染（朋友圈式）：头像 / 蓝昵称 / 正文（动作+作品名）/ 九宫格配图 / 时间 + 「··」
+  function feedItemHtml(it) {
+    var k = FEED_KIND[it.kind] || { tag: '动态', cls: 'k-post' };
+    var av = it.actor && it.actor.avatar
+      ? '<img class="f-ava" src="' + esc(imgUrl(it.actor.avatar, 120)) + '" alt="" onerror="this.className=\'f-ava ph\';this.textContent=\'✦\'" />'
+      : '<span class="f-ava ph">' + esc((it.actor && it.actor.name || '?').slice(0, 1)) + '</span>';
+    var path = it.path || '';
+    var text = '<div class="f-text" data-path="' + esc(path) + '">' +
+      (it.verb ? '<span class="f-verb">' + esc(it.verb) + '</span>' : '') +
+      (it.title ? '「' + esc(it.title) + '」' : '') + '</div>';
+    var quote = (it.extra && (!it.cover && !(it.imgs && it.imgs.length)))
+      ? '<div class="f-quote">' + esc(it.extra) + '</div>' : '';
+    var media = '';
+    if (Array.isArray(it.ranks) && it.ranks.length) {
+      var rows = it.ranks.map(function (r, i) {
+        return '<div class="f-rank-row" data-path="' + esc(r.path || '') + '">' +
+          '<span class="f-rank-no">' + (i + 1) + '</span>' +
+          '<span class="f-rank-tt">' + esc(r.title) + '</span>' +
+          '<span class="f-rank-sc">' + (r.score || 0) + ' 分</span></div>';
+      }).join('');
+      media = '<div class="f-ranklist"><div class="f-rank-hd"><b>' + esc(k.tag) + ' · 前 5</b>' +
+        '<span>' + esc(it.extra || '') + '</span></div>' + rows + '</div>';
+    } else {
+      var imgs = Array.isArray(it.imgs) && it.imgs.length ? it.imgs.slice(0, 9) : (it.cover ? [it.cover] : []);
+      if (imgs.length) {
+        var cells = imgs.map(function (im) {
+          return '<img src="' + esc(imgUrl(im, imgs.length === 1 ? 720 : 400)) + '" alt="" loading="lazy" onerror="this.className=\'ph\';this.textContent=\'✦\'" />';
+        }).join('');
+        media = '<div class="f-grid' + (imgs.length === 1 ? ' n1' : '') + '" data-path="' + esc(path) + '">' + cells + '</div>';
+      }
+    }
+    var more = path ? '<button type="button" class="f-more" data-path="' + esc(path) + '" aria-label="查看"><i></i><i></i></button>' : '';
+    return '<div class="f-item">' + av +
+      '<div class="f-body"><div class="f-name">' + esc((it.actor && it.actor.name) || '有人') + '</div>' +
+      text + quote + media +
+      '<div class="f-foot"><span class="f-time">' + feedAgo(it.at) + '</span>' + more + '</div>' +
+      '</div></div>';
+  }
+  function bindFeedPaths(box) {
+    // 每次加载只给新挂上的卡绑定（data-bound 标记防重复绑定导致点一次跳两次）
+    Array.prototype.forEach.call(box.querySelectorAll('[data-path]:not([data-bound])'), function (c) {
+      c.setAttribute('data-bound', '1');
+      c.addEventListener('click', function () {
+        var p = c.getAttribute('data-path') || '';
+        if (p.indexOf('/w/') === 0) { state.detailFrom = '#/discover'; go('#/w/' + encodeURIComponent(p.slice(3))); }
+        else if (p.indexOf('/bar/') === 0) { location.href = p; }   // 极简版没有酒馆页，回主站看帖
+      });
+    });
+  }
+  function setupFeedObserver() {
+    if (feedState.io) { feedState.io.disconnect(); feedState.io = null; }
+    if (!feedState.hasMore) return;
+    var sentinel = document.getElementById('feedMore');
+    if (!sentinel) return;
+    feedState.io = new IntersectionObserver(function (es) {
+      if (es[0].isIntersecting) loadFeed(false);
+    }, { rootMargin: '300px' });
+    feedState.io.observe(sentinel);
+  }
+  function loadFeed(reset) {
+    if (feedState.loading || (!reset && !feedState.hasMore)) return;
+    feedState.loading = true;
+    var more = document.getElementById('feedMore');
+    if (!reset && more) { more.className = 'feed-more loading'; more.textContent = '正在加载…'; }
+    api('/api/lite/feed?offset=' + feedState.offset + '&limit=10', { cache: 'no-store' }).then(function (res) {
+      var box = document.getElementById('feedBox');
+      feedState.loading = false;
+      if (!box || !box.isConnected) return;
+      var items = res.ok && Array.isArray(res.data.items) ? res.data.items : [];
+      if (reset && !items.length) { box.innerHTML = '<div class="empty"><div class="e-ico">✦</div><p>暂时还没有动态，过会儿再来看看</p></div>'; return; }
+      feedState.offset += items.length;
+      feedState.hasMore = typeof res.data.hasMore === 'boolean' ? res.data.hasMore : items.length >= 10;
+      var moreLabel = feedState.hasMore ? '上拉加载更多' : '没有更多动态了';
+      if (reset) {
+        box.innerHTML = '<div class="feed-list">' + items.map(feedItemHtml).join('') + '</div>' +
+          '<div id="feedMore" class="feed-more">' + moreLabel + '</div>';
+        document.getElementById('feedMore').addEventListener('click', function () { loadFeed(false); });
+      } else {
+        var list = box.querySelector('.feed-list');
+        if (list) list.insertAdjacentHTML('beforeend', items.map(feedItemHtml).join(''));
+        var m = document.getElementById('feedMore');
+        if (m) { m.className = 'feed-more'; m.textContent = moreLabel; }
+      }
+      bindFeedPaths(box);
+      setupFeedObserver();
+    });
+  }
+  function renderDiscover() {
+    if (feedState.io) { feedState.io.disconnect(); feedState.io = null; }
+    feedState = { offset: 0, hasMore: true, loading: false, io: null };
+    app.innerHTML =
+      '<div class="feed-nav"><b>发现</b>' +
+        '<button type="button" class="fn-set" id="feedSettingBtn" title="发现页设置" aria-label="发现页设置">' +
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>' +
+        '</button>' +
+      '</div>' +
+      '<div id="feedBox"><div class="list-tip">正在加载动态…</div></div>';
+    var setBtn = document.getElementById('feedSettingBtn');
+    if (setBtn) setBtn.addEventListener('click', openFeedSettingSheet);
+    loadFeed(true);
   }
 
   // ---------- 榜单 ----------
@@ -795,7 +1135,7 @@ button.pc-card{text-align:left;font-family:inherit;cursor:pointer}
       }).join('');
       box.innerHTML = html;
       Array.prototype.forEach.call(box.querySelectorAll('.card'), function (c) {
-        c.addEventListener('click', function () { state.detailFrom = ''; go('#/w/' + encodeURIComponent(c.getAttribute('data-id'))); });
+        c.addEventListener('click', function () { state.detailFrom = '#/rank'; go('#/w/' + encodeURIComponent(c.getAttribute('data-id'))); });
       });
     });
   }
@@ -1137,7 +1477,10 @@ button.pc-card{text-align:left;font-family:inherit;cursor:pointer}
             '<div class="pc-hero-meta"><div class="pc-hero-name">' + esc(state.me.name || '我') + '</div>' +
             '<div class="pc-hero-sub">造梦师 · 造梦橱窗</div></div>' +
           '</div>' +
-          '<button type="button" class="pc-hero-home" data-h="#/data">作品数据 <span>›</span></button>' +
+          '<div class="pc-hero-actions">' +
+            '<button type="button" class="pc-hero-home" data-h="#/data">作品数据 <span>›</span></button>' +
+            '<button type="button" class="pc-hero-more" id="accountMenuBtn" aria-label="账户菜单">' + icGear() + '</button>' +
+          '</div>' +
         '</div>' +
         // 四格都能点：作品 / 喜欢 / 收藏各进一份作品列表，灯火进灯火流水
         '<div class="pc-stats">' +
@@ -1162,51 +1505,313 @@ button.pc-card{text-align:left;font-family:inherit;cursor:pointer}
           '</div>' +
         '</div>';
 
-      // 功能宫格（2026-12-19 站长：榜单/逛逛/签到和别处重复，换成按设备分流的「装到桌面 / 下载 App」+ 退出）
+      // 功能宫格（2026-12-19 站长：榜单/逛逛/签到和别处重复，只留按设备分流的「装到桌面 / 下载 App」；退出登录移到头像旁齿轮弹层）
       // 设备文案在这里定：安卓给下载包、iOS 给添加到桌面、PC 给二维码流程；点开统一进 openInstallSheet
       var dev = deviceKind();
       var installLabel = dev === 'android' ? '下载 App' : '装到桌面';
       var grid =
         '<div class="pc-grid">' +
           '<button class="pc-grid-i" type="button" data-act="install"><span class="pc-grid-ico g-install">' + icMobile() + '</span>' + installLabel + '</button>' +
-          '<button class="pc-grid-i" type="button" data-scroll="logout"><span class="pc-grid-ico g-set">' + icGear() + '</span>退出</button>' +
         '</div>';
 
       // 原「我的作品」列表已移走，作品明细统一进「作品数据」页（见 renderData）
       app.innerHTML =
-        '<div class="pc">' + hero + mainCards + grid +
-          '<div class="me-foot-links" id="logout"><button class="me-logout-link" id="logoutBtn">退出登录</button></div>' +
-        '</div>';
+        '<div class="pc">' + hero + mainCards + grid + '</div>';
 
       bindSign(app);
       // 页内所有 data-h 入口（hero「作品数据」、主功能卡、宫格）统一跳站内视图
       Array.prototype.forEach.call(app.querySelectorAll('[data-h]'), function (b) {
         b.addEventListener('click', function () { go(b.getAttribute('data-h')); });
       });
-      // data-scroll：站内滚到对应区块，替代原来跳 PC 的 /u/ /tasks /settings
-      Array.prototype.forEach.call(app.querySelectorAll('[data-scroll]'), function (b) {
-        b.addEventListener('click', function () {
-          var t = document.getElementById(b.getAttribute('data-scroll'));
-          if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        });
-      });
       // 装到桌面 / 下载 App：按设备弹不同流程
       var installBtn = app.querySelector('[data-act="install"]');
       if (installBtn) installBtn.addEventListener('click', openInstallSheet);
+      // 账户菜单：头像旁齿轮，退出登录收在里面（2026-12-19）
+      var accountMenuBtn = document.getElementById('accountMenuBtn');
+      if (accountMenuBtn) accountMenuBtn.addEventListener('click', openAccountMenu);
       var signCard = document.querySelector('.pc-card-sign'); if (signCard) signCard.id = 'pcSignCard';
-      document.getElementById('logoutBtn').addEventListener('click', function () {
-        api('/api/logout', { method: 'POST', body: '{}' }).then(function () { state.me = { loggedIn: false }; renderMeSlot(); renderMe(); toast('已退出登录'); });
-      });
     });
+  }
+  // 2026-12-19：退出曾误做成滚到页脚；现在统一由账户齿轮弹层调用真登出。
+  function doLogout() {
+    api('/api/logout', { method: 'POST', body: '{}' }).then(function (res) {
+      if (!res.ok) { toast((res.data && res.data.error) || '退出失败，请重试'); return; }
+      state.me = { loggedIn: false };
+      renderMeSlot();
+      renderMe();
+      toast('已退出登录');
+    });
+  }
+  // 2026-12-19 站长：退出登录不该混在功能宫格里，收进头像旁齿轮弹层。
+  function openAccountMenu() {
+    modalRoot.innerHTML = '<div class="mask" id="mask"><div class="sheet" style="position:relative">' +
+      '<button class="x" id="x">×</button>' +
+      '<div class="sh">账户设置</div><div class="ss">当前账号：' + esc(state.me.name || '我') + '</div>' +
+      '<button type="button" class="acct-btn" id="menuProfile">资料设置</button>' +
+      '<button type="button" class="acct-logout" id="menuLogout">退出登录</button>' +
+      '</div></div>';
+    document.getElementById('x').onclick = closeSheet;
+    document.getElementById('mask').onclick = function (e) { if (e.target.id === 'mask') closeSheet(); };
+    document.getElementById('menuProfile').onclick = function () { openProfileSheet(); };
+    document.getElementById('menuLogout').onclick = function () { closeSheet(); doLogout(); };
+  }
+  // 资料设置（2026-12-19）：换头像 + 改昵称 + 修改密码 + 绑定手机，留在极简版内不用跳主站。
+  function openProfileSheet() {
+    var av = state.me.avatar
+      ? '<img class="prof-ava" id="profAvaImg" src="' + esc(state.me.avatar) + '" alt="" onerror="this.className=\'prof-ava ph\';this.textContent=\'✦\'" />'
+      : '<div class="prof-ava ph" id="profAvaImg">✦</div>';
+    modalRoot.innerHTML = '<div class="mask" id="mask"><div class="sheet" style="position:relative">' +
+      '<button class="x" id="x">×</button>' +
+      '<div class="sh">资料设置</div><div class="ss">换头像、改昵称，改了马上生效</div>' +
+      '<div class="prof-row">' + av +
+        '<div class="prof-ava-side"><input type="file" id="profAvaFile" accept="image/*" style="display:none" />' +
+        '<button type="button" class="acct-btn" id="profAvaBtn">换头像</button>' +
+        '<div class="prof-tip">jpg / png / webp，8MB 以内</div></div>' +
+      '</div>' +
+      '<div class="field"><label>昵称</label><input id="profNick" type="text" maxlength="20" autocomplete="off" placeholder="留空恢复账号名" value="' + esc(state.me.name || '') + '" /></div>' +
+      '<div class="prof-tip">昵称 7 天只能改一次；留空保存＝恢复成账号名</div>' +
+      '<button type="button" class="auth-submit" id="profNickSave">保存昵称</button>' +
+      '<button type="button" class="acct-btn" id="profPwdBtn" style="margin-top:12px">修改密码</button>' +
+      '<button type="button" class="acct-btn" id="profPhoneBtn">手机号 · 查看 / 绑定</button>' +
+      '</div></div>';
+    document.getElementById('x').onclick = closeSheet;
+    document.getElementById('mask').onclick = function (e) { if (e.target.id === 'mask') closeSheet(); };
+    document.getElementById('profPwdBtn').onclick = openPwdSheet;
+    document.getElementById('profPhoneBtn').onclick = openPhoneSheet;
+    refreshProfilePhoneLabel();
+    var file = document.getElementById('profAvaFile');
+    document.getElementById('profAvaBtn').onclick = function () { file.click(); };
+    file.onchange = function () {
+      var f = file.files && file.files[0];
+      if (!f) return;
+      if (f.size > 8 * 1024 * 1024) { toast('图片不能超过 8MB'); file.value = ''; return; }
+      var fd = new FormData();   // 头像走 multipart，不能用 api()（它会把 body 当 JSON 串化）
+      fd.append('avatar', f);
+      toast('正在上传头像…');
+      fetch('/api/me/avatar', { method: 'POST', body: fd, credentials: 'same-origin' })
+        .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, data: j }; }); })
+        .then(function (r) {
+          file.value = '';
+          if (!r.ok) { toast((r.data && r.data.error) || '上传失败，换一张再试'); return; }
+          state.me.avatar = (r.data && r.data.avatar) || '';
+          renderMeSlot();
+          var im = document.getElementById('profAvaImg');
+          if (im && state.me.avatar) {
+            im.outerHTML = '<img class="prof-ava" id="profAvaImg" src="' + esc(state.me.avatar) + '" alt="" />';
+          }
+          if (state.view === 'me') renderMe();
+          toast('头像已更新');
+        })
+        .catch(function () { file.value = ''; toast('网络开小差了，稍后再试'); });
+    };
+    document.getElementById('profNickSave').onclick = function () {
+      var btn = this;
+      if (btn.disabled) return;
+      var val = document.getElementById('profNick').value.trim();
+      btn.disabled = true; btn.textContent = '保存中…';
+      api('/api/me/nickname', { method: 'POST', body: { nickname: val } }).then(function (r) {
+        btn.disabled = false; btn.textContent = '保存昵称';
+        if (!r.ok) { toast((r.data && r.data.error) || '保存失败，稍后再试'); return; }
+        state.me.name = (r.data && (r.data.displayName || r.data.nickname)) || val || state.me.name;
+        document.getElementById('profNick').value = state.me.name;
+        renderMeSlot();
+        var nm = document.querySelector('.pc-hero-name');
+        if (nm) nm.textContent = state.me.name || '我';
+        toast('昵称已更新');
+      });
+    };
+  }
+  function openPwdSheet() {
+    modalRoot.innerHTML = '<div class="mask" id="mask"><div class="sheet" style="position:relative">' +
+      '<button class="x" id="x">×</button>' +
+      '<div class="sh">修改密码</div><div class="ss">改完其他设备会退出，当前设备保持登录</div>' +
+      '<div class="field"><label>当前密码</label><input id="pwdCur" type="password" autocomplete="current-password" placeholder="没设置过密码可以留空" /></div>' +
+      '<div class="field"><label>新密码</label><input id="pwdNew" type="password" autocomplete="new-password" placeholder="至少 6 位" /></div>' +
+      '<div class="field"><label>再输一次</label><input id="pwdNew2" type="password" autocomplete="new-password" placeholder="和上面一样" /></div>' +
+      '<button type="button" class="auth-submit" id="pwdSave">确认修改</button>' +
+      '</div></div>';
+    document.getElementById('x').onclick = closeSheet;
+    document.getElementById('mask').onclick = function (e) { if (e.target.id === 'mask') closeSheet(); };
+    document.getElementById('pwdSave').onclick = function () {
+      var btn = this;
+      if (btn.disabled) return;
+      var cur = document.getElementById('pwdCur').value;
+      var np = document.getElementById('pwdNew').value;
+      var np2 = document.getElementById('pwdNew2').value;
+      if (np.length < 6) { toast('新密码至少 6 位'); return; }
+      if (np !== np2) { toast('两次输入的新密码不一样'); return; }
+      btn.disabled = true; btn.textContent = '提交中…';
+      api('/api/me/password', { method: 'POST', body: { currentPassword: cur, newPassword: np } }).then(function (r) {
+        btn.disabled = false; btn.textContent = '确认修改';
+        if (!r.ok) { toast((r.data && r.data.error) || '修改失败，稍后再试'); return; }
+        closeSheet();
+        toast('密码已修改');
+      });
+    };
+  }
+  // 手机号绑定 / 预留（2026-12-19）：跟主站同一口径——
+  // 短信通道开着就走「滑块 + 验证码 + POST /api/me/phone」；没开就先登记号码（/api/me/phone-keep）。
+  function loadCaptchaScript() {
+    return new Promise(function (resolve) {
+      if (window.ZmCaptcha) return resolve(true);
+      var st = document.createElement('script');
+      st.src = '/captcha.js';
+      st.onload = function () { resolve(!!window.ZmCaptcha); };
+      st.onerror = function () { resolve(false); };
+      document.head.appendChild(st);
+    });
+  }
+  function openPhoneSheet() {
+    modalRoot.innerHTML = '<div class="mask" id="mask"><div class="sheet" style="position:relative">' +
+      '<button class="x" id="x">×</button><div class="sh">手机号</div><div class="ss" id="phoneSub">正在读取状态…</div>' +
+      '<div id="phoneBody"><div class="list-tip">加载中…</div></div></div></div>';
+    document.getElementById('x').onclick = closeSheet;
+    document.getElementById('mask').onclick = function (e) { if (e.target.id === 'mask') closeSheet(); };
+    api('/api/sms/status', { cache: 'no-store' }).then(function (res) {
+      var d = res.ok && res.data ? res.data : {};
+      var body = document.getElementById('phoneBody');
+      var sub = document.getElementById('phoneSub');
+      if (!body) return;
+      var bound = !!d.bound, kept = !!d.kept, reqd = !!d.required || bound;
+      var notes = [];
+      if (bound) notes.push('当前已绑定手机号');
+      if (!bound && kept) notes.push('已预留 ' + esc(d.keepMasked || '号码') + '，还没完成核验');
+      sub.textContent = notes.length ? notes.join(' · ') : '绑定后可用于登录和账号找回';
+      var html;
+      if (reqd) {
+        html = '<div class="field"><label>手机号</label><input id="phNum" type="tel" inputmode="numeric" maxlength="11" autocomplete="tel" placeholder="11 位手机号" /></div>' +
+          '<div class="field"><label>短信验证码</label><div style="display:flex;gap:8px"><input id="phCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="收到短信后填写" style="flex:1;min-width:0" />' +
+          '<button type="button" class="acct-btn" id="phSend" style="width:112px;flex:none;margin:0;height:46px;line-height:44px;font-size:13.5px;border-radius:12px;color:var(--primary);border-color:#dcdcf2">获取验证码</button></div></div>' +
+          (d.bonus ? '<div class="prof-tip" style="margin:0 0 12px">首次核验通过可得 ' + (d.bonus | 0) + ' 盏灯火</div>' : '') +
+          '<button type="button" class="auth-submit" id="phSave">' + (bound ? '验证并更换' : '完成核验') + '</button>';
+      } else {
+        html = (kept ? '<div class="prof-tip" style="margin:0 0 12px">已预留 <b>' + esc(d.keepMasked || '') + '</b>，可以改成新号码。</div>' : '') +
+          '<div class="field"><label>手机号</label><input id="phNum" type="tel" inputmode="numeric" maxlength="11" autocomplete="tel" placeholder="11 位手机号" /></div>' +
+          '<div class="prof-tip">短信核验通道还没开放，现在先登记号码，不发短信也不产生费用；开放后验证一次即可' + (d.bonus ? '，通过后 ' + (d.bonus | 0) + ' 盏灯火到账。' : '。') + '</div>' +
+          '<button type="button" class="auth-submit" id="phSave">预留手机号</button>';
+      }
+      body.innerHTML = html;
+      var sendBtn = document.getElementById('phSend');
+      var saveBtn = document.getElementById('phSave');
+      function phoneVal() {
+        var v = (document.getElementById('phNum').value || '').trim();
+        if (!/^1[3-9]\d{9}$/.test(v)) { toast('请填写正确的手机号'); return ''; }
+        return v;
+      }
+      if (sendBtn) sendBtn.onclick = function () {
+        if (sendBtn.disabled) return;
+        var p = phoneVal(); if (!p) return;
+        sendBtn.disabled = true; sendBtn.textContent = '获取中…';
+        var pre = (!d.captcha) ? Promise.resolve('') : loadCaptchaScript().then(function (ok) {
+          if (!ok || !window.ZmCaptcha) { toast('验证组件没加载出来，请刷新页面重试'); return null; }
+          return window.ZmCaptcha.open();
+        });
+        pre.then(function (ticket) {
+          if (ticket === null) { sendBtn.disabled = false; sendBtn.textContent = '获取验证码'; return; }
+          return api('/api/sms/send', { method: 'POST', body: { phone: p, ticket: ticket || '' } }).then(function (r) {
+            if (!r.ok) {
+              sendBtn.disabled = false; sendBtn.textContent = '获取验证码';
+              toast((r.data && r.data.error) || '验证码发送失败，稍后再试'); return;
+            }
+            var left = 60;
+            sendBtn.textContent = left + ' 秒后重发';
+            var tm = setInterval(function () {
+              left--;
+              if (left <= 0) { clearInterval(tm); sendBtn.disabled = false; sendBtn.textContent = '重新获取'; }
+              else sendBtn.textContent = left + ' 秒后重发';
+            }, 1000);
+            toast('验证码已发送，注意查收短信');
+          });
+        }).catch(function () { sendBtn.disabled = false; sendBtn.textContent = '获取验证码'; toast('网络开小差了，稍后再试'); });
+      };
+      saveBtn.onclick = function () {
+        if (saveBtn.disabled) return;
+        var p = phoneVal(); if (!p) return;
+        if (reqd) {
+          var code = (document.getElementById('phCode').value || '').trim();
+          if (!/^\d{4,8}$/.test(code)) { toast('请填写短信验证码'); return; }
+          saveBtn.disabled = true; saveBtn.textContent = '核验中…';
+          api('/api/me/phone', { method: 'POST', body: { phone: p, code: code } }).then(function (r) {
+            saveBtn.disabled = false; saveBtn.textContent = bound ? '验证并更换' : '完成核验';
+            if (!r.ok) { toast((r.data && r.data.error) || '核验失败，请稍后再试'); return; }
+            var bonus = Number((r.data && r.data.bonus) || 0);
+            closeSheet();
+            toast(bonus ? '实名核验完成，+' + bonus + ' 盏灯火已到账' : '手机号已绑定', 3500);
+          });
+        } else {
+          saveBtn.disabled = true; saveBtn.textContent = '保存中…';
+          api('/api/me/phone-keep', { method: 'POST', body: { phone: p } }).then(function (r) {
+            saveBtn.disabled = false; saveBtn.textContent = '预留手机号';
+            if (!r.ok) { toast((r.data && r.data.error) || '保存失败，请稍后再试'); return; }
+            closeSheet();
+            toast('号码已预留，核验通道开放后验证即可', 3000);
+          });
+        }
+      };
+    });
+  }
+  function refreshProfilePhoneLabel() {
+    api('/api/sms/status', { cache: 'no-store' }).then(function (res) {
+      var b = document.getElementById('profPhoneBtn');
+      if (!b) return;
+      var d = res.ok && res.data ? res.data : {};
+      b.textContent = d.bound ? '手机号 · 已绑定' : (d.kept ? '手机号 · 已预留' : '手机号 · 未绑定');
+    });
+  }
+  // 发现页设置（2026-12-19）：一个开关——别人在「发现」里看到我的动态时，要不要显示我的名字。
+  // 只管访问/点赞/收藏/评论这类行为；上架作品、酒馆发帖照旧署名（作品和内容本来就是公开的）。
+  function openFeedSettingSheet() {
+    if (!state.me.loggedIn) {
+      // 没登录也能逛发现，但这个开关是跟账号绑定的；没账号就没地方存，引导登录。
+      modalRoot.innerHTML = '<div class="mask" id="mask"><div class="sheet" style="position:relative">' +
+        '<button class="x" id="x">×</button>' +
+        '<div class="sh">先登录再设置</div>' +
+        '<div class="ss">这个开关会记住你的选择，登录后才能保存</div>' +
+        '<button type="button" class="auth-submit" id="feedGoLogin">登录 / 注册</button>' +
+        '</div></div>';
+      document.getElementById('x').onclick = closeSheet;
+      document.getElementById('mask').onclick = function (e) { if (e.target.id === 'mask') closeSheet(); };
+      document.getElementById('feedGoLogin').onclick = function () { closeSheet(); app.innerHTML = authHtml('login'); bindAuth(); };
+      return;
+    }
+    var show = state.me.feedShowName !== false;   // 默认显示
+    modalRoot.innerHTML = '<div class="mask" id="mask"><div class="sheet" style="position:relative">' +
+      '<button class="x" id="x">×</button>' +
+      '<div class="sh">发现页设置</div>' +
+      '<div class="ss">管的是别人看到你时，显不显示名字</div>' +
+      '<div class="fs-row"><div class="fs-txt"><b>显示我的名字</b>' +
+        '<span>开着：别人在「发现」里看到你的访问、点赞，会带上你的名字</span></div>' +
+        '<button type="button" class="fs-sw' + (show ? ' on' : '') + '" id="feedShowSw" role="switch" aria-checked="' + show + '" aria-label="显示我的名字"></button></div>' +
+      '<p class="fs-note">关掉后，这些动态只会显示「有人访问了作品」「有人点赞了作品」，不暴露是谁。上架的作品、酒馆发帖仍会照常署名——作品和内容本来就是公开的，不在这个开关范围内。</p>' +
+      '</div></div>';
+    document.getElementById('x').onclick = closeSheet;
+    document.getElementById('mask').onclick = function (e) { if (e.target.id === 'mask') closeSheet(); };
+    var sw = document.getElementById('feedShowSw');
+    sw.onclick = function () {
+      var next = sw.classList.contains('on') ? false : true;   // 点一下翻转：next=true 表示"要显示"
+      sw.disabled = true;
+      api('/api/me/feed-show-name', { method: 'POST', body: { on: next } }).then(function (res) {
+        sw.disabled = false;
+        if (!res.ok) { toast((res.data && res.data.error) || '保存失败，稍后再试'); return; }
+        state.me.feedShowName = res.data.feedShowName !== false;
+        var on = state.me.feedShowName !== false;
+        sw.classList.toggle('on', on);
+        sw.setAttribute('aria-checked', String(on));
+        renderDiscover();   // 开关变了，重刷发现页（自己这条视图即时生效）
+        toast(on ? '已开启：动态里会显示你的名字' : '已隐藏：动态里只显示「有人」');
+      });
+    };
   }
   function authHtml(mode) {
     var isReg = mode === 'register';
-    return '<div class="profile"><button class="wx-entry" id="wxEntry">微信扫码登录</button><div class="wx-or">或用账号密码</div>' +
-      '<div class="auth-tabs"><button data-m="login" class="' + (!isReg ? 'on' : '') + '">登录</button><button data-m="register" class="' + (isReg ? 'on' : '') + '">注册</button></div>' +
+    // 2026-12-19 站长：微信登录从顶部挪到账号密码表单下方，账号密码作为主入口。
+    return '<div class="profile"><div class="auth-tabs"><button data-m="login" class="' + (!isReg ? 'on' : '') + '">登录</button><button data-m="register" class="' + (isReg ? 'on' : '') + '">注册</button></div>' +
       '<div class="field"><label>账号</label><input id="acc" type="text" autocomplete="username" placeholder="用户名 / 手机号 / 邮箱" /></div>' +
       (isReg ? '<div class="field"><label>昵称（选填）</label><input id="nick" type="text" placeholder="作品上展示的名字" /></div>' : '') +
       '<div class="field"><label>密码</label><input id="pwd" type="password" autocomplete="' + (isReg ? 'new-password' : 'current-password') + '" placeholder="至少 6 位" /></div>' +
       '<button class="auth-submit" id="authGo">' + (isReg ? '注册并登录' : '登录') + '</button>' +
+      '<div class="wx-or">或用微信扫码登录</div>' +
+      '<button class="wx-entry" id="wxEntry">微信扫码登录</button>' +
       '<div class="auth-foot">账号密码与造梦橱窗主站通用<br />在这里登录不影响主站任何功能</div></div>';
   }
   function bindAuth() {
