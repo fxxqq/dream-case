@@ -3080,6 +3080,13 @@
       const val = (u, p) => isUv ? ((u || 0) ? u : (p ? '—' : 0)) : (p || 0);
       const num = (a, b, c, d) => `<span class="tr-3"><b>${a}</b><i>${b}</i><i>${c}</i><i>${d}</i></span>`;
       const visits = w7.visits != null ? w7.visits : (t.visits || 0);
+      // 小程序访问：和网页分桶记账（手机多在 NAT 后，混进网页 UV 会失真），这里单列次数 / 人数
+      const miniNums = w => {
+        const pv = (w && w.miniPv != null) ? w.miniPv : (((w || {}).devs || {}).mini || 0);
+        const uv = ((w || {}).devsUv || {}).mini;
+        return { pv, uv: uv != null ? uv : (pv ? '—' : 0) };
+      };
+      const m1 = miniNums(w1), m7 = miniNums(w7), m30 = miniNums(w30), mAll = miniNums(wAll);
       if (!refs.length && !land.length && !pages.length && !visits) {
         panel.innerHTML = '<div class="empty">还没有流量数据。等有真人访问之后，这里会按来源、设备、页面浏览排出来。</div>';
         return;
@@ -3149,7 +3156,7 @@
       const metric = isUv ? '访问人数（去重）' : '打开次数';
       panel.innerHTML = `
         <div class="promo-src">
-          <h4>流量构成<span class="tr-switch"><button type="button" class="tr-mode${isUv ? ' on' : ''}" data-mode="uv" title="同一访客窗口内来多次只算 1 人">访问人数</button><button type="button" class="tr-mode${!isUv ? ' on' : ''}" data-mode="pv" title="每次打开都算一次（PV 口径）">访问次数</button></span><span class="tr-desc">${span}网页访问（近24小时 / 7 天 / 30 天 / 累计）<b>${val(w1.uv, w1.visits)}</b> / <b>${val(w7.uv, w7.visits)}</b> / <b>${val(w30.uv, w30.visits)}</b> / <b>${val(wAll.uv, wAll.visits)}</b> ${isUv ? '人' : '次'}（不含小程序）。近24小时是<b>滚动窗口</b>（此刻往前 24 小时），7 天 / 30 天按自然日算。下面三列都是<b>${metric}</b>：${isUv ? '同一访客窗口内反复来只算 1 人；' : '同一人反复打开会重复累计；'}2026-11-16 起才记人数口径，之前的日子人数显示「—」；排除名单与单日刷量过多的身份不计入；标「友链」的是页脚友情链接域名；外宣链接没有 referrer 会算「直接打开」。来源域名下缩进列出<b>具体来路页面</b>（2026-11-15 起记录）。</span></h4>
+          <h4>流量构成<span class="tr-switch"><button type="button" class="tr-mode${isUv ? ' on' : ''}" data-mode="uv" title="同一访客窗口内来多次只算 1 人">访问人数</button><button type="button" class="tr-mode${!isUv ? ' on' : ''}" data-mode="pv" title="每次打开都算一次（PV 口径）">访问次数</button></span><span class="tr-desc">${span}网页访问（近24小时 / 7 天 / 30 天 / 累计）<b>${val(w1.uv, w1.visits)}</b> / <b>${val(w7.uv, w7.visits)}</b> / <b>${val(w30.uv, w30.visits)}</b> / <b>${val(wAll.uv, wAll.visits)}</b> ${isUv ? '人' : '次'}（不含小程序）。<br>小程序访问（近24小时 / 7 天 / 30 天 / 累计）：<b>${m1.pv}</b> / <b>${m7.pv}</b> / <b>${m30.pv}</b> / <b>${mAll.pv}</b> 次 · <b>${m1.uv}</b> / <b>${m7.uv}</b> / <b>${m30.uv}</b> / <b>${mAll.uv}</b> 人（按设备 / 账号去重，与网页分桶记账）。近24小时是<b>滚动窗口</b>（此刻往前 24 小时），7 天 / 30 天按自然日算。下面三列都是<b>${metric}</b>：${isUv ? '同一访客窗口内反复来只算 1 人；' : '同一人反复打开会重复累计；'}2026-11-16 起才记人数口径，之前的日子人数显示「—」；排除名单与单日刷量过多的身份不计入；标「友链」的是页脚友情链接域名；外宣链接没有 referrer 会算「直接打开」。来源域名下缩进列出<b>具体来路页面</b>（2026-11-15 起记录）。</span></h4>
           <div class="tr-grid">
             <div class="tr-col">
               <h5 title="${isUv ? '窗口内从这个来源来过的去重访客数' : '每次打开页面记一次，同一人反复打开会重复累计（PV 口径），不是去重人数'}；域名下方缩进显示具体来路页面">来源（${metric}）${legend}</h5>

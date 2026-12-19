@@ -1990,10 +1990,11 @@ function isPlainListView() {
 // 改成紧凑作品条（左封面 + 右标题/简介/作者·浏览）；
 // 仍保留「今日点亮 · 剩 X 小时」角标——买断位必须能看出是付费推广且有时效（《互联网广告可识别性执法指南》）。
 // 没有 in 广告单元：付费条曝光/点击走 adTrack 埋点，和首格自荐卡同一套。
-// 2026-12-18 站长：这一块要补到 3 条。付费点亮优先；不足 3 条时用当日精选补位，
-// 补位条标「梦友在看」、不带 data-ad / data-native-promo，绝不冒充付费位或吃广告埋点。
+// 2026-12-19 站长：这一块固定补齐 5 条。付费点亮优先；不足 5 条时从后端「注册就有返佣」的产品
+// （CPA / CPA+CPS，commissionType='CPA'/'mixed'）里补位——补位条就是普通作品条（不挂角标、
+// 不带 data-ad / data-native-promo），绝不冒充付费位或吃广告埋点。
 const SPOTLIGHT_MAX = 5;
-const SPOTLIGHT_MIN = 3;
+const SPOTLIGHT_MIN = 5;
 function spotlightAds() {
   const closed = adClosedMap();
   const blocked = state.blocked || [];
@@ -2012,19 +2013,35 @@ function spotlightLeftText(a) {
   const h = Math.ceil((end - Date.now()) / 3600000);
   return h > 0 ? `今日点亮 · 剩 ${h} 小时` : '今日点亮';
 }
-// 补位池直接用首屏直出的当日精选（BOOT.featured），跟右栏「本周精选」同一份数据，
-// 不额外发请求；已付费展示的、本人屏蔽掉的都不再补一次。
+// 补位池：只认后端「注册就有返佣」的作品（commissionType=CPA / mixed，口径同限时任务与后台筛选项）。
+// 优先用首屏直出时后端带上的池子（BOOT.spotlightFill，含真实 views）；非首页直达（BOOT 没带）
+// 再兜底拉一次 /api/works?sort=hot 并同样按佣金模式过滤。
+let spotlightFillExtra = null;
+let spotlightFillFetching = false;
 function spotlightFillWorks(used, need) {
   if (need <= 0) return [];
   const blocked = state.blocked || [];
-  const pool = (BOOT && Array.isArray(BOOT.featured)) ? BOOT.featured : [];
+  const bootPool = (BOOT && Array.isArray(BOOT.spotlightFill)) ? BOOT.spotlightFill : [];
+  const extraPool = Array.isArray(spotlightFillExtra) ? spotlightFillExtra : [];
+  const seen = new Set(used || []);
   const out = [];
-  for (const w of pool) {
-    if (!w || !w.id || used.has(w.id) || blocked.includes(w.id)) continue;
+  for (const w of bootPool.concat(extraPool)) {
+    if (!w || !w.id || seen.has(w.id) || blocked.includes(w.id)) continue;
+    if (w.commissionType !== 'CPA' && w.commissionType !== 'mixed') continue;
+    seen.add(w.id);
     out.push(w);
     if (out.length >= need) break;
   }
   return out;
+}
+function ensureSpotlightFillPool() {
+  if (spotlightFillFetching || Array.isArray(spotlightFillExtra)) return;
+  spotlightFillFetching = true;
+  fetch('/api/works?sort=hot&pageSize=24')
+    .then(r => r.json())
+    .then(j => { spotlightFillExtra = (j && Array.isArray(j.items)) ? j.items : []; })
+    .catch(() => { spotlightFillExtra = []; })
+    .finally(() => { spotlightFillFetching = false; mountSpotlight(); });
 }
 function spotlightRow(w, flag, adId) {
   // 作品快照用 cardTitleLines 取「名字 / 一句话」和主列表同口径；没有快照的异常单跳过。
@@ -2037,14 +2054,15 @@ function spotlightRow(w, flag, adId) {
     ? ` onerror="this.onerror=null;this.removeAttribute('onerror');this.src='${escapeHtml(thumbFallback)}'"`
     : '';
   const author = escapeHtml(anamePlain(w) || '');
-  const views = Number(w.views) || 0;
+  // views 走真实累计打开数；老数据只有 pvAll 时兜底取它（别让补位条全显示 0）
+  const views = Number(w.views != null ? w.views : (w.pvAll || 0)) || 0;
   const paid = !!adId;
-  // 付费条才挂 data-ad + data-native-promo：点击走全局委托、曝光由 observeAds 记。
+  // 付费条才挂 data-ad + data-native-promo：点击走全局委托、曝光由 observeAds 记；角标也只有付费条有。
   return `<div class="spotlight-cell"${paid ? ' data-paid="1"' : ''}>
-    <div class="spotlight-item${paid ? '' : ' is-free'}" role="button" tabindex="0" data-id="${escapeHtml(w.id)}"${paid ? ` data-ad="${escapeHtml(adId)}" data-native-promo="1"` : ''} aria-label="打开作品：${escapeHtml(ctName || w.title)}">
+    <div class="spotlight-item" role="button" tabindex="0" data-id="${escapeHtml(w.id)}"${paid ? ` data-ad="${escapeHtml(adId)}" data-native-promo="1"` : ''} aria-label="打开作品：${escapeHtml(ctName || w.title)}">
       <span class="spotlight-thumb">
         <img src="${imgUrl(w.thumb, 400)}" alt="${escapeHtml(w.title || '')}" loading="lazy" width="216" height="144"${imgFallback} />
-        <span class="spotlight-flag${paid ? '' : ' is-free'}">${escapeHtml(flag)}</span>
+        ${flag ? `<span class="spotlight-flag">${escapeHtml(flag)}</span>` : ''}
       </span>
       <span class="spotlight-body">
         <span class="spotlight-name">${escapeHtml(ctName || w.title || '')}</span>
@@ -2064,19 +2082,22 @@ function mountSpotlight() {
   const ads = spotlightAds();
   const paidRows = ads.filter(a => a.work && a.work.id).map(a => spotlightRow(a.work, spotlightLeftText(a), a.id)).filter(Boolean);
   const used = new Set(ads.map(a => a.work && a.work.id).filter(Boolean));
-  const fills = spotlightFillWorks(used, SPOTLIGHT_MIN - paidRows.length);
-  const fillRows = fills.map(w => spotlightRow(w, '梦友在看', ''));
+  const need = Math.max(0, SPOTLIGHT_MIN - paidRows.length);
+  const fills = spotlightFillWorks(used, need);
+  const fillRows = fills.map(w => spotlightRow(w, '', ''));
   const rows = paidRows.concat(fillRows);
   if (!rows.length) { sec.hidden = true; grid.innerHTML = ''; return; }
   grid.innerHTML = rows.join('');
   sec.hidden = false;
-  // 补位条不是广告，别把整块都写成「点亮」；角标已经各说各的，副标题跟着说清楚。
+  // 付费条保留「今日点亮 · 剩 X 小时」角标；补位条不挂角标，副标题按有没有付费条说清楚。
   const sub = sec.querySelector('.spotlight-sub');
   if (sub) {
-    sub.textContent = !fillRows.length ? '被灯火点亮的作品 · 展示 24 小时'
-      : !paidRows.length ? '梦友最近在看的作品'
-      : '点亮中的作品 · 24 小时；另有梦友最近在看';
+    sub.textContent = paidRows.length
+      ? (fillRows.length ? '被灯火点亮的作品优先展示' : '被灯火点亮的作品 · 展示 24 小时')
+      : '梦友推荐的作品';
   }
+  // 池子还不够（非首页直达 BOOT 没带补位数据）→ 兜底拉一次后端作品列表，回来重画。
+  if (fills.length < need) ensureSpotlightFillPool();
   // 整条点击 / 回车开详情（与本周精选卡同口径）；付费条曝光按 50% 可见记一次。
   grid.querySelectorAll('.spotlight-item').forEach(node => {
     node.addEventListener('click', () => openWork(node.dataset.id));

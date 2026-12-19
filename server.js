@@ -4556,7 +4556,12 @@ function trafficStats() {
       unionUv(refUrlsUv, d.refUrlUv);
       unionUv(viewUv, d.viewUv);
       Object.keys(d.hUv || {}).forEach(v => uvSet.add(v));
-      if (d.mini) miniPv += (d.mini.pv || 0);   // 小程序只进设备分布，没有来路/落地页
+      if (d.mini) {
+        miniPv += (d.mini.pv || 0);   // 小程序只进设备分布，没有来路/落地页
+        // 小程序的去重人数（deviceId）单独存在 day.mini.devUv，设备列「访问人数」窗口要并进来，
+        // 否则近 7 天 / 30 天 / 累计只能显示「—」。
+        unionUv(devsUv, d.mini.devUv);
+      }
     });
     return { window: 0, keys, refs, devs, land, refUrls, viewPages, miniPv, refsUv, devsUv, landUv, refUrlsUv, viewUv, uvSet };
   };
@@ -4604,7 +4609,10 @@ function trafficStats() {
     if (!hasHours) {
       const d = days[tKey] || {};
       pick(d, false);
-      if (d.mini) miniPv += (d.mini.pv || 0);
+      if (d.mini) {
+        miniPv += (d.mini.pv || 0);
+        unionUv(devsUv, d.mini.devUv);
+      }
     }
     return { window: 'h24', keys, refs, devs, land, refUrls, miniPv, refsUv, devsUv, landUv, refUrlsUv, uvSet };
   })();
@@ -4728,6 +4736,9 @@ function trafficStats() {
     directUv: uvAt(a.refsUv, TRAFFIC_DIRECT),
     inner: a.refs[TRAFFIC_INNER] || 0,
     innerUv: uvAt(a.refsUv, TRAFFIC_INNER),
+    // 小程序端单独两个数（次数按打开，人数按 deviceId/账号去重），设备列和顶部汇总共用
+    miniPv: a.miniPv || 0,
+    miniUv: uvAt(a.devsUv, 'mini'),
     devs: devsOf(a),
     devsUv: sizeMapOf(a.devsUv),
     landUv: sizeMapOf(a.landUv),
@@ -23280,6 +23291,24 @@ function bootAdPayload(req) {
   // 2026-12-15 走 packAdsPayload：作品快照按 workId 去重，原始 HTML 少 84KB（详见该函数注释）。
   return packAdsPayload(req);
 }
+// 梦友推荐补位池（2026-12-19 站长）：首页右栏「梦友推荐」不够 5 条时，从后端「注册就有返佣」的产品里补齐。
+// 口径同限时任务 / 后台「只看注册有佣金」：CPA / CPA+CPS（commissionType='CPA'/'mixed'）且可见、不涉币、没标不推荐；
+// 只带作品条要显示的字段，views 给真实累计打开数（BOOT.featured 没有 views，之前补位条浏览量才会全是 0）。
+function spotlightFillRows(req) {
+  const user = currentUser(req);
+  const list = publicWorks(req)
+    .filter(w => (w.commissionType === 'CPA' || w.commissionType === 'mixed') && !w.crypto && !expoNoRec(w.id))
+    .slice().sort((a, b) => score(b) - score(a)).slice(0, 16);
+  return list.map(w => {
+    const p = publicWork(w, user);
+    return {
+      id: p.id, title: p.title, titleName: p.titleName || '', titleTag: p.titleTag || '',
+      cardDesc: p.cardDesc || '', introText: p.introText || '', featLine: p.featLine || '',
+      thumb: p.thumb || p.image || '', author: p.author || '', authorName: p.authorName || '',
+      views: p.views || 0, favs: p.favs || 0, commissionType: p.commissionType || ''
+    };
+  });
+}
 // 内联 JSON：把 < 转义掉，避免正文里出现 </script> 提前收尾
 function bootJsonOf(obj) {
   return JSON.stringify(obj).replace(/</g, '\\u003c');
@@ -40732,7 +40761,7 @@ function renderHomePage(req, res, opts) {
           featHtml: rows.map(ssrFeatCard).join(''),
           heroHtml: heroRows.length >= 2 ? heroRows.slice(0, 6).map(ssrHeroCardHtml).join('') : '',
           // heroPool：首屏 2×2 轮播的混合池（自荐 / 猜你喜欢 / 企业认证 / 优秀作品 + 12-11 追加的四类榜单），每次请求重洗
-          json: bootJsonOf({ featured: rows, heroPool: heroRows, featuredTag: featuredTagCss(), heroCycleSec: featuredCfg.heroCycleSec, ads: bootAdPayload(req) })
+          json: bootJsonOf({ featured: rows, spotlightFill: spotlightFillRows(req), heroPool: heroRows, featuredTag: featuredTagCss(), heroCycleSec: featuredCfg.heroCycleSec, ads: bootAdPayload(req) })
         };
       }
     } catch (e) {

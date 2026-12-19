@@ -278,6 +278,53 @@ a{color:var(--primary);text-decoration:none}
 .dt-row .thumb{width:52px;height:52px}
 .dt-row .ctitle{font-size:14px}
 .dt-metrics{font-variant-numeric:tabular-nums}
+.dt-item .dt-row{margin-bottom:0}
+.dt-item .mg-btns{padding-left:72px}
+.dt-row .cmeta span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dt-extra{font-size:12px;color:var(--muted);margin:10px 2px 0;line-height:1.8}
+.dt-extra b{color:var(--text);font-weight:700;font-variant-numeric:tabular-nums}
+
+/* ===== 数据条四格可点 + 四份列表页（2026-12-19）=====
+   作品 / 灯火 / 喜欢 / 收藏四格各进一份列表，行的样式沿用首页 .card，只补管理操作那一行 */
+button.pc-stat{font-family:inherit;cursor:pointer;border:0;background:none}
+button.pc-stat:active{opacity:.65}
+button.pc-stat:hover b{color:var(--primary)}
+.lv-h{font-size:20px;font-weight:800;margin:2px 2px 4px}
+.lv-sub{font-size:12.5px;color:var(--muted);margin:0 2px 12px}
+.lv-card{margin-bottom:0;cursor:pointer}
+.lv-card .cmeta span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lv-badge{font-size:10px;font-weight:600;color:var(--muted);background:#f2f3f8;border-radius:5px;padding:1px 5px;margin-left:6px;vertical-align:2px;white-space:nowrap}
+.lv-badge.is-hidden{color:#c07a25;background:#fff2e2}
+.lv-item{margin-bottom:8px}
+/* 一行作品下面挂的「上架/下架 · 推荐」，左缩进对齐标题（缩略图 60 + 间距 11 + 卡内边距 9） */
+.mg-btns{display:flex;gap:7px;padding:0 9px 0 80px;margin-top:6px}
+.mg-btns button{flex:1;height:32px;border-radius:9px;background:#fff;border:1px solid var(--line);color:#5b6076;font-size:12.5px;font-weight:600}
+.mg-btns button.is-relist{background:#eeeefe;border-color:#c9c9f3;color:var(--primary)}
+.mg-btns button.is-promo{color:var(--primary)}
+.mg-btns button:active{opacity:.7}
+.mg-btns button:disabled{opacity:.55;cursor:default}
+/* 灯火明细：没有封面，用紧凑行 */
+.lg-row{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:11px 13px;margin-bottom:8px;box-shadow:var(--shadow)}
+.lg-main{flex:1;min-width:0}
+.lg-t{font-size:13.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lg-d{font-size:11px;color:var(--muted);margin-top:2px}
+.lg-n{font-size:15px;font-weight:800;font-variant-numeric:tabular-nums;color:#e08b2c;white-space:nowrap}
+.lg-n.is-out{color:var(--muted)}
+/* 推荐位弹层：位置 + 曝光档位 + 余额，全在极简版里完成，不跳主站 */
+.pm-note{font-size:12.5px;color:var(--muted);line-height:1.7;margin:2px 0 10px}
+.pm-label{font-size:12px;color:var(--muted);margin:12px 0 6px}
+.pm-opts{display:flex;flex-direction:column;gap:7px;max-height:196px;overflow-y:auto}
+.pm-opt{display:block;width:100%;text-align:left;border:1px solid var(--line);border-radius:11px;padding:9px 11px;background:#fff}
+.pm-opt.on{border-color:var(--primary);background:#f6f6ff}
+.pm-opt b{font-size:13px;font-weight:700}
+.pm-opt i{display:block;font-style:normal;font-size:11px;color:var(--muted);margin-top:2px;line-height:1.5}
+.pm-packs{display:flex;gap:8px}
+.pm-packs button{flex:1;height:38px;border-radius:10px;border:1px solid var(--line);background:#fff;font-size:13px;color:var(--text)}
+.pm-packs button.on{background:#eeeefe;border-color:#c9c9f3;color:var(--primary);font-weight:700}
+.pm-cost{font-size:13px;color:var(--text);margin-top:12px}
+.pm-cost b{color:var(--primary);font-size:17px;font-variant-numeric:tabular-nums}
+.pm-go{display:block;width:100%;height:46px;line-height:46px;text-align:center;border-radius:12px;background:var(--primary);color:#fff;font-size:15px;font-weight:700;margin-top:12px}
+.pm-go:disabled{background:#eef0f6;color:var(--muted);cursor:default}
 /* 站内滚动按钮：去掉 button 默认外观，沿用原来 <a> 的样子 */
 button.pc-hero-home{border:none;font-family:inherit;cursor:pointer}
 button.pc-card{text-align:left;font-family:inherit;cursor:pointer}
@@ -403,12 +450,17 @@ button.pc-card{text-align:left;font-family:inherit;cursor:pointer}
     if (parts[0] === 'w' && parts[1]) return { view: 'detail', id: decodeURIComponent(parts[1]) };
     if (parts[0] === 'checkin') return { view: 'me' };   // 老书签：签到已并入「我的」
     if (parts[0] === 'data') return { view: 'data' };
+    // 「我的」页四格数据条各进一份列表：作品 / 喜欢 / 收藏是作品列表，灯火是灯火流水
+    if (parts[0] === 'works') return { view: 'list', kind: 'works' };
+    if (parts[0] === 'likes') return { view: 'list', kind: 'likes' };
+    if (parts[0] === 'favs') return { view: 'list', kind: 'favs' };
+    if (parts[0] === 'lamps') return { view: 'list', kind: 'lamps' };
     if (parts[0] === 'rank') return { view: 'rank' };
     if (parts[0] === 'me') return { view: 'me' };
     return { view: 'home' };
   }
   function go(hash) { if (location.hash === hash) route(); else location.hash = hash; }
-  // 详情返回：默认回首页；从「作品数据」页点进来的回数据页（只影响这条路径，其余不变）
+  // 详情返回：回点进来那一页（作品数据 / 四份列表），没记过就回首页
   function goBackFromDetail() {
     var t = state.detailFrom || '#/home';
     state.detailFrom = '';
@@ -417,7 +469,7 @@ button.pc-card{text-align:left;font-family:inherit;cursor:pointer}
   window.addEventListener('hashchange', route);
 
   function syncNav(view) {
-    var map = { home: '#/home', detail: '#/home', rank: '#/rank', me: '#/me', data: '#/me' };
+    var map = { home: '#/home', detail: '#/home', rank: '#/rank', me: '#/me', data: '#/me', list: '#/me' };
     Array.prototype.forEach.call(tabbar.querySelectorAll('button'), function (b) { b.classList.toggle('on', b.getAttribute('data-go') === map[view]); });
   }
 
@@ -430,6 +482,7 @@ button.pc-card{text-align:left;font-family:inherit;cursor:pointer}
     if (r.view === 'detail') renderDetail(r.id);
     else if (r.view === 'rank') renderRank();
     else if (r.view === 'data') renderData();
+    else if (r.view === 'list') renderListView(r.kind);
     else if (r.view === 'me') renderMe();
     else renderHome();
     window.scrollTo(0, 0);
@@ -747,6 +800,207 @@ button.pc-card{text-align:left;font-family:inherit;cursor:pointer}
     });
   }
 
+  // ---------- 「我的」页四格数据条各进一份列表（2026-12-19）----------
+  // 作品 / 喜欢 / 收藏点进去都是作品列表，灯火是灯火流水；一律复用站内现成接口，不新增后端。
+  // 行点进详情后靠 state.detailFrom 回到原列表，不兜底回首页。
+  var LIST_META = {
+    works: { t: '我的作品', sub: '你收录的作品，按最新发布排；下面能上架、下架和推荐', h: '#/works' },
+    likes: { t: '我喜欢的', sub: '点过赞的作品，跟着账号走', h: '#/likes' },
+    favs:  { t: '我的收藏', sub: '收藏的作品，换设备也不会丢', h: '#/favs' },
+    lamps: { t: '灯火明细', sub: '每笔从哪来、花到哪去', h: '#/lamps' }
+  };
+  function lvPic(w) {
+    var im = w && (w.thumb || w.image);
+    return im ? '<img class="thumb" src="' + esc(imgUrl(im, 120)) + '" alt="" loading="lazy" onerror="this.className=\'thumb ph\';this.textContent=\'✦\'" />'
+              : '<div class="thumb ph">✦</div>';
+  }
+  function lvCardHtml(w, kind) {
+    var hid = !!w.hidden || w.status === 'rejected';
+    var badge = hid ? '<span class="lv-badge is-hidden">已下架</span>'
+      : (w.status === 'pending' ? '<span class="lv-badge">审核中</span>' : '');
+    var st = w._stats || {};
+    var meta = kind === 'works'
+      ? ((w.category || '作品') + ' · ' + (w.views || 0) + ' 浏览 · ' + ((st.actions && st.actions.visit) || 0) + ' 次访问 · 近 7 天 ' + (st.pv7 || 0) + ' 浏览')
+      : ((w.authorName || w.author || '创作者') + ' · ' + (w.views || 0) + ' 浏览');
+    return '<div class="card lv-card" data-id="' + esc(w.id) + '">' + lvPic(w) +
+      '<div class="cinfo"><div class="ctitle">' + esc(w.title || '未命名作品') + badge + '</div>' +
+      '<div class="cmeta"><span>' + esc(meta) + '</span></div></div></div>';
+  }
+  // 自己的作品才挂管理按钮：下架 / 重新上架走 visibility，推荐走站内灯火兑换
+  function mgBtnsHtml(w) {
+    var rejected = w.status === 'rejected';
+    var hid = !!w.hidden || rejected;
+    return '<div class="mg-btns">' +
+      (rejected
+        ? '<button type="button" disabled>管理员已下架，请联系站长</button>'
+        : '<button type="button" class="' + (hid ? 'is-relist' : '') + '" data-vis="' + esc(w.id) + '" data-hidden="' + (hid ? 1 : 0) + '">' + (hid ? '重新上架' : '下架') + '</button>') +
+      (w.crypto ? '' : '<button type="button" class="is-promo" data-promo="' + esc(w.id) + '" data-title="' + esc(w.title || '') + '">推荐</button>') +
+      '</div>';
+  }
+  // 返回 Promise<boolean>：成功 true、失败或取消 false；成功后只改内存那一条并重绘，不重新拉全量
+  function toggleVisibility(id, hidNow, after) {
+    var hiding = !hidNow;
+    if (hiding && !confirm('确定下架这件作品吗？下架后别人看不到，只有你自己能看；数据都留着，随时可以重新上架。')) return Promise.resolve(false);
+    return api('/api/works/' + encodeURIComponent(id) + '/visibility', { method: 'POST', body: { hidden: hiding } }).then(function (res) {
+      if (!res.ok) { toast((res.data && res.data.error) || '操作失败，稍后再试'); return false; }
+      toast(res.data.hidden ? '已下架 · 只有你自己能看到' : '已重新上架，作品恢复公开');
+      if (after) after(id, !!res.data.hidden);
+      return true;
+    });
+  }
+  function bindMgButtons(root, after) {
+    Array.prototype.forEach.call(root.querySelectorAll('[data-vis]'), function (b) {
+      b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        b.disabled = true;
+        toggleVisibility(b.getAttribute('data-vis'), b.getAttribute('data-hidden') === '1', after)
+          .then(function (ok) { if (!ok && b.isConnected) b.disabled = false; });
+      });
+    });
+    Array.prototype.forEach.call(root.querySelectorAll('[data-promo]'), function (b) {
+      b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        openPromoSheet(b.getAttribute('data-promo'), b.getAttribute('data-title') || '');
+      });
+    });
+  }
+  // 推荐：极简版内完成，不跳主站。选位置 → 选曝光包 → 灯火兑换，价格与校验全由服务端把关
+  function openPromoSheet(id, title) {
+    modalRoot.innerHTML = '<div class="mask" id="mask"><div class="sheet" style="position:relative">' +
+      '<button class="x" id="x">×</button><div class="sh">推荐这件作品</div>' +
+      '<div class="ss">' + esc(title || '换一个推荐位，让更多人看到') + '</div>' +
+      '<div id="pmBody"><div class="list-tip">正在读取推荐位…</div></div></div></div>';
+    document.getElementById('x').onclick = closeSheet;
+    document.getElementById('mask').onclick = function (e) { if (e.target.id === 'mask') closeSheet(); };
+    api('/api/redeem/options').then(function (res) {
+      var box = document.getElementById('pmBody');
+      if (!box || !box.isConnected) return;
+      if (!res.ok) { box.innerHTML = '<p class="pm-note">' + esc((res.data && res.data.error) || '推荐位暂时打不开') + '</p>'; return; }
+      var d = res.data || {};
+      // 只留能买的普通展示位：内测中、买断位、包段位（档位绑天数）不在极简版里摆
+      var slots = (d.slots || []).filter(function (s) {
+        return s.onSale !== false && !s.flat && !s.fixedPack && (s.showPacks || []).length;
+      });
+      var canPromo = (d.works || []).some(function (w) { return String(w.id) === String(id); });
+      if (!canPromo) { box.innerHTML = '<p class="pm-note">这件作品还没正式上线、或已被下架，上线后才能换推荐位。</p>'; return; }
+      if (!slots.length) { box.innerHTML = '<p class="pm-note">暂时没有可兑换的推荐位，过会儿再来看看。</p>'; return; }
+      var sel = { slot: slots[0].key, views: (slots[0].showPacks || [])[0] || 0 };
+      function cur() { return slots.filter(function (s) { return s.key === sel.slot; })[0] || slots[0]; }
+      function price() { var s = cur(); return Math.round(sel.views / (s.showViews || 1) * (s.showPoints || 0)); }
+      function paint() {
+        var s = cur(), packs = s.showPacks || [], cost = price(), points = Number(d.points) || 0;
+        box.innerHTML =
+          '<p class="pm-note">用灯火换一个展示位，按展示次数扣，到期没用完的会退回来。你现在有 <b>' + points + '</b> 盏。</p>' +
+          '<div class="pm-label">1 · 选位置</div><div class="pm-opts">' +
+          slots.map(function (x) {
+            return '<button type="button" class="pm-opt' + (x.key === sel.slot ? ' on' : '') + '" data-slot="' + esc(x.key) + '"><b>' + esc(x.name || x.key) + '</b><i>' + esc(x.where || '') + ' · ' + (x.showPoints || 0) + ' 盏/次</i></button>';
+          }).join('') + '</div>' +
+          '<div class="pm-label">2 · 选曝光包</div><div class="pm-packs">' +
+          packs.map(function (n) { return '<button type="button" class="' + (n === sel.views ? 'on' : '') + '" data-pack="' + n + '">' + n + ' 次</button>'; }).join('') + '</div>' +
+          '<div class="pm-cost">需要 <b>' + cost + '</b> 盏灯火' + (cost > points ? ' · 灯火不够，签到攒一点再来' : '') + '</div>' +
+          '<button type="button" class="pm-go" id="pmGo"' + (cost > points || !cost ? ' disabled' : '') + '>兑换推荐位</button>';
+        Array.prototype.forEach.call(box.querySelectorAll('[data-slot]'), function (b) {
+          b.onclick = function () { sel.slot = b.getAttribute('data-slot'); sel.views = (cur().showPacks || [])[0] || 0; paint(); };
+        });
+        Array.prototype.forEach.call(box.querySelectorAll('[data-pack]'), function (b) {
+          b.onclick = function () { sel.views = Number(b.getAttribute('data-pack')); paint(); };
+        });
+        var goBtn = document.getElementById('pmGo');
+        if (goBtn) goBtn.onclick = function () { submit(false); };
+      }
+      function submit(ackFresh) {
+        var btn = document.getElementById('pmGo');
+        if (!btn || btn.disabled) return;
+        btn.disabled = true; btn.textContent = '兑换中…';
+        api('/api/redeem', { method: 'POST', body: { workId: id, slot: sel.slot, views: sel.views, days: cur().defaultDays || 14, ackFresh: !!ackFresh } }).then(function (r) {
+          if (r.status === 409 && r.data && r.data.code === 'fresh') {
+            btn.disabled = false; btn.textContent = '兑换推荐位';
+            if (confirm((r.data.error || '这件作品刚发布，本来就在首页第一屏') + '，仍然要投吗？')) submit(true);
+            return;
+          }
+          if (!r.ok) {
+            toast((r.data && r.data.error) || '兑换失败，稍后再试');
+            btn.disabled = false; btn.textContent = '兑换推荐位';
+            return;
+          }
+          closeSheet();
+          toast(r.data && r.data.queued ? '已排进队列，轮到你时自动上线' : '已换到推荐位，一会儿就能看到', 3000);
+        });
+      }
+      paint();
+    });
+  }
+  function renderListView(kind) {
+    var meta = LIST_META[kind] || LIST_META.works;
+    if (!state.me.loggedIn) { app.innerHTML = authHtml('login'); bindAuth(); return; }
+    app.innerHTML = '<div class="backbar" id="lvBack"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>返回我的</div>' +
+      '<div class="lv-h">' + meta.t + '</div><p class="lv-sub">' + meta.sub + '</p>' +
+      '<div id="lvBox"><div class="list-tip">正在加载…</div></div>';
+    document.getElementById('lvBack').onclick = function () { go('#/me'); };
+    var box = document.getElementById('lvBox');
+    var slug = state.me.slug || '';
+    var req;
+    if (kind === 'works') {
+      // 作者接口给「按最新发布排」的全集（含本人下架件），/api/me/stats 再补每件的访问量、
+      // 近 7 天浏览与审核状态；两份都是站内现成接口，合并只在前端做。
+      req = Promise.all([
+        slug ? api('/api/authors/' + encodeURIComponent(slug)) : Promise.resolve({ ok: false, data: {} }),
+        api('/api/me/stats?days=7')
+      ]).then(function (rs) {
+        var base = rs[0], st = rs[1];
+        if (base.ok && base.data && Array.isArray(base.data.works)) {
+          var byId = {};
+          ((st.ok && st.data && st.data.works) || []).forEach(function (s) { byId[s.id] = s; });
+          base.data.works = base.data.works.map(function (w) {
+            var s = byId[w.id] || null;
+            return Object.assign({}, w, { _stats: s, status: (s && s.status) || '' });
+          });
+        }
+        return base;
+      });
+    }
+    else if (kind === 'lamps') req = api('/api/me/points-log');
+    else req = api('/api/works?' + (kind === 'likes' ? 'liked=1' : 'fav=1') + '&pageSize=all&sort=latest');
+    req.then(function (res) {
+      if (!box.isConnected) return;
+      if (!res.ok) { box.innerHTML = '<div class="empty"><div class="e-ico">😕</div><p>' + esc((res.data && res.data.error) || '列表暂时打不开') + '</p></div>'; return; }
+      var d = res.data || {};
+      if (kind === 'lamps') return paintLamps(box, d);
+      var works = kind === 'works' ? (Array.isArray(d.works) ? d.works : []) : (Array.isArray(d.items) ? d.items : []);
+      if (!works.length) {
+        var emptyTxt = kind === 'works' ? '还没有作品，去主站提交第一件吧' : kind === 'likes' ? '还没有点过赞的作品' : '还没有收藏的作品';
+        box.innerHTML = '<div class="empty"><div class="e-ico">✦</div><p>' + emptyTxt + '</p></div>';
+        return;
+      }
+      function paint() {
+        box.innerHTML = works.map(function (w) {
+          return '<div class="lv-item">' + lvCardHtml(w, kind) + (kind === 'works' ? mgBtnsHtml(w) : '') + '</div>';
+        }).join('');
+        Array.prototype.forEach.call(box.querySelectorAll('.lv-card'), function (c) {
+          c.addEventListener('click', function () { state.detailFrom = meta.h; go('#/w/' + encodeURIComponent(c.getAttribute('data-id'))); });
+        });
+        if (kind === 'works') bindMgButtons(box, function (wid, hidden) {
+          var hit = works.filter(function (w) { return String(w.id) === String(wid); })[0];
+          if (hit) hit.hidden = hidden;
+          paint();
+        });
+      }
+      paint();
+    });
+  }
+  function paintLamps(box, d) {
+    var log = Array.isArray(d.log) ? d.log : [];
+    var head = '<div class="dt-sum" style="margin-bottom:12px"><div><b>' + (d.points || 0) + '</b><span>现有灯火</span></div><div><b>' + log.length + '</b><span>最近流水</span></div></div>';
+    if (!log.length) { box.innerHTML = head + '<div class="empty"><div class="e-ico">✦</div><p>还没有灯火流水，签到或收录作品后就有啦</p></div>'; return; }
+    box.innerHTML = head + log.map(function (e) {
+      var t = Number(e.t) || 0, dt = t ? new Date(t) : null;
+      var when = dt ? (dt.getMonth() + 1) + '/' + dt.getDate() + ' ' + ('0' + dt.getHours()).slice(-2) + ':' + ('0' + dt.getMinutes()).slice(-2) : '';
+      var n = Number(e.points) || 0;
+      return '<div class="lg-row"><div class="lg-main"><div class="lg-t">' + esc(e.text || '灯火变动') + (e.work ? ' · ' + esc(e.work.title || '') : '') + '</div>' +
+        '<div class="lg-d">' + esc(when) + '</div></div><span class="lg-n' + (n < 0 ? ' is-out' : '') + '">' + (n > 0 ? '+' : '') + n + '</span></div>';
+    }).join('');
+  }
+
   // ---------- 作品数据（极简，2026-12-19）----------
   // 独立页 #/data：四格汇总 + 明细列表，可排序；复用 /api/authors/:slug，不新增后端接口。
   // 只讲数字，不做图表/趋势（极简口径）。站长 12-20 定：数据页点作品进详情看。
@@ -764,12 +1018,24 @@ button.pc-card{text-align:left;font-family:inherit;cursor:pointer}
       document.getElementById('dtBox').innerHTML = '<div class="empty"><div class="e-ico">📊</div><p>还没有设置主页地址，暂时看不到作品数据</p></div>';
       return;
     }
-    api('/api/authors/' + encodeURIComponent(slug)).then(function (res) {
+    // 作品数据讲「访问量之类」：作者接口给作品全集与累计数字，/api/me/stats 补访问 / 下载 /
+    // 跳转外链、近 7 天浏览与访客、每件的审核状态。两份都是站内现成接口，前端合一下即可。
+    Promise.all([
+      api('/api/authors/' + encodeURIComponent(slug)),
+      api('/api/me/stats?days=7')
+    ]).then(function (rs) {
+      var res = rs[0], st = rs[1];
       var box = document.getElementById('dtBox');
       if (!box || !box.isConnected) return;
       if (!res.ok) { box.innerHTML = '<div class="empty"><div class="e-ico">😕</div><p>' + esc(res.data.error || '作品数据暂时打不开') + '</p></div>'; return; }
       var au = res.data;
-      var works = Array.isArray(au.works) ? au.works : [];
+      var statMap = {};
+      ((st.ok && st.data && st.data.works) || []).forEach(function (s) { statMap[s.id] = s; });
+      var works = (Array.isArray(au.works) ? au.works : []).map(function (w) {
+        var s = statMap[w.id] || null;
+        return Object.assign({}, w, { _stats: s, status: (s && s.status) || '' });
+      });
+      var totals = (st.ok && st.data && st.data.totals) || null;
       var sum = function (k) { return works.reduce(function (s, w) { return s + (w[k] || 0); }, 0); };
       var head = '<div class="dt-h">作品数据</div>' +
         '<div class="dt-sum">' +
@@ -777,7 +1043,9 @@ button.pc-card{text-align:left;font-family:inherit;cursor:pointer}
           '<div><b>' + sum('views') + '</b><span>浏览</span></div>' +
           '<div><b>' + sum('likes') + '</b><span>喜欢</span></div>' +
           '<div><b>' + sum('favs') + '</b><span>收藏</span></div>' +
-        '</div>';
+        '</div>' +
+        (totals ? '<div class="dt-extra">访问 <b>' + (totals.visit || 0) + '</b> 次 · 下载 <b>' + (totals.download || 0) + '</b> 次 · 跳转外链 <b>' + (totals.out || 0) + '</b> 次<br />' +
+          '近 7 天浏览 <b>' + (totals.pv7 || 0) + '</b> 次 · 访客 <b>' + (totals.uv7 || 0) + '</b> 人（访客按账号 / 设备去重）</div>' : '');
       if (!works.length) { box.innerHTML = head + '<div class="empty"><div class="e-ico">📊</div><p>还没有作品，去发布第一件吧</p></div>'; return; }
       var sortHtml = '<div class="dt-sort" id="dtSort">' + DATA_BYS.map(function (d) {
         return '<button type="button" data-v="' + d.v + '" class="' + (state.data.by === d.v ? 'on' : '') + '">' + d.t + '</button>';
@@ -791,22 +1059,33 @@ button.pc-card{text-align:left;font-family:inherit;cursor:pointer}
         var rows = document.getElementById('dtRows');
         if (!rows) return;
         rows.innerHTML = arr.map(function (w) {
-          var im = w.thumb || w.image;
-          var pic = im ? '<img class="thumb" src="' + esc(imgUrl(im, 120)) + '" alt="" loading="lazy" onerror="this.className=\'thumb ph\';this.textContent=\'✦\'" />' : '<div class="thumb ph">✦</div>';
+          var s = w._stats || {};
+          var pic = lvPic(w);
           var metric = by === 'views' ? ((w.views || 0) + ' 浏览')
             : by === 'likes' ? ((w.likes || 0) + ' 喜欢')
             : by === 'favs' ? ((w.favs || 0) + ' 收藏') : '';
-          return '<div class="card dt-row" data-id="' + esc(w.id) + '">' + pic +
-            '<div class="cinfo"><div class="ctitle">' + esc(w.title || '未命名作品') + '</div>' +
-            '<div class="cmeta dt-metrics"><span>' + esc(w.category || '作品') + '</span>' +
-            '<span>' + (w.views || 0) + ' 浏览 · ' + (w.likes || 0) + ' 赞 · ' + (w.favs || 0) + ' 藏</span>' + '</div></div>' +
-            (metric ? '<span class="rank-metric">' + metric + '</span>' : '') + '</div>';
+          var badge = w.hidden ? '<span class="lv-badge is-hidden">已下架</span>'
+            : (w.status === 'pending' ? '<span class="lv-badge">审核中</span>' : '');
+          var a = s.actions || {};
+          var extra = (a.visit || a.download) ? ' · 访问 ' + (a.visit || 0) + ' / 下载 ' + (a.download || 0) + ' 次 · 7 天 ' + (s.pv7 || 0) + ' 浏览' : '';
+          return '<div class="dt-item lv-item">' +
+            '<div class="card dt-row" data-id="' + esc(w.id) + '">' + pic +
+            '<div class="cinfo"><div class="ctitle">' + esc(w.title || '未命名作品') + badge + '</div>' +
+            '<div class="cmeta dt-metrics"><span>' + esc(w.category || '作品') + ' · ' + (w.views || 0) + ' 浏览 · ' + (w.likes || 0) + ' 赞 · ' + (w.favs || 0) + ' 藏' + extra + '</span></div></div>' +
+            (metric ? '<span class="rank-metric">' + metric + '</span>' : '') + '</div>' +
+            mgBtnsHtml(w) + '</div>';
         }).join('');
         Array.prototype.forEach.call(rows.querySelectorAll('.dt-row'), function (c) {
           c.addEventListener('click', function () {
             state.detailFrom = '#/data';
             go('#/w/' + encodeURIComponent(c.getAttribute('data-id')));
           });
+        });
+        // 上架 / 下架 / 推荐：状态变了就地重绘这一段，不整页刷新
+        bindMgButtons(rows, function (wid, hidden) {
+          var hit = works.filter(function (w) { return String(w.id) === String(wid); })[0];
+          if (hit) hit.hidden = hidden;
+          paintRows();
         });
       }
       paintRows();
@@ -860,11 +1139,12 @@ button.pc-card{text-align:left;font-family:inherit;cursor:pointer}
           '</div>' +
           '<button type="button" class="pc-hero-home" data-h="#/data">作品数据 <span>›</span></button>' +
         '</div>' +
+        // 四格都能点：作品 / 喜欢 / 收藏各进一份作品列表，灯火进灯火流水
         '<div class="pc-stats">' +
-          '<div class="pc-stat"><b>' + nWorks + '</b><span>作品</span></div>' +
-          '<div class="pc-stat"><b>' + lamps + '</b><span>灯火</span></div>' +
-          '<div class="pc-stat"><b>' + (au.totalLikes || 0) + '</b><span>喜欢</span></div>' +
-          '<div class="pc-stat"><b>' + (au.totalFavs || 0) + '</b><span>收藏</span></div>' +
+          '<button type="button" class="pc-stat" data-h="#/works"><b>' + nWorks + '</b><span>作品 ›</span></button>' +
+          '<button type="button" class="pc-stat" data-h="#/lamps"><b>' + lamps + '</b><span>灯火 ›</span></button>' +
+          '<button type="button" class="pc-stat" data-h="#/likes"><b>' + (au.totalLikes || 0) + '</b><span>喜欢 ›</span></button>' +
+          '<button type="button" class="pc-stat" data-h="#/favs"><b>' + (au.totalFavs || 0) + '</b><span>收藏 ›</span></button>' +
         '</div>';
 
       // 两张主功能卡：作品数据（大，左） + 签到（小，右）——原「我的作品」入口换成作品数据页
