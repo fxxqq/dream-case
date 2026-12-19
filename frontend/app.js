@@ -10231,7 +10231,7 @@ function liveAgo(at) {
   return Math.floor(s / 86400) + ' 天前';
 }
 
-const LIVE_ICON = { like: 'heart', new: 'sparkle', fav: 'fav', visit: 'globe', download: 'arrowout', collection: 'shelf', post: 'wish' };
+const LIVE_ICON = { like: 'heart', new: 'sparkle', fav: 'fav', comment: 'chat', visit: 'globe', download: 'arrowout', collection: 'shelf', post: 'wish' };
 
 // 一行放不下「谁做了什么 + 作品全名 + 时间」，所以拆两行：动作带时间在上，标题在下。
 // 标题按类型包书名号，超长交给 CSS 省略，不再让书名号被截掉半截。

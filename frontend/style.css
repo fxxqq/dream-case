@@ -12105,7 +12105,8 @@ body.on-work #detailModal .detail-aside > .detail-safety {
 .promo-card { position: relative; border-color: var(--tk90); background: #fffdfd; }
 .promo-card:hover { border-color: var(--tk80); }
 .promo-flag {
-  position: absolute; left: 8px; top: 8px; z-index: 2;
+  /* 12-19 站长：自荐角标从封面左上挪到左下（箭头所指位置）。 */
+  position: absolute; left: 8px; bottom: 8px; z-index: 2;
   font-size: 11px; font-weight: 600; line-height: 1.6; color: var(--tk44);
   background: rgba(255, 255, 255, .94); border: 1px solid var(--tk86);
   border-radius: 6px; padding: 0 6px;
@@ -12113,10 +12114,15 @@ body.on-work #detailModal .detail-aside > .detail-safety {
 }
 /* 11-18 恢复角标：自荐位伪装成正常作品后，封面左上角原本是「形态」胶囊；
    推荐角标要占这个位，形态胶囊下移让位（同榜单名次角标的做法）。 */
+/* 12-19 站长：自荐角标挪到封面左下，左上角不再被占，形态胶囊回到默认 top:10px，
+   故下移规则随之废弃；保留原注释说明历史，勿再恢复 top:38px（会平白悬空一截）。 */
 /* 12-13 修：只有真正渲染了 promo-flag 的投放卡才让形态胶囊下移 38px 给角标腾位；
    随便逛逛的坑位卡按「悄咪咪」口径不挂角标（noFlag），封面顶部根本没人占位，
    形态标签却仍被下移，跟旁边普通卡的标签差 28px、看着像没对齐（站长反馈收竿 vs 拼豆图纸生成器）。 */
-.card[data-native-promo="1"]:has(.promo-flag) .type-badge { top: 38px; }
+/* 12-19：角标在左下，若作品自带付费价签(.img-paid)/任务奖励角标(.card-lt)同样贴左下，
+   两者会叠一起；有这些标记时把角标抬到上一档，跟 .card-lt 的错开逻辑一致。 */
+.card[data-native-promo="1"]:has(.promo-flag):has(.img-paid) .promo-flag,
+.card[data-native-promo="1"]:has(.promo-flag):has(.card-lt) .promo-flag { bottom: 36px; }
 /* 只有作者灯火兑换的「推荐」用暖紫；后台投单（source=admin）标「广告」，用中性灰区分 */
 .promo-flag.is-ad { color: #6b7091; border-color: #dfe2ea; }
 /* 列表视图里「推荐/广告」跟在置顶徽标后面，别贴太紧 */

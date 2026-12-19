@@ -30591,6 +30591,17 @@ app.get('/api/activity', (req, res) => {
     push('fav', e.t, '/w/' + encodeURIComponent(w.id),
       '有人收藏了', w.title || '未命名作品', 'w:' + w.id);
   }
+  // 作品评论（2026-12-19 站长）：评论也是真人互动，和点赞/收藏同口径匿名（评论带昵称，不暴露是谁）。
+  // 只看公开作品、跳过私密楼层；去重键沿用 'w:'+作品id，和点赞/收藏/上架共用——
+  // 一件作品在流里只占一行，显示它身上最近发生的那件事，评论一旦发生自然顶上去。
+  for (let i = comments.length - 1; i >= 0; i--) {
+    const c = comments[i];
+    if (!c || !c.createdAt || c.priv || !c.workId) continue;
+    const w = workById.get(c.workId);
+    if (!w || !isVisible(w)) continue;
+    push('comment', c.createdAt, '/w/' + encodeURIComponent(w.id),
+      '有人评论了', w.title || '未命名作品', 'w:' + w.id);
+  }
   // 访问产品主页 / 下载（2026-12-17 站长）：不是站内详情页浏览（那只是点开卡片、量太大必刷屏），
   // 而是 /out 网关记下的真人外跳（outlink-clicks.log：{ts,workId,k,host,v}）：
   //   「访问了产品主页」= 点产品主页(site) / Web 形态(Web) / 旧单一链接(link)；
@@ -30650,7 +30661,7 @@ app.get('/api/activity', (req, res) => {
   // 同一目标只留最新那条：一件作品既有「刚上架」又有「刚被点赞」时，
   // 并排出现两次会让这条流看起来像刷屏，也不如换成别的事更有信息量。
   // 再按类型限量：一天上架 20 件时全是「刚上架」就失去「此刻」的层次了。
-  const KIND_CAP = { new: 3, like: 4, fav: 2, visit: 2, download: 2, collection: 2, post: 2 };
+  const KIND_CAP = { new: 3, like: 4, fav: 2, comment: 3, visit: 2, download: 2, collection: 2, post: 2 };
   items.sort((a, b) => b.at - a.at);
   const seenKeys = new Set(), kindUsed = {};
   const uniq = items.filter(it => {
@@ -30663,6 +30674,165 @@ app.get('/api/activity', (req, res) => {
   }).map(({ key, ...it }) => it);
   res.set('Cache-Control', 'public, max-age=60');
   res.json({ items: uniq.slice(0, 10) });
+});
+
+// 极简版「发现」朋友圈式动态流（2026-12-19）：把最近发生的事聚成一条带「谁」的时间线，
+// 覆盖 新上架 / 点赞 / 收藏 / 访问作品 / 酒馆新帖 / 周榜·月榜·昨日之星更新 六类，按时间倒序混排。
+// 与 /api/activity 同源但口径不同：那版刻意匿名（vid 含 IP），这版站长要「谁」——只认能落到
+// 注册用户的实名键（u:userId），ip:/v:/d: 一律不冒充真人；本就不带署名的宁可少一条也不瞎编名字。
+// 全部读现成台账，不新增埋点、不写任何数据。
+app.get('/api/lite/feed', (req, res) => {
+  const now = Date.now();
+  const maxAge = 60 * 86400000;              // 只回溯 60 天，与活动流同口径
+  const items = [];
+  const workById = new Map(works.map(w => [w.id, w]));
+  const userById = new Map(users.map(u => [u.id, u]));
+
+  // 注册用户的公开名：昵称 > 账号名（邮箱/手机号退化成「用户尾号」），与公开榜同一函数。
+  const who = (userId, fallback) => {
+    const u = userId && userById.get(userId);
+    return u ? boardDisplayNameOf(u) : (fallback || '有人');
+  };
+  const avatarOf = userId => {
+    const u = userId && userById.get(userId);
+    return (u && u.avatar) || '';
+  };
+  const coverOf = w => (w && (w.thumb || w.image || w.favicon)) || '';
+  const clip = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n) + '…' : s; };
+  const push = (kind, at, actor, verb, title, cover, path, extra) => {
+    at = Number(at) || 0;
+    if (!at || now - at > maxAge || now - at < -86400000) return;   // 未来 1 天内的也收（时区边界）
+    items.push({
+      kind, at,
+      actor: { name: actor.name || '有人', avatar: actor.avatar || '' },
+      verb, title: title || '', cover: cover || '', path: path || '',
+      extra: extra || ''
+    });
+  };
+
+  // 1) 新上架：作者用作品署名（本就公开），头像取绑定用户；同一作者只留最近一件，免得连发刷屏。
+  const newByUser = new Set();
+  for (const w of visibleWorks()) {
+    const uid = w.userId || '';
+    if (uid && newByUser.has(uid)) continue;
+    if (uid) newByUser.add(uid);
+    push('new', Date.parse(w.createdAt || 0),
+      { name: who(uid, w.author || '创作者'), avatar: avatarOf(uid) },
+      '刚上架了', w.title || '未命名作品', coverOf(w), '/w/' + encodeURIComponent(w.id));
+  }
+
+  // 2) 点赞：只有 u: 键才算实名，同一作品只留最近一次。
+  const likeSeen = new Set();
+  for (let i = likeLog.length - 1; i >= 0; i--) {
+    const e = likeLog[i];
+    if (!e || !e.t || !String(e.vid || '').startsWith('u:')) continue;
+    const w = workById.get(e.workId);
+    if (!w || !isVisible(w) || likeSeen.has(w.id)) continue;
+    likeSeen.add(w.id);
+    const uid = e.vid.slice(2);
+    push('like', e.t, { name: who(uid), avatar: avatarOf(uid) },
+      '点赞了', w.title || '未命名作品', coverOf(w), '/w/' + encodeURIComponent(w.id));
+  }
+
+  // 3) 收藏：fav-log 存 userId，天然实名；同一作品只留最近一次。
+  const favSeen = new Set();
+  for (let i = favLog.length - 1; i >= 0; i--) {
+    const e = favLog[i];
+    if (!e || !e.t || !e.userId) continue;
+    const w = workById.get(e.workId);
+    if (!w || !isVisible(w) || favSeen.has(w.id)) continue;
+    favSeen.add(w.id);
+    push('fav', e.t, { name: who(e.userId), avatar: avatarOf(e.userId) },
+      '收藏了', w.title || '未命名作品', coverOf(w), '/w/' + encodeURIComponent(w.id));
+  }
+
+  // 4) 访问作品：外链网关日志只有 ip:/v: 键（认不出真人），实名访问取行为日志里登录用户的
+  //    detail 浏览事件（p = u:userId, a = view）。按「人 + 作品」去重取最近一次，作者自己不算。
+  const visitSeen = new Set();
+  for (const e of behaviorRead(14)) {
+    if (e.a !== 'view' || !e.w || !String(e.p || '').startsWith('u:')) continue;
+    const uid = e.p.slice(2), key = uid + '|' + e.w;
+    if (visitSeen.has(key)) continue;
+    visitSeen.add(key);
+    const w = workById.get(e.w);
+    if (!w || !isVisible(w) || w.userId === uid) continue;
+    push('visit', e.t, { name: who(uid), avatar: avatarOf(uid) },
+      '访问了作品', w.title || '未命名作品', coverOf(w), '/w/' + encodeURIComponent(w.id));
+  }
+
+  // 5) 酒馆新帖：author 本就是公开昵称；正文首句当标题，比一律「发了新帖」有信息量。
+  for (const p of barPosts) {
+    if (!p || p.hidden) continue;
+    const firstLine = clip(String(p.title || p.text || '').split('#')[0] || '一条新动态', 30);
+    push('post', Date.parse(p.createdAt || 0),
+      { name: p.author || '有人', avatar: avatarOf(p.userId) },
+      '在酒馆发了帖', firstLine, '', '/bar/' + encodeURIComponent(p.id));
+  }
+
+  // 6) 作品评论：实名评论取公开名，匿名（anon 或没绑用户）显示「有人」，私密评论不计入；
+  //    评论正文当卡片副行，比光秃秃一句「评论了」更有朋友圈味。按「人 + 作品」去重取最近一次。
+  const cmtSeen = new Set();
+  for (let i = comments.length - 1; i >= 0; i--) {
+    const c = comments[i];
+    if (!c || !c.createdAt || c.priv || !c.workId) continue;
+    const w = workById.get(c.workId);
+    if (!w || !isVisible(w)) continue;
+    const uid = !c.anon && c.userId ? c.userId : '';
+    const key = (uid || 'anon:' + (c.username || '') + c.id) + '|' + c.workId;
+    if (cmtSeen.has(key)) continue;
+    cmtSeen.add(key);
+    const actor = uid ? { name: who(uid), avatar: avatarOf(uid) } : { name: '有人', avatar: '' };
+    push('comment', c.createdAt, actor, '评论了', w.title || '未命名作品',
+      coverOf(w), '/w/' + encodeURIComponent(w.id), '「' + clip(c.text, 40) + '」');
+  }
+
+  // 7) 榜单更新：周榜 / 月榜取 journals 最新一期的冠军，昨日之星取最近归档日的冠军。
+  //    时间点用各期的发布/归档时刻，让榜单更新混进时间流里而不是永远排在最前。
+  const rankPush = (kind, label, cover, champion, at, extra) => {
+    if (!champion || !champion.id) return;
+    const w = workById.get(champion.id);
+    const title = champion.title || (w && w.title) || '未命名作品';
+    const pic = cover || coverOf(w);
+    push(kind, at, { name: label, avatar: '' }, '更新 · 冠军',
+      title, pic, '/w/' + encodeURIComponent(champion.id), extra);
+  };
+  for (const [type, kind, label] of [['week', 'rank-week', '周榜'], ['month', 'rank-month', '月榜']]) {
+    const bag = (journals && journals[type]) || {};
+    const keys = Object.keys(bag).sort();
+    const j = keys.length ? bag[keys[keys.length - 1]] : null;
+    if (!j || !j.champion) continue;
+    const at = Date.parse(j.finalAt || j.publishAt || j.honorsAt || 0);
+    rankPush(kind, label, j.champion.thumb || '', j.champion, at,
+      '第 ' + (j.no || '?') + ' 期 · ' + (j.champion.score || 0) + ' 分');
+  }
+  const starDays = Object.keys((rankSnapshots && rankSnapshots.days) || {}).sort().reverse();
+  for (const d of starDays) {
+    const arc = rankSnapshots.days[d].daily;
+    if (!arc || !arc.championId) continue;
+    const w = workById.get(arc.championId);
+    if (!w || !isVisible(w)) continue;
+    rankPush('rank-daystar', '昨日之星', coverOf(w),
+      { id: w.id, title: w.title, score: Math.round(arc.championScore || 0) },
+      Date.parse(arc.at || (d + 'T00:00:00+08:00')), d.slice(5).replace('-', '.') + ' · 日冠军');
+    break;   // 榜单更新只取最近一期的代表，不刷历史
+  }
+
+  // 排序 + 各类限量 + 同一目标只留一条：一天上架 20 件时全是「刚上架」会失去层次，
+  // 榜单更新卡本身稀有，给足额度；作品类各留少量，凑出朋友圈那种「谁都在忙点什么」的层次。
+  items.sort((a, b) => b.at - a.at);
+  const CAP = { new: 5, like: 4, fav: 3, visit: 3, post: 4, comment: 4, 'rank-week': 1, 'rank-month': 1, 'rank-daystar': 1 };
+  const seenKey = new Set(), used = {};
+  const uniq = items.filter(it => {
+    const key = it.kind + '|' + (it.path || it.title);
+    if (seenKey.has(key)) return false;
+    seenKey.add(key);
+    const n = used[it.kind] || 0;
+    if (n >= (CAP[it.kind] != null ? CAP[it.kind] : 3)) return false;
+    used[it.kind] = n + 1;
+    return true;
+  }).slice(0, 40);
+  res.set('Cache-Control', 'public, max-age=60');
+  res.json({ items: uniq });
 });
 
 // 热门合集广场（2026-12-08）：公开合集按「收录作品数」排，给用户自建清单一个被看见的入口。
