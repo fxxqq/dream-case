@@ -370,7 +370,7 @@ const MAX_CATS = 3;           // 应用分类最多可选个数
 
 // ---------- 排序记忆（dm_sort） ----------
 // 用户亲手点过「随便逛逛 / 最新 / 最热」，就记在本机，下次打开首页还是这个排序；
-// 口径跟卡片/列表（dm_view）、每行 4/5/6 列（dm_cols）一致：记浏览器，换设备不跟随。
+// 口径跟卡片/列表（dm_view）、每行 3/4 列（dm_cols）一致：记浏览器，换设备不跟随。
 // 只记「亲手点的」——搜索 / 筛选 / 收藏 / 投稿完成后程序自动切到「最新」（wanderBreakoutLatest、
 // 投稿成功跳列表）属于一次性跳转，不写这条记忆，否则用户只是搜过一次，习惯就被永久改掉了。
 const SORT_KEY = 'dm_sort';
@@ -500,8 +500,9 @@ const state = {
     if (saved === 'card' || saved === 'list' || saved === 'compact') return saved;
     return window.matchMedia('(max-width: 640px)').matches ? 'list' : 'card';
   })(),
-  // 卡片网格每行几个：4 / 5 / 6（记住用户的选择，窄屏自动回落到响应式列数）
-  cols: [4, 5, 6].includes(Number(localStorage.getItem('dm_cols'))) ? Number(localStorage.getItem('dm_cols')) : 4
+  // 卡片网格每行几个：3 / 4（2026-12-19 站长：默认 3 列大图，可切 4 列；窄屏自动回落到响应式列数）
+  // 迁移：老用户 localStorage 里存过 4/5/6，4 合法沿用；5/6 已下线，回落到默认 3
+  cols: [3, 4].includes(Number(localStorage.getItem('dm_cols'))) ? Number(localStorage.getItem('dm_cols')) : 3
 };
 
 // app.js 在 body 末尾同步加载，这里 DOM 已经齐了：先按记忆的排序点亮排序按钮，
@@ -547,28 +548,27 @@ const BOOT = (() => {
 // 算法件照旧按数据自动出角标（人气最高/收藏飙升…）。首屏随 #dm-boot 直出，之后每次 /api/featured 都带回最新值。
 const FEAT_TAG_INIT = (BOOT && BOOT.featuredTag) || null;
 let FEAT_TAG = FEAT_TAG_INIT;
-// 卡片网格列数：4 / 5 / 6 由用户选（存本机），窄屏由 CSS 回落到响应式列数
-//
-// 2026-11-15 22:20：屏幕真放不下就不给这个选项。
-// 原来 1440 / 1366 的本子点「6 列」实际还是 5 列（CSS 分档压回去了），点了像没反应；
-// 现在开关里直接只列这块屏幕能渲染的档位（6 列要视口 ≥1500，每张卡才够 226px）。
-// 断点必须跟 style.css「桌面列数分档」一一对应，改那边记得同步这边。
-const COL_BREAK = [[1500, 6], [1260, 5], [1000, 4]];
+// 卡片网格列数：3 / 4 由用户选（存本机），默认 3 列；窄屏由 CSS 回落到响应式列数
+// 2026-12-19 站长：原 4/5/6 改成「默认 3 列大图 + 可切 4 列」。
+// 屏幕真放不下就不给那个选项：4 列要视口 ≥1260 才够宽（双栏左栏每张 ≥210px），
+// 否则只有 3 列一种可能，开关整块收起。断点必须跟 style.css「桌面列数分档」一一对应，改那边记得同步这边。
+const COL_BREAK = [[1260, 4], [1000, 3]];
 // 2026-12-04 本周精选放右侧：桌面 ≥1024 首页变双栏后，作品列表在左栏，
-// 可用宽 = 视口 - 右栏 300 - 栏间距 20。断点表不变、量尺换成「减去右栏后的视口宽」，
-// 与 style.css 末尾双栏补丁的分档一一对应：≥1260 视口左栏 900px 固定 4 列（每张 210px），
-// 1024~1259 交给 CSS auto-fill / 三级选择器压到 3 列。列表元素不可见（人在别的页面）时不减，避免误伤。
+// 可用宽 = 视口 - 右栏 300 - 栏间距 24。量尺换成「减去右栏后的视口宽」：
+// ≥1260 视口左栏 ≥936px，3/4 列都放得下（开关显示两档）；
+// 1024~1259 左栏只够 3 列（4 列每张 <210px 会糊字），只有一种可能、开关收起。
+// 列表元素不可见（人在别的页面）时不减，避免误伤。
 function homeRailShrink() {
   return !!(gallery && gallery.offsetWidth > 0 && gallery.closest('.home-main-layout')) &&
     window.matchMedia('(min-width:1024px)').matches;
 }
 function maxGalleryCols() {
-  if (homeRailShrink()) return window.innerWidth >= 1260 ? 4 : 0;
+  if (homeRailShrink()) return window.innerWidth >= 1260 ? 4 : 3;   // 双栏下至少 3 列
   const vw = window.innerWidth;
   for (const [min, n] of COL_BREAK) if (vw >= min) return n;
   return 0;   // <1000：列数由 CSS auto-fill 自己算，没有可选项
 }
-// 实际生效的列数 = 用户选的「最多几张」与屏幕上限取小（选 6 记在本机，屏幕变宽会自己回来）
+// 实际生效的列数 = 用户选的「最多几张」与屏幕上限取小（选 4 记在本机，屏幕变宽会自己回来）
 function effGalleryCols() {
   const max = maxGalleryCols();
   return max ? Math.min(state.cols, max) : state.cols;
@@ -576,28 +576,30 @@ function effGalleryCols() {
 function applyGalleryCols() {
   if (!gallery) return;
   const n = effGalleryCols();
+  gallery.classList.toggle('cols-3', n === 3);
   gallery.classList.toggle('cols-4', n === 4);
-  gallery.classList.toggle('cols-5', n === 5);
-  gallery.classList.toggle('cols-6', n === 6);
 }
 // 列数开关的显隐/选中态：只留下真能生效的档位，选中态跟实际列数走
-// （存了 6 列但在 1440 的本子上打开，看到的是 5 列亮着，而不是一个点了没反应的 6）
+// （存了 4 列在窄本子上打开时看到 3 列亮着，而不是一个点了没反应的 4）
 function syncColsToggle() {
   const box = document.getElementById('colsToggle');
   if (!box) return;
   // 列数只对卡片网格有意义：列表 / 无图模式下整块收起（2026-11-18 站长）。
-  // 12-04 首页双栏固定 4 列，5/6 列放不下，站长确认整组开关不再显示；
-  // 这里先于档位计算直接隐藏，避免本机存过 5/6 列时又露出一个点不动的入口。
-  if (state.view !== 'card' || homeRailShrink()) { box.hidden = true; return; }
+  // 12-19 起双栏首页 ≥1260 恢复显示（默认 3 列可切 4 列）；1024~1259 只有 3 列一种，收起。
+  if (state.view !== 'card') { box.hidden = true; return; }
   const max = maxGalleryCols();
   const eff = effGalleryCols();
-  box.hidden = max < 5;      // 只有 4 列一种可能时（1000~1259）整块收起，别占位
+  box.hidden = max < 4;      // 只有 3 列一种可能时整块收起，别占位
   box.querySelectorAll('.ct-btn').forEach(b => {
     const n = Number(b.dataset.cols);
     b.hidden = !max || n > max;
     b.classList.toggle('active', n === eff);
   });
 }
+// 2026-12-19：列数开关 ≥1260 首帧就露出来了（CSS 恢复双栏可见），不能等首次交互的
+// setupHeader 才点亮 active——那样首帧两个都没选中，像坏了。这里在脚本启动期（app.js 在
+// body 末尾同步加载，#gallery 已在 DOM）先按默认 3 列上色一次；列表/无图视图由函数自己收起。
+try { applyGalleryCols(); syncColsToggle(); } catch { /* 首页才有列数开关，别的页没有就算了 */ }
 // 一页加载「10 行」（2026-12-08 站长口径：随便逛逛/最新/最热统一——先只露 3 行，
 // 往下滚逐行补到 10 行，露满才亮「加载更多」；点一次又从 3 行开始）。
 // 每行几列取当前真实栅格（桌面按用户选的 4/5，窄屏按 CSS 自适应回落），
@@ -624,7 +626,7 @@ function galleryCols() {
 function pageSizeOf(page = state.page) {
   // 行式视图一行一条：一批 10 行 = 10 条（原先写死 20，跟着 10 行口径改）
   if (isRowView()) return ROWS_PER_PAGE;
-  const base = galleryCols() * ROWS_PER_PAGE;            // 4 列 40 条 / 5 列 50 条 / 6 列 60 条
+  const base = galleryCols() * ROWS_PER_PAGE;            // 3 列 30 条 / 4 列 40 条（列数由栅格实测）
   // 首格宣传卡也占一格：第 1 页少拉一件，露满时才是整 10 行（否则 base+1 会多出一条尾巴）；
   // 「加载更多」的后续页没有宣传卡，按整页条数拉，保证网格继续对齐
   const promoCell = page === 1 && listPromoAd() ? 1 : 0;

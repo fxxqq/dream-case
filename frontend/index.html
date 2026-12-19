@@ -908,14 +908,12 @@
                列表行不再重复放搜索框和找找提示。搬动逻辑见 app.js 的 syncSearchBoxPlacement()。 -->
         </span>
         <div class="head-controls">
-          <!-- 每行 4 / 5 / 6 个：用户自己选，记在本机。
-               2026-11-15 起这是「宽屏下最多几张」——屏幕放不下这么多 226px 的卡时自动减列
-               （见 style.css 的 .gallery 分段）；装不下的档位直接不显示（app.js syncColsToggle），
-               所以 1440 / 1366 的本子上只会看到 4 列 / 5 列两个按钮，点了都真生效 -->
+          <!-- 每行 3 / 4 个：用户自己选，记在本机（2026-12-19 站长：默认 3 列大图，可切 4 列）。
+               屏幕放不下时自动减列（见 style.css 的 .gallery 分段）；窄屏只有 3 列一种可能时
+               整块收起（app.js syncColsToggle）。双栏首页 ≥1024 也显示这组开关，不再固定 4 列。 -->
           <div class="cols-toggle" id="colsToggle" role="group" aria-label="每行显示数量">
+          <button class="ct-btn" data-cols="3" aria-label="每行显示 3 个作品" title="每行 3 个（大图）">3 列</button>
           <button class="ct-btn" data-cols="4" aria-label="每行显示 4 个作品" title="每行 4 个（窗口变窄会自动减列）">4 列</button>
-          <button class="ct-btn" data-cols="5" aria-label="每行显示 5 个作品" title="每行 5 个（窗口变窄会自动减列）">5 列</button>
-          <button class="ct-btn" data-cols="6" aria-label="每行显示 6 个作品" title="每行 6 个（需要 1500px 以上的屏幕宽度）">6 列</button>
           </div>
           <!-- 排序切换（随便逛逛/最新/最热）2026-11-11 挪到上面筛选行右端（id=sortToggle 不变） -->
           <!-- 展示方式：卡片 / 列表 / 无图 -->

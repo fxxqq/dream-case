@@ -5,9 +5,10 @@
   1) 抽出 NAV_START 与 NAV_END 两个注释标记之间的链接，注入首页 index.html 的 .nav-tabs；
   2) 整段 header 注入 medals/mascots/musicbox/appeal 等独立页，替换各页原先手写的那份轻量站头。
   所以以后改导航的链接、文案、图标、提示气泡，只改这里一处，首页和独立页一起变。
-  MINI_ITEM / GZH_ITEM / GROUP_ITEM 是「更多」下拉里的三个占位：首页渲染成弹码按钮（app.js 认 .hero-mini-open / [data-gzh-open] / [data-group-open]），
-  独立页渲染成 /mini、/?gzh=1、/?group=1 链接（那些页不引 app.js，按钮点了没反应）。
-  GROUP_ITEM = 独立开发者产品交流村（微信群），二维码 2026-12-04 过期，换码时只替换 frontend/promo-icons/dev-group-qr.jpg 即可。
+  MINI_ITEM / GZH_ITEM / APP_ITEM / GROUP_ITEM 是「更多」下拉里的四个占位：
+  2026-12-19 站长定：全站「更多」菜单统一，首页和独立页都只留 友情链接 / 标签广场 / 体验问卷 3 项，
+  四个占位由 server.js 的 SHELL_*_ITEM 统一输出空串（不再渲染 小程序 / App / 公众号 / 开发者群）。
+  占位注释保留：以后要加回某一项，只改 server.js 那四个常量一处，首页和独立页一起变。
   登录态不在这里写：由 /site-shell.js 统一拉无副作用的 /api/me/brief 渲染。
   2026-11-26 站长先定：顶导只留发现/榜单/创作者，酒馆从顶导撤下（首页副标题与页脚仍有入口），
   「更多」里只放小程序、App、公众号三项，照参考图复刻。（16:32 又试过把酒馆放进「更多」，站长看了撤回。）
@@ -49,6 +50,8 @@
 <!--MINI_ITEM-->
             <a class="nav-menu-item" href="/survey" role="menuitem" title="花 3 分钟告诉我们你的使用体验，无需登录"><i class="ico" data-ico="edit"></i>体验问卷</a>
             <!-- 2026-12-16 站长定：更多下拉撤掉「工具优惠」，入口保留在页脚；/deals 页本身不动。 -->
+            <!-- 2026-12-19 站长定：全站更多菜单统一只留 友情链接 / 标签广场 / 体验问卷；
+                 以下 4 个占位由 server.js 输出空串（小程序 / App / 公众号 / 开发者群 全站都撤），别再单独往这里写链接。 -->
 <!--APP_ITEM-->
 <!--GZH_ITEM-->
 <!--GROUP_ITEM-->

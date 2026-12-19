@@ -2113,7 +2113,7 @@ function setupHeader() {
     };
   });
 
-  // 每行显示 4 / 5 / 6 个（选择存 localStorage；列数变了页大小也变，要按新页大小从头拉，
+  // 每行显示 3 / 4 个（2026-12-19 改档；选择存 localStorage；列数变了页大小也变，要按新页大小从头拉，
   // 否则已加载的分页偏移会重复或漏项）
   applyGalleryCols();
   syncColsToggle();

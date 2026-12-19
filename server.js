@@ -15580,6 +15580,25 @@ function outVisitorKey(req) {
   } catch { /* 认不出人就走 IP 兜底 */ }
   return 'ip:' + clientIp(req);
 }
+// 2026-12-19 站长：外链跳出与浏览量同口径，作者点自己的产品链接不算跳出。
+// 浏览量那边 trackWorkVisit 开头就把作者本人排除了；外链这边原来没排，作者刚发布去试一下链接，
+// 详情页就会算出「1 人浏览了 2 次 其中 2 人去了产品主页」这种比浏览人数还多的怪数。
+// 只在服务端拦：前端照常上报，这里不记账；跳转本身不受影响。读日志时也按同一规则过滤，历史脏行一并清掉。
+let outAuthorCache = { len: -1, at: 0, map: null };
+function outAuthorMap() {
+  if (outAuthorCache.map && outAuthorCache.len === works.length && Date.now() - outAuthorCache.at < 15000) return outAuthorCache.map;
+  const m = new Map();
+  for (const w of works) if (w && w.id && w.userId) m.set(w.id, 'u:' + w.userId);
+  outAuthorCache = { len: works.length, at: Date.now(), map: m };
+  return m;
+}
+function outClickRowIsAuthor(r) {
+  return !!(r && r.workId && r.v && outAuthorMap().get(r.workId) === r.v);
+}
+function outClickReqIsAuthor(req, workId) {
+  const u = currentUser(req);
+  return !!(u && outAuthorMap().get(workId) === 'u:' + u.id);
+}
 // ---------- 出站链接拼 utm_source ----------
 // 给「真的跳出站外」的链接带上来源标记（utm_source=zm94.com）：对方装了 GA / 百度统计这类
 // utm 体系的，就能在自家后台认出「这波流量来自造梦橱窗」，与本站 /out 的点击留痕一内一外对上账。
@@ -15645,7 +15664,7 @@ app.post('/api/out/click', (req, res) => {
   if (!rateLimit('out:' + clientIp(req), 240, 3600e3)) return res.status(429).end();
   const r = resolveOutLink(req);
   if (r.status !== 200) return res.status(r.status).end();
-  if (outClickIsHuman(req)) outClickLog({ ts: new Date().toISOString(), workId: r.id, k: r.k, host: r.host, v: outVisitorKey(req) });
+  if (outClickIsHuman(req) && !outClickReqIsAuthor(req, r.id)) outClickLog({ ts: new Date().toISOString(), workId: r.id, k: r.k, host: r.host, v: outVisitorKey(req) });
   res.status(204).end();
 });
 app.get('/out/:workId', (req, res) => {
@@ -15654,7 +15673,7 @@ app.get('/out/:workId', (req, res) => {
   if (r.status !== 200) return outLinkError(res, r);
   // 只给真人留痕；机器人照常 302，但不再污染作者/站长的外链点击看板。
   // v 从 2026-12-11 起写入：飙升榜「产品主页点击」要按人去重，老日志没有这个字段（按行计一次，见 outClickIndex）。
-  if (outClickIsHuman(req)) outClickLog({ ts: new Date().toISOString(), workId: r.id, k: r.k, host: r.host, v: outVisitorKey(req) });
+  if (outClickIsHuman(req) && !outClickReqIsAuthor(req, r.id)) outClickLog({ ts: new Date().toISOString(), workId: r.id, k: r.k, host: r.host, v: outVisitorKey(req) });
   res.set('Cache-Control', 'no-store');
   res.redirect(302, r.url);
 });
@@ -15706,6 +15725,8 @@ function loadOutClicks() {
       try {
         const r = JSON.parse(line);
         if (!r || !r.ts || !r.workId) continue;
+        // 2026-12-19：作者本人的历史跳出记录不再进内存（写入口已拦，这里兼容旧日志）
+        if (outClickRowIsAuthor(r)) continue;
         outLog.rows.push({ ts: String(r.ts), workId: String(r.workId), k: String(r.k || ''), host: String(r.host || ''), v: String(r.v || '') });
       } catch { /* 脏行/半行跳过，不影响其余统计 */ }
     }
@@ -39662,31 +39683,17 @@ let tplCache = { stamp: '', html: '', checkedAt: 0 };
 // 独立页（medals / mascots / musicbox / appeal）整段 header 由服务端替换掉手写的轻量版。
 // 以后加导航项 / 改文案 / 改提示气泡，只改那一个文件，首页和独立页一起变。
 const SITE_SHELL_TPL = path.join(__dirname, 'frontend', 'site-shell.html');
-// 「更多」菜单里的小程序 / 公众号两种形态：首页是弹码按钮（app.js 认 .hero-mini-open / [data-gzh-open]），
-// 独立页不引 app.js，只能给链接（公众号回到首页带 ?gzh=1，由 app.js 打开二维码弹窗）。
-const SHELL_MINI_ITEM = {
-  // 2026-12-16 站长定：从首页「更多」下拉撤下——首屏「小程序版更顺手」已经是同一个码，菜单不必重复占一格；
-  // 独立页没有那句首屏文案，plain 形态继续给 /mini 链接，免得那几个页面丢了入口（同 12-10 App/公众号口径）。
-  spa: '',
-  plain: '<a class="nav-menu-item" href="/mini" role="menuitem" aria-label="小程序：去小程序介绍页"><i class="ico" data-ico="mini"></i>小程序</a>'
-};
-const SHELL_GZH_ITEM = {
-  // 2026-12-10 站长：公众号挪到页脚（订阅组「造梦星选公众号」），首页菜单不再占位；
-  // 独立页没有那份页脚，plain 形态继续给链接，免得那几个页面丢了入口。
-  spa: '',
-  plain: '<a class="nav-menu-item" href="/?gzh=1" role="menuitem"><i class="ico" data-ico="wechat"></i>公众号</a>'
-};
-// App 同理（2026-12-10）：页脚「客户端」组已有「App 下载」，首页菜单撤掉这项。
-const SHELL_APP_ITEM = {
-  spa: '',
-  plain: '<a class="nav-menu-item" href="/app" role="menuitem"><i class="ico" data-ico="mobile"></i>App</a>'
-};
-// 独立开发者产品交流村（微信群，2026-11-27 站长加）：二维码有时效，统一从 dev-group-qr.jpg 读，
-// 换码只换图不用动代码；过期日期写在弹窗里，免得扫不进去还说不清。
-const SHELL_GROUP_ITEM = {
-  spa: '<button type="button" class="nav-menu-item" data-group-open role="menuitem"><i class="ico" data-ico="chat"></i>开发者群</button>',
-  plain: '<a class="nav-menu-item" href="/?group=1" role="menuitem"><i class="ico" data-ico="chat"></i>开发者群</a>'
-};
+// 「更多」下拉里的可选占位项（小程序/公众号/App/开发者群）。
+// 2026-12-19 站长定：全站「更多」菜单统一，只留 友情链接 / 标签广场 / 体验问卷 3 项；
+// 这四项不管首页(spa)还是独立页(plain)都不再输出——之前只撤了首页、独立页还留着链接，
+// 导致 /friends 等页面比首页多出 4 项，被站长抓到。各入口自有去处：小程序=首屏「小程序版更顺手」与页脚、
+// App=页脚「客户端」组、公众号=页脚「订阅」组、开发者群=站内消息/活动入口（/?group=1 弹窗逻辑保留）。
+// 占位符与 pickShellItem 留着，以后要加回只改这里一处。
+const SHELL_MINI_ITEM = { spa: '', plain: '' };
+const SHELL_GZH_ITEM = { spa: '', plain: '' };
+const SHELL_APP_ITEM = { spa: '', plain: '' };
+// 独立开发者产品交流村（微信群，2026-11-27 加的弹窗；2026-12-19 从「更多」菜单撤下，弹窗与后台群码配置保留）
+const SHELL_GROUP_ITEM = { spa: '', plain: '' };
 let siteShellCache = { stamp: 0, tpl: '' };
 function readSiteShell() {
   let st = 0;
