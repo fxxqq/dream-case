@@ -15580,25 +15580,6 @@ function outVisitorKey(req) {
   } catch { /* 认不出人就走 IP 兜底 */ }
   return 'ip:' + clientIp(req);
 }
-// 2026-12-19 站长：外链跳出与浏览量同口径，作者点自己的产品链接不算跳出。
-// 浏览量那边 trackWorkVisit 开头就把作者本人排除了；外链这边原来没排，作者刚发布去试一下链接，
-// 详情页就会算出「1 人浏览了 2 次 其中 2 人去了产品主页」这种比浏览人数还多的怪数。
-// 只在服务端拦：前端照常上报，这里不记账；跳转本身不受影响。读日志时也按同一规则过滤，历史脏行一并清掉。
-let outAuthorCache = { len: -1, at: 0, map: null };
-function outAuthorMap() {
-  if (outAuthorCache.map && outAuthorCache.len === works.length && Date.now() - outAuthorCache.at < 15000) return outAuthorCache.map;
-  const m = new Map();
-  for (const w of works) if (w && w.id && w.userId) m.set(w.id, 'u:' + w.userId);
-  outAuthorCache = { len: works.length, at: Date.now(), map: m };
-  return m;
-}
-function outClickRowIsAuthor(r) {
-  return !!(r && r.workId && r.v && outAuthorMap().get(r.workId) === r.v);
-}
-function outClickReqIsAuthor(req, workId) {
-  const u = currentUser(req);
-  return !!(u && outAuthorMap().get(workId) === 'u:' + u.id);
-}
 // ---------- 出站链接拼 utm_source ----------
 // 给「真的跳出站外」的链接带上来源标记（utm_source=zm94.com）：对方装了 GA / 百度统计这类
 // utm 体系的，就能在自家后台认出「这波流量来自造梦橱窗」，与本站 /out 的点击留痕一内一外对上账。
@@ -15664,7 +15645,7 @@ app.post('/api/out/click', (req, res) => {
   if (!rateLimit('out:' + clientIp(req), 240, 3600e3)) return res.status(429).end();
   const r = resolveOutLink(req);
   if (r.status !== 200) return res.status(r.status).end();
-  if (outClickIsHuman(req) && !outClickReqIsAuthor(req, r.id)) outClickLog({ ts: new Date().toISOString(), workId: r.id, k: r.k, host: r.host, v: outVisitorKey(req) });
+  if (outClickIsHuman(req)) outClickLog({ ts: new Date().toISOString(), workId: r.id, k: r.k, host: r.host, v: outVisitorKey(req) });
   res.status(204).end();
 });
 app.get('/out/:workId', (req, res) => {
@@ -15673,7 +15654,7 @@ app.get('/out/:workId', (req, res) => {
   if (r.status !== 200) return outLinkError(res, r);
   // 只给真人留痕；机器人照常 302，但不再污染作者/站长的外链点击看板。
   // v 从 2026-12-11 起写入：飙升榜「产品主页点击」要按人去重，老日志没有这个字段（按行计一次，见 outClickIndex）。
-  if (outClickIsHuman(req) && !outClickReqIsAuthor(req, r.id)) outClickLog({ ts: new Date().toISOString(), workId: r.id, k: r.k, host: r.host, v: outVisitorKey(req) });
+  if (outClickIsHuman(req)) outClickLog({ ts: new Date().toISOString(), workId: r.id, k: r.k, host: r.host, v: outVisitorKey(req) });
   res.set('Cache-Control', 'no-store');
   res.redirect(302, r.url);
 });
@@ -15725,8 +15706,6 @@ function loadOutClicks() {
       try {
         const r = JSON.parse(line);
         if (!r || !r.ts || !r.workId) continue;
-        // 2026-12-19：作者本人的历史跳出记录不再进内存（写入口已拦，这里兼容旧日志）
-        if (outClickRowIsAuthor(r)) continue;
         outLog.rows.push({ ts: String(r.ts), workId: String(r.workId), k: String(r.k || ''), host: String(r.host || ''), v: String(r.v || '') });
       } catch { /* 脏行/半行跳过，不影响其余统计 */ }
     }
@@ -30612,17 +30591,6 @@ app.get('/api/activity', (req, res) => {
     push('fav', e.t, '/w/' + encodeURIComponent(w.id),
       '有人收藏了', w.title || '未命名作品', 'w:' + w.id);
   }
-  // 作品评论（2026-12-19 站长）：评论也是真人互动，和点赞/收藏同口径匿名（评论带昵称，不暴露是谁）。
-  // 只看公开作品、跳过私密楼层；去重键沿用 'w:'+作品id，和点赞/收藏/上架共用——
-  // 一件作品在流里只占一行，显示它身上最近发生的那件事，评论一旦发生自然顶上去。
-  for (let i = comments.length - 1; i >= 0; i--) {
-    const c = comments[i];
-    if (!c || !c.createdAt || c.priv || !c.workId) continue;
-    const w = workById.get(c.workId);
-    if (!w || !isVisible(w)) continue;
-    push('comment', c.createdAt, '/w/' + encodeURIComponent(w.id),
-      '有人评论了', w.title || '未命名作品', 'w:' + w.id);
-  }
   // 访问产品主页 / 下载（2026-12-17 站长）：不是站内详情页浏览（那只是点开卡片、量太大必刷屏），
   // 而是 /out 网关记下的真人外跳（outlink-clicks.log：{ts,workId,k,host,v}）：
   //   「访问了产品主页」= 点产品主页(site) / Web 形态(Web) / 旧单一链接(link)；
@@ -30682,7 +30650,7 @@ app.get('/api/activity', (req, res) => {
   // 同一目标只留最新那条：一件作品既有「刚上架」又有「刚被点赞」时，
   // 并排出现两次会让这条流看起来像刷屏，也不如换成别的事更有信息量。
   // 再按类型限量：一天上架 20 件时全是「刚上架」就失去「此刻」的层次了。
-  const KIND_CAP = { new: 3, like: 4, fav: 2, comment: 3, visit: 2, download: 2, collection: 2, post: 2 };
+  const KIND_CAP = { new: 3, like: 4, fav: 2, visit: 2, download: 2, collection: 2, post: 2 };
   items.sort((a, b) => b.at - a.at);
   const seenKeys = new Set(), kindUsed = {};
   const uniq = items.filter(it => {
@@ -30695,165 +30663,6 @@ app.get('/api/activity', (req, res) => {
   }).map(({ key, ...it }) => it);
   res.set('Cache-Control', 'public, max-age=60');
   res.json({ items: uniq.slice(0, 10) });
-});
-
-// 极简版「发现」朋友圈式动态流（2026-12-19）：把最近发生的事聚成一条带「谁」的时间线，
-// 覆盖 新上架 / 点赞 / 收藏 / 访问作品 / 酒馆新帖 / 周榜·月榜·昨日之星更新 六类，按时间倒序混排。
-// 与 /api/activity 同源但口径不同：那版刻意匿名（vid 含 IP），这版站长要「谁」——只认能落到
-// 注册用户的实名键（u:userId），ip:/v:/d: 一律不冒充真人；本就不带署名的宁可少一条也不瞎编名字。
-// 全部读现成台账，不新增埋点、不写任何数据。
-app.get('/api/lite/feed', (req, res) => {
-  const now = Date.now();
-  const maxAge = 60 * 86400000;              // 只回溯 60 天，与活动流同口径
-  const items = [];
-  const workById = new Map(works.map(w => [w.id, w]));
-  const userById = new Map(users.map(u => [u.id, u]));
-
-  // 注册用户的公开名：昵称 > 账号名（邮箱/手机号退化成「用户尾号」），与公开榜同一函数。
-  const who = (userId, fallback) => {
-    const u = userId && userById.get(userId);
-    return u ? boardDisplayNameOf(u) : (fallback || '有人');
-  };
-  const avatarOf = userId => {
-    const u = userId && userById.get(userId);
-    return (u && u.avatar) || '';
-  };
-  const coverOf = w => (w && (w.thumb || w.image || w.favicon)) || '';
-  const clip = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n) + '…' : s; };
-  const push = (kind, at, actor, verb, title, cover, path, extra) => {
-    at = Number(at) || 0;
-    if (!at || now - at > maxAge || now - at < -86400000) return;   // 未来 1 天内的也收（时区边界）
-    items.push({
-      kind, at,
-      actor: { name: actor.name || '有人', avatar: actor.avatar || '' },
-      verb, title: title || '', cover: cover || '', path: path || '',
-      extra: extra || ''
-    });
-  };
-
-  // 1) 新上架：作者用作品署名（本就公开），头像取绑定用户；同一作者只留最近一件，免得连发刷屏。
-  const newByUser = new Set();
-  for (const w of visibleWorks()) {
-    const uid = w.userId || '';
-    if (uid && newByUser.has(uid)) continue;
-    if (uid) newByUser.add(uid);
-    push('new', Date.parse(w.createdAt || 0),
-      { name: who(uid, w.author || '创作者'), avatar: avatarOf(uid) },
-      '刚上架了', w.title || '未命名作品', coverOf(w), '/w/' + encodeURIComponent(w.id));
-  }
-
-  // 2) 点赞：只有 u: 键才算实名，同一作品只留最近一次。
-  const likeSeen = new Set();
-  for (let i = likeLog.length - 1; i >= 0; i--) {
-    const e = likeLog[i];
-    if (!e || !e.t || !String(e.vid || '').startsWith('u:')) continue;
-    const w = workById.get(e.workId);
-    if (!w || !isVisible(w) || likeSeen.has(w.id)) continue;
-    likeSeen.add(w.id);
-    const uid = e.vid.slice(2);
-    push('like', e.t, { name: who(uid), avatar: avatarOf(uid) },
-      '点赞了', w.title || '未命名作品', coverOf(w), '/w/' + encodeURIComponent(w.id));
-  }
-
-  // 3) 收藏：fav-log 存 userId，天然实名；同一作品只留最近一次。
-  const favSeen = new Set();
-  for (let i = favLog.length - 1; i >= 0; i--) {
-    const e = favLog[i];
-    if (!e || !e.t || !e.userId) continue;
-    const w = workById.get(e.workId);
-    if (!w || !isVisible(w) || favSeen.has(w.id)) continue;
-    favSeen.add(w.id);
-    push('fav', e.t, { name: who(e.userId), avatar: avatarOf(e.userId) },
-      '收藏了', w.title || '未命名作品', coverOf(w), '/w/' + encodeURIComponent(w.id));
-  }
-
-  // 4) 访问作品：外链网关日志只有 ip:/v: 键（认不出真人），实名访问取行为日志里登录用户的
-  //    detail 浏览事件（p = u:userId, a = view）。按「人 + 作品」去重取最近一次，作者自己不算。
-  const visitSeen = new Set();
-  for (const e of behaviorRead(14)) {
-    if (e.a !== 'view' || !e.w || !String(e.p || '').startsWith('u:')) continue;
-    const uid = e.p.slice(2), key = uid + '|' + e.w;
-    if (visitSeen.has(key)) continue;
-    visitSeen.add(key);
-    const w = workById.get(e.w);
-    if (!w || !isVisible(w) || w.userId === uid) continue;
-    push('visit', e.t, { name: who(uid), avatar: avatarOf(uid) },
-      '访问了作品', w.title || '未命名作品', coverOf(w), '/w/' + encodeURIComponent(w.id));
-  }
-
-  // 5) 酒馆新帖：author 本就是公开昵称；正文首句当标题，比一律「发了新帖」有信息量。
-  for (const p of barPosts) {
-    if (!p || p.hidden) continue;
-    const firstLine = clip(String(p.title || p.text || '').split('#')[0] || '一条新动态', 30);
-    push('post', Date.parse(p.createdAt || 0),
-      { name: p.author || '有人', avatar: avatarOf(p.userId) },
-      '在酒馆发了帖', firstLine, '', '/bar/' + encodeURIComponent(p.id));
-  }
-
-  // 6) 作品评论：实名评论取公开名，匿名（anon 或没绑用户）显示「有人」，私密评论不计入；
-  //    评论正文当卡片副行，比光秃秃一句「评论了」更有朋友圈味。按「人 + 作品」去重取最近一次。
-  const cmtSeen = new Set();
-  for (let i = comments.length - 1; i >= 0; i--) {
-    const c = comments[i];
-    if (!c || !c.createdAt || c.priv || !c.workId) continue;
-    const w = workById.get(c.workId);
-    if (!w || !isVisible(w)) continue;
-    const uid = !c.anon && c.userId ? c.userId : '';
-    const key = (uid || 'anon:' + (c.username || '') + c.id) + '|' + c.workId;
-    if (cmtSeen.has(key)) continue;
-    cmtSeen.add(key);
-    const actor = uid ? { name: who(uid), avatar: avatarOf(uid) } : { name: '有人', avatar: '' };
-    push('comment', c.createdAt, actor, '评论了', w.title || '未命名作品',
-      coverOf(w), '/w/' + encodeURIComponent(w.id), '「' + clip(c.text, 40) + '」');
-  }
-
-  // 7) 榜单更新：周榜 / 月榜取 journals 最新一期的冠军，昨日之星取最近归档日的冠军。
-  //    时间点用各期的发布/归档时刻，让榜单更新混进时间流里而不是永远排在最前。
-  const rankPush = (kind, label, cover, champion, at, extra) => {
-    if (!champion || !champion.id) return;
-    const w = workById.get(champion.id);
-    const title = champion.title || (w && w.title) || '未命名作品';
-    const pic = cover || coverOf(w);
-    push(kind, at, { name: label, avatar: '' }, '更新 · 冠军',
-      title, pic, '/w/' + encodeURIComponent(champion.id), extra);
-  };
-  for (const [type, kind, label] of [['week', 'rank-week', '周榜'], ['month', 'rank-month', '月榜']]) {
-    const bag = (journals && journals[type]) || {};
-    const keys = Object.keys(bag).sort();
-    const j = keys.length ? bag[keys[keys.length - 1]] : null;
-    if (!j || !j.champion) continue;
-    const at = Date.parse(j.finalAt || j.publishAt || j.honorsAt || 0);
-    rankPush(kind, label, j.champion.thumb || '', j.champion, at,
-      '第 ' + (j.no || '?') + ' 期 · ' + (j.champion.score || 0) + ' 分');
-  }
-  const starDays = Object.keys((rankSnapshots && rankSnapshots.days) || {}).sort().reverse();
-  for (const d of starDays) {
-    const arc = rankSnapshots.days[d].daily;
-    if (!arc || !arc.championId) continue;
-    const w = workById.get(arc.championId);
-    if (!w || !isVisible(w)) continue;
-    rankPush('rank-daystar', '昨日之星', coverOf(w),
-      { id: w.id, title: w.title, score: Math.round(arc.championScore || 0) },
-      Date.parse(arc.at || (d + 'T00:00:00+08:00')), d.slice(5).replace('-', '.') + ' · 日冠军');
-    break;   // 榜单更新只取最近一期的代表，不刷历史
-  }
-
-  // 排序 + 各类限量 + 同一目标只留一条：一天上架 20 件时全是「刚上架」会失去层次，
-  // 榜单更新卡本身稀有，给足额度；作品类各留少量，凑出朋友圈那种「谁都在忙点什么」的层次。
-  items.sort((a, b) => b.at - a.at);
-  const CAP = { new: 5, like: 4, fav: 3, visit: 3, post: 4, comment: 4, 'rank-week': 1, 'rank-month': 1, 'rank-daystar': 1 };
-  const seenKey = new Set(), used = {};
-  const uniq = items.filter(it => {
-    const key = it.kind + '|' + (it.path || it.title);
-    if (seenKey.has(key)) return false;
-    seenKey.add(key);
-    const n = used[it.kind] || 0;
-    if (n >= (CAP[it.kind] != null ? CAP[it.kind] : 3)) return false;
-    used[it.kind] = n + 1;
-    return true;
-  }).slice(0, 40);
-  res.set('Cache-Control', 'public, max-age=60');
-  res.json({ items: uniq });
 });
 
 // 热门合集广场（2026-12-08）：公开合集按「收录作品数」排，给用户自建清单一个被看见的入口。
@@ -39683,17 +39492,31 @@ let tplCache = { stamp: '', html: '', checkedAt: 0 };
 // 独立页（medals / mascots / musicbox / appeal）整段 header 由服务端替换掉手写的轻量版。
 // 以后加导航项 / 改文案 / 改提示气泡，只改那一个文件，首页和独立页一起变。
 const SITE_SHELL_TPL = path.join(__dirname, 'frontend', 'site-shell.html');
-// 「更多」下拉里的可选占位项（小程序/公众号/App/开发者群）。
-// 2026-12-19 站长定：全站「更多」菜单统一，只留 友情链接 / 标签广场 / 体验问卷 3 项；
-// 这四项不管首页(spa)还是独立页(plain)都不再输出——之前只撤了首页、独立页还留着链接，
-// 导致 /friends 等页面比首页多出 4 项，被站长抓到。各入口自有去处：小程序=首屏「小程序版更顺手」与页脚、
-// App=页脚「客户端」组、公众号=页脚「订阅」组、开发者群=站内消息/活动入口（/?group=1 弹窗逻辑保留）。
-// 占位符与 pickShellItem 留着，以后要加回只改这里一处。
-const SHELL_MINI_ITEM = { spa: '', plain: '' };
-const SHELL_GZH_ITEM = { spa: '', plain: '' };
-const SHELL_APP_ITEM = { spa: '', plain: '' };
-// 独立开发者产品交流村（微信群，2026-11-27 加的弹窗；2026-12-19 从「更多」菜单撤下，弹窗与后台群码配置保留）
-const SHELL_GROUP_ITEM = { spa: '', plain: '' };
+// 「更多」菜单里的小程序 / 公众号两种形态：首页是弹码按钮（app.js 认 .hero-mini-open / [data-gzh-open]），
+// 独立页不引 app.js，只能给链接（公众号回到首页带 ?gzh=1，由 app.js 打开二维码弹窗）。
+const SHELL_MINI_ITEM = {
+  // 2026-12-16 站长定：从首页「更多」下拉撤下——首屏「小程序版更顺手」已经是同一个码，菜单不必重复占一格；
+  // 独立页没有那句首屏文案，plain 形态继续给 /mini 链接，免得那几个页面丢了入口（同 12-10 App/公众号口径）。
+  spa: '',
+  plain: '<a class="nav-menu-item" href="/mini" role="menuitem" aria-label="小程序：去小程序介绍页"><i class="ico" data-ico="mini"></i>小程序</a>'
+};
+const SHELL_GZH_ITEM = {
+  // 2026-12-10 站长：公众号挪到页脚（订阅组「造梦星选公众号」），首页菜单不再占位；
+  // 独立页没有那份页脚，plain 形态继续给链接，免得那几个页面丢了入口。
+  spa: '',
+  plain: '<a class="nav-menu-item" href="/?gzh=1" role="menuitem"><i class="ico" data-ico="wechat"></i>公众号</a>'
+};
+// App 同理（2026-12-10）：页脚「客户端」组已有「App 下载」，首页菜单撤掉这项。
+const SHELL_APP_ITEM = {
+  spa: '',
+  plain: '<a class="nav-menu-item" href="/app" role="menuitem"><i class="ico" data-ico="mobile"></i>App</a>'
+};
+// 独立开发者产品交流村（微信群，2026-11-27 站长加）：二维码有时效，统一从 dev-group-qr.jpg 读，
+// 换码只换图不用动代码；过期日期写在弹窗里，免得扫不进去还说不清。
+const SHELL_GROUP_ITEM = {
+  spa: '<button type="button" class="nav-menu-item" data-group-open role="menuitem"><i class="ico" data-ico="chat"></i>开发者群</button>',
+  plain: '<a class="nav-menu-item" href="/?group=1" role="menuitem"><i class="ico" data-ico="chat"></i>开发者群</a>'
+};
 let siteShellCache = { stamp: 0, tpl: '' };
 function readSiteShell() {
   let st = 0;
