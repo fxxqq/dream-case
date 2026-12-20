@@ -27426,6 +27426,8 @@ function insightRankOf(w) {
 // ---------- 每日榜单快照：给「走势」攒历史 ----------
 // 每天第一轮 tick 落一份当日名次（只留 id/名次/综合分，一天几十 KB）；
 // 有了 ≥2 天的快照，insightTrendOf 就能给小住客喂「比昨天升/降了几名」。
+// 注意：这份缓存被启动阶段的 rankSnapshotToday 用到，必须声明在它之前（2026-12-20 修 TDZ 报错）
+let listExcludeCache = { at: 0, set: new Set() };
 let rankSnapshots = readJSON('rank-snapshots.json', { days: {} });
 function saveRankSnapshots() { writeJSON('rank-snapshots.json', rankSnapshots); }
 // 统一按北京时间取日期（服务器时区不可靠；榜单/周刊都按国内日子走）
@@ -40782,7 +40784,7 @@ openSource.register(app, { seo, shell, sendHtml, requireAdmin, rateLimit, client
 // 只把名单里的作品从榜单/分类/搜索/首页推荐/精选/标签/发现/期刊/sitemap/推送等「站内推送出口」剔除，
 // 不对作品本身做任何操作（不改 status/hidden、不下架）——详情页直链 /w/<id>、/out 外链、点赞收藏评论照常。
 // 名单文件 data/list-exclude.json：{ items: { 作品id: { cat, reason, at } } }；2 秒缓存，改文件即生效、不用重启。
-let listExcludeCache = { at: 0, set: new Set() };
+// （listExcludeCache 变量本身声明在文件上方 rankSnapshots 处，启动阶段就会读它）
 function listExcluded(id) {
   if (!id) return false;
   const now = Date.now();
