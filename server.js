@@ -22042,20 +22042,80 @@ app.get('/api/work-topics', (req, res) => {
     .sort((a, b) => (b.heat - a.heat) || ((Number(a.no) || 0) - (Number(b.no) || 0)));
   res.json({ ok: true, updatedAt: data.updatedAt, topics });
 });
-// 「今日三题」（首页板块，2026-12-20）：每天自动挑 3 个专题，同一天全站一致，过了 0 点换一批。
-// 怎么挑：按「日期 + 专题 slug」算哈希做加权不放回抽样（Efraimidis–Spirakis：key = U^(1/w)，取最大 3 个），
-// 权重 w = 1 + √热度 —— 热度越高越容易上首页，但每天都重抽：不搞成前三名永久霸榜，新/冷门专题也轮得到。
-// 无状态纯计算（同一天同一份 topics 在任何进程算出来一样），不需要另存「今天选了谁」。
-function topicHashUnit(s) {   // 任意字符串 → (0,1) 的稳定小数（FNV-1a 32 位）
-  let h = 2166136261 >>> 0;
-  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
-  return (h + 1) / 4294967297;
+// 首页「今天逛什么」板块每日三题（2026-12-20 站长定：曝光公平，不偏袒任何专题）。
+// 站长要的是「每个专题在首页出现的天数相等」——先每个专题上一轮一天，再轮下一轮，才能公平看出大家爱点哪个主题；
+// 所以热度（近 30 天人数+次数÷4）只用于 /find 排序和徽章展示，不再影响首页选谁。
+// 做法：每轮把有作品的专题按编号排好后用「轮次」做种子确定性洗牌排队，每天取队首 3 个、记进本轮 done；
+// 33 个专题 = 11 天一轮，一轮内每个专题恰好出现一天；排完重新洗牌开下一轮（顺序会变，不会永远同三个绑一起）。
+// 中途新上线的专题补到当前轮队尾（本轮也给一天，不跳过）；下线/没作品的跳过。状态落盘 data/topic-daily.json，重启不丢。
+// 同一天全站一致，过 0 点换下一组。
+const TOPIC_DAILY_FILE = 'topic-daily.json';
+let topicDailyState = readJSON(TOPIC_DAILY_FILE, {});
+if (!topicDailyState || typeof topicDailyState !== 'object') topicDailyState = {};
+if (!Array.isArray(topicDailyState.queue)) topicDailyState.queue = [];
+if (!Array.isArray(topicDailyState.done)) topicDailyState.done = [];
+if (!Array.isArray(topicDailyState.picks)) topicDailyState.picks = [];
+if (typeof topicDailyState.cycle !== 'number' || !(topicDailyState.cycle >= 0)) topicDailyState.cycle = 0;
+if (typeof topicDailyState.day !== 'string') topicDailyState.day = '';
+function topicDailySave() { try { writeJSONAsync(TOPIC_DAILY_FILE, topicDailyState); } catch (e) { /* 写失败不影响出页，下次再写 */ } }
+// 确定性洗牌（mulberry32）：同一轮次算出来永远一样，重启/重算不会把这一轮排乱
+function topicDailyShuffle(list, cycle) {
+  const a = list.slice();
+  let s = (Math.imul((Number(cycle) || 0) + 1, 0x9E3779B1) ^ 0x85EBCA6B) >>> 0;
+  for (let i = a.length - 1; i > 0; i--) {
+    s = (s + 0x6D2B79F5) >>> 0; let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    const j = Math.floor((((t ^ (t >>> 14)) >>> 0) / 4294967296) * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
 }
-function topicDailyPick(cands, day, n) {
-  return cands.map(c => {
-    const w = 1 + Math.sqrt(Math.max(0, Number(c.heat) || 0));
-    return { c, key: Math.pow(topicHashUnit(day + '|' + c.slug), 1 / w) };
-  }).sort((a, b) => b.key - a.key).slice(0, n).map(x => x.c);
+function topicDailyStartCycle(liveSlugs) {
+  topicDailyState.cycle += 1;
+  topicDailyState.done = [];
+  topicDailyState.queue = topicDailyShuffle(liveSlugs, topicDailyState.cycle);
+}
+// 剔除已下线专题；新上线、本轮还没轮到过的补到队尾（本轮也能上一天）
+function topicDailyReconcile(liveSlugs) {
+  const liveSet = new Set(liveSlugs);
+  topicDailyState.queue = topicDailyState.queue.filter(s => liveSet.has(s));
+  topicDailyState.done = topicDailyState.done.filter(s => liveSet.has(s));
+  topicDailyState.picks = topicDailyState.picks.filter(s => liveSet.has(s));
+  for (const s of liveSlugs) {
+    if (!topicDailyState.queue.includes(s) && !topicDailyState.done.includes(s) && !topicDailyState.picks.includes(s)) topicDailyState.queue.push(s);
+  }
+}
+// 返回某天要展示的 3 个专题 slug（liveSlugs 由调用方按专题编号排好）；调用方随后 topicDailySave()
+function topicDailyPick(liveSlugs, day) {
+  if (!topicDailyState.cycle && liveSlugs.length) topicDailyStartCycle(liveSlugs);
+  topicDailyReconcile(liveSlugs);
+  const need = Math.min(3, liveSlugs.length);
+  if (!need) { topicDailyState.day = day; topicDailyState.picks = []; return []; }
+  if (topicDailyState.day === day && topicDailyState.picks.length) {
+    // 当天已定：原样返回；只有专题中途下线才从队里补位（仍保持当天这一组稳定）
+    while (topicDailyState.picks.length < need && topicDailyState.queue.length) {
+      const s = topicDailyState.queue.shift();
+      if (!topicDailyState.picks.includes(s)) { topicDailyState.picks.push(s); topicDailyState.done.push(s); }
+    }
+    return topicDailyState.picks;
+  }
+  const out = [];
+  while (out.length < need) {
+    if (!topicDailyState.queue.length) {
+      if (!liveSlugs.length) break;
+      // 本轮排完，开下一轮；同一天跨轮时跳过今天刚取过的，避免一个专题同一天上两次
+      const before = out.slice();
+      topicDailyStartCycle(liveSlugs);
+      if (before.length) topicDailyState.queue = topicDailyState.queue.filter(s => !before.includes(s));
+      if (!topicDailyState.queue.length) break;
+    }
+    const s = topicDailyState.queue.shift();
+    if (out.includes(s)) continue;
+    out.push(s); topicDailyState.done.push(s);
+  }
+  topicDailyState.day = day;
+  topicDailyState.picks = out;
+  return out;
 }
 // 注意：/daily 必须定义在 /:slug 之前，否则会被当成 slug='daily' 吃掉。
 app.get('/api/work-topics/daily', (req, res) => {
@@ -22068,15 +22128,18 @@ app.get('/api/work-topics/daily', (req, res) => {
     return { t, all, slug: t.slug, no: t.no, heat: h.heat, uv: h.uv, pv: h.pv };
   }).filter(x => x.all.length > 0);
   const day = dateKey();
-  const picked = topicDailyPick(cands, day, 3);
-  const topics = picked.map(x => {
+  // 公平轮转：只按在线专题的编号顺序 + 轮转队列选，不看热度（2026-12-20 站长定）
+  const pickedSlugs = topicDailyPick(cands.map(x => x.slug), day);
+  topicDailySave();
+  const bySlug = new Map(cands.map(x => [x.slug, x]));
+  const topics = pickedSlugs.map(s => bySlug.get(s)).filter(Boolean).map(x => {
     const works = x.all.map(w => discoverCardWork(w, user));
     return { slug: x.t.slug, no: x.t.no, title: x.t.title, subtitle: x.t.subtitle, summary: x.t.summary,
       tags: x.t.tags || [], count: works.length, works: works.slice(0, 3),
       heat: x.heat, uv: x.uv, pv: x.pv };
   });
   res.set('Cache-Control', 'public, max-age=60');
-  res.json({ ok: true, day, topics });
+  res.json({ ok: true, day, cycle: topicDailyState.cycle, topics });
 });
 // 进专题打点（POST { slug }）：每进一次专题页算 1 次；人数按访客键（登录 u: / 本机 dm_vid / 兜底 IP）去重。
 // 爬虫不算；同一访客对同一专题每分钟最多记 30 次（连点/脚本刷不出来）。

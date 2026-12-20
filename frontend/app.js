@@ -11449,8 +11449,9 @@ function updateNavActive() {
   const onGuide = zmPath() === '/guide';
   // 2026-11-27 站长改主意：首页不亮「发现」，只有进 /discover 才亮
   //（11-26 曾按站头参考图让首页也点亮，实际看着像误选中，撤掉）
-  // 2026-12-16：发现页新版 /find 先并行上线，顶导「发现」两处都点亮
-  const onDiscover = zmPath() === '/discover' || zmPath() === '/find';
+  // 2026-12-20：顶导新增「主题」（/find 专题墙 + /topic/:slug 专题主页），/find 改亮「主题」不再亮「发现」
+  const onTopics = zmPath() === '/find' || zmPath().startsWith('/topic/');
+  const onDiscover = zmPath() === '/discover';
   const onCreators = zmPath() === '/creators';
   // 2026-12-13 每日之星 / 标签广场放出来到顶导，进这两个页要给新入口点亮（单标签页 /tag/:key 也算标签广场）
   const onStars = zmPath() === '/stars';
@@ -11465,7 +11466,7 @@ function updateNavActive() {
     : p === '/me' || p === '/my-works' || p === '/following' || p.startsWith('/list/') ? 'me'
     : onRank ? 'rank'
     : (p === '/' || p.startsWith('/w/') || p.startsWith('/u/')) ? 'home'
-    : (onDiscover || onGuide || onMini || onColumn || onCreators) ? ''   // 发现/指南/小程序专栏/精选专栏/造梦者书架不占 Tab，全部不亮
+    : (onDiscover || onTopics || onGuide || onMini || onColumn || onCreators) ? ''   // 发现/主题/指南/小程序专栏/精选专栏/造梦者书架不占底栏 Tab，全部不亮
     : 'home';
   document.querySelectorAll('.tab-item').forEach(t =>
     t.classList.toggle('active', t.dataset.tab === tabKey));
@@ -11479,6 +11480,8 @@ function updateNavActive() {
   if (guideLink) guideLink.classList.toggle('active', onGuide);
   const discoverLink = document.querySelector('.nav-btn[href="/discover"]');
   if (discoverLink) discoverLink.classList.toggle('active', onDiscover);
+  const topicsLink = document.querySelector('.nav-btn[href="/find"]');
+  if (topicsLink) topicsLink.classList.toggle('active', onTopics);
   const creatorsLink = document.querySelector('.nav-btn[href="/creators"]');
   if (creatorsLink) creatorsLink.classList.toggle('active', onCreators);
   // 2026-12-13 新放出来的两个顶导入口，类名 nav-stars / nav-tags 只在站头出现，按 href 找更稳
@@ -15014,14 +15017,14 @@ async function renderTopicPage(slug) {
   const t = await ftEnsureData(slug);
   if (zmPath() !== '/topic/' + slug) return;
   if (!t) {
-    head.innerHTML = '<a class="ft-back" href="/find" data-nav>← 回到发现</a><div class="fp-empty">这个专题不存在或还没有上线作品</div>';
+    head.innerHTML = '<a class="ft-back" href="/find" data-nav>← 回到主题</a><div class="fp-empty">这个专题不存在或还没有上线作品</div>';
     grid.innerHTML = '';
     return;
   }
   const tags = (t.tags || []).slice(0, 6).map(x => `<span class="fp-tag">#${escapeHtml(x)}</span>`).join('');
   const heatTip = `近 30 天 ${Number(t.uv) || 0} 人进过 · ${Number(t.pv) || 0} 次进入（热度 = 人数 + 次数÷4）`;
   head.innerHTML = `
-    <a class="ft-back" href="/find" data-nav>← 回到发现</a>
+    <a class="ft-back" href="/find" data-nav>← 回到主题</a>
     <span class="fp-en">TOPIC · 专题 ${String(t.no || 0).padStart(2, '0')}</span>
     <h1 class="ft-title">${escapeHtml(t.title)}</h1>
     ${t.subtitle ? `<p class="ft-sub">${escapeHtml(t.subtitle)}</p>` : ''}

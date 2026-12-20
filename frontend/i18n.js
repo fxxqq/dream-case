@@ -31,6 +31,7 @@
     '酒馆': 'Tavern',
     '创作者': 'Creators',
     '发现': 'Discover',
+    '主题': 'Topics',
     '更多': 'More',
     'App': 'App',
     '小程序': 'Mini Program',
@@ -498,6 +499,10 @@
       'Tavern: ask for a project, share and chat',
     '创作者：认识认真造梦的创作者，看他们的作品与访客':
       'Creators: meet makers and see their works',
+    '主题：按主题逛作品，每个主题都有编号，从最热的开始排':
+      'Topics: browse works by topic, each numbered, hottest first',
+    '← 回到主题': '← Back to topics',
+    '今天逛什么': 'What to browse today',
     '发现：按平台和分类逛作品，iOS、安卓、小程序、游戏、效率工具都在这儿':
       'Discover: browse works by platform and category',
     '打开作品：': 'Open work: '
