@@ -24252,3 +24252,48 @@ html #homeView .hero.hero-content-first > .hero-search-row { display: none !impo
   .fp-w { flex-direction: column; align-items: stretch; }
   .fp-w-img { width: 100%; height: auto; flex: none; aspect-ratio: 16/10; }
 }
+
+/* ============ 首页「今日三题」板块 + 专题热度徽章（2026-12-20）============ */
+/* 今日三题：每天自动挑 3 个专题，卡片整张是 <a data-nav> 进 /topic/:slug。默认 hidden（拉不到数据整块不露）。 */
+.home-daily { margin: 16px 0 6px; }
+.home-daily-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+.home-daily-head h2 { margin: 0; font-size: 18px; display: inline-flex; align-items: center; gap: 6px; }
+.home-daily-head h2 .ico { width: 18px; height: 18px; color: var(--primary); }
+.home-daily-sub { font-size: 12px; color: var(--muted); }
+.home-daily-more { margin-left: auto; font-size: 13px; font-weight: 600; color: var(--primary); text-decoration: none; white-space: nowrap; }
+.home-daily-more:hover { text-decoration: underline; }
+.home-daily-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.hdd-card { display: flex; flex-direction: column; min-width: 0; background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 13px 15px 12px; text-decoration: none; color: inherit; box-shadow: 0 2px 12px rgba(40, 44, 90, .05); transition: transform .15s ease, border-color .15s ease, box-shadow .15s ease; }
+.hdd-card:hover { border-color: var(--primary); transform: translateY(-2px); box-shadow: 0 8px 20px rgba(91, 91, 214, .12); }
+.hdd-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.hdd-no { font-size: 11px; font-weight: 700; letter-spacing: .04em; color: var(--primary); }
+.hdd-heat { flex: none; font-size: 11px; font-weight: 700; color: var(--primary); background: var(--tk98); border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
+.hdd-heat.is-zero { color: var(--muted); }
+.hdd-title { display: block; margin-top: 7px; font-size: 17px; font-weight: 800; line-height: 1.3; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hdd-sub { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 3px; min-height: 2.9em; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+.hdd-foot { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.hdd-thumbs { display: flex; gap: 5px; min-width: 0; }
+.hdd-th { width: 32px; height: 32px; flex: none; border-radius: 8px; overflow: hidden; background: var(--tk98); border: 1px solid var(--border); }
+.hdd-th img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hdd-count { margin-left: auto; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+/* 专题墙卡片上的热度徽章（发现页 fp- / 专题主页 ft- 共用） */
+.fp-heat { display: inline-flex; align-items: center; font-size: 11px; font-weight: 700; line-height: 1.5; color: #fff; background: var(--primary); border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
+.fp-heat.is-zero { color: var(--muted); background: var(--tk98); }
+.ft-count .fp-heat { margin-left: 8px; }
+.ft-oheat { font-style: normal; font-size: 10.5px; font-weight: 600; color: var(--muted); }
+/* 桌面 ≥1024：右栏（.home-feat-side）绝对定位贴 #homeView 右上，这里让出同样的 300px+24px 栏位，
+   今日三题只占左栏宽度，不钻到右栏底下（右栏整块隐藏时收回让位）。 */
+@media (min-width: 1024px) {
+  .home-daily { margin-right: 324px; }
+  #homeView:has(.home-feat-side .featured-section[hidden]) .home-daily { margin-right: 0; }
+}
+@media (max-width: 900px) { .home-daily-list { grid-template-columns: 1fr; } .hdd-sub { min-height: 0; } }
+@media (max-width: 640px) {
+  /* 手机：三张卡横着滑（不把首屏作品列表挤下去），露出下一张的边提示可滑 */
+  .home-daily { margin: 12px 0 4px; }
+  .home-daily-head { margin-bottom: 8px; }
+  .home-daily-sub { display: none; }
+  .home-daily-list { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; padding-bottom: 4px; }
+  .hdd-card { flex: 0 0 min(78vw, 290px); scroll-snap-align: start; padding: 11px 13px 10px; }
+  .hdd-title { font-size: 16px; }
+}

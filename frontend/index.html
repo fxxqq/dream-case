@@ -618,6 +618,18 @@
         </div>
       </div>
 
+      <!-- 首页「今日三题」板块（2026-12-20）：每天自动挑 3 个专题（/api/work-topics/daily，按日期+热度加权，
+           同一天全站一致、过 0 点换一批）。卡片点进 /topic/:slug；渲染见 04-home.js loadHomeDailyTopics。
+           默认 hidden：接口没回来/没专题就整块不露，不占首屏高度。 -->
+      <section class="home-daily" id="homeDaily" hidden aria-labelledby="homeDailyTitle">
+        <div class="home-daily-head">
+          <h2 id="homeDailyTitle"><i class="ico" data-ico="layers"></i>今日三题</h2>
+          <span class="home-daily-sub">每天换三个主题逛，点进去看完整清单</span>
+          <a class="home-daily-more" href="/find" data-nav>全部专题 <span aria-hidden="true">›</span></a>
+        </div>
+        <div class="home-daily-list" id="homeDailyList" aria-live="polite"></div>
+      </section>
+
       <!-- 2026-12-04 本周精选放右侧（站长定）：桌面 ≥1024px 首页改双栏——左边筛选行 + 作品列表，
            右边 300px 竖栏放「本周精选」（卡片竖排占满栏宽，样式见 style.css 末尾补丁 .home-main-layout）。
            DOM 顺序右栏在前：窄屏（<1024）还是 block 流，精选仍排在广告 / 筛选 / 列表前面，
@@ -1701,6 +1713,12 @@
       <div class="author-danger-row" id="authorDangerRow" style="display:none">
         <button type="button" class="author-del-btn" id="authorDelBtn" title="注销后账号与数据不可恢复">注销账号…</button>
       </div>
+      <!-- 谷歌广告位（2026-12-19）：作者主页内容底部横幅，复用全站横幅单元。
+           .view-ad 交给页尾 pushViewAds，等视图真可见且快进视口才 push，隐藏时不吃额度。 -->
+      <div class="adsense-unit view-ad" id="adsAuthorBar">
+        <ins class="adsense-728" style="width:728px;height:90px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="3262454437"></ins>
+        <ins class="adsense-320" style="width:320px;height:100px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="9301249177"></ins>
+      </div>
     </section>
 
     <!-- 投稿指南：从提交作品到被看见的完整流程 -->
@@ -1912,8 +1930,8 @@
       <div class="fp" id="fpRoot">
         <header class="fp-mast">
           <span class="fp-en">DISCOVER · 发现</span>
-          <h1 class="fp-title">按主题逛，不按热度排队</h1>
-          <p class="fp-lede">每个专题都是挑过的一批，先看几条，点进去看完整的。</p>
+          <h1 class="fp-title">按主题逛，从最热的开始</h1>
+          <p class="fp-lede">每个专题都是挑过的一批作品。热度 = 近 30 天进专题的人数 + 次数 ÷ 4，越热排得越前。</p>
         </header>
         <div class="fp-list" id="fpList" aria-live="polite"></div>
         <div class="adsense-unit view-ad" id="adsFindBar">
@@ -2289,6 +2307,12 @@
       <p class="tg-hint" id="tgHint"></p>
       <div class="tg-grid" id="tagsGrid"></div>
       <div class="tg-more-wrap"><button type="button" class="btn-ghost" id="tagsMore" style="display:none">展开更多标签</button></div>
+      <!-- 谷歌广告位（2026-12-19）：标签广场底部横幅，复用全站横幅单元。
+           .view-ad 交给页尾 pushViewAds，等视图真可见且快进视口才 push，隐藏时不吃额度。 -->
+      <div class="adsense-unit view-ad" id="adsTagsBar">
+        <ins class="adsense-728" style="width:728px;height:90px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="3262454437"></ins>
+        <ins class="adsense-320" style="width:320px;height:100px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="9301249177"></ins>
+      </div>
       <div class="empty" id="tagsEmpty" style="display:none">
         <div class="empty-icon"><i class="ico" data-ico="layers"></i></div>
         <p>没找到这个标签——换个词试试，或取消「只看我关注的」</p>
@@ -2310,6 +2334,12 @@
         <p>这个标签下暂时没有作品</p>
       </div>
       <div class="tg-more-wrap"><button type="button" class="btn-ghost" id="tagWorksMore" style="display:none">加载更多作品</button></div>
+      <!-- 谷歌广告位（2026-12-19）：标签详情页底部横幅，复用全站横幅单元。
+           .view-ad 交给页尾 pushViewAds，等视图真可见且快进视口才 push，隐藏时不吃额度。 -->
+      <div class="adsense-unit view-ad" id="adsTagBar">
+        <ins class="adsense-728" style="width:728px;height:90px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="3262454437"></ins>
+        <ins class="adsense-320" style="width:320px;height:100px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="9301249177"></ins>
+      </div>
     </section>
 
     <!-- 我关注的创作者（独立页面 /following，2026-11-15）：关注是「人级」的收藏。

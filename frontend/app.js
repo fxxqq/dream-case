@@ -10088,6 +10088,52 @@ async function loadHomeStar() {
   } catch { sec.hidden = true; }   // 拉失败收起，宁可少一栏也别留空框
 }
 
+// ---------- 今日三题（首页板块，2026-12-20）----------
+// 每天自动挑 3 个专题（/api/work-topics/daily：日期做种子 + 热度加权，同一天全站一致，过 0 点换一批）。
+// 容器是静态 HTML 且默认 hidden，拉不到就整块不露，不影响其它首页模块；5 分钟冷却防来回切页打接口。
+let homeDailyAt = 0, homeDailyList = null, homeDailyInflight = null;
+function homeDailyCardHtml(t) {
+  const works = (t.works || []).slice(0, 3);
+  const thumbs = works.map(w => {
+    const src = w.thumb || w.image || w.favicon || '';
+    return src ? `<span class="hdd-th"><img src="${escapeHtml(imgUrl(src, 400))}" alt="" loading="lazy" /></span>` : '';
+  }).join('');
+  const heat = Number(t.heat) || 0;
+  const heatTip = `近 30 天 ${Number(t.uv) || 0} 人进过 · ${Number(t.pv) || 0} 次进入（热度 = 人数 + 次数÷4）`;
+  return `<a class="hdd-card" href="/topic/${encodeURIComponent(t.slug)}" data-nav title="进专题：${escapeHtml(t.title || '')}">
+    <span class="hdd-top">
+      <span class="hdd-no">专题 ${String(Number(t.no) || 0).padStart(2, '0')}</span>
+      <span class="hdd-heat${heat > 0 ? '' : ' is-zero'}" title="${escapeHtml(heatTip)}">热度 ${heat}</span>
+    </span>
+    <b class="hdd-title">${escapeHtml(t.title || '')}</b>
+    <span class="hdd-sub">${escapeHtml(t.subtitle || t.summary || '')}</span>
+    <span class="hdd-foot">
+      <span class="hdd-thumbs">${thumbs}</span>
+      <span class="hdd-count">${Number(t.count) || 0} 款</span>
+    </span>
+  </a>`;
+}
+async function loadHomeDailyTopics(force) {
+  const sec = $('homeDaily'), list = $('homeDailyList');
+  if (!sec || !list) return;   // 容器只在首页
+  try {
+    if (force || !homeDailyList || Date.now() - homeDailyAt > 300000) {
+      if (!homeDailyInflight) {
+        homeDailyInflight = fetch('/api/work-topics/daily', { cache: 'no-store' })
+          .then(r => r.json())
+          .then(d => { if (d && d.ok && Array.isArray(d.topics)) homeDailyList = d.topics; return d; })
+          .finally(() => { homeDailyInflight = null; });
+      }
+      await homeDailyInflight;
+      homeDailyAt = Date.now();
+    }
+    const topics = homeDailyList || [];
+    if (!topics.length) { sec.hidden = true; list.innerHTML = ''; return; }
+    list.innerHTML = topics.slice(0, 3).map(homeDailyCardHtml).join('');
+    sec.hidden = false;
+  } catch (e) { sec.hidden = true; }   // 拉失败收起，宁可少一栏也别留空框
+}
+
 // ---------- 站点数据条 / 此刻站里 / 热门合集（2026-12-08）----------
 // 参考 AlternativeTo 的三个做法：用「站里有多少东西」建立信任、用「刚刚谁在动」制造活人感、
 // 用「别人整理的清单」带动发现。三块都只在首页有容器，别的页面不白拉接口。
@@ -14826,6 +14872,7 @@ function route() {
   // 卡片停留在旧数据/空壳。这里视图已可见，跟精选分页一起补拉（两个函数各自带并发标志/签名防抖）。
   if (typeof loadHomeBarHot === 'function') loadHomeBarHot();
   if (typeof loadHomeStar === 'function') loadHomeStar();
+  if (typeof loadHomeDailyTopics === 'function') loadHomeDailyTopics();   // 首页「今日三题」：从内页切回首页也要补画
   // 2026-12-10：站点数据条同理由这里补拉。它原来只在 init「首屏就是首页」时拉一次，
   // 从内页刷新/直进内页再点回首页就没人拉，heroStats 的 hidden 一直摘不掉，整条空白。
   if (typeof loadSiteStats === 'function') loadSiteStats();
@@ -14875,11 +14922,14 @@ function fpWorkCard(w) {
 function fpRenderTopic(t) {
   const tags = (t.tags || []).slice(0, 5).map(x => `<span class="fp-tag">#${escapeHtml(x)}</span>`).join('');
   const works = (t.works || []).map(fpWorkCard).join('');
+  // 2026-12-20：标热度（近 30 天进入人数 + 次数÷4）；提醒文案写清口径，别让人以为是一次性点击量
+  const heat = Number(t.heat) || 0;
+  const heatTip = `近 30 天 ${Number(t.uv) || 0} 人进过 · ${Number(t.pv) || 0} 次进入（热度 = 人数 + 次数÷4）`;
   return `<article class="fp-topic">
     <div class="fp-info">
       <div class="fp-no">${String(t.no || 0).padStart(2, '0')}</div>
       <div class="fp-info-body">
-        <h2 class="fp-tt">${escapeHtml(t.title)}<span class="fp-count">${Number(t.count) || 0} 款</span></h2>
+        <h2 class="fp-tt">${escapeHtml(t.title)}<span class="fp-count">${Number(t.count) || 0} 款</span><span class="fp-heat${heat <= 0 ? ' is-zero' : ''}" title="${escapeHtml(heatTip)}">热度 ${heat}</span></h2>
         ${t.subtitle ? `<p class="fp-sub">${escapeHtml(t.subtitle)}</p>` : ''}
         ${t.summary ? `<p class="fp-sum">${escapeHtml(t.summary)}</p>` : ''}
         ${tags ? `<div class="fp-tags">${tags}</div>` : ''}
@@ -14941,11 +14991,24 @@ function ftEnsureData(slug) {
     .catch(() => null);
 }
 
+// 进专题打点（2026-12-20）：每落到一次 /topic/:slug 记 1 次（人数由服务端按访客键去重）。
+// 放 renderTopicPage 入口：从首页「今日三题」/ 专题墙 / 其它专题 / 直接打开都算；失败不影响浏览。
+function ftTrackHit(slug) {
+  if (!slug) return;
+  try {
+    fetch('/api/work-topics/hit', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true,
+      body: JSON.stringify({ slug, vid: (typeof visitorId === 'function' ? visitorId() : '') })
+    }).catch(() => {});
+  } catch (e) { /* 打点失败不影响浏览 */ }
+}
+
 async function renderTopicPage(slug) {
   const grid = $('ftGrid');
   const head = $('ftHead');
   const others = $('ftOthers');
   if (!grid || !head) return;
+  ftTrackHit(slug);
   head.innerHTML = '<div class="fp-loading">正在打开专题…</div>';
   if (others) others.innerHTML = '';
   const t = await ftEnsureData(slug);
@@ -14956,6 +15019,7 @@ async function renderTopicPage(slug) {
     return;
   }
   const tags = (t.tags || []).slice(0, 6).map(x => `<span class="fp-tag">#${escapeHtml(x)}</span>`).join('');
+  const heatTip = `近 30 天 ${Number(t.uv) || 0} 人进过 · ${Number(t.pv) || 0} 次进入（热度 = 人数 + 次数÷4）`;
   head.innerHTML = `
     <a class="ft-back" href="/find" data-nav>← 回到发现</a>
     <span class="fp-en">TOPIC · 专题 ${String(t.no || 0).padStart(2, '0')}</span>
@@ -14963,13 +15027,13 @@ async function renderTopicPage(slug) {
     ${t.subtitle ? `<p class="ft-sub">${escapeHtml(t.subtitle)}</p>` : ''}
     ${t.summary ? `<p class="ft-sum">${escapeHtml(t.summary)}</p>` : ''}
     ${tags ? `<div class="fp-tags">${tags}</div>` : ''}
-    <div class="ft-count">这一专题共 ${Number(t.count) || 0} 件</div>`;
+    <div class="ft-count">这一专题共 ${Number(t.count) || 0} 件<span class="fp-heat" title="${escapeHtml(heatTip)}">热度 ${Number(t.heat) || 0}</span></div>`;
   const works = t.works || [];
   grid.innerHTML = works.length ? works.map(w => cardHtml(w, {})).join('')
     : '<div class="fp-empty">这个专题暂时还没有作品</div>';
   if (others && (fpState.others || []).length) {
     others.innerHTML = '<div class="ft-others-h">换个专题逛</div><div class="ft-others-list">'
-      + fpState.others.map(x => `<a href="/topic/${encodeURIComponent(x.slug)}" data-nav><span>${String(x.no || 0).padStart(2, '0')}</span>${escapeHtml(x.title)}</a>`).join('')
+      + fpState.others.map(x => `<a href="/topic/${encodeURIComponent(x.slug)}" data-nav><span>${String(x.no || 0).padStart(2, '0')}</span>${escapeHtml(x.title)}<em class="ft-oheat">热度 ${Number(x.heat) || 0}</em></a>`).join('')
       + '</div>';
   }
 }
@@ -25191,7 +25255,7 @@ async function init() {
   // 让点赞数/评论区首屏一直是初始 0，所以这里主动跑一次（内部有 dataset.bound 守卫，重复调安全）。
   if (zmPath().startsWith('/brand/')) setupBrandSocial();
   // 2026-12-04 首页右栏「酒馆最热」：容器是静态 HTML，画好就拉（pageshow 首次触发会再调一次，有并发标志合并）
-  if (zmPath() === '/') { loadHomeBarHot(); loadHomeStar(); loadSiteStats(); loadHomeLive(); loadHomeCollections(); }   // 首页右栏与数据条：容器是静态 HTML，画好就拉（并发标志合并）
+  if (zmPath() === '/') { loadHomeBarHot(); loadHomeStar(); loadSiteStats(); loadHomeLive(); loadHomeCollections(); loadHomeDailyTopics(); }   // 首页右栏与数据条：容器是静态 HTML，画好就拉（并发标志合并）
   // 登录态回来了，补画依赖用户的部分；直进详情页且身份跟快照不一致时按真实登录态刷新一次按钮
   await meReady;
   // 2026-12-02：直接打开 /promote 时 route() 可能跑在 /api/me 之前（没有本机快照），

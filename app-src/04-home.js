@@ -2340,6 +2340,52 @@ async function loadHomeStar() {
   } catch { sec.hidden = true; }   // 拉失败收起，宁可少一栏也别留空框
 }
 
+// ---------- 今日三题（首页板块，2026-12-20）----------
+// 每天自动挑 3 个专题（/api/work-topics/daily：日期做种子 + 热度加权，同一天全站一致，过 0 点换一批）。
+// 容器是静态 HTML 且默认 hidden，拉不到就整块不露，不影响其它首页模块；5 分钟冷却防来回切页打接口。
+let homeDailyAt = 0, homeDailyList = null, homeDailyInflight = null;
+function homeDailyCardHtml(t) {
+  const works = (t.works || []).slice(0, 3);
+  const thumbs = works.map(w => {
+    const src = w.thumb || w.image || w.favicon || '';
+    return src ? `<span class="hdd-th"><img src="${escapeHtml(imgUrl(src, 400))}" alt="" loading="lazy" /></span>` : '';
+  }).join('');
+  const heat = Number(t.heat) || 0;
+  const heatTip = `近 30 天 ${Number(t.uv) || 0} 人进过 · ${Number(t.pv) || 0} 次进入（热度 = 人数 + 次数÷4）`;
+  return `<a class="hdd-card" href="/topic/${encodeURIComponent(t.slug)}" data-nav title="进专题：${escapeHtml(t.title || '')}">
+    <span class="hdd-top">
+      <span class="hdd-no">专题 ${String(Number(t.no) || 0).padStart(2, '0')}</span>
+      <span class="hdd-heat${heat > 0 ? '' : ' is-zero'}" title="${escapeHtml(heatTip)}">热度 ${heat}</span>
+    </span>
+    <b class="hdd-title">${escapeHtml(t.title || '')}</b>
+    <span class="hdd-sub">${escapeHtml(t.subtitle || t.summary || '')}</span>
+    <span class="hdd-foot">
+      <span class="hdd-thumbs">${thumbs}</span>
+      <span class="hdd-count">${Number(t.count) || 0} 款</span>
+    </span>
+  </a>`;
+}
+async function loadHomeDailyTopics(force) {
+  const sec = $('homeDaily'), list = $('homeDailyList');
+  if (!sec || !list) return;   // 容器只在首页
+  try {
+    if (force || !homeDailyList || Date.now() - homeDailyAt > 300000) {
+      if (!homeDailyInflight) {
+        homeDailyInflight = fetch('/api/work-topics/daily', { cache: 'no-store' })
+          .then(r => r.json())
+          .then(d => { if (d && d.ok && Array.isArray(d.topics)) homeDailyList = d.topics; return d; })
+          .finally(() => { homeDailyInflight = null; });
+      }
+      await homeDailyInflight;
+      homeDailyAt = Date.now();
+    }
+    const topics = homeDailyList || [];
+    if (!topics.length) { sec.hidden = true; list.innerHTML = ''; return; }
+    list.innerHTML = topics.slice(0, 3).map(homeDailyCardHtml).join('');
+    sec.hidden = false;
+  } catch (e) { sec.hidden = true; }   // 拉失败收起，宁可少一栏也别留空框
+}
+
 // ---------- 站点数据条 / 此刻站里 / 热门合集（2026-12-08）----------
 // 参考 AlternativeTo 的三个做法：用「站里有多少东西」建立信任、用「刚刚谁在动」制造活人感、
 // 用「别人整理的清单」带动发现。三块都只在首页有容器，别的页面不白拉接口。

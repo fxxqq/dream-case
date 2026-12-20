@@ -21965,16 +21965,56 @@ function topicsData() {
   } catch (e) { /* 文件缺失/写坏：给空墙，不影响别处 */ }
   return topicsCache.data || { updatedAt: '', topics: [] };
 }
+
+// ---------- 专题热度（2026-12-20）----------
+// 账本 data/topic-stats.json（异步写盘）：
+//   { v:1, topics: { [slug]: { pv: { 'YYYY-MM-DD': 进入次数 }, uv: { 访客键: 最近一次进入的日期 } } } }
+// 「进入」以真正落到 /topic/:slug 页为准（前端 renderTopicPage 入口打一次 POST /api/work-topics/hit），
+// 从首页「今日三题」、专题墙、其它专题、直接打开都算；爬虫不算。
+// 热度口径（站长 2026-12-20 定）：人数 1 分、次数 0.25 分 —— 热度 = 近 30 天进入人数 + 次数 ÷ 4（四舍五入）。
+// 为什么次数打 4 折：一人反复刷新不该顶成 4 个新人；发群里 50 人各点 1 次 = 50 人 54 次（热度 64），
+// 一人刷 10 次 = 1 人 10 次（热度 4）。只算近 30 天：老专题不能躺在老本上永远霸榜，新专题靠近期点击排上来。
+const TOPIC_HEAT_DAYS = 30;        // 热度窗口（含今天，共 30 天）
+const TOPIC_STATS_KEEP = 45;       // 明细保留天数（比窗口多留半个月，滚动窗口不丢边）
+const TOPIC_HEAT_PV_DIV = 4;       // 次数折算：4 次 = 1 分
+let topicStats = readJSON('topic-stats.json', {});
+if (!topicStats || typeof topicStats !== 'object') topicStats = {};
+if (!topicStats.topics || typeof topicStats.topics !== 'object') topicStats.topics = {};
+
+// 往前第 n 天的日期键（YYYY-MM-DD，与 dateKey 同口径，可直接按字符串比大小）
+function topicDayKey(offsetDays) {
+  return dateKey(new Date(Date.now() - (offsetDays || 0) * 86400000));
+}
+function topicHeatOf(slug) {
+  const rec = topicStats.topics[slug];
+  if (!rec) return { uv: 0, pv: 0, heat: 0 };
+  const since = topicDayKey(TOPIC_HEAT_DAYS - 1);
+  let pv = 0, uv = 0;
+  const pvMap = rec.pv || {}, uvMap = rec.uv || {};
+  for (const d in pvMap) if (d >= since) pv += Number(pvMap[d]) || 0;
+  for (const k in uvMap) if (String(uvMap[k] || '') >= since) uv += 1;
+  return { uv, pv, heat: Math.round(uv + pv / TOPIC_HEAT_PV_DIV) };
+}
+// 清理超过保留期的明细（每次打点顺手做，映射都很小）
+function pruneTopicStats() {
+  const before = topicDayKey(TOPIC_STATS_KEEP);
+  for (const slug in topicStats.topics) {
+    const rec = topicStats.topics[slug];
+    if (!rec) continue;
+    for (const d in (rec.pv || {})) if (d < before) delete rec.pv[d];
+    for (const k in (rec.uv || {})) if (String(rec.uv[k] || '') < before) delete rec.uv[k];
+  }
+}
 // 单个专题展开成卡片数据，只回已上线且当前可见的作品；workIds 顺序即推荐顺序。
 function topicWorks(slug, req) {
   const t = topicsData().topics.find(x => x.slug === slug);
   if (!t) return null;
   const byId = new Map(publicWorks(req).map(w => [w.id, w]));
   const works = worksForTopic(t, byId).map(w => discoverCardWork(w, currentUser(req)));
+  const h = topicHeatOf(slug);
   return { slug: t.slug, no: t.no, title: t.title, subtitle: t.subtitle, summary: t.summary,
-    tags: t.tags || [], count: works.length, works };
+    tags: t.tags || [], count: works.length, works, heat: h.heat, uv: h.uv, pv: h.pv };
 }
-// 专题列表（发现页专题墙）：每个专题带前 4 件作品卡。全部已上线、已过滤。
 // 专题的作品来源：优先按作品上的 topicSlugs（AI 自动分类）现算；
 // 存量还没重分完的作品，用 topics.json 里的静态 workIds 兜底，两者合并去重。
 // 两条路都过 publicWorks，所以下架/屏蔽/定时未到点的作品自动消失。
@@ -21986,23 +22026,85 @@ function worksForTopic(t, byId) {
   return [...ids].map(id => byId.get(id)).filter(Boolean)
     .sort((a, b) => (b.views || 0) - (a.views || 0));
 }
+// 专题列表（发现页专题墙）：每个专题带前 4 件作品卡 + 热度。全部已上线、已过滤。
+// 2026-12-20 站长：专题墙按热度从高到低排（热度相同——比如都还是 0——按原编号，不来回跳）。
 app.get('/api/work-topics', (req, res) => {
   const data = topicsData();
   const byId = new Map(publicWorks(req).map(w => [w.id, w]));
   const user = currentUser(req);
   const topics = data.topics.map(t => {
     const works = worksForTopic(t, byId).map(w => discoverCardWork(w, user));
+    const h = topicHeatOf(t.slug);
     return { slug: t.slug, no: t.no, title: t.title, subtitle: t.subtitle, summary: t.summary,
-      tags: t.tags || [], count: works.length, works: works.slice(0, 4) };
-  }).filter(t => t.count > 0);
+      tags: t.tags || [], count: works.length, works: works.slice(0, 4),
+      heat: h.heat, uv: h.uv, pv: h.pv };
+  }).filter(t => t.count > 0)
+    .sort((a, b) => (b.heat - a.heat) || ((Number(a.no) || 0) - (Number(b.no) || 0)));
   res.json({ ok: true, updatedAt: data.updatedAt, topics });
 });
-// 单个专题（专题主页）：全部作品卡。
+// 「今日三题」（首页板块，2026-12-20）：每天自动挑 3 个专题，同一天全站一致，过了 0 点换一批。
+// 怎么挑：按「日期 + 专题 slug」算哈希做加权不放回抽样（Efraimidis–Spirakis：key = U^(1/w)，取最大 3 个），
+// 权重 w = 1 + √热度 —— 热度越高越容易上首页，但每天都重抽：不搞成前三名永久霸榜，新/冷门专题也轮得到。
+// 无状态纯计算（同一天同一份 topics 在任何进程算出来一样），不需要另存「今天选了谁」。
+function topicHashUnit(s) {   // 任意字符串 → (0,1) 的稳定小数（FNV-1a 32 位）
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+  return (h + 1) / 4294967297;
+}
+function topicDailyPick(cands, day, n) {
+  return cands.map(c => {
+    const w = 1 + Math.sqrt(Math.max(0, Number(c.heat) || 0));
+    return { c, key: Math.pow(topicHashUnit(day + '|' + c.slug), 1 / w) };
+  }).sort((a, b) => b.key - a.key).slice(0, n).map(x => x.c);
+}
+// 注意：/daily 必须定义在 /:slug 之前，否则会被当成 slug='daily' 吃掉。
+app.get('/api/work-topics/daily', (req, res) => {
+  const data = topicsData();
+  const byId = new Map(publicWorks(req).map(w => [w.id, w]));
+  const user = currentUser(req);
+  const cands = data.topics.map(t => {
+    const all = worksForTopic(t, byId);
+    const h = topicHeatOf(t.slug);
+    return { t, all, slug: t.slug, no: t.no, heat: h.heat, uv: h.uv, pv: h.pv };
+  }).filter(x => x.all.length > 0);
+  const day = dateKey();
+  const picked = topicDailyPick(cands, day, 3);
+  const topics = picked.map(x => {
+    const works = x.all.map(w => discoverCardWork(w, user));
+    return { slug: x.t.slug, no: x.t.no, title: x.t.title, subtitle: x.t.subtitle, summary: x.t.summary,
+      tags: x.t.tags || [], count: works.length, works: works.slice(0, 3),
+      heat: x.heat, uv: x.uv, pv: x.pv };
+  });
+  res.set('Cache-Control', 'public, max-age=60');
+  res.json({ ok: true, day, topics });
+});
+// 进专题打点（POST { slug }）：每进一次专题页算 1 次；人数按访客键（登录 u: / 本机 dm_vid / 兜底 IP）去重。
+// 爬虫不算；同一访客对同一专题每分钟最多记 30 次（连点/脚本刷不出来）。
+app.post('/api/work-topics/hit', (req, res) => {
+  const slug = String((req.body && req.body.slug) || '').trim();
+  if (!slug || !topicsData().topics.some(t => t.slug === slug)) return res.status(404).json({ ok: false });
+  if (deviceOf(req, false) === 'bot') return res.json({ ok: true, skipped: true });
+  const key = adVisitorKey(req);
+  if (!rateLimit('topic-hit:' + key + ':' + slug, 30, 60000)) return res.json({ ok: true, skipped: true });
+  const day = dateKey();
+  const rec = topicStats.topics[slug] || (topicStats.topics[slug] = { pv: {}, uv: {} });
+  if (!rec.pv || typeof rec.pv !== 'object') rec.pv = {};
+  if (!rec.uv || typeof rec.uv !== 'object') rec.uv = {};
+  rec.pv[day] = (Number(rec.pv[day]) || 0) + 1;
+  rec.uv[key] = day;
+  pruneTopicStats();
+  try { writeJSONAsync('topic-stats.json', topicStats); } catch (e) { /* 统计失败不影响浏览 */ }
+  const h = topicHeatOf(slug);
+  res.json({ ok: true, heat: h.heat, uv: h.uv, pv: h.pv });
+});
+// 单个专题（专题主页）：全部作品卡。其它专题按热度降序给前 6 个。
 app.get('/api/work-topics/:slug', (req, res) => {
   const t = topicWorks(req.params.slug, req);
   if (!t) return res.status(404).json({ ok: false, code: 'not-found' });
-  const others = topicsData().topics.filter(x => x.slug !== t.slug).slice(0, 6)
-    .map(x => ({ slug: x.slug, no: x.no, title: x.title, subtitle: x.subtitle }));
+  const others = topicsData().topics.filter(x => x.slug !== t.slug)
+    .map(x => ({ slug: x.slug, no: x.no, title: x.title, subtitle: x.subtitle, heat: topicHeatOf(x.slug).heat }))
+    .sort((a, b) => (b.heat - a.heat) || ((Number(a.no) || 0) - (Number(b.no) || 0)))
+    .slice(0, 6);
   res.json({ ok: true, topic: t, others });
 });
 
@@ -30976,6 +31078,7 @@ app.get('/api/activity', (req, res) => {
 app.get('/api/lite/feed', (req, res) => {
   const now = Date.now();
   const items = [];                          // 不设 60 天回溯上限：发现流要能一直往下翻旧动态
+  const AID = Symbol('actorId');             // 2026-12-20 去重用的行为人键（uid / 评论 id），Symbol 键不会被 res.json 序列化出去
   const recentBehavior = behaviorRead(14);   // 2026-12-20：实名访问与未登录聚合共用同一次读盘
   const workById = new Map(works.map(w => [w.id, w]));
   const userById = new Map(users.map(u => [u.id, u]));
@@ -30999,7 +31102,7 @@ app.get('/api/lite/feed', (req, res) => {
   };
   const coverOf = w => (w && (w.thumb || w.image || w.favicon)) || '';
   const clip = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n) + '…' : s; };
-  const push = (kind, at, actor, verb, title, cover, path, extra) => {
+  const push = (kind, at, actor, verb, title, cover, path, extra, aid) => {
     at = Number(at) || 0;
     if (!at || now - at < -86400000) return;   // 只挡未来超过 1 天的（时区边界），旧动态不设上限
     const it = {
@@ -31008,6 +31111,7 @@ app.get('/api/lite/feed', (req, res) => {
       verb, title: title || '', cover: cover || '', path: path || '',
       extra: extra || ''
     };
+    if (aid) it[AID] = aid;
     // 2026-12-19 站长：作品动态像朋友圈一样露多图（最多 9 张）。从 path 反查作品取 images，
     // 单图仍走 cover 大图分支；榜单卡走 ranks 渲染，不挂 imgs。不改 push 签名（避开未发实名开关改动）。
     if (kind.indexOf('rank-') !== 0 && path && path.indexOf('/w/') === 0) {
@@ -31039,7 +31143,7 @@ app.get('/api/lite/feed', (req, res) => {
     likeSeen.add(w.id);
     const uid = e.vid.slice(2);
     push('like', e.t, actionActor(uid),
-      '点赞了', w.title || '未命名作品', coverOf(w), '/w/' + encodeURIComponent(w.id));
+      '点赞了', w.title || '未命名作品', coverOf(w), '/w/' + encodeURIComponent(w.id), '', 'u:' + uid);
   }
 
   // 3) 收藏：fav-log 存 userId，天然实名；同一作品只留最近一次。
@@ -31051,7 +31155,7 @@ app.get('/api/lite/feed', (req, res) => {
     if (!w || !isVisible(w) || favSeen.has(w.id)) continue;
     favSeen.add(w.id);
     push('fav', e.t, actionActor(e.userId),
-      '收藏了', w.title || '未命名作品', coverOf(w), '/w/' + encodeURIComponent(w.id));
+      '收藏了', w.title || '未命名作品', coverOf(w), '/w/' + encodeURIComponent(w.id), '', 'u:' + e.userId);
   }
 
   // 4) 访问作品：外链网关日志只有 ip:/v: 键（认不出真人），实名访问取行为日志里登录用户的
@@ -31065,7 +31169,7 @@ app.get('/api/lite/feed', (req, res) => {
     const w = workById.get(e.w);
     if (!w || !isVisible(w) || w.userId === uid) continue;
     push('visit', e.t, actionActor(uid),
-      '访问了作品', w.title || '未命名作品', coverOf(w), '/w/' + encodeURIComponent(w.id));
+      '访问了作品', w.title || '未命名作品', coverOf(w), '/w/' + encodeURIComponent(w.id), '', 'u:' + uid);
   }
 
   // 5) 酒馆新帖：author 本就是公开昵称；正文首句当标题，比一律「发了新帖」有信息量。
@@ -31079,7 +31183,12 @@ app.get('/api/lite/feed', (req, res) => {
       '在酒馆发了帖', firstLine, '', '/bar/' + encodeURIComponent(p.id));
   }
 
-  // 6) 作品评论：实名评论取公开名，匿名（anon 或没绑用户）显示「有人」，私密评论不计入；
+  // 6) 作品评论：署名口径跟作品详情页评论区（shapeComment）一致：
+  //    · 绑了账号（userId 且非 anon）→ actionActor（本人关了「发现页显示名字」仍露「有人」）；
+  //    · 没绑账号但评论上带昵称（后台补录 / 早期评论）→ 直接用那条评论的昵称（与评论区、后台所见一致），
+  //      昵称为空或就写「匿名」才落「有人」。
+  //    2026-12-20 站长反馈「后台 3 条署名评论，发现页只列 1 条『有人』」：原先把没 userId 的一律当匿名 → 都叫「有人」，
+  //    再被下面 uniq 按署名「有人」并成一条。现在按人（uid / 评论 id）去重，不同人各留各的。
   //    评论正文当卡片副行，比光秃秃一句「评论了」更有朋友圈味。按「人 + 作品」去重取最近一次。
   const cmtSeen = new Set();
   for (let i = comments.length - 1; i >= 0; i--) {
@@ -31091,9 +31200,16 @@ app.get('/api/lite/feed', (req, res) => {
     const key = (uid || 'anon:' + (c.username || '') + c.id) + '|' + c.workId;
     if (cmtSeen.has(key)) continue;
     cmtSeen.add(key);
-    const actor = uid ? actionActor(uid) : { name: '有人', avatar: '' };
+    let actor;
+    if (uid && userById.get(uid)) actor = actionActor(uid);
+    else {
+      const raw = String(c.username || '').trim();
+      const show = raw && raw !== '匿名' ? (c.anon ? raw : displayNameOf(raw)) : '';
+      actor = { name: show || '有人', avatar: '' };
+    }
     push('comment', c.createdAt, actor, '评论了', w.title || '未命名作品',
-      coverOf(w), '/w/' + encodeURIComponent(w.id), '「' + clip(c.text, 40) + '」');
+      coverOf(w), '/w/' + encodeURIComponent(w.id), '「' + clip(c.text, 40) + '」',
+      uid ? 'u:' + uid : 'c:' + c.id);
   }
 
   // 7) 榜单更新：周榜 / 月榜取 journals 最新一期的冠军，昨日之星取最近归档日的冠军。
@@ -31140,8 +31256,9 @@ app.get('/api/lite/feed', (req, res) => {
     const list = (Array.isArray(arc.list) && arc.list.length)
       ? arc.list.filter(r => { const rw = workById.get(r.id); return rw && isVisible(rw); })
       : [{ id: arc.championId, r: 1, s: arc.championScore }];
+    // 2026-12-20 站长：同一张卡上别再叫「日榜」，跟 PC 端统一叫「昨日之星」（不然像两个概念）
     rankCard('rank-daystar', '昨日之星', Date.parse(arc.at || (d + 'T00:00:00+08:00')),
-      d.slice(5).replace('-', '.') + ' · 日榜', list);
+      d.slice(5).replace('-', '.') + ' · 昨日之星', list);
     break;   // 榜单更新只取最近一期的代表，不刷历史
   }
 
@@ -31213,18 +31330,23 @@ app.get('/api/lite/feed', (req, res) => {
   const ACTOR_KINDS = { like: 1, fav: 1, visit: 1, comment: 1 };
   const seenKey = new Set();
   const uniq = items.filter(it => {
-    const whoKey = ACTOR_KINDS[it.kind] ? '|' + ((it.actor && it.actor.name) || '') : '';
+    // 2026-12-20：行为类按行为人键去重（AID），不再拿显示名当身份——否则「有人」/撞昵称的不同人会并成一条
+    const whoKey = ACTOR_KINDS[it.kind] ? '|' + (it[AID] || (it.actor && it.actor.name) || '') : '';
     const key = it.kind + '|' + (it.path || it.title) + whoKey;
     if (seenKey.has(key)) return false;
     seenKey.add(key);
     return true;
   });
+  // 2026-12-20 站长反馈「发了好多优质评论的人在发现页找不到」：评论被访问/上架动态埋到十几页之后，
+  // 加 only=comment 筛选，只留评论动态再分页（其余口径、去重、顺序完全不变）。
+  const only = String(req.query.only || '');
+  const feedList = only === 'comment' ? uniq.filter(it => it.kind === 'comment') : uniq;
   // 游标分页：前端首次取一屏、触底再按 offset 拉下一批。limit 封顶 30 防一次拉爆。
   const offset = Math.max(0, parseInt(req.query.offset, 10) || 0);
   const limit = Math.min(30, Math.max(1, parseInt(req.query.limit, 10) || 10));
-  const page = uniq.slice(offset, offset + limit);
+  const page = feedList.slice(offset, offset + limit);
   res.set('Cache-Control', 'public, max-age=60');
-  res.json({ items: page, total: uniq.length, hasMore: offset + page.length < uniq.length });
+  res.json({ items: page, total: feedList.length, hasMore: offset + page.length < feedList.length });
 });
 
 // 热门合集广场（2026-12-08）：公开合集按「收录作品数」排，给用户自建清单一个被看见的入口。
@@ -43305,7 +43427,7 @@ app.get('/find', (req, res) => {
   const base = seo.baseUrl(req);
   const headHtml = seo.head({
     title: `发现 - ${seo.SITE_NAME}`,
-    description: '换个方向逛作品：点一个生活场景，一次翻一批，不按热度排队。',
+    description: '按主题逛作品：每个专题是一批挑过的独立开发作品，专题按热度排序，点进去看完整清单。',
     canonical: base + '/find',
     noindex: true
   });

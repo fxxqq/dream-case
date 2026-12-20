@@ -3749,6 +3749,7 @@ function route() {
   // 卡片停留在旧数据/空壳。这里视图已可见，跟精选分页一起补拉（两个函数各自带并发标志/签名防抖）。
   if (typeof loadHomeBarHot === 'function') loadHomeBarHot();
   if (typeof loadHomeStar === 'function') loadHomeStar();
+  if (typeof loadHomeDailyTopics === 'function') loadHomeDailyTopics();   // 首页「今日三题」：从内页切回首页也要补画
   // 2026-12-10：站点数据条同理由这里补拉。它原来只在 init「首屏就是首页」时拉一次，
   // 从内页刷新/直进内页再点回首页就没人拉，heroStats 的 hidden 一直摘不掉，整条空白。
   if (typeof loadSiteStats === 'function') loadSiteStats();
@@ -3798,11 +3799,14 @@ function fpWorkCard(w) {
 function fpRenderTopic(t) {
   const tags = (t.tags || []).slice(0, 5).map(x => `<span class="fp-tag">#${escapeHtml(x)}</span>`).join('');
   const works = (t.works || []).map(fpWorkCard).join('');
+  // 2026-12-20：标热度（近 30 天进入人数 + 次数÷4）；提醒文案写清口径，别让人以为是一次性点击量
+  const heat = Number(t.heat) || 0;
+  const heatTip = `近 30 天 ${Number(t.uv) || 0} 人进过 · ${Number(t.pv) || 0} 次进入（热度 = 人数 + 次数÷4）`;
   return `<article class="fp-topic">
     <div class="fp-info">
       <div class="fp-no">${String(t.no || 0).padStart(2, '0')}</div>
       <div class="fp-info-body">
-        <h2 class="fp-tt">${escapeHtml(t.title)}<span class="fp-count">${Number(t.count) || 0} 款</span></h2>
+        <h2 class="fp-tt">${escapeHtml(t.title)}<span class="fp-count">${Number(t.count) || 0} 款</span><span class="fp-heat${heat <= 0 ? ' is-zero' : ''}" title="${escapeHtml(heatTip)}">热度 ${heat}</span></h2>
         ${t.subtitle ? `<p class="fp-sub">${escapeHtml(t.subtitle)}</p>` : ''}
         ${t.summary ? `<p class="fp-sum">${escapeHtml(t.summary)}</p>` : ''}
         ${tags ? `<div class="fp-tags">${tags}</div>` : ''}
@@ -3864,11 +3868,24 @@ function ftEnsureData(slug) {
     .catch(() => null);
 }
 
+// 进专题打点（2026-12-20）：每落到一次 /topic/:slug 记 1 次（人数由服务端按访客键去重）。
+// 放 renderTopicPage 入口：从首页「今日三题」/ 专题墙 / 其它专题 / 直接打开都算；失败不影响浏览。
+function ftTrackHit(slug) {
+  if (!slug) return;
+  try {
+    fetch('/api/work-topics/hit', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true,
+      body: JSON.stringify({ slug, vid: (typeof visitorId === 'function' ? visitorId() : '') })
+    }).catch(() => {});
+  } catch (e) { /* 打点失败不影响浏览 */ }
+}
+
 async function renderTopicPage(slug) {
   const grid = $('ftGrid');
   const head = $('ftHead');
   const others = $('ftOthers');
   if (!grid || !head) return;
+  ftTrackHit(slug);
   head.innerHTML = '<div class="fp-loading">正在打开专题…</div>';
   if (others) others.innerHTML = '';
   const t = await ftEnsureData(slug);
@@ -3879,6 +3896,7 @@ async function renderTopicPage(slug) {
     return;
   }
   const tags = (t.tags || []).slice(0, 6).map(x => `<span class="fp-tag">#${escapeHtml(x)}</span>`).join('');
+  const heatTip = `近 30 天 ${Number(t.uv) || 0} 人进过 · ${Number(t.pv) || 0} 次进入（热度 = 人数 + 次数÷4）`;
   head.innerHTML = `
     <a class="ft-back" href="/find" data-nav>← 回到发现</a>
     <span class="fp-en">TOPIC · 专题 ${String(t.no || 0).padStart(2, '0')}</span>
@@ -3886,13 +3904,13 @@ async function renderTopicPage(slug) {
     ${t.subtitle ? `<p class="ft-sub">${escapeHtml(t.subtitle)}</p>` : ''}
     ${t.summary ? `<p class="ft-sum">${escapeHtml(t.summary)}</p>` : ''}
     ${tags ? `<div class="fp-tags">${tags}</div>` : ''}
-    <div class="ft-count">这一专题共 ${Number(t.count) || 0} 件</div>`;
+    <div class="ft-count">这一专题共 ${Number(t.count) || 0} 件<span class="fp-heat" title="${escapeHtml(heatTip)}">热度 ${Number(t.heat) || 0}</span></div>`;
   const works = t.works || [];
   grid.innerHTML = works.length ? works.map(w => cardHtml(w, {})).join('')
     : '<div class="fp-empty">这个专题暂时还没有作品</div>';
   if (others && (fpState.others || []).length) {
     others.innerHTML = '<div class="ft-others-h">换个专题逛</div><div class="ft-others-list">'
-      + fpState.others.map(x => `<a href="/topic/${encodeURIComponent(x.slug)}" data-nav><span>${String(x.no || 0).padStart(2, '0')}</span>${escapeHtml(x.title)}</a>`).join('')
+      + fpState.others.map(x => `<a href="/topic/${encodeURIComponent(x.slug)}" data-nav><span>${String(x.no || 0).padStart(2, '0')}</span>${escapeHtml(x.title)}<em class="ft-oheat">热度 ${Number(x.heat) || 0}</em></a>`).join('')
       + '</div>';
   }
 }
