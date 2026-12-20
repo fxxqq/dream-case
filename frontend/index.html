@@ -1905,33 +1905,37 @@
       </div>
     </section>
 
-    <!-- 发现刊（/find，2026-12-17 重做）：每天一期的橱窗小刊。
-         结构：刊头（第 N 期 · 日期 · 换一期）→ 今日橱窗（1 件大图）→ 今日主题（1 个生活场景 · 4 件）
-         → 刚摆上来的（近 7 天 · 4 条）→ 场景索引（纯文字链接）→ 底部广告位。
-         数据与交互在 app-src/05-pages.js 的「发现刊」块，样式 fz- 前缀（旧 fd- 样式已无引用，留在 style.css 没动）。 -->
+    <!-- 发现页（/find，2026-12-20 重做）：专题墙。一行一个专题，露 4 件作品，点进 /topic/:slug。
+         数据来自 /api/work-topics（只含已上线作品），文案与专题在 content/topics.json，gen-topics.js 生成。
+         旧「发现刊」那套期号/换一期/场景轮值已下掉。样式 fp-/ft- 前缀。 -->
     <section id="findView" style="display:none">
-      <div class="fz" id="fzRoot">
-        <header class="fz-mast">
-          <div class="fz-mast-l">
-            <span class="fz-logo">发现刊</span>
-            <span class="fz-issue">第 <b id="fzIssue">—</b> 期</span>
-          </div>
-          <div class="fz-mast-r">
-            <span class="fz-date" id="fzDate"></span>
-            <button type="button" class="fz-next" id="fzNext" title="不喜欢这一期？换一批挑给你">换一期 <span aria-hidden="true">↻</span></button>
-          </div>
+      <div class="fp" id="fpRoot">
+        <header class="fp-mast">
+          <span class="fp-en">DISCOVER · 发现</span>
+          <h1 class="fp-title">按主题逛，不按热度排队</h1>
+          <p class="fp-lede">每个专题都是挑过的一批，先看几条，点进去看完整的。</p>
         </header>
-        <article class="fz-spot" id="fzSpot" aria-live="polite"></article>
-        <section class="fz-sec fz-theme" id="fzTheme" aria-live="polite"></section>
-        <section class="fz-sec fz-fresh" id="fzFresh" aria-live="polite"></section>
-        <nav class="fz-scenes" id="fzScenes" aria-label="按生活场景逛"></nav>
-        <!-- 谷歌广告位：新页面必带（页面底部通栏），.view-ad 由页尾 pushViewAds 在可见时排队 -->
+        <div class="fp-list" id="fpList" aria-live="polite"></div>
         <div class="adsense-unit view-ad" id="adsFindBar">
           <ins class="adsense-728" style="width:728px;height:90px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="3262454437"></ins>
           <ins class="adsense-320" style="width:320px;height:100px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="9301249177"></ins>
         </div>
       </div>
     </section>
+
+    <!-- 专题主页（/topic/:slug）：发现页专题墙点进来的落地页，列该专题全部作品。SPA 渲染，服务端只出壳。 -->
+    <section id="topicView" style="display:none">
+      <div class="ft" id="ftRoot">
+        <header class="ft-head" id="ftHead" aria-live="polite"></header>
+        <div class="ft-grid" id="ftGrid" aria-live="polite"></div>
+        <nav class="ft-others" id="ftOthers" aria-label="其他专题"></nav>
+        <div class="adsense-unit view-ad" id="adsTopicBar">
+          <ins class="adsense-728" style="width:728px;height:90px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="3262454437"></ins>
+          <ins class="adsense-320" style="width:320px;height:100px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="9301249177"></ins>
+        </div>
+      </div>
+    </section>
+
         <div class="fd-empty" id="fdEmpty" style="display:none"></div>
         <div class="fd-more" id="fdMoreWrap" style="display:none">
           <button type="button" class="fd-btn fd-btn-ghost" id="fdMoreBtn">再逛 20 件 ↓</button>

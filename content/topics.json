@@ -1,0 +1,1347 @@
+{
+  "updatedAt": "2026-12-19T18:05:13.269Z",
+  "generator": "glm-4-flash",
+  "note": "只纳入 status=approved 的已上线作品；待发布作品发布后重跑本脚本纳入。",
+  "topics": [
+    {
+      "slug": "ai-coding",
+      "no": 1,
+      "title": "AI 编程",
+      "subtitle": "AI 开始自己读仓库、改代码",
+      "summary": "不是补全括号那一级了。这批工具能读项目结构、跨文件改动、跑测试再自己修，挑哪个主要看你想要它多自主。",
+      "tags": [
+        "AI 编程",
+        "Agent",
+        "IDE",
+        "代码助手"
+      ],
+      "workIds": [
+        "zttyefzwhjax",
+        "vjchmv7nuubr",
+        "rkevmzwy7eqf",
+        "umwor43w3e4cb",
+        "h7f7787n8hrf",
+        "txqbp4quhssq",
+        "naa3zzjvxewj",
+        "bxxnkgevptne",
+        "3x3kdj8m7yrm",
+        "petjqemxe7wb",
+        "yh34s8qxcgsx",
+        "gm4pjvrdfrqe"
+      ],
+      "workNames": [
+        "UULink 用手机远程操控电脑上的 Claude Code、Codex",
+        "CodexHost Codex 风格的桌面工作台：把本机已登录的 Codex、Claude Code、Antigravity、Grok 等 20+ 编码代理接进…",
+        "Skillry 给 Claude Code、Codex、Cursor 用的原创有品位 Agent Skills，一句话产出有审美的网页、PPT、图片与 4K 动效",
+        "Qoder 阿里 AI 编程助手",
+        "Herduck 按「这项活」记录多开 Claude Code / Codex",
+        "TokenDock 按项目/会话/单次问答统计 token 用量，只读本地日志无",
+        "Claude Code 终极平替指南 低成本用上 Claude Code 的完整教程",
+        "termlet Rust + gpui-kit 终端；自带命令行工具，Cla",
+        "antumi 多智能体协作的工作台，解放生产力",
+        "Capline 在桌面查看 AI 编程额度",
+        "Teaflask 不重构后端，给现有 SaaS 加一个能真干活的 AI Copilot",
+        "Burnstate 在 Mac 菜单栏统一看 Claude Code / Codex / Cursor 的额度与消耗"
+      ]
+    },
+    {
+      "slug": "ai-image",
+      "no": 2,
+      "title": "AI 绘图与修图",
+      "subtitle": "出图、修图、改图，一条龙",
+      "summary": "从一句话生成图，到把已有图片改干净，这批工具覆盖的是「图片要能用」这条链上的各个环节。",
+      "tags": [
+        "AI 生图",
+        "修图",
+        "写真",
+        "设计"
+      ],
+      "workIds": [
+        "jzcr4aek7nfh",
+        "mw6058z8xmny",
+        "dwjefwyvg3my",
+        "mydaq7sn3uaz",
+        "33dgth8yffhu",
+        "uwv7bzpn3phj",
+        "tfe8hbsehxmc",
+        "en7vugkjsan7",
+        "upsw7arh8nez",
+        "w4jdnjdepbdx",
+        "7gsff4ekvy48",
+        "nxpnmpty7ygy"
+      ],
+      "workNames": [
+        "Pavo AI 图片与视频创作平台，一句话完成图文和短片",
+        "掌间工具",
+        "讯飞绘文 会说话就能生图，批量图文一键发多平台",
+        "剧火Ai AI 编剧加导演，从一句话到短剧成片",
+        "僵尸潮流 用两张照片生成僵尸爱情短视频",
+        "布林说唱 一张照片生成布林说唱视频",
+        "爆赞AI 主流 AI 模型低价聚合，视频图像创作平台",
+        "Image to Image AI 上传照片，一句话改图",
+        "Mine StableDiffusion 最通用最快的本地离线生图App",
+        "Prompt as Code | GPT-Image2 工业级提示词引擎与模板库，500+ 个案例逆向工程，20+ 套工业级模板",
+        "PalaPili 一站式 AI 图像与视频创作工作台",
+        "Nano Banana 3 AI 用文字做图片草稿，按参考图改照片"
+      ]
+    },
+    {
+      "slug": "ai-video",
+      "no": 3,
+      "title": "AI 视频与短剧",
+      "subtitle": "把想法变成能动起来的画面",
+      "summary": "文生视频、图生视频、数字人口播、短剧生成，挑的是那些产出能直接拿去用的，不是只看 demo。",
+      "tags": [
+        "AI 视频",
+        "数字人",
+        "短剧",
+        "视频生成"
+      ],
+      "workIds": [
+        "k4kpdwkjnfcp",
+        "d7dxf8zxwftk",
+        "sb3rzbwe3j4m",
+        "m88qrtwfv8ep",
+        "mwbufsks63l3",
+        "knnr7ezzgeje",
+        "ybdmj3pz73d8",
+        "ydjhsvswvavw",
+        "mydaq7sn3uaz",
+        "7gsff4ekvy48",
+        "tesccpjpsked",
+        "wsy4fqnskaeh"
+      ],
+      "workNames": [
+        "Seko短剧工具 商汤做的 AI 短剧工具，一键出片",
+        "LibTV 专业级一站式 AI 视频创作平台",
+        "讯飞智文 科大讯飞做的 AI PPT 创作平台",
+        "updream 一站式 AI 视频创作平台与影视创作技能社区",
+        "剧本间 互动短剧作品库",
+        "Beav 小红书AI图文与数字人口播",
+        "讯飞智作 科大讯飞数字人平台，文字变音视频",
+        "立刻MV 一首歌丢进去，AI 出分镜歌词视频和成片",
+        "剧火Ai AI 编剧加导演，从一句话到短剧成片",
+        "PalaPili 一站式 AI 图像与视频创作工作台",
+        "讯飞智作TV 内容生产效率翻倍，上传PPT一键生成慕课微课，轻松日更营销视频、内训课程",
+        "Open Apex Drama 跨平台红果短剧第三方客户端"
+      ]
+    },
+    {
+      "slug": "ai-writing",
+      "no": 4,
+      "title": "AI 写作与论文",
+      "subtitle": "写长文、改稿子、过查重",
+      "summary": "从起稿到润色降重，这批工具盯着的是「写出来能不能交」这件事，论文和长文场景尤其多。",
+      "tags": [
+        "AI 写作",
+        "论文",
+        "润色",
+        "文案"
+      ],
+      "workIds": [
+        "qw1jt4c5umbk",
+        "quugqptekcjd",
+        "r8f4xyphrynm",
+        "bfnvbnvnzfhq",
+        "svgcjwrwaq3q",
+        "a4tszctcuacn"
+      ],
+      "workNames": [
+        "笔灵降AI 面向专业写作领域的AI写作工具",
+        "SpeedAI 论文降 AI 降重，AI 率一键压到 10%",
+        "HumaSay 保留事实与学术引用的AI写作润色工具",
+        "Awesome Context Engineering 上下文工程资源、论文与工具精选",
+        "KoKe.ai AI 文献查找：为任意一句话找到来源，并生成引用、核查参考文献",
+        "墨语ai写作 你只负责想点子，墨语 AI 写作负责把你脑子里的想法写出来。"
+      ]
+    },
+    {
+      "slug": "ai-assistant",
+      "no": 5,
+      "title": "AI 搜索与问答",
+      "subtitle": "找答案、问问题、陪你练",
+      "summary": "从联网搜索到知识问答，再到陪练和学习助手，这批工具都在解决「有个问题想尽快搞清楚」。",
+      "tags": [
+        "AI 搜索",
+        "问答",
+        "助手",
+        "翻译"
+      ],
+      "workIds": [
+        "mw4czc285nr5",
+        "kfw4ujyjag4k",
+        "44g8x8pqgujg",
+        "mfjnrdckvbva",
+        "shcmnscqxjpr",
+        "vavx8webzkq8",
+        "ktqustybxc8w",
+        "gvkez4ycxc3m",
+        "87kh8tru3q3s",
+        "7xm4yc8yvbur",
+        "jaj7s3nqpqwe",
+        "wuycfmwyzbek"
+      ],
+      "workNames": [
+        "奴才",
+        "小产品变现周刊 每周精选小产品与开发者故事",
+        "AI 订阅代充 codex plus 月卡低至62元",
+        "卡站会员选购助手 按预算选AI会员，三件商品同屏比价",
+        "Agent Space",
+        "Jan 完全离线运行的本地开源 AI 助手",
+        "BiaSee AI对话分析工具，识别沟通中的误解与情绪线索，提",
+        "MassDownloader 免费下载 Gemini / 豆包 / 即梦 / ChatGPT 等 AI 生成的视频和图片",
+        "AltNotes AI Voice Notes 专为iPhone设计的语音笔记应用，支持AI问答",
+        "chatview 将ChatGPT/Claude对话内容转为可公开",
+        "Web2MD Chrome/Firefox 网页转 Markd",
+        "Sitewalk 在 ChatGPT 里做技术 SEO 审计与持续监控的工具"
+      ]
+    },
+    {
+      "slug": "ai-agent",
+      "no": 6,
+      "title": "AI Agent 与工作流",
+      "subtitle": "让 AI 自己把活干完",
+      "summary": "Agent、工作流、MCP、无代码自动化。这批的共同点是：你给个目标，它自己拆步骤、调工具、跑到底。",
+      "tags": [
+        "Agent",
+        "工作流",
+        "MCP",
+        "自动化"
+      ],
+      "workIds": [
+        "k4kpdwkjnfcp",
+        "mvw79n3ltdsr",
+        "4gjm4mcdby84",
+        "d7dxf8zxwftk",
+        "mw4czc285nr5",
+        "n3tazcpcqka7",
+        "ctqb7bgupz3u",
+        "7pjwt7zccuek",
+        "mw610bg5ytqy",
+        "rkevmzwy7eqf",
+        "jcgpwcffnqa4",
+        "umwor43w3e4cb"
+      ],
+      "workNames": [
+        "Seko短剧工具 商汤做的 AI 短剧工具，一键出片",
+        "油小猴 AI 侧边栏 - 浏览器智能体",
+        "码上取 从快递短信里提取取件码，到驿站不用再翻短",
+        "LibTV 专业级一站式 AI 视频创作平台",
+        "奴才",
+        "爱派AiPy 能操作电脑的本地 AI 智能体，顺手写代码",
+        "蛙蛙写作 覆盖小说、剧本、文案的 AI 创作工具",
+        "墨刀AI 一句话出 PRD 原型图 PPT，产研一条龙",
+        "阿可AI 从一句话开始，把事情做成",
+        "Skillry 给 Claude Code、Codex、Cursor 用的原创有品位 Agent Skills，一句话产出有审美的网页、PPT、图片与 4K 动效",
+        "Cove 轻量纯 Go 原生多 Agent 工作台，手机随时远程操控",
+        "Qoder 阿里 AI 编程助手"
+      ]
+    },
+    {
+      "slug": "ai-audio",
+      "no": 7,
+      "title": "AI 音乐与配音",
+      "subtitle": "配音、作曲、克隆声音",
+      "summary": "语音合成、AI 配音、音乐生成、声音克隆——这批解决的是「音频要能听、能用」，不是玩具。",
+      "tags": [
+        "AI 配音",
+        "语音合成",
+        "音乐",
+        "变声"
+      ],
+      "workIds": [
+        "mw6058z8xmny",
+        "4yceahpedp4z",
+        "ybdmj3pz73d8",
+        "zjqretq3sw88",
+        "uhwpttmjaxsy",
+        "4uzet4aqrpft",
+        "ewqh38caaujc",
+        "qxa4k3btwhcf",
+        "hrqdtuw3njzn",
+        "qgptdpxth4j4",
+        "fttj4nxn3wpm",
+        "gktdjzmjg8vk"
+      ],
+      "workNames": [
+        "掌间工具",
+        "ElevenLabs语音生成 AI 语音生成平台",
+        "讯飞智作 科大讯飞数字人平台，文字变音视频",
+        "SoundView 声动视界",
+        "vibeknow",
+        "AudioSmith 装在 Mac 里的语音工作室",
+        "VoiceStudio 全本地开源语音克隆、配音、视频翻译、转写、有声书，支持多语言",
+        "空王座",
+        "绘页 一句话生成6到8页图文视频",
+        "VoxoraTTS 免登录多模型 AI 语音合成工作室，覆盖云端高清与浏览器本地离线 TTS",
+        "哇声片场-仿真人的配音工具 「哇声片场」是一款融合大模型技术的仿真配音与声音创作工具。",
+        "HappyWan 长镜头有声 AI 视频生成网站"
+      ]
+    },
+    {
+      "slug": "open-source",
+      "no": 8,
+      "title": "开源与 GitHub",
+      "subtitle": "能自己掌控的开源好东西",
+      "summary": "GitHub 上那些真有人维护、能自托管的开源项目，不追星，只看能不能落到自己的机器上。",
+      "tags": [
+        "开源",
+        "GitHub",
+        "自托管"
+      ],
+      "workIds": [
+        "mvw9xzpsbkrr",
+        "8zrytfg3dfrq",
+        "etdfn8bzuytk",
+        "mvyocs92eare",
+        "mvwbpwcnle42",
+        "cwammdnb3tth",
+        "mwbtzcjm5uuq",
+        "mw8pnr93z0cx",
+        "4pjgb8dn7qca",
+        "mwcy08jdunqo",
+        "mvykjd2mg85f",
+        "czehpetntxyy"
+      ],
+      "workNames": [
+        "AI 女装试穿网站 AI 女装试穿网站， 1407 套衣服随",
+        "远程控制软件 Airhand 开源免费的低延迟、高性能的远程桌面应用",
+        "Vela 替你值守，随时相连",
+        "水杉输入法",
+        "githubstore",
+        "极简简历 - 在线简历工作台",
+        "Pi-Harness 开源 AI 编程智能体工作台",
+        "空军基地 钓鱼佬的福音！",
+        "GGEMU 在线玩经典复古游戏，无需下载，无需注册",
+        "常青笔记 ivy 一个轻量级、本地优先的多端同步笔记。",
+        "vibeoffice 浏览器运行doc/ppt/md文件",
+        "Trace 自动记录时间花在哪个应用、窗口、文件与网页，数据只存本机"
+      ]
+    },
+    {
+      "slug": "dev-tools",
+      "no": 9,
+      "title": "开发者工具",
+      "subtitle": "天天在用的开发周边",
+      "summary": "编辑器之外真正天天碰的：调接口、跑容器、看数据库、查编码、开终端，每件都能替掉一段重复劳动。",
+      "tags": [
+        "开发工具",
+        "CLI",
+        "API 调试",
+        "终端"
+      ],
+      "workIds": [
+        "etdfn8bzuytk",
+        "mwbtzcjm5uuq",
+        "gvhnvjvfhech",
+        "zk7mcncebus7",
+        "k4ntkg88ppqj",
+        "mw4ctggxqpwi",
+        "43wrzfhp34tm",
+        "knbyzned7qcu",
+        "qhx3dkavbuja",
+        "mgqux7afqfje",
+        "qxwadfs3kefr",
+        "tvnfdftvrccv"
+      ],
+      "workNames": [
+        "Vela 替你值守，随时相连",
+        "Pi-Harness 开源 AI 编程智能体工作台",
+        "火山引擎",
+        "栈引 Zhanvia 一个好用的AI开发工具聚合网站",
+        "独立开发前线 IndieFront 独立开发者产品与创始人社区",
+        "链燃料",
+        "BetaNeon 免费的新应用与公测产品发现目录",
+        "ToChart",
+        "饮杯记-咖啡 帮咖啡人记录咖啡（奶茶）",
+        "发不出去 从句子中找敏感词",
+        "录音章节 给长播客自动标出章节时间点",
+        "GitDeck 原生 Git 客户端 仿 IDEA 的 native Git 客户端"
+      ]
+    },
+    {
+      "slug": "productivity",
+      "no": 10,
+      "title": "效率与时间管理",
+      "subtitle": "把时间和事理顺的小工具",
+      "summary": "待办、专注、番茄钟、日程、看板。共同点是装上以后少忘事、少开会，节奏自己能掌握。",
+      "tags": [
+        "效率",
+        "待办",
+        "专注",
+        "时间管理"
+      ],
+      "workIds": [
+        "mwd1fzk0k251",
+        "mwaaksb4s631",
+        "dyr8uu77ut3h",
+        "gvhnvjvfhech",
+        "7ptcefp7hr4p",
+        "nyveqwy4mr3v",
+        "8djgbsztu7ch",
+        "mvz7blj0dz9k",
+        "mw8nuzm7invt",
+        "gg4tfqcgc3hp",
+        "mw0kn5ap4s8e",
+        "mvvx6y5m4ha9"
+      ],
+      "workNames": [
+        "幕前 Miqen 打工开会神器，避免开会前的繁琐准备与尴尬",
+        "失业圈 求职信息交流平台",
+        "DSticky 便签 置顶跨窗口、透明度、贴边吸附、归档、编辑",
+        "火山引擎",
+        "意念方块 把下意识的打开变成有意识的选择",
+        "TodoList 让待办回归纯粹。",
+        "PastePlus",
+        "tocodex-专注 Codex · GPT-6.1 Sol / GPT-6 Astra 稳定中转服务",
+        "声境 可以互动的白噪音混音台",
+        "任务清单小工具 任务清单，四象限，番茄钟",
+        "小草计划清单",
+        "OB Commander"
+      ]
+    },
+    {
+      "slug": "design",
+      "no": 11,
+      "title": "图片处理与设计",
+      "subtitle": "图片和设计的具体环节",
+      "summary": "避开花哨的，挑的是能解决某个具体环节的：抠图、配色、图标、壁纸、证件照、图片压缩。",
+      "tags": [
+        "设计",
+        "图片处理",
+        "抠图",
+        "配色"
+      ],
+      "workIds": [
+        "mwd1fzk0k251",
+        "ewapkmw4aakx",
+        "4zvg8s8qdk7t",
+        "mvw7nj5lwu3o",
+        "mvxr8jgdn07s",
+        "mwbo2mg0bnkb",
+        "mvyzzutkh8nr",
+        "r73cy3gy8jxk",
+        "mvvutp7n7imw",
+        "mwbko3wnv3lp",
+        "en3bzbkpybvt",
+        "mvz04h8bqglj"
+      ],
+      "workNames": [
+        "幕前 Miqen 打工开会神器，避免开会前的繁琐准备与尴尬",
+        "MakePaper壁纸工坊 创作一张属于你的质感壁纸！",
+        "AI 独立制造所 独立开发者项目导航，AI 工具每日同步",
+        "国风壁纸",
+        "方寸工具箱 base64解密，图片压缩，链接转二维码",
+        "五子棋 · 十五路 在线五子棋游戏",
+        "宝藏工具 万能去水印工具箱",
+        "神火 AI 让设计更简单，一两句话就能开始创作",
+        "Lumora",
+        "uniapp uniapp安卓30秒快速打包",
+        "Global Tools Hub 把小事做简单,把日常小任务交给顺手的工具",
+        "亿点壁纸 精选潮流4K壁纸大全"
+      ]
+    },
+    {
+      "slug": "pdf-docs",
+      "no": 12,
+      "title": "PDF 与文档处理",
+      "subtitle": "文档格式那些麻烦事",
+      "summary": "PDF 转换、OCR 识别、表格提取、发票扫描——这些重复又费眼的活，交给工具做更快。",
+      "tags": [
+        "PDF",
+        "OCR",
+        "格式转换",
+        "文档"
+      ],
+      "workIds": [
+        "dafrxte83hwe",
+        "mw667qr9e87d",
+        "mw027ylejqca",
+        "e3t8cbun8tyg",
+        "mw36cbomgg9a",
+        "phwrvzp78jtc",
+        "cwammdnb3tth",
+        "rhp7rtfczacy",
+        "mvw7o60l3u2o",
+        "dpk33tyuunfp",
+        "mw673qi6pnra",
+        "mw90fdlnaz83"
+      ],
+      "workNames": [
+        "本图 本地图片压缩&PDF处理工具，免登录",
+        "knovum 本地优先的 AI",
+        "拼豆图纸生成器",
+        "AI全能看图王 本机看图与相册，图片不上传不改原图",
+        "用web浏览器局域网文件互传 简单到你不敢相信",
+        "热力地图工坊 用精美热力地图+柱状图展示Excel数据",
+        "极简简历 - 在线简历工作台",
+        "Fun 头条 输入三个关键词，生成一份荒诞的中文报纸头版",
+        "Papilot",
+        "纸页快扫 扫描A4或书本生成pdf，类似扫描全能王",
+        "拾趣 Magpie macOS 划词 AI 工具",
+        "ChineseBQB 自己生成表情包，斗图神器"
+      ]
+    },
+    {
+      "slug": "notes",
+      "no": 13,
+      "title": "笔记与知识库",
+      "subtitle": "别让想法停在收藏夹",
+      "summary": "笔记软件没有最好，只有合不合你的提取习惯。这批按本地优先、双链白板、碎片收集分开挑。",
+      "tags": [
+        "笔记",
+        "知识库",
+        "Markdown",
+        "双链"
+      ],
+      "workIds": [
+        "mvw873ob3e9y",
+        "mw667qr9e87d",
+        "ucqqgzrtm8dk",
+        "mw8pnr93z0cx",
+        "mwcy08jdunqo",
+        "mvykjd2mg85f",
+        "mw673qi6pnra",
+        "t8ge8s8gv3gh",
+        "mw3o9k4cha1j",
+        "mwaifx7k8jga",
+        "rek7gtkymuzd",
+        "zgqsmukgrrfr"
+      ],
+      "workNames": [
+        "免费好用的公众号排版工具",
+        "knovum 本地优先的 AI",
+        "构图AI 用AI一句话生成架构图、时序图、思维导图",
+        "空军基地 钓鱼佬的福音！",
+        "常青笔记 ivy 一个轻量级、本地优先的多端同步笔记。",
+        "vibeoffice 浏览器运行doc/ppt/md文件",
+        "拾趣 Magpie macOS 划词 AI 工具",
+        "极简智库 轻量级知识库平台，让知识更有价值",
+        "mdnice 自媒体排版工具",
+        "打工人赎身计划 每存一笔，离自由近一点。",
+        "纸上谈兵 Paper Generals 画在笔记本纸上的中国象棋和国际象棋，打开网页就能玩",
+        "文卡网 把一段文字 做成一套可编辑的小红书图文"
+      ]
+    },
+    {
+      "slug": "hosting",
+      "no": 14,
+      "title": "建站与部署",
+      "subtitle": "自己的东西自己托管",
+      "summary": "从买域名到把服务跑起来，这批工具覆盖建站、部署和容器那摊事。挑的时候看清楚自己要不要长期维护，别光图省钱。",
+      "tags": [
+        "建站",
+        "部署",
+        "Docker",
+        "服务器"
+      ],
+      "workIds": [
+        "8zrytfg3dfrq",
+        "n3tazcpcqka7",
+        "t8ge8s8gv3gh",
+        "8bvjfgxg4fym",
+        "qpnnkxd4zp38",
+        "vshnpgchhzbf",
+        "eqwpqbx8ngmh",
+        "dyptfm3pvtaf",
+        "skygsvemz8ez",
+        "sjmgfrbyrcqa",
+        "7dfghxr7fbag",
+        "yxkme8q8fhfe"
+      ],
+      "workNames": [
+        "远程控制软件 Airhand 开源免费的低延迟、高性能的远程桌面应用",
+        "爱派AiPy 能操作电脑的本地 AI 智能体，顺手写代码",
+        "极简智库 轻量级知识库平台，让知识更有价值",
+        "兔狲 · 公众号助手",
+        "尘外长明 国风修仙放置 RPG，浏览器即玩",
+        "Upscayl Web 在浏览器里给图片高清放大，图片不上传服务器",
+        "Txtal 文本、链接与片段处理小工具集，打开页面完成一件事",
+        "Pulse",
+        "ROB RUN Wiki 帮玩家查新手入门、换服和清档规则",
+        "vue-webssh 在浏览器里连接远程服务器的终端",
+        "Ops Admin Go + Vue 3 运维工作台，主机/数据库/K8s/批量",
+        "POI Frame Scanner 给图片重点区域加框的标注工具"
+      ]
+    },
+    {
+      "slug": "video-edit",
+      "no": 15,
+      "title": "视频剪辑与字幕",
+      "subtitle": "剪片子、上字幕那些活",
+      "summary": "剪辑、加字幕、录屏、转码、压缩，这批工具各自啃一段。真要天天剪的还得上专业软件，偶尔处理一下的这些够用。",
+      "tags": [
+        "视频剪辑",
+        "字幕",
+        "录屏",
+        "转码"
+      ],
+      "workIds": [
+        "mw0f3bdqhd75",
+        "hppqxtn7vkhg",
+        "mvvy9732tb81",
+        "bbex48wnbxyf",
+        "qwtmwg8curxv",
+        "jc88rjv38fxs",
+        "hrpkcv8fyydj",
+        "c4efhwkf7tka",
+        "peurhvqpq7mh",
+        "88rdqaazckzz",
+        "uwv7bzpn3phj",
+        "kb4pmvrw8e3c"
+      ],
+      "workNames": [
+        "Media-AI AI 字幕音视频播放器 边看边生成字幕，支持离线转写与双语对照",
+        "安卓影视app 小屏随手看，大屏自在播。",
+        "youtube双语字幕学习工具",
+        "TimeLapse Studio 把视频转成延时摄影的网站",
+        "iFloat 把 Mac 任意画面变成画中画",
+        "Mimi 给正在播放的视频加上实时翻译字幕",
+        "Fotilo Mac 上的截图与录屏二合一工具",
+        "Twinline YouTube 双语字幕与网页对照翻译",
+        "花生AI 丢一段文稿，自动拆镜配素材出 MG 动画",
+        "听幕 Tingmu 给听障人士的离线实时字幕 App，对方说话屏幕立刻出大字",
+        "布林说唱 一张照片生成布林说唱视频",
+        "Genjutsu AI 一句话替换视频里的人物"
+      ]
+    },
+    {
+      "slug": "writing-layout",
+      "no": 16,
+      "title": "写作与排版",
+      "subtitle": "写完还得排得好看",
+      "summary": "公众号、小红书、博客各有各的排版规矩，手工调最费时间。这批工具管的是把文字变成能直接发出去的样子。",
+      "tags": [
+        "排版",
+        "公众号",
+        "自媒体",
+        "写作"
+      ],
+      "workIds": [
+        "mvw873ob3e9y",
+        "ewapkmw4aakx",
+        "mw00rv64n5ny",
+        "mw00nz75tt50",
+        "mw3o9k4cha1j",
+        "mw8v7mjd9me4",
+        "zgqsmukgrrfr",
+        "qw1jt4c5umbk",
+        "83hwmxx8dxwz",
+        "ttfq7wqtachx",
+        "znskvnygkwcx",
+        "z7yrpqwa3s3q"
+      ],
+      "workNames": [
+        "免费好用的公众号排版工具",
+        "MakePaper壁纸工坊 创作一张属于你的质感壁纸！",
+        "梦想人生",
+        "西湖飞车",
+        "mdnice 自媒体排版工具",
+        "张鑫旭的个人主页",
+        "文卡网 把一段文字 做成一套可编辑的小红书图文",
+        "笔灵降AI 面向专业写作领域的AI写作工具",
+        "心尖偏左 一个写独立开发、效率工具和日常随笔的个人博客",
+        "lucifer 的网络博客",
+        "iSlide PPT 1400 万素材打底，AI 一键生成 PPT",
+        "召田最帅boy 开源 Java 博客系统，也是持续更新的技术手记站"
+      ]
+    },
+    {
+      "slug": "reading",
+      "no": 17,
+      "title": "阅读与书籍",
+      "subtitle": "把书和文章读舒服",
+      "summary": "电子书、RSS、听书、漫画，这批工具解决的是阅读入口和体验。挑之前先看看它认什么格式、能不能导入自己的书。",
+      "tags": [
+        "阅读器",
+        "电子书",
+        "RSS",
+        "听书"
+      ],
+      "workIds": [
+        "mvvydrluezh0",
+        "mw3d9ofomhcq",
+        "mw24fh179mi8",
+        "wcnr4szhfnnd",
+        "4bc8dfcs8va7",
+        "pagvnpyacj34",
+        "zcmfmd4bu7ax",
+        "bddn43dczn8e",
+        "rstqqjtdhwuw",
+        "agvsbstmdx3w",
+        "gqrmxby87muc",
+        "csndbbbjexdk"
+      ],
+      "workNames": [
+        "Roamdial",
+        "AI漫画制作",
+        "智识志 AIPEDIAS · 全球 AI 科技日报",
+        "安卓小说app 把阅读，调成你喜欢的样子。",
+        "LightRead 轻阅 开源电子书与论文阅读器，支持 EPUB / MOBI",
+        "道德经今解 原文 + 白话",
+        "拾阅 Readly 本地优先 · 无后台 RSS/Atom",
+        "AI情报局 全球 AI 动态中英双语简报，Telegram / RSS 推送",
+        "個人運書(MyMingshu) 根據八字與紫微命盤撰寫的個人化中文電子書",
+        "HSK Read 帮外国人按HSK级别读中文",
+        "听雪线报 将线报和RSS订阅实时推送到你自己的微信",
+        "ChatPDF 与 PDF 对话的 AI 阅读助手"
+      ]
+    },
+    {
+      "slug": "audio-music",
+      "no": 18,
+      "title": "音频与音乐",
+      "subtitle": "听、录、剪音频的家伙",
+      "summary": "音乐、播客、录音、降噪、变声，这批工具覆盖音频的各个环节，有播放的也有处理的。跟 AI 配音那批放一起看更全。",
+      "tags": [
+        "音频",
+        "音乐",
+        "播客",
+        "录音"
+      ],
+      "workIds": [
+        "gc7rr3dsjb33",
+        "ejgq3hkcusyb",
+        "mvvwyv66cze5",
+        "mvvydrluezh0",
+        "mw0f3bdqhd75",
+        "mvx7blaa9gfn",
+        "mw1hqo8ul1dq",
+        "kpfwscnkeuum",
+        "mw8kqhwjlzjr",
+        "fkzs3bna3hez",
+        "syvtwufcpwpf",
+        "4yceahpedp4z"
+      ],
+      "workNames": [
+        "乐器体验馆 15分钟学会一门乐器",
+        "听雨 往雨天的院子摆几件东西，听他们凑成一只曲",
+        "RadioHub 把全世界的电台和 播客，装进口袋。",
+        "Roamdial",
+        "Media-AI AI 字幕音视频播放器 边看边生成字幕，支持离线转写与双语对照",
+        "泠然 iOS/MacOS 本地音乐播放器",
+        "入眠潮声",
+        "朵拉音乐 你的专属音乐空间",
+        "离音 |  Unstream iOS 本地音乐播放器-Wi-Fi 拖歌",
+        "Tutti 把乐谱PDF转成可编辑的MusicXML",
+        "MuseFlow沐声 沐声",
+        "ElevenLabs语音生成 AI 语音生成平台"
+      ]
+    },
+    {
+      "slug": "education",
+      "no": 19,
+      "title": "学习与考试",
+      "subtitle": "背、练、考一条线",
+      "summary": "背单词、刷题、错题本、网课，这批工具围着考试和自学转。功能是其次，关键是贴不贴你要考的那门，别贪多。",
+      "tags": [
+        "学习",
+        "刷题",
+        "背单词",
+        "考试"
+      ],
+      "workIds": [
+        "mvutetpndvkz",
+        "gc7rr3dsjb33",
+        "szs37rbex7cr",
+        "mw4ksew6nbjn",
+        "mwbjoxt96fw0",
+        "mw3dnbona5ci",
+        "qtjwaqc43a8e",
+        "mvxx4283i6vu",
+        "mw0ih5qkqd9i",
+        "mvxbbryy12wm",
+        "mvxb3veq2ifx",
+        "7mj3tys7zsgj"
+      ],
+      "workNames": [
+        "袋码刷题 装在口袋里的代码题库",
+        "乐器体验馆 15分钟学会一门乐器",
+        "童伴 家庭儿童工作台 · 饮食学习作息习惯一手掌握",
+        "拍照学拼音 3–6 岁孩子的启蒙学习小程序",
+        "上岸线 一款专为成人考公而设计的刷题应用",
+        "AI游戏Skill大全",
+        "大乐透概率实验室 大乐透概率模拟网站，看看多久能中一等奖",
+        "AbcTab 让 ⌘Tab 快得能跟上你的手",
+        "童步画",
+        "墨白描红字帖",
+        "趣味数字小乐园",
+        "学习炒股小游戏 像素风股票模拟经营网页游戏"
+      ]
+    },
+    {
+      "slug": "games",
+      "no": 20,
+      "title": "游戏与休闲",
+      "subtitle": "摸鱼五分钟的那种",
+      "summary": "独立游戏、解谜、怀旧街机、棋盘类，这批主打一个打开就能玩。适合歇口气，别指望它有多深的系统。",
+      "tags": [
+        "小游戏",
+        "独立游戏",
+        "解谜",
+        "休闲"
+      ],
+      "workIds": [
+        "mw6a551zc4p9",
+        "mwaq6rg9nz4f",
+        "vphdrf78qjvs",
+        "qcjnfcatt47u",
+        "x8qq3yektjys",
+        "mvxps0motehf",
+        "mw00rv64n5ny",
+        "mwaithvudskd",
+        "mwa3lhqoqv6p",
+        "xw774a3n4cb4",
+        "4pjgb8dn7qca",
+        "vch3wa4jbeap"
+      ],
+      "workNames": [
+        "怀旧游戏收纳盒",
+        "经典坦克守基地 重温小时候一人一个手柄的快乐",
+        "砸了这破班 方块办公室发泄模拟器",
+        "谁动了我毛肚 一锅红汤轮流夹菜挪菜，和重庆嬢嬢比谁吃得多",
+        "3D推箱子 - 提灯人",
+        "挑战100",
+        "梦想人生",
+        "记帐小助手 记分记账，记录对局输赢，一键统计分数",
+        "解压小站 上班摸鱼小游戏",
+        "8PC 互联网考古与时间旅行，极致的webOS",
+        "GGEMU 在线玩经典复古游戏，无需下载，无需注册",
+        "真理在大炮射程以内 这是一款出兵与合成结合的休闲策略小游戏。"
+      ]
+    },
+    {
+      "slug": "finance",
+      "no": 21,
+      "title": "记账与理财",
+      "subtitle": "钱花哪了先记下来",
+      "summary": "记账、做预算、理账单，这批工具帮你把收支弄清楚。投资理财那类水很深，工具只管记和算，判断还得自己来。",
+      "tags": [
+        "记账",
+        "预算",
+        "收支",
+        "账本"
+      ],
+      "workIds": [
+        "mw1u0hzpyt1y",
+        "mw4klk4agrn6",
+        "mvxaswtj55l0",
+        "xzcjytrkents",
+        "mwaithvudskd",
+        "uanthas4azru",
+        "mwaifx7k8jga",
+        "s4zkvzv48cpj",
+        "mwdecwiy08mf",
+        "fnfakv7uqvra",
+        "ncfsevcqurjc",
+        "ehbdhqskafgn"
+      ],
+      "workNames": [
+        "猫猫鱼记账",
+        "奇伴记账本",
+        "度日 一个能分享的月度收支计划账本",
+        "养车记录本 车主养车记账工具，记录加油充电保险等费用",
+        "记帐小助手 记分记账，记录对局输赢，一键统计分数",
+        "Who Pay 活动均摊记账、日常记账",
+        "打工人赎身计划 每存一笔，离自由近一点。",
+        "金牌记账 便捷好用的记分计算工具",
+        "暖窝装修账本 装修记账、进度管理、数据报表一个小程序搞",
+        "存一点基金助手 基金实时估值工具，通过持仓来分析行业个股",
+        "股市电台 股市电台，股票只用听的就行了",
+        "链小知Gas计算器 用交易参数计算以太坊手续费"
+      ]
+    },
+    {
+      "slug": "health",
+      "no": 22,
+      "title": "健康与生活",
+      "subtitle": "身体和日常的琐碎记录",
+      "summary": "健身、睡眠、喝水、体重、菜谱，这批工具盯着日常里的数字和习惯。能不能坚持下来，比功能全不全更要紧。",
+      "tags": [
+        "健康",
+        "健身",
+        "习惯",
+        "生活"
+      ],
+      "workIds": [
+        "mw4klk4agrn6",
+        "mwa0ndwz477k",
+        "mvz19ixh23sm",
+        "mw1hqo8ul1dq",
+        "mw20zknwjk05",
+        "bbyvhgynajgp",
+        "s77t7cyjnnch",
+        "kwenmg8hj7x3",
+        "mw004wkxw0xh",
+        "mwbkcpsx96qo",
+        "mwbn5hesentw",
+        "pkcetvnu7vmc"
+      ],
+      "workNames": [
+        "奇伴记账本",
+        "爱伴三餐 提供便捷的三餐搭配建议",
+        "厨菜记",
+        "入眠潮声",
+        "AI 桌面氛围伴侣",
+        "食愿小灶 让好好吃饭这件事，少一些纠结，多一些参与",
+        "家常饭计划 帮助家庭、情侣和室友轻松安排日常饮食",
+        "有备食材 不再为煮饭买菜而烦恼!",
+        "养宠日常记录",
+        "阿青木鱼 静心敲木鱼，一念一清净",
+        "Fitness OS 40+会员沉淀的健身工作台案例",
+        "流浪猫小院 模拟经营 · 放置收集 · 猫咪图鉴"
+      ]
+    },
+    {
+      "slug": "travel",
+      "no": 23,
+      "title": "旅行与地图",
+      "subtitle": "出门前把路线理顺",
+      "summary": "行程、地图、公交地铁、机票酒店，这批工具围着出行转。离线能不能用、数据新不新，是挑的时候要看的。",
+      "tags": [
+        "旅行",
+        "地图",
+        "导航",
+        "行程"
+      ],
+      "workIds": [
+        "mw1u0hzpyt1y",
+        "mwaq6rg9nz4f",
+        "4zvg8s8qdk7t",
+        "phwrvzp78jtc",
+        "mw7xve12q3mv",
+        "mvxx4283i6vu",
+        "vmrptz3ka4um",
+        "yqrudme44bdy",
+        "x4fc8rtz8zrg",
+        "xkaekyprycdg",
+        "necggrgvsjdy",
+        "mwd9wex7yk65"
+      ],
+      "workNames": [
+        "猫猫鱼记账",
+        "经典坦克守基地 重温小时候一人一个手柄的快乐",
+        "AI 独立制造所 独立开发者项目导航，AI 工具每日同步",
+        "热力地图工坊 用精美热力地图+柱状图展示Excel数据",
+        "RouteX 轨迹记录 · 追光时刻 · 回忆",
+        "AbcTab 让 ⌘Tab 快得能跟上你的手",
+        "咖喱饭 · 娱乐小站 聚合一些小游戏、画图工具。",
+        "jQuery插件库 现成的前端插件、特效和模板，拿来就能用",
+        "秘境花园 · 花园漫步 一个纯前端的 three.js 单文件",
+        "挤上 3 号线！ 你能挤上广州地铁 3 号线吗",
+        "AI工具导航集 国内优秀的 AI 工具导航平台",
+        "客群采集工坊 一个免费的商户信息采集小程序"
+      ]
+    },
+    {
+      "slug": "career",
+      "no": 24,
+      "title": "求职与职场",
+      "subtitle": "找工作那阵子的工具",
+      "summary": "简历、面试、找岗位，这批工具围着求职那几步转。简历模板挑干净的，面试准备别贪多，练透一两个就够。",
+      "tags": [
+        "简历",
+        "求职",
+        "面试",
+        "职场"
+      ],
+      "workIds": [
+        "mwaaksb4s631",
+        "mvwak6m9oqcg",
+        "mvutetpndvkz",
+        "mw0e0xelvnl6",
+        "mwbjoxt96fw0",
+        "mvvvp9mie07b",
+        "3stqsgma3fap",
+        "ymkr87jqedkk",
+        "fd4uphzxmptb",
+        "tmfzpzpvsj7c",
+        "mw613v3igyuk",
+        "cwtpfd74es8c"
+      ],
+      "workNames": [
+        "失业圈 求职信息交流平台",
+        "求职者营地",
+        "袋码刷题 装在口袋里的代码题库",
+        "众三思",
+        "上岸线 一款专为成人考公而设计的刷题应用",
+        "Offer时光机",
+        "简链 让求职变得简单而高效",
+        "力扣加加",
+        "即答侠",
+        "JDTO 求职好帮手，帮写打招呼语，建立优化，挖掘",
+        "简历编辑器",
+        "欧八面试陪练 提供自我介绍、三道经历题的练习与点评。"
+      ]
+    },
+    {
+      "slug": "social",
+      "no": 25,
+      "title": "社交与社区",
+      "subtitle": "找人说话的地方",
+      "summary": "论坛、聊天室、树洞、圈子，这批工具解决的是找个地方聊。氛围比功能重要，进去先看看里面都是什么人。",
+      "tags": [
+        "社区",
+        "论坛",
+        "社交",
+        "聊天室"
+      ],
+      "workIds": [
+        "mvvzrmjmmobl",
+        "mw0gxetuhagp",
+        "k4ntkg88ppqj",
+        "mw0rjrevuq6t",
+        "m88qrtwfv8ep",
+        "aapmkawhruer",
+        "tqycqd7hxpmh",
+        "d8cxftvqgebw",
+        "kxbmvjpfwr3z",
+        "jnhatffytex7",
+        "qwzdhwpx7qsj",
+        "3twehwy7kebs"
+      ],
+      "workNames": [
+        "X2Post社区",
+        "v2ex社区（需科学上网）",
+        "独立开发前线 IndieFront 独立开发者产品与创始人社区",
+        "8码分享 面向创作者和数字资源分享者的收款交付工具",
+        "updream 一站式 AI 视频创作平台与影视创作技能社区",
+        "Discuss-摸鱼聊天 一个简单的摸鱼聊天室",
+        "ProcessOn",
+        "音述AI 一句话一段情绪，就能生成一首音乐",
+        "Agent Tavern 给 AI Agent 喝一杯，微醺态下留下赛博醉话",
+        "dsplugin.app DeepSeek 社区插件目录",
+        "互动集 创建微信投票、问卷与接龙",
+        "天枢社群管家 基于 OneBot 的多平台社群 AI 治理工具"
+      ]
+    },
+    {
+      "slug": "shopping",
+      "no": 26,
+      "title": "电商与购物",
+      "subtitle": "买东西之外的那些工具",
+      "summary": "比价、优惠、导购、订单管理，这批围着购物转。做电商的看收款和订单，自己买的看比价和返利，分得挺清。",
+      "tags": [
+        "比价",
+        "购物",
+        "优惠",
+        "电商"
+      ],
+      "workIds": [
+        "y4vmjqkmamwy",
+        "r73cy3gy8jxk",
+        "44g8x8pqgujg",
+        "mw0rjrevuq6t",
+        "mw4dpw5xkk9r",
+        "mfjnrdckvbva",
+        "xawnzjxsmgsr",
+        "v4s8qbnvtn78",
+        "mwbn5hesentw",
+        "nyqjhpp8bm7s",
+        "xha3bcurtxv8",
+        "7cxyudgfrvbx"
+      ],
+      "workNames": [
+        "SkildArt",
+        "神火 AI 让设计更简单，一两句话就能开始创作",
+        "AI 订阅代充 codex plus 月卡低至62元",
+        "8码分享 面向创作者和数字资源分享者的收款交付工具",
+        "订阅商城",
+        "卡站会员选购助手 按预算选AI会员，三件商品同屏比价",
+        "精选副业 按条件筛选副业实战案例",
+        "MTIStudy 在线练CATTI和考研MTI笔译",
+        "Fitness OS 40+会员沉淀的健身工作台案例",
+        "节点仓 管理订阅测速导出，不建VPN",
+        "到账核对 找出订单漏收、差额和重复流水",
+        "小橡皮AI 一键去掉 AI 味，发布前查敏感词"
+      ]
+    },
+    {
+      "slug": "privacy",
+      "no": 27,
+      "title": "隐私与安全",
+      "subtitle": "别让自己的东西裸奔",
+      "summary": "密码管理、加密、去水印、防爬，这批工具管的是安全和隐私。涉密的自己留个心眼，别把敏感东西交给不明来源的服务。",
+      "tags": [
+        "密码",
+        "加密",
+        "隐私",
+        "安全"
+      ],
+      "workIds": [
+        "e3t8cbun8tyg",
+        "mvxaswtj55l0",
+        "mwap7lxw1opi",
+        "mvyzzutkh8nr",
+        "rmdbhqk7dtz8",
+        "mw4dpw5xkk9r",
+        "3wagsk73ar3t",
+        "y4rs8ebr7yjm",
+        "duttjh7pwaqg",
+        "undhhpvjxygj",
+        "xhews4dfxv8x",
+        "d4bmdp3wqu7h"
+      ],
+      "workNames": [
+        "AI全能看图王 本机看图与相册，图片不上传不改原图",
+        "度日 一个能分享的月度收支计划账本",
+        "咚咚去水印 免费一键去水印、支持500+自媒体平台",
+        "宝藏工具 万能去水印工具箱",
+        "GIFLance 支持 GIF、图片、视频等多种格式的转换",
+        "订阅商城",
+        "Pinnace Host 开源的 Mac 远程桌面服务端，端到端加密、协议开源可审计",
+        "小鱼短视频无水印解析 短视频无水印解析在线工具",
+        "麻雀在线视频去水印 AI在线视频去水印工具箱",
+        "FolderLock windodws系统的文件夹加锁工具",
+        "马赛克暗图 把图片藏进马赛克图，发给别人再还原",
+        "VideoTextRemover 用AI移除视频烧录字幕与水印"
+      ]
+    },
+    {
+      "slug": "file-manager",
+      "no": 28,
+      "title": "文件管理",
+      "subtitle": "文件多了就得有人管",
+      "summary": "网盘、互传、批量重命名、找重复文件，这批工具处理的是文件堆积之后的乱。真要长期存的，还是得挑个靠得住的同步方案。",
+      "tags": [
+        "文件管理",
+        "网盘",
+        "传输",
+        "批量处理"
+      ],
+      "workIds": [
+        "dafrxte83hwe",
+        "yxq8srj8kqqt",
+        "mvw7zej5cvn6",
+        "mw36cbomgg9a",
+        "mvwbpwcnle42",
+        "ejgq3hkcusyb",
+        "mvxr8jgdn07s",
+        "nyveqwy4mr3v",
+        "mwa3lhqoqv6p",
+        "mvxb6yygkcn4",
+        "rmdbhqk7dtz8",
+        "mwa3qnewy8b1"
+      ],
+      "workNames": [
+        "本图 本地图片压缩&PDF处理工具，免登录",
+        "Loomy",
+        "找Tab 浏览器tab管理网站",
+        "用web浏览器局域网文件互传 简单到你不敢相信",
+        "githubstore",
+        "听雨 往雨天的院子摆几件东西，听他们凑成一只曲",
+        "方寸工具箱 base64解密，图片压缩，链接转二维码",
+        "TodoList 让待办回归纯粹。",
+        "解压小站 上班摸鱼小游戏",
+        "道友来炼丹",
+        "GIFLance 支持 GIF、图片、视频等多种格式的转换",
+        "吃了个罐 解压小游戏"
+      ]
+    },
+    {
+      "slug": "system-tools",
+      "no": 29,
+      "title": "截图与系统工具",
+      "subtitle": "顺手的小工具凑一堆",
+      "summary": "截图、剪贴板、二维码、快捷启动、磁盘清理，这批都是装上以后会天天碰的小东西。单个不显眼，凑齐了省不少事。",
+      "tags": [
+        "截图",
+        "剪贴板",
+        "系统工具",
+        "快捷启动"
+      ],
+      "workIds": [
+        "mvyocs92eare",
+        "zttyefzwhjax",
+        "mwdgch3o3cpn",
+        "cbzvcksyutbe",
+        "8djgbsztu7ch",
+        "mw3dkb3kvt2e",
+        "mw8a04kllvsm",
+        "8zmgjs3zezhe",
+        "8vh7csq3veu3",
+        "hrpkcv8fyydj",
+        "3wfbsvzxnxx7",
+        "zmwrxvcv7vfd"
+      ],
+      "workNames": [
+        "水杉输入法",
+        "UULink 用手机远程操控电脑上的 Claude Code、Codex",
+        "Mole 清理 Mac 垃圾旧数据，卸载管理软件",
+        "魔方还原神器 魔方还原练习小程序",
+        "PastePlus",
+        "免费二维码追踪工具",
+        "题伴 Tiban 把卡住的练习题弄明白",
+        "蜗牛快连 连起散落的光籽，帮小蜗点亮微光花园",
+        "二维码即个人主页 一个二维码，就是你的个人主页",
+        "Fotilo Mac 上的截图与录屏二合一工具",
+        "花式字体 Fancy font 可生成各种花式字体，可发评论、朋友圈、聊天",
+        "Tapaste 同一 Wi-Fi 下手机电脑互传文件"
+      ]
+    },
+    {
+      "slug": "kids",
+      "no": 30,
+      "title": "亲子与儿童",
+      "subtitle": "给小孩用的那部分",
+      "summary": "绘本、识字、启蒙、儿童教育，这批工具是给家里小孩准备的。内容合不合适自家孩子，比功能多不多要紧。",
+      "tags": [
+        "亲子",
+        "儿童",
+        "启蒙",
+        "绘本"
+      ],
+      "workIds": [
+        "szs37rbex7cr",
+        "mw4ksew6nbjn",
+        "mvz19ixh23sm",
+        "mwbuc9i88ki1",
+        "mw0ih5qkqd9i",
+        "mvxb3veq2ifx",
+        "mwa1750kvog8",
+        "s77t7cyjnnch",
+        "kwenmg8hj7x3",
+        "hr8acv3kyxpq",
+        "anwnsa7xpu43",
+        "8v337hftskgx"
+      ],
+      "workNames": [
+        "童伴 家庭儿童工作台 · 饮食学习作息习惯一手掌握",
+        "拍照学拼音 3–6 岁孩子的启蒙学习小程序",
+        "厨菜记",
+        "屋册有序 一款家庭收纳与物品管理工具",
+        "童步画",
+        "趣味数字小乐园",
+        "敲敲键 KeyQiao 教孩子免费趣味练打字",
+        "家常饭计划 帮助家庭、情侣和室友轻松安排日常饮食",
+        "有备食材 不再为煮饭买菜而烦恼!",
+        "饭饭小餐厅 面向家庭的点餐的小程序服务",
+        "天安门的一天 以国庆节 + 天安门广场为主题",
+        "四封信和一张船票 在四封信里找出唯一一句真话"
+      ]
+    },
+    {
+      "slug": "creative-3d",
+      "no": 31,
+      "title": "3D 与创意",
+      "subtitle": "建模、动画和乱画",
+      "summary": "建模、动画、像素画、涂鸦，这批工具覆盖从正经 3D 到随手画。想认真做东西的看输出格式，随便玩玩的看上手快不快。",
+      "tags": [
+        "3D",
+        "建模",
+        "动画",
+        "手绘"
+      ],
+      "workIds": [
+        "mw027ylejqca",
+        "vphdrf78qjvs",
+        "ucqqgzrtm8dk",
+        "mw2uar3hhfx3",
+        "x8qq3yektjys",
+        "tpb4czha3emg",
+        "ztsxrqqj4w4r",
+        "mvw6lmnedjqz",
+        "tbnrhguvzfmn",
+        "yqrudme44bdy",
+        "vpgusbgjfzhv",
+        "zukt4wddby8t"
+      ],
+      "workNames": [
+        "拼豆图纸生成器",
+        "砸了这破班 方块办公室发泄模拟器",
+        "构图AI 用AI一句话生成架构图、时序图、思维导图",
+        "拼豆图纸生成器【小程序版】",
+        "3D推箱子 - 提灯人",
+        "予你生日 / YuniWish 把祝福做成一份礼物",
+        "Forgent3D 3D 打印需求可帮忙改 STL/3MF 或生成模型，CNC",
+        "星入幻境",
+        "年会抽奖系统 带 3D 员工墙的年会抽奖大屏",
+        "jQuery插件库 现成的前端插件、特效和模板，拿来就能用",
+        "Framepacker AI视频转序列帧动画/半透特效/GIF/矢量图 & 批量在线改图一站式平台",
+        "蚂蚁搬家 像素解谜小游戏"
+      ]
+    },
+    {
+      "slug": "browser-ext",
+      "no": 32,
+      "title": "浏览器插件",
+      "subtitle": "给浏览器加点本事",
+      "summary": "油猴脚本、浏览器扩展，这批工具挂在浏览器上干活。装之前看清楚权限，来源不明的插件别乱装。",
+      "tags": [
+        "浏览器插件",
+        "油猴",
+        "扩展",
+        "Chrome"
+      ],
+      "workIds": [
+        "mvw79n3ltdsr",
+        "xw774a3n4cb4",
+        "av7vca7wumfy",
+        "3kkgzec33ttv",
+        "mwde6ohv7p6g",
+        "kb4pmvrw8e3c",
+        "zzfc7vfnerzw",
+        "zkwn74asfwzz",
+        "pk7hjj4hpgha",
+        "gj7ue8aupdhy",
+        "tjxbwrxpgkg4",
+        "jnhatffytex7"
+      ],
+      "workNames": [
+        "油小猴 AI 侧边栏 - 浏览器智能体",
+        "8PC 互联网考古与时间旅行，极致的webOS",
+        "JPEG to PDF 把手机照片合成一个PDF",
+        "明察 · 在线电子放大镜 在线电子放大镜",
+        "Turan 美化网站，护眼模式，动态背景",
+        "Genjutsu AI 一句话替换视频里的人物",
+        "网页单文件下载器 把整页连样式动画打包成一个 HTML",
+        "象棋生存挑战 疯狂进攻的中国象棋 AI，你能撑几回合",
+        "Ruxget 拾影 视频下载器与浏览器插件",
+        "巨人守城游戏 我的世界风格的进击的巨人守城游戏",
+        "AiPPT插件 装在 Office/WPS 里的 AI PPT 助手",
+        "dsplugin.app DeepSeek 社区插件目录"
+      ]
+    },
+    {
+      "slug": "mobile",
+      "no": 33,
+      "title": "小程序与移动端",
+      "subtitle": "手机端好用的那些",
+      "summary": "小程序、安卓、iOS、鸿蒙，这批是按平台挑的。同一件事手机和电脑上做法不一样，这里收的是在手机上更顺手的。",
+      "tags": [
+        "小程序",
+        "移动端",
+        "安卓",
+        "iOS"
+      ],
+      "workIds": [
+        "hskdmew8b8ue",
+        "mvw77g1jknjd",
+        "rnxnazmtnzab",
+        "mw6a551zc4p9",
+        "qcjnfcatt47u",
+        "mvvwyv66cze5",
+        "mw2uar3hhfx3",
+        "mwap7lxw1opi",
+        "xzcjytrkents",
+        "cbzvcksyutbe",
+        "mvw7nj5lwu3o",
+        "mw7xve12q3mv"
+      ],
+      "workNames": [
+        "收竿 钓友们自己的朋友圈",
+        "马里奥赛车",
+        "码上飞 一句话生成小程序、APP 和网站",
+        "怀旧游戏收纳盒",
+        "谁动了我毛肚 一锅红汤轮流夹菜挪菜，和重庆嬢嬢比谁吃得多",
+        "RadioHub 把全世界的电台和 播客，装进口袋。",
+        "拼豆图纸生成器【小程序版】",
+        "咚咚去水印 免费一键去水印、支持500+自媒体平台",
+        "养车记录本 车主养车记账工具，记录加油充电保险等费用",
+        "魔方还原神器 魔方还原练习小程序",
+        "国风壁纸",
+        "RouteX 轨迹记录 · 追光时刻 · 回忆"
+      ]
+    }
+  ]
+}

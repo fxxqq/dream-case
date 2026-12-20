@@ -2126,6 +2126,9 @@ function queueFollowerNotice(authorId, fanId) {
 // 编辑、重新上架不打扰关注者：那不是新作品，反复通知等于教人关掉通知。
 function announceWorkVisible(w, reason) {
   baiduPushWork(w, reason);
+  // 专题自动分类：作品首次上线（投稿直发/审核通过/预告上线/后台代建）都走这里，
+  // 用智谱挑最贴的 1-2 个专题写回 w.topicSlugs（异步、不阻塞响应）。
+  try { scheduleTopicCls(w); } catch (e) { console.log('[topicCls] 调度失败：' + e.message); }
   try { notifyFollowersNewWork(w, reason); } catch (e) { console.log('[follow] 新作通知失败：' + e.message); }
   try { notifyTagFollowersNewWork(w); } catch (e) { console.log('[tagfollow] 标签新作通知失败：' + e.message); }
   // 若是「被邀请来的人」上架的第一件作品，顺手把邀请人的 1000 盏结算掉（幂等，重复调不会重发）
@@ -4219,13 +4222,15 @@ function deviceOf(req, mini) {
   return 'desktop';
 }
 
-// 客户端形态（后台「最后活跃端」用）。UA 只能分出四种，另外两种必须靠客户端自报：
+// 客户端形态（后台「最后活跃端」用）。UA 只能分出四种，另外几种必须靠客户端自报：
 //   mini  ← 小程序 utils/api.js 每个请求带的 x-client:mini（wx.request 的 UA 也带 MicroMessenger，不自己报就跟微信内 H5 一样）
+//   app   ← 安卓 APP 是 Capacitor 套壳加载线上站，WebView 的 UA 与普通安卓浏览器一样；
+//           网页端 app-src/01-core.js 摸到原生桥 window.Capacitor 后落 dm_cli=app cookie（2026-12-20）
 //   pwa   ← 网页端 app.js 在 standalone 时落的 dm_cli=pwa cookie（display-mode 只有浏览器里才知道；
 //           用 cookie 是因为它跟着每个请求自动走，fetch / sendBeacon / 图片都覆盖得到）
-// 顺序有讲究：小程序头 → 爬虫 → PWA 标记 → UA（微信内 / 手机 / 平板 / 电脑）。
+// 顺序有讲究：小程序头 → 爬虫 → APP / PWA 标记 → UA（微信内 / 手机 / 平板 / 电脑）。
 const CLIENT_TEXT = {
-  mini: '小程序', wechat: '微信内', pwa: '桌面图标(PWA)',
+  mini: '小程序', app: '安卓 APP', wechat: '微信内', pwa: '桌面图标(PWA)',
   mobile: '手机浏览器', tablet: '平板', desktop: '电脑浏览器', bot: '爬虫', unknown: '未知'
 };
 function clientKindOf(req) {
@@ -4233,7 +4238,9 @@ function clientKindOf(req) {
   if (String(h['x-client'] || '').trim().toLowerCase() === 'mini') return 'mini';
   const dev = deviceOf(req, false);
   if (dev === 'bot') return 'bot';
-  if (parseCookies(req).dm_cli === 'pwa') return 'pwa';
+  const cli = parseCookies(req).dm_cli;
+  if (cli === 'app') return 'app';
+  if (cli === 'pwa') return 'pwa';
   return dev;   // wechat / desktop / mobile / tablet / unknown
 }
 
@@ -12510,6 +12517,9 @@ app.get('/api/me/brief', (req, res) => {
   // 守住「站头接口无副作用」的约定；头像白名单与前端 safeAvatarUrl(AVA_RE) 逐字一致。
   res.json({
     loggedIn: !!u,
+    // 极简版分享归因（2026-12-19）：/r/<用户id> 认的只有 id（resolveShareUser 不认个性地址 slug），
+    // 只回给登录者本人，极简版分享时用它拼带归因的地址；未登录给空串。
+    id: u ? u.id : '',
     name: u ? displayNameOf(u.username) : '',
     avatar: u && /^\/uploads\/av-[A-Za-z0-9_-]+\.webp$/.test(String(u.avatar || '')) ? u.avatar : '',
     slug: u ? (slugOf(u) || u.id || '') : '',
@@ -21937,6 +21947,96 @@ function heatTieBreak(w) {
   return n > 0 ? Math.log2(1 + n) : 0;
 }
 
+// ---------- 作品专题墙（/find 改造，2026-12-20）----------
+// 专题内容在 content/topics.json（随代码发布，编辑内容）。gen-topics.js 生成，只纳入 status=approved。
+// API 这一层再按 publicWorks 过一遍（屏蔽/下架/英文面口径全站统一），并只回卡片要用的字段。
+const TOPICS_FILE = path.join(__dirname, 'content', 'topics.json');
+let topicsCache = { mtime: 0, data: null };
+function topicsData() {
+  try {
+    const st = fs.statSync(TOPICS_FILE);
+    if (!topicsCache.data || st.mtimeMs !== topicsCache.mtime) {
+      const raw = JSON.parse(fs.readFileSync(TOPICS_FILE, 'utf-8'));
+      const topics = (Array.isArray(raw.topics) ? raw.topics : [])
+        .filter(t => t && t.slug && t.title && Array.isArray(t.workIds))
+        .sort((a, b) => (Number(a.no) || 0) - (Number(b.no) || 0));
+      topicsCache = { mtime: st.mtimeMs, data: { updatedAt: raw.updatedAt || '', topics } };
+    }
+  } catch (e) { /* 文件缺失/写坏：给空墙，不影响别处 */ }
+  return topicsCache.data || { updatedAt: '', topics: [] };
+}
+// 单个专题展开成卡片数据，只回已上线且当前可见的作品；workIds 顺序即推荐顺序。
+function topicWorks(slug, req) {
+  const t = topicsData().topics.find(x => x.slug === slug);
+  if (!t) return null;
+  const byId = new Map(publicWorks(req).map(w => [w.id, w]));
+  const works = worksForTopic(t, byId).map(w => discoverCardWork(w, currentUser(req)));
+  return { slug: t.slug, no: t.no, title: t.title, subtitle: t.subtitle, summary: t.summary,
+    tags: t.tags || [], count: works.length, works };
+}
+// 专题列表（发现页专题墙）：每个专题带前 4 件作品卡。全部已上线、已过滤。
+// 专题的作品来源：优先按作品上的 topicSlugs（AI 自动分类）现算；
+// 存量还没重分完的作品，用 topics.json 里的静态 workIds 兜底，两者合并去重。
+// 两条路都过 publicWorks，所以下架/屏蔽/定时未到点的作品自动消失。
+function worksForTopic(t, byId) {
+  const ids = new Set(Array.isArray(t.workIds) ? t.workIds : []);
+  for (const w of byId.values()) {
+    if (Array.isArray(w.topicSlugs) && w.topicSlugs.includes(t.slug)) ids.add(w.id);
+  }
+  return [...ids].map(id => byId.get(id)).filter(Boolean)
+    .sort((a, b) => (b.views || 0) - (a.views || 0));
+}
+app.get('/api/work-topics', (req, res) => {
+  const data = topicsData();
+  const byId = new Map(publicWorks(req).map(w => [w.id, w]));
+  const user = currentUser(req);
+  const topics = data.topics.map(t => {
+    const works = worksForTopic(t, byId).map(w => discoverCardWork(w, user));
+    return { slug: t.slug, no: t.no, title: t.title, subtitle: t.subtitle, summary: t.summary,
+      tags: t.tags || [], count: works.length, works: works.slice(0, 4) };
+  }).filter(t => t.count > 0);
+  res.json({ ok: true, updatedAt: data.updatedAt, topics });
+});
+// 单个专题（专题主页）：全部作品卡。
+app.get('/api/work-topics/:slug', (req, res) => {
+  const t = topicWorks(req.params.slug, req);
+  if (!t) return res.status(404).json({ ok: false, code: 'not-found' });
+  const others = topicsData().topics.filter(x => x.slug !== t.slug).slice(0, 6)
+    .map(x => ({ slug: x.slug, no: x.no, title: x.title, subtitle: x.subtitle }));
+  res.json({ ok: true, topic: t, others });
+});
+
+// —— 专题分类运维（站长）——
+// 查看进度：总数 / 已分 / 未分。
+app.get('/api/admin/topics/classify-status', requireAdmin, (req, res) => {
+  const live = works.filter(w => w && isVisible(w));
+  const done = live.filter(w => Array.isArray(w.topicSlugs) && w.topicSlugs.length);
+  res.json({ ok: true, total: live.length, done: done.length, pending: live.length - done.length,
+    active: topicClsBusy.size, queued: topicClsWait.length });
+});
+// 触发全量补跑（幂等：已分过的跳过）。存量作品用它分批跑完。
+app.post('/api/admin/topics/classify-all', requireAdmin, (req, res) => {
+  const n = scheduleAllTopicCls();
+  res.json({ ok: true, queued: n });
+});
+// 单件重分（改了内容想重新归类时用）：清掉旧标签重新排队。
+app.post('/api/admin/topics/classify-one', requireAdmin, (req, res) => {
+  const w = works.find(x => x.id === req.body.id);
+  if (!w) return res.status(404).json({ ok: false, error: '作品不存在' });
+  delete w.topicSlugs;
+  scheduleTopicCls(w);
+  res.json({ ok: true, id: w.id });
+});
+// 全量重分（改了分类规则后）：清掉所有旧标签重新排队。
+app.post('/api/admin/topics/classify-reset', requireAdmin, (req, res) => {
+  let cleared = 0;
+  for (const w of works) {
+    if (w && Array.isArray(w.topicSlugs) && w.topicSlugs.length) { delete w.topicSlugs; cleared++; }
+  }
+  const queued = scheduleAllTopicCls();
+  res.json({ ok: true, cleared, queued });
+});
+
 // 作品列表：搜索 + 筛选 + 分页 + 排序
 // 场景选项 + 计数：只回有作品的场景（前端据此渲染下拉/胶囊，空场景不出现）
 app.get('/api/scene-meta', (req, res) => {
@@ -22691,6 +22791,155 @@ async function runFeatAi(w) {
     featAiBusy.delete(w.id);
     pumpFeatAi();
   }
+}
+
+// —— 作品专题自动分类（2026-12-20）——
+// 作品首次上线时用智谱从 33 个专题里挑最贴的 1-2 个，写回 w.topicSlugs，
+// 专题墙 API 按它现算（不再靠生成脚本里那张静态 workIds 表）。
+// 队列套路照 featAi：限并发、同一件只跑一次、失败只留空不写脏数据、全程不阻塞响应。
+const TOPIC_CLS_TIMEOUT = 12000;          // 单件硬超时（Promise.race，不靠 fetch 的 abort）
+const TOPIC_CLS_CONCURRENCY = 6;
+const topicClsBusy = new Set();
+const topicClsWait = [];
+const topicClsSince = new Map();          // id -> 开始时刻，看门狗用它揪出假死的请求
+// 并发数以 topicClsBusy.size 为准（唯一真相），不用单独计数器——避免看门狗与 finally 重复递减变负数。
+function topicCandidates() {
+  return topicsData().topics.map(t => ({ slug: t.slug, title: t.title, tags: t.tags || [] }));
+}
+function pumpTopicCls() {
+  while (topicClsBusy.size < TOPIC_CLS_CONCURRENCY && topicClsWait.length) {
+    const w = topicClsWait.shift();
+    if (!w || topicClsBusy.has(w.id)) continue;
+    topicClsBusy.add(w.id);   // 必须先占位，否则并发判断失效、会把整队一次性打出
+    runTopicCls(w);
+  }
+}
+// 看门狗：智谱偶尔会返回 200 但 body 挂住不结束，fetch 的 abort 也不一定生效。
+// 每 10 秒扫一次，超过 30 秒还在 busy 的强制释放、推进队列，避免整条队列卡死。
+setInterval(() => {
+  const now = Date.now();
+  for (const [id, since] of topicClsSince) {
+    if (now - since > 30000) {
+      console.error('[topicCls] 看门狗强制释放卡住的请求:', id);
+      topicClsSince.delete(id);
+      topicClsBusy.delete(id);
+    }
+  }
+  if (topicClsWait.length) pumpTopicCls();
+}, 10000).unref();
+// 作品首次对公众可见时调用；已经分过、没 key、正在跑的都跳过。
+function scheduleTopicCls(w) {
+  if (!ZHIPU_API_KEY || !w || !w.id) return;
+  if (Array.isArray(w.topicSlugs) && w.topicSlugs.length) return;
+  if (topicClsBusy.has(w.id)) return;
+  if (topicClsBusy.size >= TOPIC_CLS_CONCURRENCY) { topicClsWait.push(w); return; }
+  topicClsBusy.add(w.id);
+  runTopicCls(w);
+}
+function topicClsSystemPrompt() {
+  const list = topicCandidates().map(c => '- ' + c.slug + '：' + c.title).join('\n');
+  return '你是「造梦橱窗」工具站的专题编辑。读作品信息，从下面的专题列表里挑最贴合的专题，用 slug 回答。\n'
+    + '专题列表：\n' + list + '\n'
+    + '你的回复必须且只能是一个 JSON 数组，例如 ["ai-coding"]，开头就是 [，结尾就是 ]。'
+    + '绝对不要输出任何解释、前后缀、markdown 或列表里没有的 slug。\n'
+    + '原则是「一件作品只归它最主要的那一类」：绝大多数情况只给 1 个 slug，只有这件作品确实平分秋色地横跨两个不同领域才给 2 个。\n'
+    + 'ai-assistant（AI 搜索与问答）只收真正做联网搜索、问答对话、翻译、聊天陪伴的工具，它不是兜底分类——'
+    + '输入法、浏览器插件、系统小工具、刷题题库、播放器这些各有各的专题，不要因为「带点 AI」就塞进 ai-assistant。\n'
+    + '标题里的 iOS/安卓/macOS/小程序等只是运行平台，不算主题，别据此选 mobile；功能才是主题。';
+}
+function parseTopicSlugs(raw) {
+  if (!raw) return [];
+  const valid = new Set(topicCandidates().map(c => c.slug));
+  let arr = null;
+  try { arr = JSON.parse(raw); } catch {
+    const m = String(raw).match(/\[[\s\S]*\]/);
+    if (m) { try { arr = JSON.parse(m[0]); } catch { /* 解析不了就走正则兜底 */ } }
+  }
+  if (Array.isArray(arr)) {
+    const ok = [...new Set(arr.map(s => String(s).trim()).filter(s => valid.has(s)))].slice(0, 2);
+    if (ok.length) return ok;
+  }
+  // 输出被截断或带了说明文字：直接从文本里捞合法 slug（slug 都是小写字母+连字符）
+  const found = String(raw).match(/[a-z][a-z0-9-]{2,}/g) || [];
+  return [...new Set(found.filter(s => valid.has(s)))].slice(0, 2);
+}
+// AI 没给有效结果时的兜底：拿专题标题/tags 去作品文本里字面匹配，聊胜于无。
+function keywordTopicSlugs(w) {
+  const text = [w.title, w.titleTag, (w.keywords || []).join(' '), w.positioning, w.problem, w.prompt]
+    .filter(Boolean).join(' ').toLowerCase();
+  if (!text) return [];
+  return topicCandidates().map(c => {
+    let s = 0;
+    for (const t of [c.title].concat(c.tags || [])) {
+      const tl = String(t || '').toLowerCase();
+      if (tl && text.includes(tl)) s += 2;
+    }
+    return { slug: c.slug, s };
+  }).filter(x => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 2).map(x => x.slug);
+}
+async function runTopicCls(w) {
+  topicClsSince.set(w.id, Date.now());
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), TOPIC_CLS_TIMEOUT);
+  try {
+    // 分类只要判断「这是什么工具」，素材精简到标题/一句话/分类/关键词/定位/简介前 400 字，
+    // 比 aiTakeMaterial 的 2200 字短得多，批量跑更快也不影响判断。
+    const info = [
+      w.title && '标题：' + w.title,
+      w.titleTag && '一句话：' + w.titleTag,
+      catsOf(w).length && '分类：' + catsOf(w).join('、'),
+      keyWordsOf(w).length && '关键词：' + keyWordsOf(w).slice(0, 12).join('、'),
+      w.positioning && '定位：' + w.positioning,
+      w.prompt && '简介：' + String(w.prompt).replace(/[#*`>\n]/g, ' ').replace(/\s+/g, ' ').slice(0, 400)
+    ].filter(Boolean).join('\n').slice(0, 900);
+    if (!info) throw new Error('empty material');
+    const reqOne = (async () => {
+      const r = await fetch('https://open.bigmodel.cn/api/paas/v4/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ZHIPU_API_KEY, Connection: 'close' },
+        signal: ctrl.signal,
+        body: JSON.stringify({
+          model: ZHIPU_MODEL, temperature: 0.1, max_tokens: 128,
+          messages: [
+            { role: 'system', content: topicClsSystemPrompt() },
+            { role: 'user', content: info }
+          ]
+        })
+      });
+      if (!r.ok) throw new Error('topic classify http ' + r.status);
+      const data = await r.json();
+      return (((data.choices || [])[0] || {}).message || {}).content || '';
+    })();
+    // 硬超时：即便 undici 的 socket 假死，到点也强制 reject，绝不把队列吊死。
+    const content = await Promise.race([
+      reqOne,
+      new Promise((_, rej) => setTimeout(() => rej(new Error('topic classify hard timeout')), TOPIC_CLS_TIMEOUT))
+    ]);
+    let slugs = parseTopicSlugs(content);
+    if (!slugs.length) slugs = keywordTopicSlugs(w);   // AI 没给有效 slug 就退回关键词兜底
+    if (!slugs.length) throw new Error('no topics');
+    w.topicSlugs = slugs;
+    w.topicClsAt = new Date().toISOString();
+    saveWorks();
+  } catch (e) {
+    console.error('[topicCls]', w.id, e.message);       // 失败不写脏数据，下次上线/全量补跑会重试
+  } finally {
+    clearTimeout(timer);
+    topicClsSince.delete(w.id);
+    topicClsBusy.delete(w.id);
+    pumpTopicCls();
+  }
+}
+// 存量/全量补跑：把符合条件的作品逐个丢进队列（已分过的自动跳过）。返回本次排队件数。
+function scheduleAllTopicCls() {
+  let n = 0;
+  for (const w of works) {
+    if (!w || !isVisible(w)) continue;
+    if (Array.isArray(w.topicSlugs) && w.topicSlugs.length) continue;
+    scheduleTopicCls(w);
+    n++;
+  }
+  return n;
 }
 
 app.get('/api/featured', (req, res) => {
@@ -30727,6 +30976,7 @@ app.get('/api/activity', (req, res) => {
 app.get('/api/lite/feed', (req, res) => {
   const now = Date.now();
   const items = [];                          // 不设 60 天回溯上限：发现流要能一直往下翻旧动态
+  const recentBehavior = behaviorRead(14);   // 2026-12-20：实名访问与未登录聚合共用同一次读盘
   const workById = new Map(works.map(w => [w.id, w]));
   const userById = new Map(users.map(u => [u.id, u]));
 
@@ -30807,7 +31057,7 @@ app.get('/api/lite/feed', (req, res) => {
   // 4) 访问作品：外链网关日志只有 ip:/v: 键（认不出真人），实名访问取行为日志里登录用户的
   //    detail 浏览事件（p = u:userId, a = view）。按「人 + 作品」去重取最近一次，作者自己不算。
   const visitSeen = new Set();
-  for (const e of behaviorRead(14)) {
+  for (const e of recentBehavior) {
     if (e.a !== 'view' || !e.w || !String(e.p || '').startsWith('u:')) continue;
     const uid = e.p.slice(2), key = uid + '|' + e.w;
     if (visitSeen.has(key)) continue;
@@ -30822,8 +31072,10 @@ app.get('/api/lite/feed', (req, res) => {
   for (const p of barPosts) {
     if (!p || p.hidden) continue;
     const firstLine = clip(String(p.title || p.text || '').split('#')[0] || '一条新动态', 30);
+    // 2026-12-19 站长：发现流里的人名要和帖子详情一致。p.author 存的是账号名（wx... 这种），
+    // 详情走 displayNameOf 转昵称，这里不转会出现「发现里叫 wxDFDgM7ji1g、点进去叫昵称」。
     push('post', Date.parse(p.createdAt || 0),
-      { name: p.author || '有人', avatar: avatarOf(p.userId) },
+      { name: displayNameOf(p.author || '') || '有人', avatar: avatarOf(p.userId) },
       '在酒馆发了帖', firstLine, '', '/bar/' + encodeURIComponent(p.id));
   }
 
@@ -30892,6 +31144,62 @@ app.get('/api/lite/feed', (req, res) => {
       d.slice(5).replace('-', '.') + ' · 日榜', list);
     break;   // 榜单更新只取最近一期的代表，不刷历史
   }
+
+  // 8) 未登录访客（2026-12-20 站长）：未登录的浏览 / 点赞也要记进发现流，但匿名流水逐条列既没名没姓、
+  //    又容易被单机刷屏，所以按「作品 × 自然日」聚合成一条，且当天不同未登录访客达到门槛才出现：
+  //    文案直接写「N 位未登录访客」，不冒充实名，也不掺 u: 账号（实名仍走上面的逐条动态）。
+  //    门槛 ANON_GUEST_MIN＝5（站长口径「有未登录的五个人」；若要严格 >5 把这里改成 6 即可）。
+  const ANON_GUEST_MIN = 5;
+  const todayKey = dateKey();
+  const anonViewGroups = new Map();   // workId + '|' + day -> { w, day, keys:Set, at }
+  const anonLikeGroups = new Map();
+  const anonGroupOf = (groups, workId, ts) => {
+    const day = dateKey(new Date(ts));
+    const k = workId + '|' + day;
+    let g = groups.get(k);
+    if (!g) {
+      const w = workById.get(workId);
+      if (!w || !isVisible(w)) return null;
+      g = { w, day, keys: new Set(), at: 0 };
+      groups.set(k, g);
+    }
+    return g;
+  };
+  for (const e of recentBehavior) {
+    if (e.a !== 'view' || !e.w) continue;
+    const p = String(e.p || '');
+    if (!p || p.startsWith('u:')) continue;      // 实名访问已在第 4 段逐条处理
+    const ts = Number(e.t) || 0;
+    if (!ts) continue;
+    const g = anonGroupOf(anonViewGroups, e.w, ts);
+    if (!g) continue;
+    g.keys.add(p);
+    if (ts > g.at) g.at = ts;
+  }
+  const anonLikeCut = now - 14 * 86400000;       // 与访问同看近 14 天
+  for (let i = likeLog.length - 1; i >= 0; i--) {
+    const e = likeLog[i];
+    if (!e || !e.t || !e.workId) continue;
+    const vid = String(e.vid || '');
+    if (!vid || vid.startsWith('u:')) continue;  // 只收未登录（ip: 键）
+    const ts = Number(e.t) || 0;
+    if (ts < anonLikeCut) continue;
+    const g = anonGroupOf(anonLikeGroups, e.workId, ts);
+    if (!g) continue;
+    g.keys.add(vid);
+    if (ts > g.at) g.at = ts;
+  }
+  const emitAnon = (groups, kind, verbToday, verbPast) => {
+    for (const g of groups.values()) {
+      const n = g.keys.size;
+      if (n < ANON_GUEST_MIN) continue;
+      push(kind, g.at, { name: n + ' 位未登录访客', avatar: '' },
+        g.day === todayKey ? verbToday : verbPast,
+        g.w.title || '未命名作品', coverOf(g.w), '/w/' + encodeURIComponent(g.w.id));
+    }
+  };
+  emitAnon(anonViewGroups, 'guest-visit', '今天来看过', '当天来看过');
+  emitAnon(anonLikeGroups, 'guest-like', '今天点了赞', '当天点了赞');
 
   // 排序 + 各类限量 + 同一目标只留一条：一天上架 20 件时全是「刚上架」会失去层次，
   // 榜单更新卡本身稀有，给足额度；作品类各留少量，凑出朋友圈那种「谁都在忙点什么」的层次。
@@ -42981,6 +43289,18 @@ function discoverBoot(req) {
 }
 
 // 发现页新版（/find，2026-12-16）：轻量漫游页，SPA 自己渲染，先与 /discover 并行验证；暂不收录（noindex）
+// 专题主页（/topic/:slug，2026-12-20）：发现页专题墙点进来的落地页，SPA 自己渲染，服务端只出壳（不参与收录）。
+app.get('/topic/:slug', (req, res) => {
+  const base = seo.baseUrl(req);
+  const headHtml = seo.head({
+    title: `专题 - ${seo.SITE_NAME}`,
+    description: '按主题逛造梦橱窗收录的独立开发作品。',
+    canonical: base + '/find',
+    noindex: true
+  });
+  sendHtml(res, shell(headHtml, ''));
+});
+
 app.get('/find', (req, res) => {
   const base = seo.baseUrl(req);
   const headHtml = seo.head({
@@ -46502,6 +46822,12 @@ app.listen(PORT, '0.0.0.0', () => {
     });
     if (n) { saveWorks(); console.log(`[keywords] 为 ${n} 件老作品补了搜索关键词`); }
   } catch (e) { console.warn('[keywords] 老数据补关键词失败:', e.message); }
+  // 专题自动分类补跑：存量作品没打 topicSlugs 的，启动后延迟排队用智谱补一遍（已分过的跳过）。
+  // 延迟 15 秒避开启动高峰；队列并发 2，跑完自然停，不占常驻资源。
+  setTimeout(() => {
+    try { const n = scheduleAllTopicCls(); if (n) console.log(`[topicCls] 启动补跑：${n} 件待分类`); }
+    catch (e) { console.warn('[topicCls] 启动补跑失败:', e.message); }
+  }, 15000);
   // 草稿过期清理：30 天没动过的草稿连同图片一起删（启动跑一次，量小不必上定时器）
   try { pruneDrafts(); } catch (e) { console.warn('[drafts] 过期清理失败:', e.message); }
   // 编年史公告：老用户一次性补推（key 去重，重启不重复打扰）

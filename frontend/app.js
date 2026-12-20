@@ -115,16 +115,29 @@ function barPostActive() { return document.body.classList.contains('on-bar-post'
 // ---------- 客户端形态上报 ----------
 // 后台要看「最后活跃的端」，但服务端从 UA 只能分出微信内/手机/平板/电脑：
 // 装到桌面的 PWA 用的是同一个浏览器 UA，display-mode 只有在页面里才知道。
-// 做法：standalone 时落一个 dm_cli=pwa 的 cookie（一年），普通浏览器打开时顺手清掉。
+// 安卓 APP 也一样：Capacitor 套壳加载线上站，WebView 的 UA 跟普通安卓浏览器没区别，
+// 只有页面里能摸到原生桥 window.Capacitor，所以两者都靠 cookie 自报。
+// 做法：落一个 dm_cli 的 cookie（一年），普通浏览器打开时顺手清掉。
 // 用 cookie 而不是请求头，是因为它跟着每一个请求自动走 —— fetch / sendBeacon / XHR / 图片都不用管。
 (function () {
   try {
+    const cap = window.Capacitor;
+    // Capacitor 版本不同桥上的方法名不同：3+ 是 isNativePlatform()/getPlatform()，老版只有 platform
+    const isApp = !!(cap && ((typeof cap.isNativePlatform === 'function' && cap.isNativePlatform())
+      || (typeof cap.getPlatform === 'function' && cap.getPlatform() !== 'web')
+      || (cap.platform && cap.platform !== 'web')));
     const standalone = (window.matchMedia && (window.matchMedia('(display-mode: standalone)').matches
       || window.matchMedia('(display-mode: minimal-ui)').matches)) || window.navigator.standalone === true;
     const has = document.cookie.indexOf('dm_cli=') !== -1;
-    if (standalone && !has) document.cookie = 'dm_cli=pwa; path=/; max-age=31536000; SameSite=Lax';
-    // 浏览器里打开 → 之前装的 PWA 标记要清掉，否则卸载掉桌面图标后还会一直被算成 PWA
-    else if (!standalone && has) document.cookie = 'dm_cli=; path=/; max-age=0; SameSite=Lax';
+    // 2026-12-20 安卓 APP 优先于 PWA：先认原生桥，再认桌面图标；值不对就重写，别被旧 pwa 标记占着
+    const want = isApp ? 'app' : (standalone ? 'pwa' : '');
+    if (want) {
+      if (document.cookie.indexOf('dm_cli=' + want) === -1) {
+        document.cookie = 'dm_cli=' + want + '; path=/; max-age=31536000; SameSite=Lax';
+      }
+    }
+    // 浏览器里打开 → 之前装的 APP / PWA 标记要清掉，否则卸载后还会一直被算成 APP / PWA
+    else if (has) document.cookie = 'dm_cli=; path=/; max-age=0; SameSite=Lax';
   } catch { /* 拿不到就退回按 UA 判断，不影响页面 */ }
 })();
 
@@ -500,9 +513,11 @@ const state = {
     if (saved === 'card' || saved === 'list' || saved === 'compact') return saved;
     return window.matchMedia('(max-width: 640px)').matches ? 'list' : 'card';
   })(),
-  // 卡片网格每行几个：3 / 4（2026-12-19 站长：默认 3 列大图，可切 4 列；窄屏自动回落到响应式列数）
-  // 迁移：老用户 localStorage 里存过 4/5/6，4 合法沿用；5/6 已下线，回落到默认 3
-  cols: [3, 4].includes(Number(localStorage.getItem('dm_cols'))) ? Number(localStorage.getItem('dm_cols')) : 3
+  // 卡片网格每行几个：3 / 4（2026-12-19 站长：默认 4 列，可切 3 列；窄屏自动回落到响应式列数）
+  // 迁移：老用户 localStorage 里存过 4/5/6，4 合法沿用；5/6 已下线，回落到默认 4
+  // 2026-12-19 站长：默认由 3 列改为 4 列；没存过 dm_cols 的人（新用户/清过缓存）直接看 4 列，
+  // 存过 3 的老用户仍按本机记录走，想跟新默认一致点一下「4 列」即可。
+  cols: [3, 4].includes(Number(localStorage.getItem('dm_cols'))) ? Number(localStorage.getItem('dm_cols')) : 4
 };
 
 // app.js 在 body 末尾同步加载，这里 DOM 已经齐了：先按记忆的排序点亮排序按钮，
@@ -548,8 +563,8 @@ const BOOT = (() => {
 // 算法件照旧按数据自动出角标（人气最高/收藏飙升…）。首屏随 #dm-boot 直出，之后每次 /api/featured 都带回最新值。
 const FEAT_TAG_INIT = (BOOT && BOOT.featuredTag) || null;
 let FEAT_TAG = FEAT_TAG_INIT;
-// 卡片网格列数：3 / 4 由用户选（存本机），默认 3 列；窄屏由 CSS 回落到响应式列数
-// 2026-12-19 站长：原 4/5/6 改成「默认 3 列大图 + 可切 4 列」。
+// 卡片网格列数：3 / 4 由用户选（存本机），默认 4 列；窄屏由 CSS 回落到响应式列数
+// 2026-12-19 站长：原 4/5/6 改成「默认 4 列 + 可切 3 列」（同日默认由 3 列再改为 4 列）。
 // 屏幕真放不下就不给那个选项：4 列要视口 ≥1260 才够宽（双栏左栏每张 ≥210px），
 // 否则只有 3 列一种可能，开关整块收起。断点必须跟 style.css「桌面列数分档」一一对应，改那边记得同步这边。
 const COL_BREAK = [[1260, 4], [1000, 3]];
@@ -585,7 +600,7 @@ function syncColsToggle() {
   const box = document.getElementById('colsToggle');
   if (!box) return;
   // 列数只对卡片网格有意义：列表 / 无图模式下整块收起（2026-11-18 站长）。
-  // 12-19 起双栏首页 ≥1260 恢复显示（默认 3 列可切 4 列）；1024~1259 只有 3 列一种，收起。
+  // 12-19 起双栏首页 ≥1260 恢复显示（默认 4 列可切 3 列）；1024~1259 只有 3 列一种，收起。
   if (state.view !== 'card') { box.hidden = true; return; }
   const max = maxGalleryCols();
   const eff = effGalleryCols();
@@ -598,7 +613,7 @@ function syncColsToggle() {
 }
 // 2026-12-19：列数开关 ≥1260 首帧就露出来了（CSS 恢复双栏可见），不能等首次交互的
 // setupHeader 才点亮 active——那样首帧两个都没选中，像坏了。这里在脚本启动期（app.js 在
-// body 末尾同步加载，#gallery 已在 DOM）先按默认 3 列上色一次；列表/无图视图由函数自己收起。
+// body 末尾同步加载，#gallery 已在 DOM）先按默认 4 列上色一次；列表/无图视图由函数自己收起。
 try { applyGalleryCols(); syncColsToggle(); } catch { /* 首页才有列数开关，别的页没有就算了 */ }
 // 一页加载「10 行」（2026-12-08 站长口径：随便逛逛/最新/最热统一——先只露 3 行，
 // 往下滚逐行补到 10 行，露满才亮「加载更多」；点一次又从 3 行开始）。
@@ -11336,7 +11351,7 @@ function navigate(path) {
 // 「我的收藏 / 我的点赞」已收编成独立页面 /favs、/likes（2026-11-12），
 // 原先从其他页跳首页再滚到列表区的 scrollWorksHeadSoon 不再有使用场景，函数已删。
 
-const SPA_VIEW_IDS = ['homeView', 'rankView', 'wishView', 'barComposeView', 'miniView', 'guideView', 'howtoView', 'authorView', 'listView', 'promoteView', 'lampShopView', 'discoverView', 'findView', 'compareView', 'newView', 'annualView', 'creatorsView', 'meView', 'myWorksView', 'settingsView', 'affiliateView', 'worksDataView', 'tasksView', 'favView', 'likeView', 'followView', 'barPostView', 'tagsView', 'tagView'];
+const SPA_VIEW_IDS = ['homeView', 'rankView', 'wishView', 'barComposeView', 'miniView', 'guideView', 'howtoView', 'authorView', 'listView', 'promoteView', 'lampShopView', 'discoverView', 'findView', 'topicView', 'compareView', 'newView', 'annualView', 'creatorsView', 'meView', 'myWorksView', 'settingsView', 'affiliateView', 'worksDataView', 'tasksView', 'favView', 'likeView', 'followView', 'barPostView', 'tagsView', 'tagView'];
 // 关详情弹窗退回时「不藏、不重播进场动画」的视图 id。route() 在 keepList 时写入，
 // showView()/closeAllViews() 消费；非退回路由一律是 null，行为与从前完全一致（2026-11-27）
 let keptEnterViewId = null;
@@ -14644,6 +14659,16 @@ function route() {
     restoreScroll();
     return;
   }
+  // 专题主页（/topic/:slug）：发现页专题墙点进来的落地页，列该专题全部作品。
+  if (path.startsWith('/topic/')) {
+    const slug = decodeURIComponent(path.slice('/topic/'.length));
+    showView('topicView');
+    setTitle('专题');
+    renderTopicPage(slug);
+    updateNavActive();
+    restoreScroll();
+    return;
+  }
   // 作品对比页（/compare，2026-12-17）：?ids=a,b,c 深链直接恢复一组对比
   if (path === '/compare') {
     showView('compareView');
@@ -14817,316 +14842,151 @@ function route() {
 //   刊头（第 N 期 + 日期 + 换一期）→ 今日橱窗（1 件大图 + 看点）→ 今日主题（1 个生活场景 4 件）
 //   → 刚摆上来的（近 7 天上架 4 条）→ 场景索引（纯文字链接）。全页只有三个操作：换一期 / 手气不错 / 点场景。
 // 选材按「日期」做种子：同一天全站看到同一期（不是每次刷新都变），「换一期」= 种子偏移 +1，重挑一遍。
-const FZ_EPOCH = Date.UTC(2026, 9, 31);   // 2026-10-31 站点上线日：上线当天算第 1 期
-const FZ_THEME_N = 4;                     // 今日主题一次摆几件
-const FZ_FRESH_N = 4;                     // 刚摆上来的摆几条
-const FZ_FRESH_DAYS = 7;
-const FZ_WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
-const fzState = {
-  pool: null,       // 全量作品池（/api/works?pageSize=all&disc=1，口径同旧发现页）
-  loading: null,    // 取数 Promise：重复进页不重复发请求
-  offset: 0,        // 「换一期」次数：同一天里点一次 +1
-  sceneKey: '',     // 手动点的场景 key；'' = 跟着当天轮值
-  lastLucky: ''     // 上次「手气不错」抽中的 id：连点不重复同一件
-};
+// ---------- 发现页专题墙（/find，2026-12-20 重做）----------
+// 一行一个专题，露 4 件作品，点进 /topic/:slug。数据 /api/work-topics 只回已上线作品。
+// 早先那套「发现刊」（期号/换一期/场景轮值/今日橱窗）整块下掉——刷新换主题像暗箱操作，
+// 站长改主意：发现页就突出专题，头部不再随机。
+const fpState = { data: null, loading: null, slug: '', topic: null };
 
-function fzHash(str) {
-  let h = 2166136261;
-  const s = String(str || '');
-  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
-  return h >>> 0;
-}
-// mulberry32：同一个种子永远给出同一串 [0,1) 随机数（「每天那一期」就靠这个稳定）
-function fzRng(seed) {
-  let a = seed >>> 0;
-  return function () {
-    a = (a + 0x6D2B79F5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-function fzShuffle(arr, rng) {
-  const a = arr.slice();
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    const t = a[i]; a[i] = a[j]; a[j] = t;
-  }
-  return a;
-}
-function fzDayInfo() {
-  const now = new Date();
-  const y = now.getFullYear(), m = now.getMonth(), d = now.getDate();
-  const dayNo = Math.floor((Date.UTC(y, m, d) - FZ_EPOCH) / 86400000);
-  return {
-    key: y + '-' + (m + 1) + '-' + d,
-    dayNo,
-    issue: Math.max(1, dayNo + 1),
-    dateText: (m + 1) + ' 月 ' + d + ' 日 · ' + FZ_WEEK[now.getDay()]
-  };
-}
-function fzSceneList() {
-  return (typeof SCENES !== 'undefined' && Array.isArray(SCENES)) ? SCENES : [];
-}
-// 标题两行：名字 + 一句话（与卡片同口径，英文模式自动切英文）
-function fzParts(w) {
-  let p = [w.title || '', ''];
-  if (typeof cardTitleLines === 'function') { try { p = cardTitleLines(w); } catch (e) { /* 回落 */ } }
-  return [String(p[0] || w.title || '').trim(), String(p[1] || '').trim()];
-}
-// 橱窗里的「看点」：优先差异点，其次一句话定位
-function fzWhy(w) {
-  return String(w.diff || w.positioning || '').replace(/\s+/g, ' ').trim();
-}
-function fzImg(u, width) {
+function fpImg(u, width) {
   return typeof imgUrl === 'function' ? imgUrl(u, width) : String(u || '');
 }
-function fzTypeName(w) {
+function fpTypeName(w) {
   if (typeof typesOf === 'function') { try { return typesOf(w).join(' / '); } catch (e) { /* 回落 */ } }
   return String(w.type || '');
 }
-
-function fzRenderSpot(w) {
-  const box = $('fzSpot');
-  if (!box) return;
-  if (!w) {
-    delete box.dataset.fzid;
-    box.innerHTML = '<div class="fz-empty">今天的橱窗还没布置好，稍后再来看看</div>';
-    return;
-  }
-  const parts = fzParts(w);
-  const name = parts[0], tag = parts[1];
-  const headline = tag || name;
-  const why = fzWhy(w);
-  const kinds = fzTypeName(w);
+// 专题墙里的一件作品：小横卡，封面 + 名字 + 一句话 + 作者
+function fpWorkCard(w) {
+  let p = [w.title || '', ''];
+  if (typeof cardTitleLines === 'function') { try { p = cardTitleLines(w); } catch (e) { /* 回落 */ } }
+  const name = String(p[0] || w.title || '').trim();
+  const desc = String(p[1] || '').trim();
   const href = '/w/' + encodeURIComponent(w.id);
-  box.dataset.fzid = w.id;
-  box.innerHTML = `
-    <a class="fz-spot-cover" href="${href}" aria-label="查看《${escapeHtml(w.title)}》">
-      <img src="${escapeHtml(fzImg(w.image || w.thumb, 1200))}" alt="${escapeHtml(w.title)}" fetchpriority="high" />
-    </a>
-    <div class="fz-spot-body">
-      <div class="fz-kicker"><span class="fz-kicker-dot" aria-hidden="true"></span>今日橱窗${kinds ? `<span class="fz-kind">${escapeHtml(kinds)}</span>` : ''}</div>
-      <h1 class="fz-spot-title">${escapeHtml(headline)}</h1>
-      ${why && why !== headline ? `<p class="fz-spot-why"><b>看点</b>${escapeHtml(why)}</p>` : ''}
-      <div class="fz-spot-meta">
-        <span class="fz-spot-name">${escapeHtml(name)}</span>
-        <span class="fz-spot-by">${escapeHtml(anamePlain(w))}</span>
-      </div>
-      <div class="fz-spot-acts">
-        <a class="fz-cta" href="${href}">去看看 <span aria-hidden="true">→</span></a>
-        <button type="button" class="fz-lucky" data-fz-lucky="1"><span aria-hidden="true">🎲</span> 手气不错</button>
-      </div>
-    </div>`;
+  return `<a class="fp-w" href="${href}" data-fpid="${escapeHtml(w.id)}">
+    <span class="fp-w-img"><img src="${escapeHtml(fpImg(w.thumb || w.image, 400))}" alt="${escapeHtml(name)}" loading="lazy" /></span>
+    <span class="fp-w-body">
+      <span class="fp-w-name">${escapeHtml(name)}</span>
+      ${desc ? `<span class="fp-w-desc">${escapeHtml(desc)}</span>` : ''}
+      <span class="fp-w-meta">${escapeHtml(anamePlain(w))}${fpTypeName(w) ? ' · ' + escapeHtml(fpTypeName(w)) : ''}</span>
+    </span>
+  </a>`;
 }
 
-function fzThemeCard(w) {
-  const parts = fzParts(w);
-  const href = '/w/' + encodeURIComponent(w.id);
-  return `
-    <a class="fz-tcard" href="${href}" data-fzid="${escapeHtml(w.id)}">
-      <span class="fz-tcard-img"><img src="${escapeHtml(fzImg(w.thumb || w.image, 800))}" alt="${escapeHtml(w.title)}" loading="lazy" /></span>
-      <span class="fz-tcard-body">
-        <span class="fz-tcard-title">${escapeHtml(parts[0])}</span>
-        <span class="fz-tcard-desc">${escapeHtml(parts[1])}</span>
-        <span class="fz-tcard-meta">${escapeHtml(anamePlain(w))} · ${escapeHtml(fzTypeName(w))}</span>
-      </span>
-    </a>`;
-}
-function fzRenderTheme(scene, works, total) {
-  const box = $('fzTheme');
-  if (!box) return;
-  if (!scene) { box.innerHTML = ''; box.style.display = 'none'; return; }
-  box.style.display = '';
-  const kicker = fzState.sceneKey ? '换了个主题 · TOPIC' : '今日主题 · TOPIC';
-  box.innerHTML = `
-    <header class="fz-sec-head">
-      <span class="fz-sec-kicker">${kicker}</span>
-      <h2 class="fz-theme-title">${escapeHtml(scene.name)}<small>共 ${Number(total) || works.length} 件</small></h2>
-      ${scene.desc ? `<p class="fz-theme-desc">${escapeHtml(scene.desc)}</p>` : ''}
-    </header>
-    ${works.length ? `<div class="fz-theme-grid">${works.map(fzThemeCard).join('')}</div>`
-      : '<div class="fz-empty">这个场景暂时还没有作品</div>'}`;
-}
-
-function fzRenderFresh(items) {
-  const box = $('fzFresh');
-  if (!box) return;
-  if (!items.length) { box.style.display = 'none'; return; }
-  box.style.display = '';
-  const rows = items.map((w, i) => {
-    const parts = fzParts(w);
-    const href = '/w/' + encodeURIComponent(w.id);
-    const age = typeof cardAgeText === 'function' ? cardAgeText(w.createdAt) : '';
-    return `
-      <a class="fz-frow" href="${href}" data-fzid="${escapeHtml(w.id)}">
-        <span class="fz-fnum">${String(i + 1).padStart(2, '0')}</span>
-        <span class="fz-fthumb"><img src="${escapeHtml(fzImg(w.thumb || w.image, 400))}" alt="" loading="lazy" /></span>
-        <span class="fz-fmain">
-          <span class="fz-ftitle">${escapeHtml(parts[0])}</span>
-          <span class="fz-fdesc">${escapeHtml(parts[1])}</span>
-        </span>
-        <span class="fz-fmeta">${escapeHtml(fzTypeName(w))}${age ? ' · ' + escapeHtml(age) : ''}</span>
-      </a>`;
-  }).join('');
-  box.innerHTML = `
-    <header class="fz-sec-head fz-sec-head-row">
-      <div>
-        <span class="fz-sec-kicker">刚摆上来 · NEW</span>
-        <h2 class="fz-sec-title">最近 ${FZ_FRESH_DAYS} 天新上架</h2>
+function fpRenderTopic(t) {
+  const tags = (t.tags || []).slice(0, 5).map(x => `<span class="fp-tag">#${escapeHtml(x)}</span>`).join('');
+  const works = (t.works || []).map(fpWorkCard).join('');
+  return `<article class="fp-topic">
+    <div class="fp-info">
+      <div class="fp-no">${String(t.no || 0).padStart(2, '0')}</div>
+      <div class="fp-info-body">
+        <h2 class="fp-tt">${escapeHtml(t.title)}<span class="fp-count">${Number(t.count) || 0} 款</span></h2>
+        ${t.subtitle ? `<p class="fp-sub">${escapeHtml(t.subtitle)}</p>` : ''}
+        ${t.summary ? `<p class="fp-sum">${escapeHtml(t.summary)}</p>` : ''}
+        ${tags ? `<div class="fp-tags">${tags}</div>` : ''}
+        <a class="fp-go" href="/topic/${encodeURIComponent(t.slug)}">进专题 · 看完整清单 <span aria-hidden="true">→</span></a>
       </div>
-      <a class="fz-more-link" href="/new" data-nav>看全部上新 <span aria-hidden="true">→</span></a>
-    </header>
-    <div class="fz-fresh-list">${rows}</div>`;
-}
-
-function fzRenderScenes(activeKey) {
-  const box = $('fzScenes');
-  if (!box) return;
-  const list = fzSceneList();
-  if (!list.length) { box.innerHTML = ''; box.style.display = 'none'; return; }
-  box.style.display = '';
-  box.innerHTML = `
-    <div class="fz-scenes-top">
-      <div class="fz-scenes-h">换个场景逛<span>点一个，上面的「今日主题」跟着换</span></div>
-      <a class="fz-dir-link" href="/discover" data-nav>按平台 / 分类筛全部作品 <span aria-hidden="true">→</span></a>
     </div>
-    <div class="fz-scene-links">${list.map(s => `<button type="button" class="fz-slink${s.key === activeKey ? ' on' : ''}" data-fzscene="${escapeHtml(s.key)}">${escapeHtml(s.name)}<i>${s.count != null ? s.count : ''}</i></button>`).join('')}</div>`;
+    <div class="fp-wgrid">${works || '<div class="fp-empty">这个专题暂时还没有作品</div>'}</div>
+  </article>`;
 }
 
-function fzApply() {
-  const pool = fzState.pool || [];
-  if (!pool.length) return;
-  const day = fzDayInfo();
-  const rng = fzRng(fzHash(day.key) + fzState.offset * 7919);
-  const scenes = fzSceneList();
-
-  // 1) 今日橱窗：有封面、有「看点」文案的都能轮上（不按热度；没看点的不上橱窗，右列会空一块）
-  const cand = pool.filter(w => w.image && (w.diff || w.positioning));
-  const spotPool = cand.length ? cand : pool;
-  const spot = spotPool[Math.floor(rng() * spotPool.length)];
-
-  // 2) 今日主题：按「当天序号」轮值 13 个生活场景；手动点了场景就用点的那个
-  let scene = null, themeWorks = [], themeTotal = 0;
-  if (scenes.length) {
-    const si = ((day.dayNo + fzState.offset) % scenes.length + scenes.length) % scenes.length;
-    scene = (fzState.sceneKey && scenes.find(s => s.key === fzState.sceneKey)) || scenes[si];
-    if (scene) {
-      const all = pool.filter(w => Array.isArray(w.sceneNames) && w.sceneNames.indexOf(scene.name) !== -1 && w.id !== spot.id);
-      themeTotal = scene.count != null && scene.count > 0 ? scene.count : all.length;
-      const withImg = all.filter(w => w.image);
-      const base = withImg.length >= FZ_THEME_N ? withImg : all;
-      themeWorks = fzShuffle(base, rng).slice(0, FZ_THEME_N);
-    }
-  }
-
-  // 3) 刚摆上来的：近 7 天上架，按上架时间倒序
-  const nowMs = Date.now();
-  const fresh = pool.filter(w => w.createdAt && (nowMs - new Date(w.createdAt).getTime()) <= FZ_FRESH_DAYS * 86400000)
-    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, FZ_FRESH_N);
-
-  const issueEl = $('fzIssue');
-  if (issueEl) issueEl.textContent = String(day.issue).padStart(3, '0');
-  const dateEl = $('fzDate');
-  if (dateEl) dateEl.textContent = day.dateText;
-
-  fzRenderSpot(spot);
-  fzRenderTheme(scene, themeWorks, scene ? themeTotal : 0);
-  fzRenderFresh(fresh);
-  fzRenderScenes(scene ? scene.key : '');
+function fpRender() {
+  const root = $('fpList');
+  if (!root || !fpState.data) return;
+  const topics = fpState.data.topics || [];
+  root.innerHTML = topics.length ? topics.map(fpRenderTopic).join('')
+    : '<div class="fp-empty">专题还没准备好，稍后再来看看</div>';
 }
 
-function fzEnsureData() {
-  if (fzState.pool) return Promise.resolve(true);
-  if (fzState.loading) return fzState.loading;
-  fzState.loading = (async () => {
+function fpEnsureData() {
+  if (fpState.data) return Promise.resolve(true);
+  if (fpState.loading) return fpState.loading;
+  fpState.loading = (async () => {
     try {
-      if (typeof SCENES !== 'undefined' && !SCENES.length && typeof loadScenes === 'function') await loadScenes();
-      const d = await (await fetch('/api/works?pageSize=all&disc=1', { cache: 'no-store' })).json();
-      const items = Array.isArray(d.items) ? d.items : [];
-      if (!items.length) return false;
-      fzState.pool = items;
+      const d = await (await fetch('/api/work-topics', { cache: 'no-store' })).json();
+      if (!d || !Array.isArray(d.topics) || !d.topics.length) return false;
+      fpState.data = d;
       return true;
-    } catch (e) {
-      return false;
-    } finally {
-      fzState.loading = null;
-    }
+    } catch (e) { return false; }
+    finally { fpState.loading = null; }
   })();
-  return fzState.loading;
+  return fpState.loading;
 }
 
 async function renderFindPage() {
-  const root = $('fzRoot');
+  const root = $('fpRoot');
   if (!root) return;
-  if (fzState.pool) {
-    // 回到本页：保留上次的状态（换到第几期、点了哪个场景），不重洗
-    fzApply();
-    return;
-  }
-  const spot = $('fzSpot');
-  if (spot && !spot.children.length) {
-    spot.innerHTML = '<div class="fz-loading">正在打开今天的橱窗…</div>';
-  }
-  const ok = await fzEnsureData();
-  if (zmPath() !== '/find') return;   // 等数据时用户已经切走，别接着画
+  if (fpState.data) { fpRender(); return; }
+  const list = $('fpList');
+  if (list && !list.children.length) list.innerHTML = '<div class="fp-loading">正在整理专题…</div>';
+  const ok = await fpEnsureData();
+  if (zmPath() !== '/find') return;
   if (!ok) {
-    if (spot) spot.innerHTML = '<div class="fz-empty">橱窗没打开，刷新再试一次</div>';
+    if (list) list.innerHTML = '<div class="fp-empty">专题没打开，刷新再试一次</div>';
     return;
   }
-  fzApply();
+  fpRender();
 }
 
-(function bindFind() {
-  const root = $('fzRoot');
-  if (!root) return;
-  root.addEventListener('click', e => {
-    const t = e.target instanceof Element ? e.target : null;
-    if (!t) return;
-    // 手气不错：从全量池随机开一件详情（连点不重复同一件）
-    if (t.closest('[data-fz-lucky]')) {
-      const pool = fzState.pool || [];
-      if (!pool.length) { showToast('作品池还在准备，稍等一下', undefined, 'info'); return; }
-      let w = pool[Math.floor(Math.random() * pool.length)];
-      if (pool.length > 1) {
-        let n = 0;
-        while (w.id === fzState.lastLucky && n++ < 6) w = pool[Math.floor(Math.random() * pool.length)];
-      }
-      fzState.lastLucky = w.id;
-      openWork(w.id);
-      return;
-    }
-    // 底部场景索引：把「今日主题」换成点的那个场景
-    const sc = t.closest('[data-fzscene]');
-    if (sc) {
-      if (!fzState.pool) return;
-      fzState.sceneKey = sc.dataset.fzscene || '';
-      fzApply();
-      const th = $('fzTheme');
-      if (th) {
-        const r = th.getBoundingClientRect();
-        if (r.top < 60 || r.top > window.innerHeight * 0.72) {
-          window.scrollTo({ top: Math.max(0, r.top + window.scrollY - 80), behavior: 'smooth' });
-        }
-      }
-      return;
-    }
-    // 作品卡：普通点击开详情弹窗；带修饰键 / 中键交给 <a> 默认（新标签打开完整页）
-    const holder = t.closest('[data-fzid]');
-    if (!holder) return;
-    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    e.preventDefault();
-    openWork(holder.dataset.fzid);
-  });
-  const nx = $('fzNext');
-  if (nx) nx.addEventListener('click', () => {
-    if (!fzState.pool) return;
-    fzState.offset += 1;
-    fzState.sceneKey = '';
-    fzApply();
-    const r = root.getBoundingClientRect();
-    if (r.top < 0) window.scrollTo({ top: Math.max(0, r.top + window.scrollY - 80), behavior: 'smooth' });
-  });
+// ---------- 专题主页（/topic/:slug）----------
+function ftEnsureData(slug) {
+  if (fpState.slug === slug && fpState.topic) return Promise.resolve(fpState.topic);
+  return fetch('/api/work-topics/' + encodeURIComponent(slug), { cache: 'no-store' })
+    .then(r => r.ok ? r.json() : null)
+    .then(d => {
+      if (!d || !d.ok) return null;
+      fpState.slug = slug; fpState.topic = d.topic; fpState.others = d.others || [];
+      return d.topic;
+    })
+    .catch(() => null);
+}
+
+async function renderTopicPage(slug) {
+  const grid = $('ftGrid');
+  const head = $('ftHead');
+  const others = $('ftOthers');
+  if (!grid || !head) return;
+  head.innerHTML = '<div class="fp-loading">正在打开专题…</div>';
+  if (others) others.innerHTML = '';
+  const t = await ftEnsureData(slug);
+  if (zmPath() !== '/topic/' + slug) return;
+  if (!t) {
+    head.innerHTML = '<a class="ft-back" href="/find" data-nav>← 回到发现</a><div class="fp-empty">这个专题不存在或还没有上线作品</div>';
+    grid.innerHTML = '';
+    return;
+  }
+  const tags = (t.tags || []).slice(0, 6).map(x => `<span class="fp-tag">#${escapeHtml(x)}</span>`).join('');
+  head.innerHTML = `
+    <a class="ft-back" href="/find" data-nav>← 回到发现</a>
+    <span class="fp-en">TOPIC · 专题 ${String(t.no || 0).padStart(2, '0')}</span>
+    <h1 class="ft-title">${escapeHtml(t.title)}</h1>
+    ${t.subtitle ? `<p class="ft-sub">${escapeHtml(t.subtitle)}</p>` : ''}
+    ${t.summary ? `<p class="ft-sum">${escapeHtml(t.summary)}</p>` : ''}
+    ${tags ? `<div class="fp-tags">${tags}</div>` : ''}
+    <div class="ft-count">这一专题共 ${Number(t.count) || 0} 件</div>`;
+  const works = t.works || [];
+  grid.innerHTML = works.length ? works.map(w => cardHtml(w, {})).join('')
+    : '<div class="fp-empty">这个专题暂时还没有作品</div>';
+  if (others && (fpState.others || []).length) {
+    others.innerHTML = '<div class="ft-others-h">换个专题逛</div><div class="ft-others-list">'
+      + fpState.others.map(x => `<a href="/topic/${encodeURIComponent(x.slug)}" data-nav><span>${String(x.no || 0).padStart(2, '0')}</span>${escapeHtml(x.title)}</a>`).join('')
+      + '</div>';
+  }
+}
+
+(function bindFindTopic() {
+  const root = $('fpRoot');
+  if (root) {
+    root.addEventListener('click', e => {
+      const t = e.target instanceof Element ? e.target : null;
+      if (!t) return;
+      const holder = t.closest('[data-fpid]');
+      if (!holder) return;
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      openWork(holder.dataset.fpid);
+    });
+  }
 })();
 
 // ---------- 2026-12-17 新增三页共用：全量公开作品池 ----------

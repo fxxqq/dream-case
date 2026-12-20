@@ -115,16 +115,29 @@ function barPostActive() { return document.body.classList.contains('on-bar-post'
 // ---------- 客户端形态上报 ----------
 // 后台要看「最后活跃的端」，但服务端从 UA 只能分出微信内/手机/平板/电脑：
 // 装到桌面的 PWA 用的是同一个浏览器 UA，display-mode 只有在页面里才知道。
-// 做法：standalone 时落一个 dm_cli=pwa 的 cookie（一年），普通浏览器打开时顺手清掉。
+// 安卓 APP 也一样：Capacitor 套壳加载线上站，WebView 的 UA 跟普通安卓浏览器没区别，
+// 只有页面里能摸到原生桥 window.Capacitor，所以两者都靠 cookie 自报。
+// 做法：落一个 dm_cli 的 cookie（一年），普通浏览器打开时顺手清掉。
 // 用 cookie 而不是请求头，是因为它跟着每一个请求自动走 —— fetch / sendBeacon / XHR / 图片都不用管。
 (function () {
   try {
+    const cap = window.Capacitor;
+    // Capacitor 版本不同桥上的方法名不同：3+ 是 isNativePlatform()/getPlatform()，老版只有 platform
+    const isApp = !!(cap && ((typeof cap.isNativePlatform === 'function' && cap.isNativePlatform())
+      || (typeof cap.getPlatform === 'function' && cap.getPlatform() !== 'web')
+      || (cap.platform && cap.platform !== 'web')));
     const standalone = (window.matchMedia && (window.matchMedia('(display-mode: standalone)').matches
       || window.matchMedia('(display-mode: minimal-ui)').matches)) || window.navigator.standalone === true;
     const has = document.cookie.indexOf('dm_cli=') !== -1;
-    if (standalone && !has) document.cookie = 'dm_cli=pwa; path=/; max-age=31536000; SameSite=Lax';
-    // 浏览器里打开 → 之前装的 PWA 标记要清掉，否则卸载掉桌面图标后还会一直被算成 PWA
-    else if (!standalone && has) document.cookie = 'dm_cli=; path=/; max-age=0; SameSite=Lax';
+    // 2026-12-20 安卓 APP 优先于 PWA：先认原生桥，再认桌面图标；值不对就重写，别被旧 pwa 标记占着
+    const want = isApp ? 'app' : (standalone ? 'pwa' : '');
+    if (want) {
+      if (document.cookie.indexOf('dm_cli=' + want) === -1) {
+        document.cookie = 'dm_cli=' + want + '; path=/; max-age=31536000; SameSite=Lax';
+      }
+    }
+    // 浏览器里打开 → 之前装的 APP / PWA 标记要清掉，否则卸载后还会一直被算成 APP / PWA
+    else if (has) document.cookie = 'dm_cli=; path=/; max-age=0; SameSite=Lax';
   } catch { /* 拿不到就退回按 UA 判断，不影响页面 */ }
 })();
 
@@ -500,9 +513,11 @@ const state = {
     if (saved === 'card' || saved === 'list' || saved === 'compact') return saved;
     return window.matchMedia('(max-width: 640px)').matches ? 'list' : 'card';
   })(),
-  // 卡片网格每行几个：3 / 4（2026-12-19 站长：默认 3 列大图，可切 4 列；窄屏自动回落到响应式列数）
-  // 迁移：老用户 localStorage 里存过 4/5/6，4 合法沿用；5/6 已下线，回落到默认 3
-  cols: [3, 4].includes(Number(localStorage.getItem('dm_cols'))) ? Number(localStorage.getItem('dm_cols')) : 3
+  // 卡片网格每行几个：3 / 4（2026-12-19 站长：默认 4 列，可切 3 列；窄屏自动回落到响应式列数）
+  // 迁移：老用户 localStorage 里存过 4/5/6，4 合法沿用；5/6 已下线，回落到默认 4
+  // 2026-12-19 站长：默认由 3 列改为 4 列；没存过 dm_cols 的人（新用户/清过缓存）直接看 4 列，
+  // 存过 3 的老用户仍按本机记录走，想跟新默认一致点一下「4 列」即可。
+  cols: [3, 4].includes(Number(localStorage.getItem('dm_cols'))) ? Number(localStorage.getItem('dm_cols')) : 4
 };
 
 // app.js 在 body 末尾同步加载，这里 DOM 已经齐了：先按记忆的排序点亮排序按钮，
@@ -548,8 +563,8 @@ const BOOT = (() => {
 // 算法件照旧按数据自动出角标（人气最高/收藏飙升…）。首屏随 #dm-boot 直出，之后每次 /api/featured 都带回最新值。
 const FEAT_TAG_INIT = (BOOT && BOOT.featuredTag) || null;
 let FEAT_TAG = FEAT_TAG_INIT;
-// 卡片网格列数：3 / 4 由用户选（存本机），默认 3 列；窄屏由 CSS 回落到响应式列数
-// 2026-12-19 站长：原 4/5/6 改成「默认 3 列大图 + 可切 4 列」。
+// 卡片网格列数：3 / 4 由用户选（存本机），默认 4 列；窄屏由 CSS 回落到响应式列数
+// 2026-12-19 站长：原 4/5/6 改成「默认 4 列 + 可切 3 列」（同日默认由 3 列再改为 4 列）。
 // 屏幕真放不下就不给那个选项：4 列要视口 ≥1260 才够宽（双栏左栏每张 ≥210px），
 // 否则只有 3 列一种可能，开关整块收起。断点必须跟 style.css「桌面列数分档」一一对应，改那边记得同步这边。
 const COL_BREAK = [[1260, 4], [1000, 3]];
@@ -585,7 +600,7 @@ function syncColsToggle() {
   const box = document.getElementById('colsToggle');
   if (!box) return;
   // 列数只对卡片网格有意义：列表 / 无图模式下整块收起（2026-11-18 站长）。
-  // 12-19 起双栏首页 ≥1260 恢复显示（默认 3 列可切 4 列）；1024~1259 只有 3 列一种，收起。
+  // 12-19 起双栏首页 ≥1260 恢复显示（默认 4 列可切 3 列）；1024~1259 只有 3 列一种，收起。
   if (state.view !== 'card') { box.hidden = true; return; }
   const max = maxGalleryCols();
   const eff = effGalleryCols();
@@ -598,7 +613,7 @@ function syncColsToggle() {
 }
 // 2026-12-19：列数开关 ≥1260 首帧就露出来了（CSS 恢复双栏可见），不能等首次交互的
 // setupHeader 才点亮 active——那样首帧两个都没选中，像坏了。这里在脚本启动期（app.js 在
-// body 末尾同步加载，#gallery 已在 DOM）先按默认 3 列上色一次；列表/无图视图由函数自己收起。
+// body 末尾同步加载，#gallery 已在 DOM）先按默认 4 列上色一次；列表/无图视图由函数自己收起。
 try { applyGalleryCols(); syncColsToggle(); } catch { /* 首页才有列数开关，别的页没有就算了 */ }
 // 一页加载「10 行」（2026-12-08 站长口径：随便逛逛/最新/最热统一——先只露 3 行，
 // 往下滚逐行补到 10 行，露满才亮「加载更多」；点一次又从 3 行开始）。
