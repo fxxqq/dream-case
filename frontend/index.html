@@ -27,7 +27,6 @@
       else if (p === '/enterprise') k = 'enterprise';   // 企业产品入驻（不谈钱的入驻页，整页服务端渲染）
       else if (p === '/app') k = 'app';   // App 下载页（整页服务端渲染， SPA 只藏首页）
       else if (p === '/open') k = 'open';
-      else if (p.indexOf('/brand/') === 0) k = 'brand';   // 品牌橱窗页（企业合作内容，整页服务端渲染）
       else if (p.indexOf('/u/') === 0) k = 'author';
       else if (p.indexOf('/list/') === 0) k = 'list';
       // /w/ 首屏只展示服务端正文；站内卡片仍由 app.js 走详情弹窗
@@ -131,10 +130,14 @@
       .splash-mark-wrap, .splash-bar span { animation: none; }
     }
   </style>
-  <!-- style.css 保持阻塞加载：实测改异步（配合关键 CSS 内联）虽然 FCP 快 2.6s，
-       但 SSR 索引块被 JS 渲染替换时会多出一次大位移，CLS 从 0.07 恶化到 0.36。
-       已改用服务端压缩 CSS 体积（见 server.js 的 CSS 压缩中间件），收益接近、零风险。 -->
-  <link rel="stylesheet" href="/style.css" />
+  <!-- 2026-12-20 P1：style.css 一拆二（tools/css-split.cjs 生成，唯一源仍是 style.css）
+       - /style.critical.css 首屏关键样式，阻塞加载（约 70KB gz，原全量约 175KB）
+       - /style.rest.css 当前屏用不到的样式（约 104KB gz），异步到达不阻塞首绘；
+         脚本禁用时由 noscript 兜底仍全量加载。
+       注意：改完 style.css 必须跑 `node tools/css-split.cjs`（同 app.min.js 的规矩） -->
+  <link rel="stylesheet" href="/style.critical.css" />
+  <link rel="preload" href="/style.rest.css" as="style" onload="this.onload=null;this.rel='stylesheet'" />
+  <noscript><link rel="stylesheet" href="/style.rest.css" /></noscript>
   <!-- 右上角胶囊的等宽数字字体（2026-11-26）：登录用户首绘就有数字，提前 warm 起来，
        避免 font-display:swap 先落回雅黑再跳一格。只 preload 登录态用到的两个字重。 -->
   <!-- 与 style.css 的 @font-face 用同一份带 ?v=1 的地址，命中 1 年 immutable 且不会重复下载 -->
@@ -162,6 +165,33 @@
       // Umami 3.5 靠这两个 data 开关，自建实例库表已就绪但之前一直没开。
       s.setAttribute('data-performance', 'true');
       s.setAttribute('data-errors', 'true');
+      // 2026-12-22 站长令：错误面板里几类「非本站 bug / 浏览器良性告警」刷屏，在采集层挡掉。
+      // 用 Umami 官方 beforeSend 钩子：脚本加载前先挂全局函数，脚本内 k('before-send') 会来取。
+      // 只按 message 精确匹配这几类，其它真实异常一律照常上报，不影响排障。
+      //   1) ResizeObserver loop ... undelivered notifications：Chrome 良性告警，布局无异常；
+      //   2) Script error.：跨域脚本（广告/统计/扩展）抛错，浏览器抹掉堆栈，无法定位也非本站代码；
+      //   3) Cannot read ... 'classList' / 'search'：本站调用点均已加空值保护，多为老缓存客户端；
+      //   4) adsbygoogle.push() ... already have ads：AdSense 脚本自身断言，源码已三重过滤未 push 重复 ins；
+      //   5) MonkeyConfig is not defined：油猴/浏览器扩展注入的变量，与本站无关。
+      window.umamiBeforeSend = function (type, payload) {
+        try {
+          if (type === 'error' && payload && typeof payload.message === 'string') {
+            var m = payload.message;
+            if (/ResizeObserver loop/.test(m)) return null;
+            if (/^Script error\.?$/i.test(m.trim())) return null;
+            if (/Cannot read properties of (undefined|null) \(reading '(classList|search)'\)/.test(m)) return null;
+            if (/adsbygoogle\.push\(\)/.test(m) || /TagError: adsbygoogle/.test(m)) return null;
+            if (/MonkeyConfig is not defined/.test(m)) return null;
+          }
+        } catch (e) {}
+        return payload;
+      };
+      s.setAttribute('data-before-send', 'umamiBeforeSend');
+      // 动态异步脚本里 document.currentScript 可能为 null，data-before-send 不一定读得到；
+      // 再挂一份到 umamiConfig（脚本执行时同步捕获），两条路都能生效。文末 recorder 那段
+      // 用 Object.assign({}, window.umamiConfig, {...}) 合并，不会覆盖这里的 beforeSend。
+      window.umamiConfig = window.umamiConfig || {};
+      window.umamiConfig.beforeSend = window.umamiBeforeSend;
       document.head.appendChild(s);
     } catch (e) { /* 统计失败不影响页面 */ }
   })();
@@ -382,7 +412,7 @@
            草稿角标也跟着搬到加号上，草稿还在时一眼能看见。
            手机端（≤640px）头部整体隐藏，同一个 #pubMenu 由底部 Tab 中间的加号 #tabPub 打开。
            关于第 4 项（2026-11-12 站长定）：企业产品入驻要留在这颗加号里——企业不一定是来买广告的，有真产品也该有门。
-           所以这一项按「产品 / 合作」说（不写「刊例」「广告位」），落地到 /ads 页那节「品牌橱窗」；纯广告刊例仍只在
+           所以这一项按「产品 / 合作」说（不写「刊例」「广告位」），落地到 /ads 页；纯广告刊例仍只在
            页脚「投放合作」和 /ads 里，不在菜单上明着招租。 -->
       <div class="pub-wrap" id="pubWrap">
         <button type="button" class="pub-btn" id="pubBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="pubMenu"
@@ -410,10 +440,9 @@
             <span class="pub-ico pi-promo"><i class="ico" data-ico="promo"></i></span>
             <span class="pub-txt"><b>推荐自己的作品</b><em>用灯火换个推荐位</em></span>
           </button>
-          <!-- 企业这条路：2026-11-12 单开了一页 /enterprise（不谈钱、只看产品，见 enterprise-page.js）。
-               菜单文案只说产品和「不收费」，不提刊例/广告位；纯广告招商仍只在页脚「投放合作」和 /ads。
-               刻意不加 data-nav：/enterprise 是整页 SSR，SPA 内部跳转走 guard + location.assign，白绕一圈。 -->
-          <a class="pub-item" href="/enterprise" role="menuitem">
+          <!-- 企业产品入驻统一进 /publish?kind=enterprise，与普通作品共用发布页；/enterprise 只留作说明页。
+               菜单文案只说产品和「不收费」，不提刊例/广告位；纯广告招商仍只在页脚「投放合作」和 /ads。 -->
+          <a class="pub-item" href="/publish?kind=enterprise" role="menuitem">
             <span class="pub-ico pi-biz"><i class="ico" data-ico="megaphone"></i></span>
             <span class="pub-txt"><b>企业产品入驻</b><em>不收费，只看产品</em></span>
           </a>
@@ -521,7 +550,9 @@
              再添一句几乎一样的话并排只会让首屏更啰嗦，违背「只加一行、别改成营销落地页」的初衷。 -->
         <!-- 2026-12-04 送灯火下掉：原来这行「也可以点亮灯火，让好作品在榜单上脱颖而出」去掉，
              免得点了没反应。榜单入口保留（去那儿看综合热度），heroLightLink 的 JS 绑定留着作空转。 -->
-        <p class="hero-sub">收录独立开发者与小团队自制的网站、小程序、智能体、软件与游戏。<span class="hero-sub-extra">好作品在<a class="hero-link" href="/rank" data-nav title="去榜单看看热门作品">榜单</a>上脱颖而出。</span></p>
+        <!-- 2026-12-22 站长定：首屏定位句改用户视角「你能在这找到什么」，原「收录独立开发者与小团队自制的…」
+             是供给方口吻，新访客反馈看不懂这站干嘛的。榜单入口在顶部导航/页脚仍在，extra 节点保留（CSS 已隐藏、JS 绑定留着）。 -->
+        <p class="hero-sub">发现好用的独立作品：网站、小程序、软件与游戏。<span class="hero-sub-extra">好作品在<a class="hero-link" href="/rank" data-nav title="去榜单看看热门作品">榜单</a>上脱颖而出。</span></p>
         <!-- 游客公告条（2026-12-12 站长要求）：从全站页首移到首页数据条上方，
              只对未登录访客显示；登录用户仍走顶部铃铛，关闭状态继续按 key 记在本机。 -->
         <div id="guestNoticeBar" class="guest-notice-bar" hidden></div>
@@ -618,17 +649,6 @@
         </div>
       </div>
 
-      <!-- 首页「今日三题」板块（2026-12-20）：每天自动挑 3 个专题（/api/work-topics/daily，按日期+热度加权，
-           同一天全站一致、过 0 点换一批）。卡片点进 /topic/:slug；渲染见 04-home.js loadHomeDailyTopics。
-           默认 hidden：接口没回来/没专题就整块不露，不占首屏高度。 -->
-      <section class="home-daily" id="homeDaily" hidden aria-labelledby="homeDailyTitle">
-        <div class="home-daily-head">
-          <h2 id="homeDailyTitle" title="每天 3 个专题，按编号轮流上：一轮里每个专题都上一天，不按热度偏袒"><i class="ico" data-ico="layers"></i>今天逛什么</h2>
-          <span class="home-daily-sub">每天换三个主题逛，点进去看完整清单</span>
-          <a class="home-daily-more" href="/find" data-nav>全部专题 <span aria-hidden="true">›</span></a>
-        </div>
-        <div class="home-daily-list" id="homeDailyList" aria-live="polite"></div>
-      </section>
 
       <!-- 2026-12-04 本周精选放右侧（站长定）：桌面 ≥1024px 首页改双栏——左边筛选行 + 作品列表，
            右边 300px 竖栏放「本周精选」（卡片竖排占满栏宽，样式见 style.css 末尾补丁 .home-main-layout）。
@@ -674,12 +694,25 @@
         <section class="spotlight-section" id="spotlightSection" hidden aria-label="梦友推荐">
           <div class="spotlight-head">
             <h2 class="spotlight-title">梦友推荐</h2>
-            <!-- 2026-12-17 站长：梦友推荐「点亮我的作品」暂未开放，点击只轻提示「功能内测中」；去掉 data-nav/data-join-promote 防止跳 /promote，走 [data-beta-toast] 全站委托 -->
-            <a class="spotlight-more" href="javascript:void(0)" role="button" data-beta-toast="功能内测中" title="花灯火把自己的作品点亮一天">点亮我的作品 ›</a>
+            <!-- 2026-12-21 站长：梦友推荐功能放开，撤掉 12-17 的「功能内测中」拦截；恢复跳 /promote（data-join-promote → openRedeem） -->
+            <a class="spotlight-more" href="/promote" data-join-promote title="花灯火把自己的作品点亮一天">点亮我的作品 ›</a>
           </div>
           <p class="spotlight-sub">被灯火点亮的作品 · 展示 24 小时</p>
           <div class="spotlight-grid" id="spotlightGrid"></div>
         </section>
+        <!-- 首页「今日三题」板块（2026-12-20）：/api/work-topics/daily 按曝光次数公平轮转——首页每展示一次就往下一组 3 个专题，
+             一轮内每个专题恰好曝光一次，不按天（周日/工作日流量差太多）、也不按热度偏袒。
+             卡片点进 /topic/:slug；渲染见 04-home.js loadHomeDailyTopics。
+             默认 hidden：接口没回来/没专题就整块不露，不占首屏高度。 -->
+        <section class="home-daily" id="homeDaily" hidden aria-labelledby="homeDailyTitle">
+          <div class="home-daily-head">
+            <h2 id="homeDailyTitle" title="每次展示换 3 个专题，按曝光次数轮流上：一轮里每个专题各上一次，不按天、不按热度偏袒"><i class="ico" data-ico="layers"></i>今天逛什么</h2>
+            <span class="home-daily-sub">每次换三个主题逛，点进去看完整清单</span>
+            <a class="home-daily-more" href="/topics" data-nav>全部专题 <span aria-hidden="true">›</span></a>
+          </div>
+          <div class="home-daily-list" id="homeDailyList" aria-live="polite"></div>
+        </section>
+
         <!-- 2026-12-17：#adsHomeTop 谷歌广告位在「本周精选」正下方（右栏中段，见 featured-section 之后）。
              第一眼先看到精选内容，广告不压顶；节点本身不重建、id/class/slot 全部保留，
              pushViewAds、ad-stats 记账、unfilled 收起逻辑都不受影响。 -->
@@ -697,7 +730,8 @@
         <section class="featured-section" id="featuredSection">
         <div class="section-head featured-head">
           <h2><i class="ico" data-ico="sparkle"></i> 本周精选</h2>
-          <!-- 2026-12-16 站长要求：规则 ⓘ 紧挨标题，不再被 margin-left:auto 推到栏尾；换一批跟在图标后。 -->
+          <!-- 2026-12-16 站长要求：规则 ⓘ 紧挨标题，不再被 margin-left:auto 推到栏尾；
+               2026-12-21 站长改：右侧「换一批」换成左右翻页 + 页码，分页控件靠栏尾。 -->
           <span class="feat-info" id="featInfo">
             <button class="feat-info-btn" id="featInfoBtn" type="button" aria-label="精选规则说明" aria-expanded="false">
               <svg viewBox="0 0 20 20" width="15" height="15" fill="none" aria-hidden="true">
@@ -708,7 +742,13 @@
             </button>
             <span class="feat-info-pop" role="tooltip">按近 14 天数据打分，取分数排名前 <span id="featTopN"><!--FEAT_TOP-->25</span> 的作品入选：获赞 ×2 ＋ 收藏 ×3 ＋ 评论 ×3 ＋ 跳转人数 ×0.1 ＋ 访客 ×1（超 40 人部分按 0.4 折算）＋ 回访加分（回访次数×0.01，同一人最多再 +0.1）· 不设互动门槛、不按作者分摊名额 · 同分依次比访客、累计浏览 · 展示位每天随机轮换、当天固定，卡上的序号只是展示位、不代表名次（成绩请看日榜 / 近7日榜）· 卡上的打开/看过是累计数据</span>
           </span>
-          <button type="button" class="featured-refresh" id="featRefresh" title="换一批精选作品">换一批 <span aria-hidden="true">↻</span></button>
+          <!-- 2026-12-21 站长：换一批改左右翻页 + 页码。页数由实际条数算（30 条 ÷ 6 = 5 页），
+               后台改精选条数后自动跟着变；seq 保留榜单真实序号，让用户清楚自己在看第几页、共几页。 -->
+          <div class="feat-pager" id="featPager" hidden>
+            <button type="button" class="fp-btn" id="featPagePrev" aria-label="上一页" title="上一页" disabled>‹</button>
+            <span class="fp-page" id="featPageLabel" aria-live="polite">1 / 1</span>
+            <button type="button" class="fp-btn" id="featPageNext" aria-label="下一页" title="下一页" disabled>›</button>
+          </div>
           <div class="featured-nav">
             <button class="fn-btn" id="featPrev" aria-label="向左滑动" disabled>‹</button>
             <button class="fn-btn" id="featNext" aria-label="向右滑动" disabled>›</button>
@@ -815,12 +855,12 @@
         <span class="home-survey-body"><strong>功能体验问卷</strong><small>哪里好用、哪里想改？告诉我们</small></span>
         <span class="home-survey-go" aria-hidden="true">›</span>
       </a>
-      <!-- 2026-12-17 站长：问卷入口正下方加「企业入驻」入口，跳现成的 /enterprise 自助入驻页。
+      <!-- 2026-12-17 站长：问卷入口正下方加「企业入驻」入口；12-21 起与普通作品共用 /publish。
            为什么复用 .home-survey-card：右栏常驻入口样式已定型，沿用同一套图标槽+两行文字+箭头，
            不为一张卡新造样式；用 briefcase 图标跟问卷的 edit 区分；独立页整页跳转，不加 data-nav。 -->
-      <a class="home-survey-card" href="/enterprise" title="不收费，填一页资料，当场发布品牌橱窗">
+      <a class="home-survey-card" href="/publish?kind=enterprise" title="不收费，填一页资料，当场发布作品">
         <span class="home-survey-icon"><i class="ico" data-ico="briefcase"></i></span>
-        <span class="home-survey-body"><strong>企业入驻</strong><small>不收费，填一页资料，当场发布品牌橱窗</small></span>
+        <span class="home-survey-body"><strong>企业入驻</strong><small>不收费，填一页资料，当场发布作品</small></span>
         <span class="home-survey-go" aria-hidden="true">›</span>
       </a>
       <!-- 2026-12-16 站长：照首页改版设计稿，把推广联盟卡补到右栏最底部。
@@ -830,7 +870,7 @@
       <a class="home-affiliate-cta" href="/affiliate" data-nav title="推广联盟上线：邀请好友得灯火，好友消费你得 30% 现金返现">
         <span class="hac-eyebrow">造梦星选 · 推广联盟</span>
         <h2>你的流量，也可以变现</h2>
-        <p>邀请好友得灯火，好友消费你得 30% 现金返现。</p>
+        <p>邀请好友得灯火，好友充值你得 30% 现金返现。</p>
         <span class="hac-btn">了解更多 <span aria-hidden="true">→</span></span>
       </a>
       </aside>
@@ -968,7 +1008,11 @@
       </div>
       <div class="load-more-wrap">
         <div class="ad-slot" data-ad-slot="home-bottom"></div>
-        <button class="btn-ghost" id="loadMore" title="再往下翻一批作品" style="display:none">加载更多</button>
+        <div class="load-more-actions">
+          <button class="btn-ghost" id="loadMore" title="再往下翻一批作品" style="display:none">加载更多</button>
+          <!-- 2026-12-22：右侧「下拉自动加载」开关，默认关；用户主动开才滚到底自动续页 -->
+          <button type="button" class="btn-ghost auto-more-btn" id="homeAutoMoreBtn" data-label="下拉自动加载" aria-pressed="false" title="开启后滚到列表底部自动加载下一批，不用手点">下拉自动加载：关</button>
+        </div>
       </div>
 
       <!-- 站外灵感：链滴 AI 精选（需配置 LD246_TOKEN，未配置时整块 hidden，不占位）。
@@ -1102,7 +1146,7 @@
             <!-- 2026-12-12 站长定：飙升扩成 7 天 / 30 天两个窗口。30 天样本大 4 倍、噪声小，
                  给「这个月还在被点、被赞」的老作品一个位置；两榜都是绝对增量，都不按天数归一。 -->
             <button type="button" class="dd-opt" data-period="monthhot"><span class="dd-opt-label"><i class="ico" data-ico="flame"></i> 30日飙升榜</span><small class="dd-opt-desc">近 30 天新增最多的作品，不限上架日，样本更大、更稳</small></button>
-            <button type="button" class="dd-opt" data-period="day"><span class="dd-opt-label"><i class="ico" data-ico="calendar"></i> 日榜</span><small class="dd-opt-desc">全站作品按当日新增数据排名，次日 0 点结算出「昨日之星」</small></button>
+            <button type="button" class="dd-opt" data-period="day"><span class="dd-opt-label"><i class="ico" data-ico="calendar"></i> 日榜</span><small class="dd-opt-desc">全站作品按当日新增数据排名；连续夺冠 3 天后休赛 7 个自然日，第 8 天恢复资格，次日 0 点结算出「昨日之星」</small></button>
             <button type="button" class="dd-opt" data-period="all"><span class="dd-opt-label"><i class="ico" data-ico="all"></i> 总榜</span><small class="dd-opt-desc">全部作品，按上架以来的累计成绩；行尾附日均分供参考</small></button>
             <button type="button" class="dd-opt" data-period="peak"><span class="dd-opt-label"><i class="ico" data-ico="bolt"></i> 高光榜</span><small class="dd-opt-desc">每件作品最亮的 7 天，永久留档，不代表当前</small></button>
           </div>
@@ -1707,7 +1751,7 @@
         </div>
         <div class="aj-actions">
           <button type="button" class="aj-btn" id="authorJoinBtn">免费入驻</button>
-          <a class="aj-link" href="/invite" data-nav title="邀请朋友来收录作品，双方都有灯火奖励">邀请作者入驻 →</a>
+          <a class="aj-link" href="/invite" data-nav title="邀请朋友来收录作品，你得充值返现和灯火奖励">邀请作者入驻 →</a>
         </div>
       </div>
       <div class="author-danger-row" id="authorDangerRow" style="display:none">
@@ -1780,16 +1824,16 @@
 
         <div class="howto-card">
           <h3><span class="howto-no">6</span>提交之后会发生什么？</h3>
-          <p>注册用户：提交即上线，立刻出现在首页「最新」里。匿名投稿：进入待审核，管理员会尽快处理。作品被下架的话会收到站内消息说明原因，<b>修改内容后重新提交</b>，审核通过即可恢复展示。</p>
+          <p>注册用户：完成一次手机号核验后，提交即上线，立刻出现在首页「最新」里。作品被下架的话会收到站内消息说明原因，<b>修改内容后重新提交</b>，审核通过即可恢复展示。</p>
         </div>
 
         <div class="howto-card">
           <h3><span class="howto-no">7</span>上线后怎么让更多人看见？</h3>
           <p><b>分享、外宣、推荐、赚灯火、上榜单这几条路都能走</b>，按投入从轻到重挑着做：<br />· <b>分享卡片</b>：详情页一键生成带二维码的分享图，发朋友圈 / 小红书都行<br />
              · <b>外宣包</b>：按 Product Hunt、V2EX、少数派等 9 个平台生成现成投稿文案，复制就能投（见<a href="/guide">外宣指南</a>）<br />
-             · <b>推荐</b>：用灯火给自己的作品换个推荐位，可投到「作品详情页」「榜单页顶部」「首页第一格」；榜单页顶部在榜单列表之外、<b>不占名次编号</b>，带「推荐」角标。曝光包按位置 1-4 灯火/次（首页第一格最贵，一个点击按 30 次曝光折算），点击包只为真点开的人付费、去向可选「作品详情页」或「作品的产品主页 / 下载链接」（跳站外按站内价 2 倍收），具体单价以投放面板的实时价为准；多人投同一位置时每次随机展示一条、各家机会均等；兑换成功后你自己的浏览器会临时优先显示你那条，方便确认投放生效（其他访客仍随机）；同一访客每天最多消耗你 1 次曝光（超出不扣灯火）；随时可撤下，到期没投完也按剩余额度退回；投放只在推荐卡被看到 / 被点开时计数，<b>不改变「最新」「最热」「随便逛逛」的排序</b>，作品在那几处被正常浏览、点开也不扣灯火；一件作品可以同时投几个位置，<b>每个位置单独计</b>，同一个人当天在每个位置最多各扣 1 次<br />
+             · <b>推荐</b>：用灯火给自己的作品换个推荐位，可投到「作品详情页」「榜单页顶部」「首页第一格」；榜单页顶部在榜单列表之外、<b>不占名次编号</b>，带「推荐」角标。曝光包按位置 1-4 灯火/次（首页第一格最贵），按「被看到」扣、点开的人只计数不另收费，去向固定「作品详情页」，具体单价以投放面板的实时价为准；多人投同一位置时每次随机展示一条、各家机会均等；兑换成功后你自己的浏览器会临时优先显示你那条，方便确认投放生效（其他访客仍随机）；同一访客每天最多消耗你 1 次曝光（超出不扣灯火）；随时可撤下，到期没投完也按剩余额度退回；投放只在推荐卡被看到 / 被点开时计数，<b>不改变「最新」「最热」「随便逛逛」的排序</b>，作品在那几处被正常浏览、点开也不扣灯火；一件作品可以同时投几个位置，<b>每个位置单独计</b>，同一个人当天在每个位置最多各扣 1 次<br />
              · <b>赚灯火</b>：上传作品首件 +200（作品上线即到 100 盏，剩下 100 盏 24 小时无投诉到账）、之后每件 +50（上线 48 小时无投诉到账）、每日签到 5→5→10→10→20→20→30 七天一轮、第 7 天全勤共拿 100 盏（数字是每天拿多少，不是第几天；断一天就回到第 1 天的 5 盏重来，已经拿到的不倒扣）、微信小程序看激励视频每次 +30 盏（每天 3 次，与签到互不影响，网页签到卡也能扫码去领）、好友通过你的分享链接访问 +1、好友注册 +100（累计邀请注册满 5 人一次性 +2000、此后每满 5 人再 +3000，不封顶）、标注开源 +50、开源作品的 GitHub star 点「更新 star 奖励」同步后按 1:1 换灯火（100 以内当场到账）<br />
-             · <b>榜单</b>：按访客、点赞、收藏等数据评出各类榜单；日榜让全站作品按当天新增数据同场竞技，每天 0 点结算出一位「昨日之星」、第二天全天展示，近7日榜给近 7 天上架的新作一个位置，高光榜让每件作品的最好一周永久留档。数据好的作品会被「本周精选」收录，精选只是随机展示位、不参与排名<br />
+             · <b>榜单</b>：按访客、点赞、收藏等数据评出各类榜单；日榜让全站作品按当天新增数据同场竞技，同一件作品连续夺冠 3 天后休赛 7 个自然日、第 8 天起恢复冠军资格，每天 0 点结算出一位「昨日之星」、第二天全天展示，近7日榜给近 7 天上架的新作一个位置，高光榜让每件作品的最好一周永久留档。数据好的作品会被「本周精选」收录，精选只是随机展示位、不参与排名<br />
              · <b>榜单怎么算</b>：综合分 = 获赞×2 + 收藏×3 + 评论×3 + 跳转人数×0.1 + 访客人数×1（超 40 人部分按 0.4 折算）+ 回访加分（跳转计入日榜 / 7日飙升榜 / 30日飙升榜 / 近7日榜 / 近30日榜 / 总榜，按人去重、同一件作品的多个形态链接只算 1 次；高光榜是逐窗口回放、不计这一项；权重故意放轻——小程序跳不出站外、天生拿不到这类点击；2026-12-04 起灯火不计分）。点赞同一身份对同一作品只计 1 次（登录按账号、匿名按网络），作者给自己点赞不计；评论只有登录用户发的计入综合分，作者自评不计。<b>访客按人去重，四个入口同一套规则</b>：登录了按账号认（换手机换电脑都是同一个人）、小程序没登录按微信那台设备、网页 / H5 / App 没登录按这台设备的浏览器（本机随机标识，不含个人信息）。所以网页、H5、小程序、App 的访问现在能公平地放在一起比；以前网页端按网络地址认人，手机流量一大片人共用一个出口，几十上百人被算成一个人，那才是不公平。访客系数 1 是各项里最低的，因为「点开看一眼」成本最轻；但一个人只算 1 个、反复刷新不重复计人头，超 40 人的部分按 0.4 折算。真有人反复回来看的优秀作品另有很轻的<b>回访加分</b>：回访次数×0.01——同一个访客第 2 次打开起每次算 1 次回访、同一人最多计 10 次，所以同一个访客最多再加 0.1 分。防刷照旧：作者自己打开不计、无浏览器标识的脚本丢弃、同一网络对同一作品限频，同一网络每天最多计 50 台设备访客。高光榜要求窗口内访客 ≥ 10 且至少 1 次真实互动</p>
         </div>
       </div>
@@ -1806,7 +1850,7 @@
         </details>
         <details>
           <summary>审核要多久？</summary>
-          <p>注册用户不需要审核。匿名投稿由管理员人工审核，一般当天处理；急的话直接注册，提交即上线。</p>
+          <p>注册用户完成一次手机号核验后即可提交，不需要人工审核；被 AI 内容审核拦下的会转人工复核，一般当天处理。</p>
         </details>
         <details>
           <summary>别人的作品可以帮我提交吗？</summary>
@@ -1814,7 +1858,7 @@
         </details>
         <details>
           <summary>灯火不够上推荐怎么办？</summary>
-          <p>每天点顶部「签到」按钮攒灯火、把作品分享给朋友（好友访问 +1、注册 +100）也能赚；标注开源一次送 50 盏，开源作品的 GitHub star 还能按 1:1 换成灯火（在个人菜单 /「我的」页点「更新 star 奖励」）；攒够了在「推荐」里选曝光包或点击包投放，没投完可以退。</p>
+          <p>每天点顶部「签到」按钮攒灯火、把作品分享给朋友（好友访问 +1、注册 +100）也能赚；标注开源一次送 50 盏，开源作品的 GitHub star 还能按 1:1 换成灯火（在个人菜单 /「我的」页点「更新 star 奖励」）；攒够了在「推荐」里选曝光包投放，没投完可以退。</p>
         </details>
         <!-- 2026-12-04 送灯火入口下掉：原「怎么送灯火给喜欢的作品？会被刷吗？」整条 FAQ 撤下。
              接口与历史数据仍保留；回滚时把这条 details 连同原答案一并恢复即可。 -->
@@ -1897,6 +1941,7 @@
           <div class="cat-empty" id="discPcEmpty" style="display:none">这个分类暂时没有作品</div>
           <div class="load-more-wrap" id="discPcMore" style="display:none">
             <button type="button" class="btn-ghost" id="discPcMoreBtn">加载全部作品</button>
+            <button type="button" class="btn-ghost auto-more-btn" id="discPcAutoBtn" data-label="下拉自动加载" aria-pressed="false" title="开启后滚到列表底部自动加载下一批，不用手点">下拉自动加载：关</button>
           </div>
         </div>
       </div>
@@ -1923,20 +1968,49 @@
       </div>
     </section>
 
-    <!-- 发现页（/find，2026-12-20 重做）：专题墙。一行一个专题，露 4 件作品，点进 /topic/:slug。
+    <!-- 主题墙（/topics，2026-12-21 从 /find 改名并重做）：左专题墙、右 300px 侧栏（换个方式逛 / 谷歌广告 / 公众号）。
+         一行一个专题，露 4 件作品（每次请求按轮转队列换一批，见 server.js /api/work-topics），点进 /topic/:slug。
          数据来自 /api/work-topics（只含已上线作品），文案与专题在 content/topics.json，gen-topics.js 生成。
-         旧「发现刊」那套期号/换一期/场景轮值已下掉。样式 fp-/ft- 前缀。 -->
+         旧「发现刊」那套期号/换一期/场景轮值已下掉。样式 fp-/ft-/tpw- 前缀。 -->
     <section id="findView" style="display:none">
-      <div class="fp" id="fpRoot">
-        <header class="fp-mast">
-          <span class="fp-en">TOPICS · 主题</span>
-          <h1 class="fp-title">按主题逛，从最热的开始</h1>
-          <p class="fp-lede">每个专题都是挑过的一批作品。热度 = 近 30 天进专题的人数 + 次数 ÷ 4，越热排得越前。</p>
-        </header>
-        <div class="fp-list" id="fpList" aria-live="polite"></div>
-        <div class="adsense-unit view-ad" id="adsFindBar">
-          <ins class="adsense-728" style="width:728px;height:90px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="3262454437"></ins>
-          <ins class="adsense-320" style="width:320px;height:100px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="9301249177"></ins>
+      <div class="tpw" id="fpRoot">
+        <div class="page-head tpw-head">
+          <h1 class="page-title"><i class="ico" data-ico="layers"></i> 主题</h1>
+          <p>每个主题挑了一批作品，按近 30 天热度排；点进专题看完整清单。</p>
+        </div>
+        <div class="tpw-body">
+          <div class="tpw-main">
+            <div class="fp-list" id="fpList" aria-live="polite"></div>
+            <!-- 谷歌广告位（2026-12-21）：主题墙内容底部通栏，视图可见且快进视口时由页尾 pushViewAds 排队 -->
+            <div class="adsense-unit view-ad" id="adsFindBar">
+              <ins class="adsense-728" style="width:728px;height:90px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="3262454437"></ins>
+              <ins class="adsense-320" style="width:320px;height:100px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="9301249177"></ins>
+            </div>
+          </div>
+          <aside class="tpw-side" aria-label="主题页侧栏">
+            <!-- 换个方式逛：专题看完了还有地方去（入口与顶导 / 页脚同一批） -->
+            <section class="tpw-card" aria-label="换个方式逛">
+              <div class="tpw-card-h"><i class="ico" data-ico="wander"></i> 换个方式逛</div>
+              <nav class="tpw-links">
+                <a href="/rank" data-nav><i class="ico" data-ico="rank"></i>热度榜单<small>按综合分排</small></a>
+                <a href="/discover" data-nav><i class="ico" data-ico="globe"></i>发现<small>按平台和分类逛</small></a>
+                <a href="/stars" data-nav><i class="ico" data-ico="star"></i>每日之星<small>当天最亮的一件</small></a>
+                <a href="/new" data-nav><i class="ico" data-ico="latest"></i>今日上新<small>刚收录的作品</small></a>
+                <a href="/tags" data-nav><i class="ico" data-ico="layers"></i>标签广场<small>按标签找</small></a>
+                <a href="/annual" data-nav><i class="ico" data-ico="chart"></i>年度盘点<small>这一年的收录</small></a>
+              </nav>
+            </section>
+            <!-- 谷歌广告位（2026-12-21 站长要求「右边也应该加入一个」）：右栏 300×250 固定单元
+                 （slot 1506519636，与首页右栏 / 酒馆右栏同款同码），宽度正好铺满 300px 侧栏 -->
+            <div class="adsense-unit" id="adsTopicsSide">
+              <ins style="width:300px;height:250px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="1506519636"></ins>
+            </div>
+            <!-- 公众号二维码：与榜单 / 书架右栏同码同款 -->
+            <section class="rank-gzh" aria-label="造梦星选公众号二维码">
+              <img src="/promo-icons/gzh-xingxuan-qr.jpg" alt="造梦星选公众号二维码" loading="lazy" decoding="async" />
+              <b>微信扫一扫 · 造梦星选</b>
+            </section>
+          </aside>
         </div>
       </div>
     </section>
@@ -1953,19 +2027,6 @@
         </div>
       </div>
     </section>
-
-        <div class="fd-empty" id="fdEmpty" style="display:none"></div>
-        <div class="fd-more" id="fdMoreWrap" style="display:none">
-          <button type="button" class="fd-btn fd-btn-ghost" id="fdMoreBtn">再逛 20 件 ↓</button>
-        </div>
-        <!-- 谷歌广告位：新页面必带（画面底部通栏），.view-ad 由页尾 pushViewAds 在可见时排队 -->
-        <div class="adsense-unit view-ad" id="adsFindBar">
-          <ins class="adsense-728" style="width:728px;height:90px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="3262454437"></ins>
-          <ins class="adsense-320" style="width:320px;height:100px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="9301249177"></ins>
-        </div>
-      </div>
-    </section>
-
     <!-- 作品对比页（/compare，2026-12-17）：URL 带 ?ids=a,b,c（最多 3 件），选中作品并排对比；
          搜索框从全量作品池挑作品加入，地址栏同步 ?ids= 方便复制分享；渲染逻辑在 05-pages.js「作品对比页」块。 -->
     <section id="compareView" style="display:none">
@@ -2100,6 +2161,10 @@
       <div class="aff-grid">
         <div id="affiliateBody" class="aff-main"><div class="aff-empty">正在加载推广联盟…</div></div>
         <aside class="aff-rail" aria-label="推广与合作">
+          <!-- 2026-12-21 站长：邀请达人榜从左栏 tab 挪到右栏顶部常驻，推广卡顺排其下。
+               内容由 10-grow.js 的 renderAffRailBoard() 拉取公开榜单填充（未登录也渲染）。
+               窄屏整栏不再隐藏，只把推广卡/广告收起，让榜单顺排到正文下方给手机看。 -->
+          <div id="affRailBoard" class="aff-rail-board"></div>
           <!-- 2026-12-10 站长「先把阿里云和腾讯云挂上，站内广告样式统一，包括每日之星页」：
                这两张是站长的返佣合作卡，头图用渐变+SVG（不引外链图片，免得图文打架/URL 过期），
                文案全在下方文字区，和头图各占一块、互不压字。链接逐字沿用线上 /stars 右栏
@@ -2348,13 +2413,18 @@
          一个新作提醒交给站内消息就够了，别为一个小红点多养一份状态。 -->
     <section id="followView" style="display:none">
       <div class="page-head">
-        <h2 class="page-title"><i class="ico" data-ico="person"></i> 我关注的创作者</h2>
-        <p>他们发新作品时站内消息会提醒你；这里按最近更新排</p>
+        <h2 class="page-title"><i class="ico" data-ico="person"></i> 我关注的</h2>
+        <p>关注的创作者与专题上新时，站内消息会提醒你</p>
+      </div>
+      <!-- 我关注的专题（2026-12-20）：关注专题 = 该专题有新作品归类进来时站内提醒。由 loadFollowTopics() 渲染 -->
+      <div class="ftl-wrap" id="followTopicsWrap" style="display:none">
+        <h3 class="ftl-h">我关注的专题</h3>
+        <div class="ftl-list" id="followTopicsList"></div>
       </div>
       <div class="fl-list" id="followList"></div>
       <div class="empty" id="followEmpty" style="display:none">
         <div class="empty-icon"><i class="ico" data-ico="palette"></i></div>
-        <p>还没有关注任何创作者——打开一位作者的主页，点名字旁边的「关注」，他发新作就会来找你</p>
+        <p>还没有关注任何创作者——打开一位作者的主页，点名字旁边的「关注」，他发新作就会来找你；也可以在「主题」里关注喜欢的专题</p>
       </div>
     </section>
 
@@ -2716,6 +2786,25 @@
           <div class="preview-box" id="favPreviewBox" data-paste="favicon" style="display:none">
             <img id="favPreviewImg" alt="图标预览" title="鼠标停在这里或让它获得焦点时，按 Ctrl+C 复制图标" width="120" height="120" />
             <button type="button" class="preview-remove" id="favClear" title="删除图标">✕</button>
+          </div>
+        </div>
+
+        <!-- 实况图短视频（2026-12-21，选填）：作者可选传一段短视频，卡片悬停 / 详情长按就能播，
+             像 iOS 实况照片。不上传不影响投稿；只收 mp4 / webm，建议 3 秒内、10MB 以内 -->
+        <div id="liveVideoField" style="margin-top:18px">
+          <label>实况图视频（选填）</label>
+          <p class="form-hint">传一段 3 秒左右的短视频，让作品封面变成「会动的实况图」：电脑上鼠标移到封面（或详情主图）就播放，手机上长按封面（或详情主图）播放、松手停。支持 mp4 / webm，建议 3 秒内、10MB 以内；不上传就还是普通静态封面。</p>
+          <div class="upload-row">
+            <label class="upload-dropzone small" id="liveVideoDrop">
+              <input type="file" name="liveVideo" accept="video/mp4,video/webm" />
+              <span class="dropzone-icon">▶</span>
+              <span class="dropzone-text">上传实况视频<br /><small>选填，mp4 / webm</small></span>
+            </label>
+          </div>
+          <p class="form-hint fav-fetch-status" id="liveVideoStatus" role="status" aria-live="polite"></p>
+          <div class="preview-box" id="liveVideoPreviewBox" style="display:none">
+            <video id="liveVideoPreview" muted loop playsinline preload="metadata" width="200"></video>
+            <button type="button" class="preview-remove" id="liveVideoClear" title="删除实况视频">✕</button>
           </div>
         </div>
 
@@ -3332,7 +3421,7 @@
         <h2>分享哪个作品？</h2>
         <button class="close-btn" id="closeSharePick" title="关闭">✕</button>
       </div>
-      <p class="spp-tip">分享图会带上你的邀请标记，好友通过它访问 +1 盏灯火、注册 +100 盏灯火；累计邀请注册满 5 人一次性 +2000、此后每满 5 人再 +3000，不封顶</p>
+      <p class="spp-tip">分享图会自带你的邀请标记，无需手动填邀请码。好友注册后，你可获得其 365 天内实际充值金额 30% 的现金返现，并累计灯火：访问 +1 盏、注册 +100 盏；累计满 5 人再 +2000 盏，此后每满 5 人再 +3000 盏，不封顶</p>
       <div id="sharePickBody" class="share-pick-body"></div>
     </div>
   </div>
@@ -3885,6 +3974,9 @@
       <button class="close-btn" id="closeDetail" aria-label="关闭">✕</button>
       <div class="detail-media" id="detailMedia">
         <img id="detailImg" alt="作品大图" title="点击全屏查看" />
+        <!-- 实况图（2026-12-21）：作品带短视频时，主图可悬停 / 长按播放；换到别的宣传图后自动收起 -->
+        <video id="detailLiveVideo" class="live-video detail-live-video" muted loop playsinline preload="none"></video>
+        <span class="live-badge detail-live-badge" id="detailLiveBadge" aria-hidden="true" style="display:none">实况</span>
         <button class="gal-arrow gal-prev" id="galPrev" aria-label="上一张作品图片" style="display:none" title="上一张">‹</button>
         <button class="gal-arrow gal-next" id="galNext" aria-label="下一张作品图片" style="display:none" title="下一张">›</button>
         <div class="thumb-strip" id="thumbStrip" style="display:none">
@@ -4011,6 +4103,11 @@
              站方机器视角，仅供参考；排在右栏最后，不让机器意见抢在作者/外链前面。
              内容由 app.js 的 paintAiTake 填充；没有缓存时先出占位并发起一次懒生成；整块为空时隐藏。 -->
         <div class="detail-aitake" id="detailAiTake" style="display:none"></div>
+
+        <!-- 相关专题（2026-12-21 站长：AI 点评下边放一块相关专题，每次随机列 3 件作品）：
+             数据来自 /api/works/:id/related-topic，每次打开都重新请求、随机出 3 件（不含当前作品）；
+             内容由 app.js 的 paintRelatedTopic 填充，取不到（专题里没别件）整块隐藏。 -->
+        <div class="detail-rtopic" id="detailRelatedTopic" style="display:none"></div>
       </div>
 
       <div class="detail-info">
@@ -4370,7 +4467,7 @@
         <details class="rr-qa">
           <summary>排序与周期怎么定</summary>
           <div class="rr-a">
-            <p>列表按所选维度降序排列，当前维度的数字会加粗显示。周期决定哪些作品能上榜：<b>日榜＝全站所有作品按当天新增数据排名（不限上架日），名次固定、次日 0 点结算出「昨日之星」，当天实时榜首标「今日领先」</b>；<b>7日飙升榜＝全站作品按近 7 天新增数据排名、30日飙升榜＝近 30 天新增（两榜都不限上架日，老作品也能上榜，只是窗口长短不同：7 天灵敏、30 天样本大更稳）</b>；近7日榜＝近 7 天上架、近30日榜＝近 30 天上架、总榜＝全部作品（「近 7 / 30 天」是滚动窗口，不是自然周 / 自然月；星梦期刊才按自然周 / 月出一期）。日榜的分只算当天的赞、藏、评与访客；两个飙升榜只算窗口内的新增；近7日榜、近30日榜和总榜的综合分按上架以来累计——前两榜再除以在站天数得到「日均」（不足 3 天 / 7 天按下限算）。总榜仍按累计分排名，行尾另附「日均」供横向比较，不参与排序。</p>
+            <p>列表按所选维度降序排列，当前维度的数字会加粗显示。周期决定哪些作品能上榜：<b>日榜＝全站所有作品按当天新增数据排名（不限上架日）；同一件作品连续夺冠 3 天后休赛 7 个自然日，第 8 天起恢复冠军资格；名次固定、次日 0 点结算出「昨日之星」，当天实时榜首标「今日领先」</b>；<b>7日飙升榜＝全站作品按近 7 天新增数据排名、30日飙升榜＝近 30 天新增（两榜都不限上架日，老作品也能上榜，只是窗口长短不同：7 天灵敏、30 天样本大更稳）</b>；近7日榜＝近 7 天上架、近30日榜＝近 30 天上架、总榜＝全部作品（「近 7 / 30 天」是滚动窗口，不是自然周 / 自然月；星梦期刊才按自然周 / 月出一期）。日榜的分只算当天的赞、藏、评与访客；两个飙升榜只算窗口内的新增；近7日榜、近30日榜和总榜的综合分按上架以来累计——前两榜再除以在站天数得到「日均」（不足 3 天 / 7 天按下限算）。总榜仍按累计分排名，行尾另附「日均」供横向比较，不参与排序。</p>
           </div>
         </details>
       </div>
@@ -4536,11 +4633,10 @@
         <p class="form-err" id="loginErr" hidden></p>
         <div class="auth-upgrade" id="loginUpgrade" style="display:none">
           <p id="loginUpgradeText"></p>
-          <button type="button" class="btn-primary btn-block" id="upgradeRegBtn">一键注册并登录</button>
+          <button type="button" class="btn-primary btn-block" id="upgradeRegBtn">去填手机号完成注册</button>
           <button type="button" class="auth-upgrade-cancel" id="upgradeCancel">不对，换个用户名</button>
         </div>
         <p class="auth-switch">还没有账号？<a href="#" id="toRegister">注册一个 →</a><span id="forgotPwWrap" style="display:none"> · <a href="#" id="forgotPwEmail">忘记密码？</a></span></p>
-        <p class="auth-switch" id="toCodeRegWrap" style="display:none"><a href="#" id="toCodeRegister">用手机号 / 邮箱验证码注册 →</a></p>
       </form>
 
       <form id="registerForm" style="display:none">
@@ -4559,54 +4655,23 @@
           <input type="password" name="password" id="regPass" required minlength="6" autocomplete="new-password" />
           <button type="button" class="pw-eye" id="regPassEye" tabindex="-1" title="显示 / 隐藏密码"><span class="ico" data-ico="eye"></span></button>
         </div>
-        <!-- 手机实名（网络安全法第 24 条）：2026-11-28 起注册不再收手机号，
-             改到第二次发布前弹核验窗；此区块保留仅为兼容旧模板，始终隐藏 + 禁用。 -->
+        <!-- 手机实名（网络安全法第 24 条；2026-12-22 公安备案整改改为「注册即手机实名」）：
+             通道强制期间由 refreshRegSmsRow 展开并置 required，通道未开时整块隐藏不拦注册。 -->
         <div id="regSmsRow" style="display:none">
-          <label>手机号（实名核验，之后登录不再验）</label>
+          <label for="regPhone">手机号（实名核验，注册即完成）</label>
           <input type="tel" name="phone" id="regPhone" maxlength="11" inputmode="numeric" autocomplete="tel" placeholder="11 位大陆手机号" />
-          <label>短信验证码</label>
+          <label for="regCode">短信验证码</label>
           <div class="sms-code-wrap">
             <input type="text" name="code" id="regCode" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="6 位数字" />
             <button type="button" class="sms-send" id="regSendCode">获取验证码</button>
           </div>
-          <p class="form-hint">核验一次，永久有效。号码加密保存，不出现在主页和作品里。</p>
+          <p class="form-hint">注册即完成手机实名，之后发布不用再验。号码加密保存，不出现在主页和作品里。</p>
         </div>
         <button type="submit" class="btn-primary btn-block" id="registerBtn">注册并登录</button>
         <p class="auth-switch">已有账号？<a href="#" id="toLogin">去登录 →</a></p>
-        <p class="auth-switch" id="toCodeRegWrap2" style="display:none"><a href="#" id="toCodeRegister2">改用手机号 / 邮箱验证码注册 →</a></p>
       </form>
 
-      <!-- 验证码注册（2026-12-03 站长定的并列入口）：先验手机/邮箱，密码在注册时一并设好。
-           注册后只用「手机号/邮箱 + 密码」登录，不做验证码登录。验证码放在表单后段，
-           让用户先把昵称密码想好再验码，别一进来就卡在发码上。通道开关由 /api/register/code/status 控制。 -->
-      <form id="codeRegisterForm" style="display:none">
-        <p class="form-hint">用一个手机号或邮箱注册，验证码通过即建号；以后用「手机号 / 邮箱 + 密码」登录。</p>
-        <label>注册方式</label>
-        <div class="chip-row" id="codeRegChannels" style="display:flex;gap:8px;margin-bottom:14px">
-          <button type="button" class="chip active" data-ch="phone">手机号</button>
-          <button type="button" class="chip" data-ch="email">邮箱</button>
-        </div>
-        <label id="codeRegContactLabel">手机号</label>
-        <input type="text" name="contact" id="codeRegContact" maxlength="120" autocomplete="off" inputmode="numeric" placeholder="11 位大陆手机号" />
-        <label for="codeRegNick">昵称（作品上显示这个名字）</label>
-        <div class="nick-pick">
-          <input type="text" name="nickname" id="codeRegNick" maxlength="16" autocomplete="off" placeholder="点「随机」生成，或自己填一个" required />
-          <button type="button" class="nick-dice" id="codeRegNickDice" title="随机生成一个昵称"><span class="ico" data-ico="sparkle"></span>随机</button>
-        </div>
-        <label>密码（至少 6 位，注册后用它登录）</label>
-        <div class="pw-wrap">
-          <input type="password" name="password" id="codeRegPass" minlength="6" maxlength="64" autocomplete="new-password" required />
-          <button type="button" class="pw-eye" id="codeRegPassEye" tabindex="-1" title="显示 / 隐藏密码"><span class="ico" data-ico="eye"></span></button>
-        </div>
-        <label>验证码</label>
-        <div class="sms-code-wrap">
-          <input type="text" name="code" id="codeRegCode" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="6 位数字" required />
-          <button type="button" class="sms-send" id="codeRegSend">获取验证码</button>
-        </div>
-        <p class="form-err" id="codeRegErr" hidden></p>
-        <button type="submit" class="btn-primary btn-block" id="codeRegSubmit">验证并注册</button>
-        <p class="auth-switch">已有账号？<a href="#" id="codeRegToLogin">去登录 →</a> · <a href="#" id="codeRegToNormal">普通注册 →</a></p>
-      </form>
+      <!-- 2026-12-22 站长定：注册即手机实名后「验证码注册」与普通注册完全重复，合并为单一「注册」入口（自选用户名）；后台 /api/register/code 接口暂留兼容，无前端入口 -->
 
       <!-- 第三方登录：放表单下方，站点没配置对应 OAuth 应用时按钮单独隐藏（见 app.js loadMe） -->
       <!-- 微信排最前：站点用户以国内创作者为主，微信是主流路径，别让 GitHub 抢了第一屏 -->
@@ -4715,29 +4780,8 @@
   </div>
   </template>
 
-  <!-- 海外投稿确认弹窗（2026-12-17）：非大陆出口 IP 的用户没有大陆手机号，短信核验走不通。
-       站长口径：海外出口（含挂梯子）放开作品投稿，但不能静默放行——必须在这里点一次确认；
-       确认后服务端把这类投稿并入 needReview 送智谱 AI 初审（见 /api/works 的 gateOverseas）。
-       只管投稿：私信 / 酒馆 / 想法仍走上面的 #phoneModal。 -->
-  <template id="dm-tpl-overseasConfirmModal" data-modal-root>
-  <div class="modal-mask" id="overseasConfirmModal" style="display:none">
-    <div class="modal modal-choice">
-      <div class="modal-head">
-        <h2>海外用户投稿确认</h2>
-        <button type="button" class="close-btn" id="overseasConfirmClose" title="关闭">✕</button>
-      </div>
-      <div class="choice-list">
-        <p>你当前的网络在<b>海外</b>：不用做手机号核验，可以直接提交作品。</p>
-        <p>提交的作品会先经过 <b>AI 内容审核</b>，通过后公开展示；没通过的会转人工复核，违规内容不会上线。</p>
-        <p>请确认你是海外用户，并已阅读、同意<a href="/rules" target="_blank" rel="noopener">《作品规范》</a>。</p>
-      </div>
-      <div class="choice-actions">
-        <button type="button" class="btn-primary" id="overseasConfirmOk">我已了解，继续投稿</button>
-        <button type="button" class="btn-ghost" id="overseasConfirmCancel">先不投稿</button>
-      </div>
-    </div>
-  </div>
-  </template>
+  <!-- 2026-12-22 备案整改：海外出口免核验投稿已关闭（服务端 OVERSEAS_PUBLISH_RELAX=false），
+       原「海外用户投稿确认」弹窗模板一并移除；app.js 的 askOverseasConfirm 对缺失模板是安全的（直接拦下）。 -->
 
   <!-- 预留手机号弹窗（2026-11-19）：短信通道还没开（开通即产生费用），先把愿意配合的人收下来。
        和上面的 #phoneModal 刻意分开：那个是「发码 + 核验」，这个是「只留号码」，
@@ -4868,785 +4912,10 @@
        已挪进 DOMContentLoaded，届时两个库必定执行完。 -->
   <script defer src="/musicbox.js"></script>
   <script defer src="/mascots.js"></script>
-  <script>
-  document.addEventListener('DOMContentLoaded', function () {
-  (function(){
-    var bot = document.getElementById('siteBot'), panel = document.getElementById('botPanel');
-    if (!bot || !panel) return;
-
-    /* ---------------- 换个形象（2026-11-08 / 2026-11-09 改成独立页） ----------------
-       形象库在 mascots.js（window.MASCOTS）；窗口里只留一个入口，挑形象去 /mascots。
-       为什么搬出去：12 个形象塞进 264px 的窗口太小、还看不清动效，专门一页能放大看。
-       默认形象改 DEFAULT_SKIN 这一个词；用户选过的存 localStorage（换设备回默认）。 */
-    /* 2026-11-17 改口径：形象要「领了才能用」——默认只有免费的「机器人」，
-       其余 11 个在 /mascots 各看一支激励视频才领得到，领到就记在账号上。
-       所以本地只存「用哪个」，领到哪几个的真账在服务端（/api/mascots/state 的 owned）。 */
-    var DEFAULT_SKIN = 'robot';
-    var SKIN_KEY = 'dm_mascot';
-    var OWNED_KEY = 'dm_mascot_owned';   // 领到哪几个的缓存：真账在服务端，这里只给首屏和 bfcache 用
-    /* 2026-11-18 试用口径：11 个付费形象各给 3 天，第一次换上桌开始算，一人一个形象只给一次；
-       到期退回机器人，想一直留着还是看一支广告领到手（/mascots 页）。 */
-    var TRIAL_KEY = 'dm_mascot_trial';        // { 形象id: 到期时间戳 }：游客的账本，也是服务端那本的缓存
-    var TRIAL_NOTICE = 'dm_mascot_trial_end'; // 到期提示每个形象只念一次，别天天烦人
-    var TRIAL_MS = 3 * 24 * 3600 * 1000;      // 与 server.js 的 MASCOT_TRIAL_MS 对齐
-    var M = window.MASCOTS || {};
-    var figure  = document.getElementById('botFigure');
-    var avatar  = document.getElementById('botAvatar');
-    var msgEl   = document.getElementById('botPanelMsg');
-    var bubbleEl = bot.querySelector('.bot-bubble');
-    var skinNameEl = document.getElementById('botSkinName');
-    var trialEl   = document.getElementById('botTrial');
-    var curSkin = '';
-
-    /* 小住客气泡（2026-12-16）：默认机器人轮换站内功能提示，避免每次都只看到一句空泛招呼。
-       为什么只轮换默认形象：其他形象和节日皮肤已有专属台词，覆盖会丢角色感。
-       12 秒与气泡 CSS 动画同周期；只换文字，不新增动画，也不打断 hover 查看。 */
-    var BOT_HINTS = [
-      '按 / 搜索，也可以直接说「我想找……」',
-      '想找的工具还没出现？去「许愿」说说看',
-      '不知道看什么？去「榜单」捡点灵感',
-      '今天签到了吗？灯火攒着有用',
-      '挖到好作品，别忘点个「推荐」',
-      '每周只逛一会儿，也能跟上独立开发圈的新鲜事',
-      '有想做的点子？先发出来聊聊',
-      '喜欢就关注，更新了第一时间告诉你'
-    ];
-    function updateBotBubble(){
-      if (!bubbleEl || (curSkin && curSkin !== DEFAULT_SKIN)) return;
-      var i = Math.floor(Date.now() / 12000) % BOT_HINTS.length;
-      if (bubbleEl.textContent !== BOT_HINTS[i]) bubbleEl.textContent = BOT_HINTS[i];
-    }
-    updateBotBubble();
-    setInterval(updateBotBubble, 12000);
-
-    /* ---------------- 形象专属动作（2026-11-09） ----------------
-       每个形象带一件「拿手事」（mascots.js 里的 act），面板第一条按钮就是它。
-       这里只做两件事：按当前形象换按钮文案，点击后按 id 分发。
-       为什么动作写在 index.html 而不是 mascots.js：动作要用面板、toast、路由这些页面上下文，
-       而 mascots.js 被 /mascots 页共用，那边没有 app.js。数据留在 mascots.js，逻辑留在这。
-       原则：不排他——每件拿手事都对应站内本来就有的入口（签到/搜索/投稿/私信…），
-       形象只是更顺手的那个门，用户不知道也能从别处走到。 */
-    var actBtn     = document.getElementById('botAct');
-    var actIcoEl   = document.getElementById('botActIco');
-    var actLabelEl = document.getElementById('botActLabel');
-
-    // 熄灯、静音是「状态型」动作，要在首屏就恢复，晚一步会先亮一下再变暗
-    try {
-      if (localStorage.getItem('dm_night') === '1') document.documentElement.classList.add('dm-night');
-      if (Number(localStorage.getItem('dm_quiet_until') || 0) > Date.now()) document.documentElement.classList.add('dm-quiet');
-    } catch (e) {}
-
-    function actToast(msg, type){
-      if (typeof window.showToast === 'function'){ window.showToast(msg, undefined, type); return; }
-      // app.js 没到或出错时的兜底：不能让动作变成「点了没反应」
-      var t = document.createElement('div');
-      t.textContent = msg;
-      t.style.cssText = 'position:fixed;left:50%;bottom:40px;transform:translateX(-50%);background:rgba(31,35,48,.92);color:#fff;font-size:13px;padding:9px 16px;border-radius:10px;z-index:99999';
-      document.body.appendChild(t);
-      setTimeout(function(){ t.remove(); }, 2200);
-    }
-    function actNeedLogin(what){
-      if (typeof window.openAuth === 'function') window.openAuth('login');
-      else actToast(what || '先登录一下');
-    }
-
-    // 按当前形象刷新按钮：文案 / 图标 / 无障碍说明；熄灯与静音有「开/关两态」
-    function refreshAct(){
-      if (!actBtn) return;
-      var a = (M[curSkin] && M[curSkin].act) || null;
-      // 「自己生成一曲」只属于八音盒：别的形象身上不出现，免得成了人人都有的空门
-      var genBtn = document.getElementById('botGen');
-      if (genBtn) genBtn.hidden = (curSkin !== 'box');
-      if (!a || !a.label){ actBtn.hidden = true; return; }
-      actBtn.hidden = false;
-      var label = a.label;
-      if (a.labelOff){
-        if (curSkin === 'moon' && document.documentElement.classList.contains('dm-night')) label = a.labelOff;
-        if (curSkin === 'cloud' && document.documentElement.classList.contains('dm-quiet')) label = a.labelOff;
-      }
-      /* 星星罐（2026-11-17 全量）：罐里有攒好的灯火时，拿手事变「收灯火」，收完自动换回「攒灯火」。
-         罐里记的是「波」（每在线 5 分钟 1 波），1 波 = 10 盏，展示统一按盏算。
-         状态由心跳（updateJarUi）维护在 window.dmJarPending 上，这里只负责照着念。 */
-      if (curSkin === 'jar' && window.dmJarPending > 0){
-        label = '收灯火（' + (window.dmJarPending * 10) + ' 盏）';
-      }
-      /* 八音盒两态（2026-11-18）：正在响的时候按钮写「停下」。
-         不写的话用户不知道还能再点一下——旧版就卡在这儿，只能等它自己放完。 */
-      if (curSkin === 'box' && window.MusicBox && window.MusicBox.isPlaying()) label = '停下';
-      if (actLabelEl) actLabelEl.textContent = label;
-      actBtn.setAttribute('title', a.hint || label);
-      actBtn.setAttribute('aria-label', a.hint || label);
-      if (actIcoEl && window.Icons) actIcoEl.innerHTML = window.Icons.icon(a.ico || 'sparkle', 15);
-    }
-
-    /* 拿手事分发（2026-11-17 收敛）。共同约定：
-       - 未登录的走 actNeedLogin（app.js 的登录框），不自己造表单
-       - 网络失败给一句人话，不静默失败
-       - 只在点击时才访问 window.doCheckin / openDmToOwner / ShareCard：
-         本段脚本在 app.js 之前执行，提前缓存会是 undefined
-       - 现在五件真的能做：灯火（签到）、梦蝶（签到多六成，跟灯火同一扇门）、
-         星星罐（攒灯火/收灯火）、机器人（找工具）、八音盒（放音乐）；
-         mascots.js 里标了 dev:true 的形象在 actBtn 那里就被拦下，到不了这里。
-         下线的动作文案在 mascots.js 的行内注释里留了旧款说明。 */
-    /* 节日限时形象（2026-12-16）：三只（圣诞松树/烟花/醒狮）的拿手事都是打开「外观主题」弹层，
-       里面挂着各自的节日主题（只在节日窗口内可选，窗口外回落默认）。找不到入口就给一句人话。 */
-    function openFestTheme(name){
-      var entry = document.querySelector('[data-theme-open]');
-      if (entry){ entry.click(); return; }
-      actToast('可在设置页的外观主题里切换' + name + '模式');
-    }
-    var ACTS = {
-      xmasTree: function(){ openFestTheme('圣诞'); },
-      firework: function(){ openFestTheme('元旦'); },
-      lion: function(){ openFestTheme('新春'); },
-      /* 灯火：点一下立刻签到。doCheckin 自己处理「没登录 → 打开登录框」「今天签过了」；
-         2026-11-18 起签到只有这一扇门（在线自动补签已按站长要求下掉，心跳不再碰签到）。 */
-      lamp: function(){
-        if (typeof window.doCheckin === 'function') window.doCheckin();
-        else actNeedLogin();
-      },
-      /* 梦蝶（2026-11-25）：同灯火走 doCheckin，加成倍率由服务端按账号里领没领算，
-         前端不传「我加倍」这种自己说了算的参数。 */
-      bfly: function(){
-        if (typeof window.doCheckin === 'function') window.doCheckin();
-        else actNeedLogin();
-      },
-      /* 星星罐：专属福利——领到星星罐形象才开始攒（服务端认 share.json 的 mascots），
-         在线每 5 分钟攒 10 盏、一天 10 次共 100 盏封顶。罐里有先把灯火收了
-         （点击到账 + 撒星动画）。空罐时只报进度，不再「摇一件别人的作品」
-         （随机跳转对用户没什么用，2026-11-18 下线，接口 /api/mascot/star 一并撤了）。
-         游客 / 没领的拿不到 pending，只会看到「先领星星罐」。服务端回 lights（= 波 × 10）。 */
-      jar: function(){
-        if (window.dmJarPending > 0){
-          fetch('/api/mascot/jar/collect', { method: 'POST', credentials: 'same-origin' })
-            .then(function(r){ return r.json().catch(function(){ return null; }); })
-            .then(function(d){
-              if (d && d.ok){
-                var got = d.lights || (d.reward || 0) * 10;
-                actToast('从罐里收了 ' + got + ' 盏灯火', 'ok');
-                jarStarFly(d.reward);
-                updateJarUi(d.jar);
-              } else {
-                actToast((d && d.error) || '罐子卡住了，待会儿再收', 'err');
-                if (d && d.jar) updateJarUi(d.jar);
-              }
-            })
-            .catch(function(){ actToast('网络有点慢，待会儿再收', 'err'); });
-          return;
-        }
-        if (window.dmJarDayDone){ actToast('今天攒满了，明天再来', 'ok'); return; }
-        var left = Number(window.dmJarNextIn) || 0;
-        actToast(left > 0 ? '罐子还在攒，下一颗星约 ' + Math.ceil(left / 60) + ' 分钟后好' : '罐子还在攒，待会儿再来看');
-      },
-      /* 机器人：直接聚焦搜索框，省掉滚回顶部再点一下 */
-      robot: function(){
-        var q = document.getElementById('searchInput');
-        if (!q){ location.href = '/'; return; }
-        var box = q.closest('.search-box');
-        try { q.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e){ q.scrollIntoView(); }
-        try { q.focus({ preventScroll: true }); } catch (e){ q.focus(); }
-        if (box){ box.classList.add('is-focus'); setTimeout(function(){ box.classList.remove('is-focus'); }, 1200); }
-      },
-      /* 八音盒：点一下放一首（12 首里随机，避开上一首），再点停下。
-         2026-11-18 重写。旧版是写死的 8 个音（C-D-E-G-A-G-E-D，3.6 秒），每次点都新建一个
-         AudioContext —— 连点两下会同时响两遍、也越来越响，而且停不下来，只能等它自己结束。
-         现在只有 window.MusicBox 一个实例：再点就是停，曲库和合成都在 /musicbox.js。 */
-      box: function(){
-        var MB = window.MusicBox;
-        if (!MB){ actToast('这台设备放不出声音'); return; }
-        if (MB.isPlaying()){ MB.stop(); actToast('停下了'); return; }
-        var r = MB.random();
-        if (!r){ actToast('这台设备放不出声音'); return; }
-        actToast('《' + r.name + '》· 约 ' + Math.round(r.secs) + ' 秒 · 再点一下停止', 'ok');
-      }
-    };
-
-    /* 试用提示（2026-11-18）：当前形象还在 3 天试用里，就在「换个形象」下面写还剩多久。
-       只写试用中的——免费默认形象、已领取的都不写（窗口本来就窄，别塞废话）。 */
-    function syncTrialLine(){
-      if (!trialEl) return;
-      var at = Number(localTrials[curSkin]) || 0;
-      var own = readOwned();
-      var left = at - Date.now();
-      if (!at || left <= 0 || (own && own.indexOf(curSkin) >= 0) || curSkin === DEFAULT_SKIN){
-        trialEl.hidden = true;
-        trialEl.innerHTML = '';
-        return;
-      }
-      trialEl.hidden = false;
-      trialEl.innerHTML = '试用中 · 还剩 <b>' + trialLeftText(curSkin) + '</b> · 看一支广告就能一直留着';
-    }
-
-    function applySkin(id, remember){
-      if (M[id] && M[id].seasonal && (!window.isMascotInSeason || !window.isMascotInSeason(id))) id = DEFAULT_SKIN;
-      if (!M[id]) id = M[DEFAULT_SKIN] ? DEFAULT_SKIN : Object.keys(M)[0];
-      if (!M[id]) return;                       // mascots.js 没加载出来：保持 HTML 里的兜底机器人
-      curSkin = id;
-      var skin = M[id];
-      if (figure) figure.innerHTML = skin.svg;
-      if (avatar) avatar.innerHTML = skin.svg;
-      if (msgEl && skin.msg) msgEl.textContent = skin.msg;
-      if (bubbleEl && skin.bubble) bubbleEl.textContent = skin.bubble;
-      updateBotBubble();
-      if (skinNameEl) skinNameEl.textContent = skin.name;   // 入口右侧显示当前名字
-      bot.setAttribute('aria-label', '打开小住客（' + skin.name + '）');
-      refreshAct();                                            // 拿手事跟着形象换
-      syncJarBadge();                                          // ✦ 角标只该亮在星星罐上，换形象时重新判一次
-      syncTrialLine();                                         // 试用中的形象补一句还剩多久
-      if (remember){ try { localStorage.setItem(SKIN_KEY, id); } catch(e){} }
-      bindEyes();
-      if (remember && !reduce){
-        bot.classList.remove('bot-hi'); void bot.offsetWidth; bot.classList.add('bot-hi');
-        setTimeout(function(){ bot.classList.remove('bot-hi'); }, 620);
-      }
-    }
-
-    function readSkin(){
-      try { return localStorage.getItem(SKIN_KEY) || ''; } catch(e){ return ''; }
-    }
-    // 领到哪几个：缓存（可能为 null＝这台设备还没问过服务端）
-    function readOwned(){
-      try {
-        var v = JSON.parse(localStorage.getItem(OWNED_KEY) || 'null');
-        return Array.isArray(v) ? v : null;
-      } catch(e){ return null; }
-    }
-    function ownedHas(id, owned){
-      if (id === DEFAULT_SKIN || (M[id] && M[id].free)) return true;
-      if (M[id] && M[id].seasonal && (!window.isMascotInSeason || !window.isMascotInSeason(id))) return false;
-      if (owned && owned.indexOf(id) >= 0) return true;
-      return trialLeft(id) > 0;             // 试用期内跟领到的一个待遇（2026-11-18）
-    }
-
-    /* 试用账本。登录了以 /api/mascots/state 的 trials 为准（换设备接着算），
-       游客只能记本机——清了缓存就没了，这是「不登录也能试」的代价。 */
-    var localTrials = readTrials();
-    function readTrials(){
-      try {
-        var v = JSON.parse(localStorage.getItem(TRIAL_KEY) || 'null');
-        return (v && typeof v === 'object') ? v : {};
-      } catch(e){ return {}; }
-    }
-    function trialLeft(id){
-      var at = Number(localTrials[id]) || 0;
-      return at > Date.now() ? at - Date.now() : 0;
-    }
-    function trialLeftText(id){
-      var ms = trialLeft(id);
-      if (!ms) return '已到期';
-      var h = Math.floor(ms / 3600000);
-      if (h >= 24) return Math.floor(h / 24) + ' 天 ' + (h % 24) + ' 小时';
-      if (h >= 1) return h + ' 小时';
-      return Math.max(1, Math.floor(ms / 60000)) + ' 分钟';
-    }
-    /* 试用到期说一句（每个形象只说一次）：只在这个形象确实试过、现在又过期时才念，
-       免得换设备/清缓存那种「本来就没试过」的情况也被念一句。 */
-    function noteTrialEnd(id){
-      var at = Number(localTrials[id]) || 0;
-      if (!id || !at || at > Date.now()) return;
-      var shown = [];
-      try { shown = (localStorage.getItem(TRIAL_NOTICE) || '').split(',').filter(Boolean); } catch(e){}
-      if (shown.indexOf(id) >= 0) return;
-      shown.push(id);
-      try { localStorage.setItem(TRIAL_NOTICE, shown.join(',')); } catch(e){}
-      var nm = (M[id] && M[id].name) || '这个形象';
-      if (typeof actToast === 'function'){
-        actToast('「' + nm + '」的 3 天试用到期了，去「换个形象」看一支广告就能一直留着', 'ok');
-      }
-    }
-
-    /* 游客试了一半再登录：本机还留着没到期的试用，按它原本的开始时间补录到账号上，
-       接着剩下的钟点走（服务端会把 since 夹在 72 小时内，报「刚点」也拿不到更多）。
-       一个形象只补一次——账号上已经有记录时接口直接回原到期时间。 */
-    function pendingGuestTrials(local){
-      var out = [], now = Date.now();
-      Object.keys(local || {}).forEach(function(id){
-        if (!M[id] || id === DEFAULT_SKIN) return;
-        var at = Number(local[id]) || 0;
-        if (at <= now) return;                        // 已经到期的不用补
-        if ((Number(localTrials[id]) || 0) > 0) return; // 账号上已经有记录（哪怕过期）就不动
-        out.push(id);
-      });
-      return out;
-    }
-    function runGuestMigrate(ids, local){
-      ids.forEach(function(id){
-        fetch('/api/mascots/trial', {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id: id, since: (Number(local[id]) || 0) - TRIAL_MS })
-        })
-          .then(function(r){ return r.json(); })
-          .then(function(d){
-            if (!d || !d.trials) return;
-            localTrials = d.trials;
-            try { localStorage.setItem(TRIAL_KEY, JSON.stringify(localTrials)); } catch(e){}
-            // 补上了就把形象换回去；没补上（这个形象账号上早用过了）就回机器人并说明
-            if (ownedHas(id, readOwned())) applySkin(id, false);
-            else if (!ownedHas(curSkin, readOwned())){ noteTrialEnd(curSkin); applySkin(DEFAULT_SKIN, true); }
-            syncTrialLine();
-          })
-          .catch(function(){});
-      });
-    }
-
-    var bootSkin = readSkin();
-    // 节日限时自动换肤（2026-12-16 起三档）：自动期与 head 里节日主题的自动期一致，不写 dm_mascot，
-    // 节后自然回到用户自己选的形象。圣诞松树 12/24–26、烟花（元旦）12/31–1/3、醒狮（新春）2/4–2/20。
-    var _fAuto = new Date(), _fAutoMd = (_fAuto.getMonth() + 1) * 100 + _fAuto.getDate();
-    var _fAutoIn = function (a, b) { return a <= b ? (_fAutoMd >= a && _fAutoMd <= b) : (_fAutoMd >= a || _fAutoMd <= b); };
-    if (_fAutoIn(1224, 1226)) bootSkin = 'xmasTree';
-    else if (_fAutoIn(1231, 103)) bootSkin = 'firework';
-    else if (_fAutoIn(204, 220)) bootSkin = 'lion';
-    var bootOwned = readOwned();
-    /* 本地存着的形象先用着——只有「缓存明确说这个不归我」时才一开始就落到默认形象上，
-       免得先闪一下别人的形象。缓存是空的（新设备）就先信本地，接口回来再校正。 */
-    var bootOk = M[bootSkin] && ownedHas(bootSkin, bootOwned);
-    applySkin(bootOk ? bootSkin : DEFAULT_SKIN, false);
-    // 开机就落在默认形象上：如果是因为试用到期，说明一句（每个形象只说一次）
-    if (M[bootSkin] && bootSkin !== DEFAULT_SKIN && !bootOk) noteTrialEnd(bootSkin);
-    /* 形象要「领了才能用」（2026-11-17）：只要本地存的不是默认形象，就问一次服务端对不对得上。
-       对不上（换设备、清过缓存、别人的旧记录）就退回机器人并把本地记录改掉。
-       同一个响应顺手把「我领了哪几个」和「哪几个还在试用」缓存下来，给 pageshow 用。 */
-    if (M[bootSkin] && bootSkin !== DEFAULT_SKIN){
-      fetch('/api/mascots/state', { credentials: 'same-origin' })
-        .then(function(r){ return r.json(); })
-        .then(function(s){
-          var owned = (s && Array.isArray(s.owned)) ? s.owned : [];
-          try { localStorage.setItem(OWNED_KEY, JSON.stringify(owned)); } catch(e){}
-          /* 试用账本：登录了换成服务端那本（换设备也接着算）；游客没有账号，继续用本机那份。
-             换之前先把本机那本留一份——游客试了两天再登录的，得按原开始时间补录到账号上。 */
-          var guest = localTrials;
-          var pending = [];
-          if (s && s.loggedIn && s.trials && typeof s.trials === 'object'){
-            localTrials = s.trials;
-            try { localStorage.setItem(TRIAL_KEY, JSON.stringify(localTrials)); } catch(e){}
-            pending = pendingGuestTrials(guest);
-          }
-          // 现在能用、或正等着补录（补完就能用）的，都不该退回机器人
-          var usable = ownedHas(bootSkin, owned) || pending.indexOf(bootSkin) >= 0;
-          if (!usable){
-            noteTrialEnd(bootSkin);
-            applySkin(DEFAULT_SKIN, true);
-            return;
-          }
-          // 首屏只按本机账本画，可能是「本机没记、服务端说还在试用」——这时要把它换回来
-          if (!bootOk) applySkin(bootSkin, false);
-          syncTrialLine();
-          if (pending.length) runGuestMigrate(pending, guest);
-        })
-        .catch(function(){
-          if (!ownedHas(bootSkin, readOwned())) applySkin(DEFAULT_SKIN, true);
-        });
-    }
-    // 从 /mascots 挑完返回：bfcache 恢复的页面不会再执行一遍上面的初始化，这里补一次
-    window.addEventListener('pageshow', function(){
-      var s = readSkin();
-      if (s && s !== curSkin && M[s] && ownedHas(s, readOwned())) applySkin(s, false);
-    });
-
-    // 旧版「窗口里挑形象」的 skinGrid 网格已随独立页 /mascots 下线。
-    // 注意：这里曾残留两段引用未定义 skinGrid 的死代码，ReferenceError 会中断
-    // 整个 IIFE——机器人挥手、开关窗口、靠边停靠全部失效（2026-11-09 清掉）。
-
-    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-    var waveTimer = null;
-    function wave(ms){
-      clearTimeout(waveTimer);
-      bot.classList.remove('bot-wave'); void bot.offsetWidth;
-      bot.classList.add('bot-wave');
-      waveTimer = setTimeout(function(){ bot.classList.remove('bot-wave'); }, ms || 1800);
-    }
-    function setPanel(open){
-      panel.classList.toggle('open', open);
-      panel.setAttribute('aria-hidden', open ? 'false' : 'true');
-      bot.setAttribute('aria-expanded', open ? 'true' : 'false');
-      bot.closest('.bot-wrap').classList.toggle('panel-open', open);
-      if (open){ bot.classList.remove('bot-hi'); void bot.offsetWidth; bot.classList.add('bot-hi'); wave(1600); }
-      bot.classList.remove('bot-talk');
-    }
-    /* 落笔成画（2026-11-23）：app.js 开纸面时顺手把窗口收起来，别让面板浮在宣纸上 */
-    window.closeBotPanel = function(){ if (panel.classList.contains('open')) setPanel(false); };
-    function toggle(){
-      setPanel(!panel.classList.contains('open'));
-    }
-
-    /* 长时间没人理就靠边站（2026-11-07）：30s 没碰机器人且窗口关着，
-       容器加 bot-docked 滑到右缘只露一条边（样式在 style.css）；
-       悬停 / 点一下耳朵就滑回来。窗口开着时不停靠（关掉后最迟 10s 再靠）。
-       H5（手机端）：默认直接趴在墙角，点一下才滑出来——
-       第一脚只把机器人叫出来（不开聊天窗），再点才弹窗（wasDocked 在 pointerdown 记账）。
-       手机没有悬停，不挂 pointerenter，全走点击路径；
-       切走标签页再回来：手机继续趴着，桌面重新计时。 */
-    var wrap = bot.closest('.bot-wrap');
-    var idleTimer = null;
-    var isMobile = window.matchMedia && window.matchMedia('(max-width: 640px)').matches;
-    var wasDocked = false;
-
-    /* 常驻（2026-11-18）：面板标题栏的图钉。开着时小住客一直站在右下角，
-       30s 靠边站不再生效（dock() 直接短路）；默认不常驻，偏好存本地
-       （跟形象一样是设备级偏好，不进服务端账号）。
-       关掉常驻不做任何「立刻靠边」，只把 30s 计时重新走一遍，给人反应时间。 */
-    var PIN_KEY = 'dm_bot_pin';
-    var pinned = false;
-    var pinBtn = document.getElementById('botPanelPin');
-    try { pinned = localStorage.getItem(PIN_KEY) === '1'; } catch (e) {}
-    function syncPin(){
-      if (!pinBtn) return;
-      pinBtn.classList.toggle('on', pinned);
-      pinBtn.setAttribute('aria-pressed', pinned ? 'true' : 'false');
-      pinBtn.setAttribute('aria-label', pinned ? '取消常驻' : '常驻右下角');
-      pinBtn.title = pinned ? '已常驻：小住客会一直留在右下角（再点一下取消）'
-                            : '常驻：让小住客一直站在右下角，不再自动靠边';
-    }
-    if (pinBtn) pinBtn.addEventListener('click', function(e){
-      e.stopPropagation();
-      pinned = !pinned;
-      try { localStorage.setItem(PIN_KEY, pinned ? '1' : '0'); } catch (err) {}
-      syncPin();
-      if (pinned){
-        wrap.classList.remove('bot-docked');
-        clearTimeout(idleTimer);
-        actToast('小住客常驻右下角了，不会再来靠边站', 'ok');
-      } else {
-        actToast('已取消常驻，30 秒没人理会继续靠边站');
-      }
-    });
-    syncPin();
-
-    function dock(){
-      if (pinned) return;                       // 常驻：永不靠边
-      if (panel.classList.contains('open')){ idleTimer = setTimeout(dock, 10000); return; }
-      wrap.classList.add('bot-docked');
-    }
-    function wake(){
-      clearTimeout(idleTimer);
-      wrap.classList.remove('bot-docked');
-      if (!pinned) idleTimer = setTimeout(dock, 30000);
-    }
-
-    bot.addEventListener('click', function(e){
-      e.stopPropagation();
-      /* 手机端趴在墙角时，第一下只把机器人点出来，别顺手把聊天窗也弹了 */
-      if (isMobile && wasDocked){ wake(); return; }
-      /* 桌面端靠边站时点一下先滑回来再开窗，否则窗口跟着停靠位移跑到屏幕外 */
-      if (wrap.classList.contains('bot-docked')) wake();
-      toggle();
-    });
-    bot.addEventListener('keydown', function(e){
-      if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); toggle(); }
-    });
-    document.getElementById('botPanelClose').addEventListener('click', function(){ setPanel(false); });
-
-    /* 形象专属动作：会跳走 / 开别的界面的先把面板收起来；
-       留在面板里玩的（放音乐）不关，不然连反应都看不见；
-       dev:true 的（功能开发中）给一句人话就停，不进分发 */
-    if (actBtn) actBtn.addEventListener('click', function(e){
-      e.stopPropagation();
-      var id = curSkin || DEFAULT_SKIN;
-      var a = M[id] && M[id].act;
-      if (!a) return;
-      if (a.dev){ actToast('「' + M[id].name + '」的拿手事还在开发中，先试试灯火、星星罐或八音盒'); return; }
-      if (id !== 'box') setPanel(false);
-      try { ACTS[id] && ACTS[id](); }
-      catch (err){ actToast('这一步没走通，换条路试试'); }
-    });
-    /* 带我找作品（2026-11-14）：面板里的第二扇门，通向第一屏那颗「说不清叫什么」的找找弹层。
-       只借门，不重写逻辑：openFindBot 在 app.js 里，同页同步加载，点下去时一定就位；
-       万一没就位（脚本还没到），退回去点第一屏那颗胶囊，行为一样。
-       为什么不干脆让它变成对话：找找是一次性检索、宁空勿糊弄，当聊天窗用只会先崩口碑。 */
-    var findBtn = document.getElementById('botFind');
-    if (findBtn) findBtn.addEventListener('click', function(e){
-      e.stopPropagation();
-      setPanel(false);
-      setTimeout(function(){
-        if (typeof window.openFindBot === 'function') { window.openFindBot(''); return; }
-        var hero = document.getElementById('heroFindBtn');
-        if (hero) hero.click();
-      }, 180);
-    });
-    /* 八音盒（2026-11-18）：状态一变就把按钮文案改成「放音乐 / 停下」。
-       MusicBox 在 /musicbox.js 里，脚本同步加载，这里一定拿得到。 */
-    if (window.MusicBox){
-      window.MusicBox.onChange = function(){
-        if (curSkin === 'box') refreshAct();
-        markPlaying();
-      };
-    }
-
-    /* 自己生成一曲（2026-11-18）：只存种子，不存音频。
-       生成规则在 musicbox.js，同一个种子 + 同一组参数必然长出同一首，
-       所以「分享」= 把这串字符给朋友，他粘回来听到的是一模一样的一首。
-       没有服务端、没有作品库：它是一件玩具，不做成内容。 */
-    /* 2026-11-30：弹窗 DOM 改成 template 按需克隆后，原生 getElementById 摸不到模板里的
-       八音盒弹窗（只有 app.js 的 $ 会把模板挂进文档）。不先克隆，下面这一串按钮全是 null，
-       点「挑一首 / 自己生成」就只收起面板、不开弹窗，看着像没反应。 */
-    if (typeof $ === 'function') $('musicModal');
-    var genBtn      = document.getElementById('botGen');
-    var musicModal  = document.getElementById('musicModal');
-    var musicListEl = document.getElementById('musicList');
-    var musicSeedEl = document.getElementById('musicSeed');
-    var musicSeedIn = document.getElementById('musicSeedIn');
-    var musicBpmEl  = document.getElementById('musicBpm');
-    var musicBpmV   = document.getElementById('musicBpmV');
-    var musicRecentEl = document.getElementById('musicRecent');
-    var lastSeed    = '';
-
-    function musicOpts(){
-      var moodEl = document.getElementById('musicMood');
-      var denEl  = document.getElementById('musicDensity');
-      var barEl  = document.getElementById('musicBars');
-      return {
-        mood:    (moodEl && moodEl.value) || 'night',
-        bpm:     Number(musicBpmEl && musicBpmEl.value) || 84,
-        density: (denEl && denEl.value) || 'mid',
-        bars:    Number(barEl && barEl.value) || 16
-      };
-    }
-
-    /* 曲目单：三组，改了 musicbox.js 的曲库这里不用动 */
-    function renderMusicList(){
-      var MB = window.MusicBox;
-      if (!musicListEl || !MB || !MB.listAll) return;
-      musicListEl.innerHTML = MB.listAll().map(function(g){
-        return '<div class="ml-group"><span class="ml-t">' + g.t + '</span>'
-          + g.items.map(function(it){
-              return '<button type="button" class="ml-chip" data-id="' + it.id + '" title="点一下听这首">'
-                   + it.name + '<i>' + Math.round(it.secs) + 's</i></button>';
-            }).join('')
-          + '</div>';
-      }).join('');
-      markPlaying();
-    }
-    /* 正在放的那首亮起来；换曲时旧的自己灭掉 */
-    function markPlaying(){
-      var MB = window.MusicBox;
-      if (!musicListEl || !MB) return;
-      var st = MB.state();
-      var chips = musicListEl.querySelectorAll('.ml-chip');
-      for (var i = 0; i < chips.length; i++){
-        if (st.playing && chips[i].getAttribute('data-id') === st.id) chips[i].classList.add('on');
-        else chips[i].classList.remove('on');
-      }
-    }
-    if (musicListEl) musicListEl.addEventListener('click', function(e){
-      var chip = e.target.closest('.ml-chip');
-      if (!chip) return;
-      var MB = window.MusicBox;
-      if (!MB) return;
-      var id = chip.getAttribute('data-id');
-      var st = MB.state();
-      if (st.playing && st.id === id){ MB.stop(); return; }   // 点正在放的那首 = 停
-      MB.play(id);
-      if (musicSeedEl) musicSeedEl.hidden = true;
-    });
-
-    /* 最近生成过：只存种子。种子自带四个参数，所以点回来是原样那一首 */
-    var RECENT_KEY = 'dm_music_recent', RECENT_MAX = 8;
-    function readRecent(){
-      try {
-        var a = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
-        return Object.prototype.toString.call(a) === '[object Array]' ? a : [];
-      } catch (e){ return []; }
-    }
-    function renderRecent(){
-      if (!musicRecentEl) return;
-      var a = readRecent();
-      if (!a.length){ musicRecentEl.hidden = true; return; }
-      musicRecentEl.hidden = false;
-      musicRecentEl.innerHTML = '<span class="mr-t">最近生成过</span>' + a.map(function(x){
-        return '<button type="button" class="mr-chip" data-seed="' + x.seed + '" title="种子 ' + x.seed + '">'
-             + x.name + '<i>' + x.secs + 's</i></button>';
-      }).join('');
-    }
-    function pushRecent(r){
-      if (!r || !r.seed) return;
-      var a = readRecent().filter(function(x){ return x && x.seed !== r.seed; });
-      a.unshift({ seed:r.seed, name:r.name, secs:Math.round(r.secs) });
-      try { localStorage.setItem(RECENT_KEY, JSON.stringify(a.slice(0, RECENT_MAX))); } catch (e) {}
-      renderRecent();
-    }
-    if (musicRecentEl) musicRecentEl.addEventListener('click', function(e){
-      var chip = e.target.closest('.mr-chip');
-      if (!chip) return;
-      var MB = window.MusicBox;
-      if (!MB) return;
-      var r = MB.playSeed(chip.getAttribute('data-seed'));
-      if (r) showSeed(r);
-    });
-
-    function showSeed(r){
-      lastSeed = (r && r.seed) || '';
-      if (!musicSeedEl) return;
-      if (!lastSeed){ musicSeedEl.hidden = true; return; }
-      musicSeedEl.hidden = false;
-      musicSeedEl.innerHTML = '《' + r.name + '》· 约 ' + Math.round(r.secs) + ' 秒 · 种子 <b>' + r.seed + '</b>'
-        + '<i>点这行复制，给谁都是同一首</i>';
-    }
-
-    function doGenerate(seed){
-      var MB = window.MusicBox;
-      if (!MB){ actToast('这台设备放不出声音'); return; }
-      var o = musicOpts();
-      if (seed) o.seed = seed;
-      var r = MB.generate(o);
-      if (!r){ actToast('这台设备放不出声音'); return; }
-      showSeed(r);
-      pushRecent(r);
-      markPlaying();
-    }
-    if (genBtn) genBtn.addEventListener('click', function(e){
-      e.stopPropagation();
-      setPanel(false);
-      if (musicModal) musicModal.style.display = 'flex';
-      if (musicBpmV && musicBpmEl) musicBpmV.textContent = musicBpmEl.value + ' BPM';
-      renderMusicList();
-      renderRecent();
-    });
-    var closeMusicBtn = document.getElementById('closeMusic');
-    if (closeMusicBtn) closeMusicBtn.addEventListener('click', function(){
-      if (musicModal) musicModal.style.display = 'none';
-    });
-    if (musicBpmEl) musicBpmEl.addEventListener('input', function(){
-      if (musicBpmV) musicBpmV.textContent = musicBpmEl.value + ' BPM';
-    });
-    var musicGoBtn = document.getElementById('musicGo');
-    if (musicGoBtn) musicGoBtn.addEventListener('click', function(){ doGenerate(''); });
-    var musicSeedGo = document.getElementById('musicSeedGo');
-    if (musicSeedGo) musicSeedGo.addEventListener('click', function(){
-      var s = (musicSeedIn && musicSeedIn.value || '').replace(/[^0-9a-zA-Z]/g, '').toUpperCase();
-      if (!s){ actToast('先粘一串种子进来'); return; }
-      doGenerate(s);
-    });
-    if (musicSeedIn) musicSeedIn.addEventListener('keydown', function(e){
-      if (e.key === 'Enter'){ e.preventDefault(); if (musicSeedGo) musicSeedGo.click(); }
-    });
-    if (musicSeedEl) musicSeedEl.addEventListener('click', function(){
-      if (!lastSeed) return;
-      try {
-        navigator.clipboard.writeText(lastSeed);
-        actToast('种子已复制：' + lastSeed, 'ok');
-      } catch (err){ actToast('种子：' + lastSeed); }
-    });
-    /* 点窗口里的功能项（装桌面/小程序/反馈都会开自己的界面），稍等片刻收起窗口；
-       换形象那排不算，点完窗口要留着让人接着试 */
-    panel.addEventListener('click', function(e){
-      if (e.target.closest('button.install-fab, button.mini-fab, button.feedback-fab, button.bot-find')){
-        setTimeout(function(){ setPanel(false); }, 200);
-      }
-    });
-    document.addEventListener('click', function(e){
-      if (panel.classList.contains('open') && !e.target.closest('.bot-wrap')) setPanel(false);
-    });
-    document.addEventListener('keydown', function(e){ if (e.key === 'Escape') setPanel(false); });
-
-    bot.addEventListener('pointerdown', function(){ wasDocked = wrap.classList.contains('bot-docked'); });
-    if (window.matchMedia && window.matchMedia('(hover: hover)').matches){
-      bot.addEventListener('pointerenter', wake);
-    }
-    document.addEventListener('visibilitychange', function(){
-      if (document.hidden) return;
-      if (isMobile) dock(); else wake();
-    });
-    if (pinned){ wrap.classList.remove('bot-docked'); }   // 常驻：开屏就站直，手机也不趴墙角
-    else if (isMobile) dock(); else wake();
-
-    /* 进页面 2.2s 挥一次手打招呼（reduced-motion 不挥；手机默认趴墙角，挥了也看不见，跳过） */
-    if (!reduce && !isMobile) setTimeout(function(){ wave(2000); }, 2200);
-
-    /* ---------------- 在线心跳（2026-11-10 上线，2026-11-17 全量） ----------------
-       60 秒一次轻心跳，只服务星星罐（登录用户人人有，beta 白名单已撤）：
-       星星罐攒灯火（专属福利，领了星星罐形象才开始）：每在线 5 分钟攒 1 波（= 10 盏），
-       一天 10 波（100 盏）封顶，罐攒满 6 波（60 盏）亮「快收我」。
-       2026-11-18：站长要求下掉「在线满 5 分钟自动补签」，心跳不再碰签到，
-       签到只在用户亲手点时发生（顶栏按钮 / 灯火形象的拿手事）。
-       角标口径（2026-11-18 修）：✦ 只亮在**星星罐**头顶，别的形象不亮——收灯火只有星星罐
-       的拿手事才做得到（refreshAct 里 curSkin === 'jar' 那段），挂在羽毛/月亮上就是个
-       点开也收不了的死胡同。换到星星罐时 applySkin 会重新同步一次。 */
-    var beatTimer = null;
-    function beatOnce(){
-      fetch('/api/mascot/beat', { method: 'POST', credentials: 'same-origin' })
-        .then(function(r){ return r.ok ? r.json() : null; })
-        .then(function(d){
-          if (!d || !d.ok) return;
-          updateJarUi(d.jar);
-        })
-        .catch(function(){});
-    }
-    /* 头顶那颗 ✦（2026-11-18）：只有当前形象是星星罐、且罐里有待收的灯火时才亮。
-       为什么不再跟着所有形象亮：收灯火只写在星星罐的拿手事里（ACTS.jar），换成羽毛/月亮时
-       点亮着 ✦、点开面板却是「接着写」，等于挂了个点进去收不了的提示。 */
-    function syncJarBadge(){
-      var on = curSkin === 'jar' && window.dmJarPending > 0;
-      if (on){
-        bot.classList.add('dm-jar-ready');
-        bot.setAttribute('title', '星星罐攒了 ' + (window.dmJarPending * 10) + ' 盏灯火，点开小住客收一下');
-      } else {
-        bot.classList.remove('dm-jar-ready');
-        if (bot.getAttribute('title') && bot.getAttribute('title').indexOf('星星罐') === 0) bot.removeAttribute('title');
-      }
-    }
-    function updateJarUi(j){
-      window.dmJarPending = (j && j.pending) || 0;
-      window.dmJarDayDone = !!(j && j.dayDone);
-      window.dmJarNextIn = (j && j.nextStarIn) || 0;
-      syncJarBadge();                 // 角标跟形象绑着，这里只负责按最新存量重画
-      if (curSkin === 'jar') refreshAct();
-    }
-    /* 收星动画：几颗 ✦ 从机器人头顶飘起来散掉（reduced-motion 不撒） */
-    function jarStarFly(n){
-      if (reduce) return;
-      var r = bot.getBoundingClientRect();
-      for (var i = 0; i < Math.min(n || 1, 5); i++){
-        var s = document.createElement('span');
-        s.className = 'jar-fly-star';
-        s.setAttribute('aria-hidden', 'true');
-        s.textContent = '✦';
-        s.style.left = (r.left + r.width * (0.25 + Math.random() * 0.5)) + 'px';
-        s.style.top = (r.top + 8) + 'px';
-        s.style.setProperty('--jar-dx', ((Math.random() * 28 - 14) | 0) + 'px');
-        s.style.animationDelay = (i * 0.12).toFixed(2) + 's';
-        document.body.appendChild(s);
-        (function(el){ setTimeout(function(){ el.remove(); }, 1500); })(s);
-      }
-    }
-    if (!beatTimer){
-      beatTimer = setInterval(beatOnce, 60000);
-      setTimeout(beatOnce, 2500);   // 开场先拍一下：把罐子的存量状态拿回来（刷新后角标不丢）
-    }
-
-    /* 眼睛跟着鼠标看：按「形象→光标的单位方向」小幅平移眼睛，
-       光标越近偏得越多，最远封顶 3 个单位（≈1.6px 渲染尺寸），只在小屏以上做。
-       换形象后眼睛元素会换掉，bindEyes 在 applySkin 里重挂一次。 */
-    var eyes = null;
-    function bindEyes(){
-      eyes = figure ? figure.querySelector('.bot-eyes, .lam-eyes') : null;
-      if (eyes) eyes.style.transform = '';
-    }
-    if (!reduce && window.matchMedia && window.matchMedia('(min-width: 641px)').matches){
-      var raf = null, mx = 0, my = 0;
-      document.addEventListener('mousemove', function(e){
-        if (!eyes) return;
-        mx = e.clientX; my = e.clientY;
-        if (raf) return;
-        raf = requestAnimationFrame(function(){
-          raf = null;
-          if (!eyes) return;
-          var r = bot.getBoundingClientRect();
-          var dx = mx - (r.left + r.width / 2);
-          var dy = my - (r.top + r.height * .42);
-          var d = Math.sqrt(dx * dx + dy * dy) || 1;
-          var k = Math.min(1, d / 220);
-          eyes.style.transform = 'translate(' + (dx / d * 3 * k).toFixed(2) + 'px,' + (dy / d * 2.4 * k).toFixed(2) + 'px)';
-        });
-      }, { passive: true });
-    }
-    bindEyes();
-  })();
-  });
-  </script>
+  <!-- 2026-12-20 P2：小住客面板初始化原为内联 <script>（33.5KB，gzip 15.6KB），跟 HTML 每次下发且不可缓存；
+       外置为 defer 脚本（withAssetVer 自动带 ?v=）。defer 在 DOMContentLoaded 之前执行，内部注册的回调照常触发。
+       源文件 frontend/site-panel.js。 -->
+  <script defer src="/site-panel.js"></script>
 
   <template id="dm-tpl-feedbackModal" data-modal-root>
   <div class="modal-mask" id="feedbackModal" style="display:none">
@@ -5695,79 +4964,6 @@
             <textarea id="fbReplyText" rows="2" maxlength="500" placeholder="继续说…（Ctrl/⌘ + Enter 发送）"></textarea>
             <button type="button" class="btn-primary" id="fbReplySend">发送</button>
           </div>
-        </div>
-      </div>
-    </div>
-  </div>
-  </template>
-
-  <!-- 企业自助入驻（2026-12-10）：游客填表 → 直接发布一页 /brand/xxx。
-       与企业合作（后台建页）/ 广告位 / 返佣产品都分开：只写 brands.json、source=ent-self、蓝标「企业入驻」。 -->
-  <template id="dm-tpl-entApplyModal" data-modal-root>
-  <div class="modal-mask" id="entApplyModal" style="display:none">
-    <div class="modal ent-apply-modal">
-      <div class="modal-head">
-        <h2 id="entApplyTitle">企业入驻 · 提交产品</h2>
-        <button class="close-btn" id="entApplyClose" aria-label="关闭">✕</button>
-      </div>
-      <div class="ent-apply-body">
-        <p class="form-hint">填完当场发布成一页 <b>/brand/你的缩写</b>，不用等审核，不收费。网址缩写用小写字母 / 数字 / 连字符；带 <b>*</b> 的必填。联系方式只给站长看，不出现在页面上。</p>
-        <form id="entApplyForm">
-          <label>产品名 *</label>
-          <input name="name" maxlength="40" required placeholder="例如 找Tab" />
-
-          <label>网址缩写 *（小写字母 / 数字 / 连字符）</label>
-          <input name="slug" maxlength="41" required placeholder="例如 zhaotab" />
-          <p class="form-hint">发布后地址是 <b>/brand/这里填的缩写</b>，已占用会提示换一个。</p>
-
-          <label>一句话（跟在名字下面）</label>
-          <input name="tagline" maxlength="80" placeholder="例如 打开就是一块干净的桌面" />
-
-          <label>导语（首屏 2-3 句）</label>
-          <textarea name="lead" rows="3" maxlength="240" placeholder="谁做的、为什么做、现在到哪一步了"></textarea>
-
-          <label>产品故事（空一行分段）</label>
-          <textarea name="story" rows="5" maxlength="8000" placeholder="第一段：为什么会做这个东西…（空一行）第二段：现在什么样…"></textarea>
-
-          <label>卖点（每行一条，写成「标题|说明」，最多 4 条）</label>
-          <textarea name="points" rows="3" maxlength="800" placeholder="不注册也能用|打开网页就能传文件&#10;打开就是桌面|常用的那几个直接摆在眼前"></textarea>
-
-          <label>适合谁用（每行一条）</label>
-          <textarea name="audience" rows="3" maxlength="400"></textarea>
-
-          <label>Logo（选填，方图）</label>
-          <div class="ent-apply-upload">
-            <input name="logo" maxlength="300" placeholder="/uploads/xxx.png 或 https://..." />
-            <label class="ent-apply-file">选图<input type="file" accept="image/*" data-ent-upload="logo" /></label>
-          </div>
-
-          <label>封面图（选填，横图，铺在首屏）</label>
-          <div class="ent-apply-upload">
-            <input name="cover" maxlength="300" placeholder="/uploads/xxx.jpg" />
-            <label class="ent-apply-file">选图<input type="file" accept="image/*" data-ent-upload="cover" /></label>
-          </div>
-
-          <label>截图（每行「图片地址|说明」，最多 6 张）</label>
-          <textarea name="shots" rows="3" maxlength="2000" placeholder="/uploads/xxx.jpg|主界面：一屏看完全部待办"></textarea>
-          <label class="ent-apply-file">上传截图<input type="file" accept="image/*" multiple data-ent-upload="shots" /></label>
-
-          <div class="ent-apply-grid2">
-            <div><label>按钮文字</label><input name="ctaLabel" maxlength="24" placeholder="去产品主页看看" /></div>
-            <div><label>产品主页 / 下载地址 *</label><input name="ctaUrl" maxlength="300" required placeholder="https://example.com" /></div>
-          </div>
-
-          <label>联系方式 *（邮箱 / 微信，只给站长看）</label>
-          <input name="contact" maxlength="120" required placeholder="方便站长跟你确认页面内容" />
-
-          <!-- 蜜罐：真人看不到，机器人填了就假装成功不写库 -->
-          <input type="text" name="hp" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px;width:1px;height:1px" aria-hidden="true" />
-
-          <button type="submit" class="btn-primary btn-block" id="entApplySubmit">提交并发布</button>
-        </form>
-        <div id="entApplyDone" hidden>
-          <p class="ent-apply-ok">已发布 ✓ 你的品牌橱窗上线了：</p>
-          <p><a id="entApplyLink" href="#" target="_blank" rel="noopener"></a></p>
-          <p class="form-hint">想改文案、换截图，留言给站长就行，不另收费。</p>
         </div>
       </div>
     </div>
@@ -6214,10 +5410,32 @@
     // 立刻排队 + 拉起 300KB 广告脚本，等于没延后。这里再加一道「真的快进视口」：
     // 600px 预取距离，手指滑到跟前时创意已就位，又不在首屏抢图片和列表的带宽。
     function nearView(box) {
-      var r = box.getBoundingClientRect();
-      if (!r.width && !r.height) return false;
+      // 2026-12-21：广告容器默认收起（.adsense-unit:not(.has-ad){height:0;overflow:hidden}），
+      // 直接量盒子永远是 0 高，被尺寸闸门一律拦下——线上实测 adsense 脚本已加载、所有 unit height 0、
+      // data-ad-status 为空，等于全站广告位都不 push。改为量盒子里真正排版的 ins：
+      //  · 常规固定位（.adsense-728/.adsense-320 等）有 display:inline-block，rect 直接可量；
+      //  · 占位时 ins 还是 inline（没挂 .adsbygoogle 类），盒子又被收起，rect 是 0：
+      //    退回读 ins 内联尺寸 style="width:..;height:.."（固定单元都带着），用容器 top 定位；
+      //  · 自适应位（.adsense-auto）高度待填充：宽度按容器、位置按容器。
+      // 断点隐藏的那个 ins（display:none）主动跳过。原口径（宽 <40 或高 <10 不 push）保留。
       var vh = window.innerHeight || document.documentElement.clientHeight;
-      return r.top < vh + 600 && r.bottom > -600;
+      var br = box.getBoundingClientRect();
+      var insList = box.querySelectorAll('ins[data-ad-slot]');
+      for (var i = 0; i < insList.length; i++) {
+        var ins = insList[i];
+        var cs = window.getComputedStyle ? getComputedStyle(ins) : null;
+        if (cs && cs.display === 'none') continue;
+        var r = ins.getBoundingClientRect();
+        var top = r.top, bottom = r.bottom;
+        if (r.width < 40 || r.height < 10) {
+          var sw = parseFloat(ins.style.width) || 0, sh = parseFloat(ins.style.height) || 0;
+          if (sw >= 40 && sh >= 10) { top = br.top; bottom = br.top + sh; }
+          else if (br.width >= 40) { top = br.top; bottom = br.top + 1; }
+          else continue;
+        }
+        return top < vh + 600 && bottom > -600;
+      }
+      return false;
     }
     function pushViewAds() {
       var boxes = document.querySelectorAll('.adsense-unit');
@@ -6231,6 +5449,14 @@
         var sent = 0;
         for (var i = 0; i < ins.length; i++) {
           if (ins[i].getAttribute('data-ad-status')) continue;
+          // 2026-12-21 修 No slot size for availableWidth=0：同一容器里按断点二选一的
+          // 两条 ins（728×90 / 320×100），窄屏隐藏的 728、宽屏隐藏的 320 此刻 display:none、
+          // 可用宽度为 0。此前这里把容器里所有未 push 的 ins 一股脑 push，隐藏那条被 AdSense
+          // 判「宽度 0 无尺寸可用」抛 TagError（作者页 /u/ 台式机实测）。与上面 nearView 口径一致：
+          // 跳过 display:none 的 ins，只 push 当前断点真正展示的那条；等断点切换（resize）时
+          // 隐藏那条变可见，滚动/点击兜底扫描会再把它 push。
+          var ics = window.getComputedStyle ? getComputedStyle(ins[i]) : null;
+          if (ics && ics.display === 'none') continue;
           ins[i].classList.add('adsbygoogle');
           (window.adsbygoogle = window.adsbygoogle || []).push({});
           sent++;
@@ -6250,6 +5476,14 @@
     window.addEventListener('scroll', function () {
       if (st) return;
       st = setTimeout(function () { st = null; pushViewAds(); }, 240);
+    }, { passive: true });
+    // 2026-12-21：断点二选一的广告位（728/320）在窗口缩放时会互换 display，
+    // 新变可见的那条还没 push（上面已跳过 display:none 的），这里补一次扫描把它 push 上；
+    // 240ms 防抖，pushViewAds 本身幂等（带 status / 带 adsbygoogle 类的会跳过）。
+    var rt = null;
+    window.addEventListener('resize', function () {
+      if (rt) return;
+      rt = setTimeout(function () { rt = null; pushViewAds(); }, 240);
     }, { passive: true });
   })();
   </script>

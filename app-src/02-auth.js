@@ -411,10 +411,7 @@ function switchAuth(mode) {
   $('authTitle').textContent = mode === 'login' ? '登录造梦橱窗' : '注册造梦橱窗';
   $('loginForm').style.display = mode === 'login' ? 'block' : 'none';
   $('registerForm').style.display = mode === 'register' ? 'block' : 'none';
-  const cform = $('codeRegisterForm');
-  if (cform) cform.style.display = mode === 'codereg' ? 'block' : 'none';
   setLoginErr('');                       // 切换视图清掉上一次的报错
-  codeRegErr('');
   const upgrade = $('loginUpgrade'); if (upgrade) upgrade.style.display = 'none';
   // 2026-11-30：注册弹窗顶部那句「注册就能投稿 · 昵称先给一个，不满意点「换一个」」去掉——
   // 投稿入口和昵称旁的「换一个」按钮已经把这两件事说清楚了，重复一遍是废话。
@@ -429,10 +426,6 @@ function switchAuth(mode) {
   if (mode === 'register') {
     // 强制拉一次短信通道状态：后台开关随时会被打开，缓存里那个 false 会让注册页少两栏
     try { refreshRegSmsRow(true); } catch { /* 状态拿不到就保持现状 */ }
-  }
-  if (mode === 'codereg') {
-    // 入口刚显示时才拉通道状态：配置不全（misconfigured）的那一路要藏掉，别让人填完收不到码
-    loadCodeRegStatus();
   }
 }
 
@@ -530,8 +523,22 @@ function maybeAutoOpenCheckin() {
   setTimeout(() => {
     if (!state.user || modalStack.length) return;                       // 有别的弹窗开着就不抢
     if (document.body.classList.contains('on-work')) return;           // 正在看作品整页，别打断
-    try { localStorage.setItem(CK_AUTO_POPUP_DAY_KEY, today); } catch { /* 存不了就本次会话不重复弹 */ }
-    openStats('checkin');
+    // 2026-12-21：openStats 12-12 拆包后只活在 grow 懒加载分包里（主包没有它），3.2s 时
+    // 分包常还没加载完 → ReferenceError 弹窗永远不弹；以前又先写了「今天已弹」标记，
+    // 导致删了 day 再刷新也弹不出来。改成先等分包就绪再弹，确认能调才写标记。
+    const pop = () => {
+      if (!state.user || modalStack.length) return;                     // 等包期间可能开了别的弹窗
+      if (document.body.classList.contains('on-work')) return;
+      if (typeof openStats !== 'function') return;                      // 分包加载失败：不写标记，下次访问再试
+      // 2026-12-21：ensureInteractiveSetups 平时挂在首次 pointerdown 上，自动弹时用户还没点过页面，
+      // statsModal 引用还是 null → openStats 里 showModal(statsModal) 空转，弹窗照样出不来，先手动初始化。
+      ensureInteractiveSetups();
+      if (!statsModal) return;
+      try { localStorage.setItem(CK_AUTO_POPUP_DAY_KEY, today); } catch { /* 存不了就本次会话不重复弹 */ }
+      openStats('checkin');
+    };
+    if (typeof openStats === 'function') pop();
+    else if (typeof ZMLazy !== 'undefined') ZMLazy.need('grow').then(pop).catch(() => {});
   }, 3200);
 }
 
@@ -587,6 +594,18 @@ async function afterAuth(data, via) {
   showToast(data.invited
     ? `欢迎，${data.nickname || data.username}！你的邀请人获得了 +${data.invitePoints} 盏灯火`
     : `欢迎，${data.nickname || data.username}！`, undefined, 'ok');
+  // 2026-12-22 站长定：注册成功后温和提醒一次绑邮箱（非强制，不拦注册/投稿）。
+  // 忘了密码只有「邮箱找回 / 微信验证重设」两条自助路，绑邮箱的号很少（734 个号里 31 个）。
+  if (via === 'register') maybeNudgeBindEmail();
+  // 2026-12-22 注册即手机实名：微信扫码/一键新建的号（data.created）没有手机号，先引导补齐；
+  // 用户关掉也不放行发布——publishGate 仍会硬拦。
+  if (via !== 'register' && data.created) {
+    smsStatus(true).then(st => {
+      if (st && st.required && !st.bound) {
+        showBindModal(`按《网络安全法》要求，新注册账号需完成手机号实名核验。验证一次永久有效${Number(st.bonus) > 0 ? `，通过后还有 ${st.bonus} 盏灯火奖励` : ''}。`);
+      }
+    }).catch(() => {});
+  }
   // 登录/注册成功后立刻拉一次站内消息：点亮铃铛 + 按指纹去重弹提示（toastFreshNotices）。
   // 不拉的话要等最长 60 秒的轮询。弹不弹、弹几条统一由指纹判断，不再在这里按未读数无条件弹。
   loadNotices(true);
@@ -807,13 +826,14 @@ const NOTICE_TABS = [
 const NOTICE_CAT_OF_KIND = {
   promo: 'promo', ad: 'ad', points: 'points',
   announce: 'system', system: 'system', tag: 'system',
-  'bar-reply': 'msg', 'dm-user': 'msg', 'follow-new': 'msg', 'tag-new': 'msg'
+  'topic-cls': 'system',   // 作品归类告知（作者可自选/改归类，2026-12-22）
+  'bar-reply': 'msg', 'dm-user': 'msg', 'follow-new': 'msg', 'tag-new': 'msg', 'topic-new': 'msg'
 };
 // 「消息」这一栏里其实混着几个场子：作品评论 / 提问、站长私信、意见反馈、酒馆回应。
 // 只有酒馆需要单独点明出处——它不是「我的作品有人说话」，点进去也不在作品详情。
 // 不给它开第七栏：480px 的弹窗塞 6 个两字标签已经到底了，手机端连图标都让位了；
 // 一枚小标签足够，未读照样计入「消息」。
-const NOTICE_KIND_TAG = { 'bar-reply': { name: '酒馆', cls: 'bar' }, 'dm-user': { name: '私信', cls: 'msg' }, 'follow-new': { name: '关注', cls: 'follow' }, 'tag-new': { name: '标签', cls: 'tagnew' } };
+const NOTICE_KIND_TAG = { 'bar-reply': { name: '酒馆', cls: 'bar' }, 'dm-user': { name: '私信', cls: 'msg' }, 'follow-new': { name: '关注', cls: 'follow' }, 'tag-new': { name: '标签', cls: 'tagnew' }, 'topic-new': { name: '专题', cls: 'topicnew' }, 'topic-cls': { name: '归类', cls: 'topiccls' } };
 function noticeCatOf(n) {
   return (n && n.cat) || NOTICE_CAT_OF_KIND[(n && n.kind) || ''] || 'msg';
 }
@@ -1054,7 +1074,10 @@ function renderNoticeList() {
   box.innerHTML = mutedBanner + items.map(n => {
     const goto = n.workId || n.link || '';
     const dmThread = n.dmThreadId || '';
-    const clickable = !!(goto || dmThread);
+    // 归类通知（2026-12-22 站长口径）：整条卡片不再跳作品详情——正文讲的是归类结果，整条可点容易误触；
+    // 只在标题里把《作品名》做成可点链接，真想看详情点名字进去。
+    const isTopicCls = n.kind === 'topic-cls';
+    const clickable = !!(goto || dmThread) && !isTopicCls;
     // 可对话的通知：精选 / 管理员回复 / 意见反馈的回复 / 自己发起的私信站长
     const hasThread = n.kind === 'featured' || n.kind === 'reply' || n.kind === 'feedback' || n.kind === 'dm';
     // 「全部」里给每条补一个分区小标签：营销 / 系统 / 灯火混在一起时，得一眼看出这条是谁发的
@@ -1063,10 +1086,20 @@ function renderNoticeList() {
     const catName = own ? own.name
       : (noticeCat === 'all' && (NOTICE_TABS.find(t => t.key === noticeCatOf(n)) || {}).name);
     const catCls = own ? own.cls : noticeCatOf(n);
+    // 归类通知：标题里的《作品名》单独做成可点链接（带 data-notice-id 为了点了顺手标已读）
+    let titleHtml = escapeHtml(n.title || '消息');
+    if (isTopicCls && n.workId && n.workTitle) {
+      const mark = '《' + escapeHtml(n.workTitle) + '》';
+      if (titleHtml.indexOf(mark) >= 0) {
+        // 用函数替换，避免作品名里带 $ 被 String.replace 当成特殊占位符
+        titleHtml = titleHtml.replace(mark, () =>
+          `<button type="button" class="notice-work-link" data-openwork="${escapeHtml(n.workId)}" data-noticeid="${escapeHtml(n.id)}" title="查看作品详情">${mark}</button>`);
+      }
+    }
     return `
-    <div class="notice-item${n.read ? '' : ' is-unread'}${Number(n.delta || 0) > 0 ? ' is-plus' : (Number(n.delta || 0) < 0 ? ' is-minus' : '')}${clickable ? ' is-link' : ''}${hasThread ? ' has-thread' : ''}"${n.workId ? ` data-goto="${escapeHtml(n.workId)}"` : (n.link ? ` data-link="${escapeHtml(n.link)}"` : '')}${n.workId && n.poster ? ` data-poster="${escapeHtml(JSON.stringify(n.poster))}"` : ''}${n.kind ? ` data-kind="${escapeHtml(n.kind)}"` : ''}${dmThread ? ` data-dm="${escapeHtml(dmThread)}"` : ''}>
+    <div class="notice-item${n.read ? '' : ' is-unread'}${Number(n.delta || 0) > 0 ? ' is-plus' : (Number(n.delta || 0) < 0 ? ' is-minus' : '')}${clickable ? ' is-link' : ''}${hasThread ? ' has-thread' : ''}"${!isTopicCls && n.workId ? ` data-goto="${escapeHtml(n.workId)}"` : (!isTopicCls && n.link ? ` data-link="${escapeHtml(n.link)}"` : '')}${n.workId && n.poster ? ` data-poster="${escapeHtml(JSON.stringify(n.poster))}"` : ''}${n.kind ? ` data-kind="${escapeHtml(n.kind)}"` : ''}${dmThread ? ` data-dm="${escapeHtml(dmThread)}"` : ''}>
       <div class="notice-top">
-        <span class="notice-title">${catName ? `<span class="nc-tag nc-${catCls}">${catName}</span>` : ''}${escapeHtml(n.title || '消息')}${clickable ? ' <span class="notice-go">查看 ›</span>' : ''}</span>
+        <span class="notice-title">${catName ? `<span class="nc-tag nc-${catCls}">${catName}</span>` : ''}${titleHtml}${clickable ? ' <span class="notice-go">查看 ›</span>' : ''}</span>
         ${n.muted ? '<span class="notice-mute">已屏蔽</span>' : ''}
         <span class="notice-time">${fmtNoticeTime(n.createdAt)}</span>
       </div>
@@ -1075,6 +1108,10 @@ function renderNoticeList() {
       ${n.kind === 'tag-new' ? `<div class="notice-tag-acts">
         <button type="button" class="nta-btn" data-tagmute="${escapeHtml(n.tagKey || '')}" title="只设置这个标签的上新提醒，不影响关注">上新提醒设置</button>
         <button type="button" class="nta-btn" data-tagall title="一次设置所有标签的提醒">所有标签通知设置</button>
+      </div>` : ''}
+      ${n.kind === 'topic-cls' && n.act === 'classify' ? `<div class="notice-tag-acts notice-cls-acts">
+        <button type="button" class="nta-btn nta-main" data-topicadjust="${escapeHtml(n.id)}" data-topicwork="${escapeHtml(n.workId || '')}" title="觉得归得不准，从 33 个主题里自己挑，提交后站长审核">调整归类</button>
+        <button type="button" class="nta-btn" data-topicok="${escapeHtml(n.id)}" title="归类准确，确认后不再提醒">归得准</button>
       </div>` : ''}
     </div>`;
   }).join('');
@@ -1128,11 +1165,43 @@ function renderNoticeList() {
     btn.onclick = e => { e.stopPropagation(); openNoticeReply(btn.dataset.reply); };
   });
   // 标签上新通知的两个退订入口：按用户口径「跳到设置页」，由设置页的「标签通知」承载开关
-  box.querySelectorAll('.notice-tag-acts .nta-btn').forEach(btn => {
+  // 收窄到 data-tagmute/data-tagall，别把「作品归类」通知的同款按钮也绑成跳设置页
+  box.querySelectorAll('.notice-tag-acts .nta-btn[data-tagmute], .notice-tag-acts .nta-btn[data-tagall]').forEach(btn => {
     btn.onclick = e => {
       e.stopPropagation();
       closeNoticePanel();
       navigate('/settings?tagNotify=' + (btn.hasAttribute('data-tagall') ? 'all' : encodeURIComponent(btn.dataset.tagmute || '')));
+    };
+  });
+  // 作品归类通知：「归得准」一键确认（标已读、消红点）；「调整归类」打开 33 主题选择弹层
+  box.querySelectorAll('.notice-tag-acts .nta-btn[data-topicok]').forEach(btn => {
+    btn.onclick = async e => {
+      e.stopPropagation();
+      btn.disabled = true;
+      try {
+        await fetch('/api/me/notices/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: btn.dataset.topicok }) });
+        await loadNotices();
+        renderNoticeList();
+        showToast('已记录，归类保持不变');
+      } catch { btn.disabled = false; showToast('操作失败，请重试', undefined, 'err'); }
+    };
+  });
+  box.querySelectorAll('.notice-tag-acts .nta-btn[data-topicadjust]').forEach(btn => {
+    btn.onclick = e => {
+      e.stopPropagation();
+      openTopicAssign(btn.dataset.topicwork, btn.dataset.topicadjust);
+    };
+  });
+  // 归类通知标题里的《作品名》：只有点名字才跳作品详情（整条卡片不跳，防误触）。
+  // 点了顺手把这条标已读，不然看完详情回来红点还在。
+  box.querySelectorAll('.notice-work-link').forEach(btn => {
+    btn.onclick = e => {
+      e.stopPropagation();
+      const wid = btn.dataset.openwork;
+      const nid = btn.dataset.noticeid || '';
+      if (nid) fetch('/api/me/notices/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: nid }) }).catch(() => {});
+      closeNoticePanel();
+      openWork(wid);
     };
   });
   bindNoticeMutedBanner(box);
@@ -1192,6 +1261,100 @@ async function loadGuestNotices() {
 }
 
 // 回复管理员的精选 / 消息通知（双向会话：消息都挂在会话容器通知的 thread 上）
+// 作品归类自选弹层（2026-12-22）：作者觉得系统归类不准，从这里自己挑 1-3 个主题。
+// 2026-12-22 改审核制：作者提交只是「申请」，进站长后台待审队列，通过才写回作品主题。
+// 弹层 DOM 用 JS 现造、不落 index.html/style.css——只挂通用 .modal-mask/.modal/.modal-head，
+// 其余走内联样式和主题变量，配色随站点 4 套主题自动切换。
+async function openTopicAssign(workId, noticeId) {
+  if (!workId) { showToast('作品信息缺失，请从作品详情里编辑', undefined, 'err'); return; }
+  let mask = document.getElementById('topicAssignModal');
+  if (!mask) {
+    mask = document.createElement('div');
+    mask.className = 'modal-mask';
+    mask.id = 'topicAssignModal';
+    mask.style.display = 'none';
+    mask.innerHTML =
+      '<div class="modal modal-claim" style="max-width:520px">' +
+        '<div class="modal-head"><h2>给作品选主题</h2><button class="close-btn" id="topicAssignClose" title="关闭">✕</button></div>' +
+        '<div id="topicAssignBody" style="padding:16px 20px"></div>' +
+      '</div>';
+    document.body.appendChild(mask);
+    document.getElementById('topicAssignClose').onclick = () => hideModal(mask);
+    bindMaskClose(mask, () => hideModal(mask));
+  }
+  const body = document.getElementById('topicAssignBody');
+  body.innerHTML = '<div style="color:var(--muted-foreground);font-size:13px">正在读取主题…</div>';
+  showModal(mask);
+
+  let data = null;
+  try {
+    const r = await fetch('/api/works/' + encodeURIComponent(workId) + '/topic-assign');
+    data = await r.json();
+    if (!r.ok || !data.ok) throw new Error(data.error || '读取失败');
+  } catch (e) {
+    body.innerHTML = '<div style="color:var(--muted-foreground);font-size:13px">' + escapeHtml(e.message || '读取失败') + '</div>';
+    return;
+  }
+  const current = Array.isArray(data.topicSlugs) ? data.topicSlugs.slice() : [];
+  const picked = new Set(current);
+  const MAX = 3;
+  const selStyle = 'border-color:var(--primary);background:var(--primary);color:var(--card)';
+  const chipBase = 'display:inline-block;padding:6px 11px;border-radius:16px;border:1px solid var(--border);font-size:13px;cursor:pointer;line-height:1.4;user-select:none';
+
+  const render = () => {
+    const count = picked.size;
+    const sameAsCurrent = count === current.length && current.every(s => picked.has(s));
+    const canSubmit = count > 0 && !sameAsCurrent;
+    const search = (body.querySelector('.tpc-search') || {}).value || '';
+    const list = (data.topics || []).filter(t => !search || (t.title || '').indexOf(search) >= 0);
+    body.innerHTML =
+      '<p style="margin:0 0 12px;font-size:13px;line-height:1.6;color:var(--muted-foreground)">' +
+        '《' + escapeHtml(data.title || '') + '》当前归在 ' + (current.length ? current.map(s => escapeHtml(((data.topics || []).find(t => t.slug === s) || {}).title || s)).join('、') : '未归类') +
+        '。挑一个更贴切的主题吧，最多 ' + MAX + ' 个；提交后由站长审核，通过即更新到主题墙。</p>' +
+      '<input class="tpc-search" type="search" placeholder="搜索主题" value="' + escapeHtml(search) + '" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;margin-bottom:12px">' +
+      '<div style="display:flex;flex-wrap:wrap;gap:8px;max-height:280px;overflow:auto">' +
+        (list.length ? list.map(t => {
+          const on = picked.has(t.slug);
+          const now = current.indexOf(t.slug) >= 0;
+          return '<span class="tpc-chip" data-slug="' + escapeHtml(t.slug) + '" style="' + chipBase + ';' + (on ? selStyle : '') + '">' +
+            escapeHtml(t.title) + (now ? ' · 当前' : '') + '</span>';
+        }).join('') : '<span style="color:var(--muted-foreground);font-size:13px">没有匹配的主题</span>') +
+      '</div>' +
+      '<div style="display:flex;align-items:center;gap:10px;margin-top:16px;padding-top:14px;border-top:1px solid var(--border)">' +
+        '<span class="tpc-count" style="font-size:13px;color:var(--muted-foreground)">已选 ' + count + '/' + MAX + '</span>' +
+        '<button class="tpc-reset" type="button" style="font-size:13px;background:none;border:none;color:var(--primary);cursor:pointer">还原当前归类</button>' +
+        '<button class="tpc-save" type="button" style="margin-left:auto;font-size:13px;padding:8px 18px;border-radius:8px;border:1px solid var(--primary);background:var(--primary);color:var(--card);cursor:pointer' + (canSubmit ? '' : ';opacity:.5;cursor:not-allowed') + '"' + (canSubmit ? '' : ' disabled') + '>' + (sameAsCurrent ? '未改动' : '提交审核') + '</button>' +
+      '</div>';
+    const sInput = body.querySelector('.tpc-search');
+    sInput.oninput = () => { const v = sInput.value; render(); const n = body.querySelector('.tpc-search'); if (n) { n.focus(); n.setSelectionRange(v.length, v.length); } };
+    body.querySelectorAll('.tpc-chip').forEach(el => {
+      el.onclick = () => {
+        const slug = el.dataset.slug;
+        if (picked.has(slug)) picked.delete(slug);
+        else { if (picked.size >= MAX) { showToast('最多选 ' + MAX + ' 个主题', undefined, 'err'); return; } picked.add(slug); }
+        render();
+      };
+    });
+    body.querySelector('.tpc-reset').onclick = () => { picked.clear(); current.forEach(s => picked.add(s)); render(); };
+    body.querySelector('.tpc-save').onclick = async () => {
+      const btn = body.querySelector('.tpc-save');
+      btn.disabled = true;
+      try {
+        const r = await fetch('/api/works/' + encodeURIComponent(workId) + '/topic-assign', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ slugs: Array.from(picked) })
+        });
+        const j = await r.json();
+        if (!r.ok || !j.ok) throw new Error(j.error || '提交失败');
+        hideModal(mask);
+        await loadNotices();          // 拉「已提交审核」回执 + 更新未读状态
+        renderNoticeList();
+        showToast('已提交，等站长审核', 3200, 'ok');
+      } catch (e) { btn.disabled = false; showToast(e.message || '提交失败', undefined, 'err'); }
+    };
+  };
+  render();
+}
+
 function openNoticeReply(threadId) {
   let container = noticeItems.find(n => n.id === threadId);
   if (!container) container = noticeItems.find(n => n.threadId === threadId && (n.thread || []).length);
@@ -1927,178 +2090,8 @@ function setLoginErr(msg) {
   if (msg) { el.textContent = msg; el.hidden = false; } else { el.hidden = true; }
 }
 
-// ---------- 验证码注册（2026-12-03 并列入口）----------
-// 与普通注册共用 randomNick / 昵称口径，只是凭证换成手机或邮箱 + 验证码。
-let codeRegChannel = 'phone';
-let codeRegStatusCache = null;
-
-function codeRegErr(msg) {
-  const el = $('codeRegErr');
-  if (!el) return;
-  if (msg) { el.textContent = msg; el.hidden = false; } else { el.hidden = true; }
-}
-
-function fillCodeRegNick(force) {
-  const inp = $('codeRegNick');
-  if (!inp) return;
-  if (!force && (inp.value.trim() && inp.dataset.auto !== '1')) return;
-  const n = randomNick();
-  if (!n) return;
-  inp.value = n;
-  inp.dataset.auto = '1';
-}
-
-// 通道可用性：配置不全的那一路藏掉，别让人填完才发现收不到码。
-async function loadCodeRegStatus() {
-  try {
-    codeRegStatusCache = await (await fetch('/api/register/code/status', { cache: 'no-store' })).json();
-  } catch { codeRegStatusCache = null; }
-  const wrap = $('toCodeRegWrap'), wrap2 = $('toCodeRegWrap2');
-  // 两路都不可用时整个入口不显示；否则显示入口，再把不可用的那颗胶囊禁掉
-  const any = !!(codeRegStatusCache && (codeRegStatusCache.phone || codeRegStatusCache.email));
-  if (wrap) wrap.style.display = any ? '' : 'none';
-  if (wrap2) wrap2.style.display = any ? '' : 'none';
-  const box = $('codeRegChannels');
-  if (box) {
-    box.querySelectorAll('[data-ch]').forEach(btn => {
-      const on = codeRegStatusCache ? !!codeRegStatusCache[btn.dataset.ch] : true;
-      btn.style.display = on ? '' : 'none';
-      btn.disabled = !on;
-    });
-    // 当前选中的那路被禁了就自动切到可用的那路
-    const cur = box.querySelector('[data-ch="' + codeRegChannel + '"]');
-    if (!cur || cur.disabled) {
-      const other = box.querySelector('[data-ch]:not([disabled])');
-      if (other) setCodeRegChannel(other.dataset.ch);
-    }
-  }
-}
-
-function setCodeRegChannel(ch) {
-  codeRegChannel = ch === 'email' ? 'email' : 'phone';
-  const box = $('codeRegChannels');
-  if (box) box.querySelectorAll('[data-ch]').forEach(btn => btn.classList.toggle('active', btn.dataset.ch === codeRegChannel));
-  const input = $('codeRegContact'), label = $('codeRegContactLabel');
-  if (!input) return;
-  input.value = '';
-  if (codeRegChannel === 'email') {
-    if (label) label.textContent = '邮箱';
-    input.type = 'email'; input.inputMode = 'email'; input.autocomplete = 'email';
-    input.maxLength = 120; input.placeholder = 'name@example.com';
-  } else {
-    if (label) label.textContent = '手机号';
-    input.type = 'text'; input.inputMode = 'numeric'; input.autocomplete = 'off';
-    input.maxLength = 11; input.placeholder = '11 位大陆手机号';
-  }
-  codeRegErr('');
-}
-
-function setupCodeRegister() {
-  const box = $('codeRegChannels');
-  if (!box) return;
-  box.onclick = e => {
-    const btn = e.target.closest('[data-ch]');
-    if (btn && !btn.disabled) setCodeRegChannel(btn.dataset.ch);
-  };
-  const nick = $('codeRegNick'), dice = $('codeRegNickDice');
-  if (nick) nick.addEventListener('input', () => { nick.dataset.auto = ''; });
-  if (dice) dice.onclick = () => {
-    fillCodeRegNick(true);
-    dice.classList.remove('is-roll'); void dice.offsetWidth; dice.classList.add('is-roll');
-  };
-  const eye = $('codeRegPassEye'), pass = $('codeRegPass');
-  if (eye && pass) eye.onclick = () => {
-    const show = pass.type === 'password';
-    pass.type = show ? 'text' : 'password';
-    eye.classList.toggle('is-on', show);
-    pass.focus();
-  };
-
-  // 发码：手机号复用滑块那一套（与 /api/sms/send 同闸），邮箱走邮件通道
-  const sendBtn = $('codeRegSend');
-  if (sendBtn) sendBtn.onclick = async () => {
-    const contact = String(($('codeRegContact') || {}).value || '').trim();
-    const ch = codeRegChannel;
-    if (ch === 'phone') {
-      if (!/^1[3-9]\d{9}$/.test(contact)) { showToast('请先填写正确的手机号', undefined, 'err'); return; }
-    } else if (!validEmail(contact)) {
-      showToast('先填一个正确的邮箱地址', undefined, 'err'); return;
-    }
-    codeRegErr('');
-    let ticket = '';
-    if (ch === 'phone' && codeRegStatusCache && codeRegStatusCache.captcha) {
-      const ready = await ensureScript('/captcha.js', 'ZmCaptcha');
-      if (!ready || !window.ZmCaptcha) { showToast('验证组件没加载出来，请刷新页面重试', undefined, 'err'); return; }
-      ticket = await window.ZmCaptcha.open();
-      if (!ticket) return;
-    }
-    const old = sendBtn.textContent;
-    sendBtn.disabled = true; sendBtn.textContent = '发送中…';
-    try {
-      const r = await fetch('/api/register/code/send', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(ch === 'email' ? { channel: 'email', email: contact } : { channel: 'phone', phone: contact, ticket })
-      });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) {
-        // 后台刚开了滑块闸、前端缓存还是旧的：作废旧缓存重试一次
-        if (r.status === 403 && d.code === 'NEED_CAPTCHA' && ch === 'phone') {
-          codeRegStatusCache = null;
-          sendBtn.disabled = false; sendBtn.textContent = old;
-          await loadCodeRegStatus();
-          return sendBtn.onclick();
-        }
-        throw new Error(d.error || '验证码发送失败');
-      }
-      smsCountdown(sendBtn);
-      if (d.outId) smsWatchDelivery(d.outId);
-      showToast(ch === 'email' ? `验证码已发到 ${contact}，注意查收邮件` : '验证码已发送，注意查收短信', 4000, 'ok');
-    } catch (err) {
-      sendBtn.disabled = false; sendBtn.textContent = old;
-      showToast(err.message, undefined, 'err');
-    }
-  };
-
-  const form = $('codeRegisterForm');
-  if (form) form.addEventListener('submit', async e => {
-    e.preventDefault();
-    codeRegErr('');
-    const btn = $('codeRegSubmit');
-    btn.disabled = true; btn.textContent = '注册中…';
-    try {
-      const contact = String(($('codeRegContact') || {}).value || '').trim();
-      const payload = {
-        channel: codeRegChannel,
-        code: String(($('codeRegCode') || {}).value || '').trim(),
-        password: String(($('codeRegPass') || {}).value || ''),
-        nickname: String(($('codeRegNick') || {}).value || ''),
-        nickAuto: $('codeRegNick') && $('codeRegNick').dataset.auto === '1' ? 1 : 0,
-        remember: true,
-        ref: (refStore() || {}).ref || ''
-      };
-      if (codeRegChannel === 'email') payload.email = contact; else payload.phone = contact;
-      const r = await fetch('/api/register/code', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
-      });
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) {
-        const msg = String(data.error || '注册失败');
-        if (msg.includes('昵称') && payload.nickAuto) {
-          fillCodeRegNick(true);
-          throw new Error(msg + '，已经换了一个，再点一次就好');
-        }
-        if (msg.includes('昵称')) codeRegErr(msg);   // 昵称问题就地显示，别让用户找 toast
-        throw new Error(msg);
-      }
-      if (codeRegChannel === 'phone') smsForgetSent(contact);
-      afterAuth(data, 'register');
-      if (data.nickAdjusted && data.nickname) showToast(`「${payload.nickname}」刚被别人用了，给你换成了「${data.nickname}」`, undefined, 'ok');
-      else if (data.regContact) showToast(`以后用「${data.regContact} + 密码」登录`, 5000, 'ok');
-    } catch (err) { showToast(err.message, undefined, 'err'); }
-    finally { btn.disabled = false; btn.textContent = '验证并注册'; }
-  });
-}
-
+// 2026-12-22 站长定：注册即手机实名后「验证码注册」与普通注册完全重复，合并为单一「注册」入口（自选用户名）。
+// 原 codereg 表单/逻辑已删（备份 02-auth.js.bak-mergeauth-20261222-2020）；后台 /api/register/code 接口暂留兼容，无前端入口。
 function setupAuthForms() {
   $('closeAuth').onclick = () => { stopWxScanPoll(); wxScanBackToForms(); hideModal(authModal); pendingPublish = false; keepUploadOnAuth = false; };
   // 密码可见切换：登录、注册两个框共用一套逻辑（点一下显示，再点隐藏）
@@ -2117,14 +2110,6 @@ function setupAuthForms() {
   // 登录/注册弹窗不绑遮罩点击关闭：填了一半的账号密码不该被一次误触清掉，只留右上 ✕ 关闭
   $('toRegister').onclick = e => { e.preventDefault(); switchAuth('register'); };
   $('toLogin').onclick = e => { e.preventDefault(); switchAuth('login'); };
-  // 验证码注册入口：三处跳转（登录表单、普通注册表单、验证码表单回退）
-  const toCode = id => { const el = $(id); if (el) el.onclick = e => { e.preventDefault(); switchAuth('codereg'); }; };
-  toCode('toCodeRegister'); toCode('toCodeRegister2');
-  const backLogin = $('codeRegToLogin'); if (backLogin) backLogin.onclick = e => { e.preventDefault(); switchAuth('login'); };
-  const backNormal = $('codeRegToNormal'); if (backNormal) backNormal.onclick = e => { e.preventDefault(); switchAuth('register'); };
-  setupCodeRegister();
-  // 首绘就拉一次通道状态：决定「验证码注册」入口显示不显示（异步回来后再补）
-  loadCodeRegStatus();
   // 昵称：默认留空必填，点「随机」才生成；可以反复点，每次都是新名字（randomNick 会避开上一个）
   const regNick = $('regNick');
   const dice = $('regNickDice');
@@ -2172,27 +2157,23 @@ function setupAuthForms() {
     finally { btn.disabled = false; btn.textContent = '登录'; }
   });
 
-// 登录时用户名不存在 → 展示「一键转注册」确认区（复用刚输入的用户名和密码，走完整注册校验）
+// 登录时用户名不存在 → 引导到完整注册表单（2026-12-22：注册即手机实名，
+// 不再「一键注册」绕过手机号验证；把刚输入的账号密码带过去，用户只补手机号验证码即可）
 function showLoginUpgrade(username, password, remember) {
   const box = $('loginUpgrade');
   if (!box || !username) { showToast('该用户名还没有注册', undefined, 'err'); return; }
   $('loginUpgradeText').innerHTML =
-    `用户名「<b>${escapeHtml(username)}</b>」还没注册。要直接用它创建账号吗？（密码就是刚输入的这个，至少 6 位）`;
-  $('upgradeRegBtn').onclick = async () => {
-    const btn = $('upgradeRegBtn');
-    btn.disabled = true; btn.textContent = '注册中...';
-    try {
-      const res = await fetch('/api/register', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        // 一键注册也带上随机昵称：否则展示名就是刚输的账号名，可能是个随手拼的字符串
-        // nickAuto=1：这个名字是系统摇的，撞了别人的昵称请服务端直接换一个
-        body: JSON.stringify({ username, password, nickname: randomNick(), nickAuto: 1, remember: !!remember, ref: (refStore() || {}).ref || '' })
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || '注册失败');
-      afterAuth(data, 'register');
-    } catch (err) { showToast(err.message, undefined, 'err'); }
-    finally { btn.disabled = false; btn.textContent = '一键注册并登录'; }
+    `用户名「<b>${escapeHtml(username)}</b>」还没注册。点下面按钮去注册，填好手机号和验证码就完成（账号密码已经帮你带过去）。`;
+  $('upgradeRegBtn').onclick = () => {
+    switchAuth('register');
+    const u = $('registerForm') && $('registerForm').querySelector('input[name="username"]');
+    const p = $('regPass');
+    if (u) u.value = username;
+    if (p) p.value = password || '';
+    const row = $('regSmsRow');
+    const ph = $('regPhone');
+    if (row && row.style.display !== 'none' && ph) { try { ph.focus(); } catch { /* 忽略 */ } }
+    showToast('注册需完成手机号验证，填好验证码再提交', 4000, 'ok');
   };
   $('upgradeCancel').onclick = () => { box.style.display = 'none'; };
   box.style.display = '';
@@ -2206,9 +2187,14 @@ function showLoginUpgrade(username, password, remember) {
       const fd = new FormData(e.target);
       const payload = Object.fromEntries(fd);
       payload.remember = !!fd.get('remember');
-      // 手机实名两栏：注册已经不收号码（改到发布时再收），区块常藏 + input 禁用；
-      // 这里再 delete 一次双保险，服务端也不再读这两个字段
-      if ($('regSmsRow') && $('regSmsRow').style.display === 'none') { delete payload.phone; delete payload.code; }
+      // 2026-12-22 注册即手机实名：通道强制期间手机号 + 验证码必填；未开通道时区块隐藏，按老流程去掉这两个字段
+      const smsOn = $('regSmsRow') && $('regSmsRow').style.display !== 'none';
+      if (smsOn) {
+        if (!/^1[3-9]\d{9}$/.test(String(payload.phone || '').trim())) throw new Error('请填写正确的 11 位手机号');
+        if (!/^\d{4,8}$/.test(String(payload.code || '').trim())) throw new Error('请填写短信验证码');
+        payload.phone = String(payload.phone).trim();
+        payload.code = String(payload.code).trim();
+      } else { delete payload.phone; delete payload.code; }
       // 带上来路分享者：注册后由服务端判断是否给邀请人加分（同 IP 有严格上限）
       payload.ref = (refStore() || {}).ref || '';
       // 告诉服务端这个名字是系统摇的还是用户自己写的：摇出来的撞了名可以让服务端直接换，自己写的要尊重
@@ -2232,6 +2218,7 @@ function showLoginUpgrade(username, password, remember) {
       afterAuth(data, 'register');
       // 预填的随机名刚好被别人占了：服务端换了一个，告诉用户一声（名字变了别以为是 bug）
       if (data.nickAdjusted && data.nickname) showToast(`「${payload.nickname}」刚被别人用了，给你换成了「${data.nickname}」`, undefined, 'ok');
+      if (data.phoneVerified && Number(data.bonus) > 0) showToast(`注册完成，实名奖励 +${data.bonus} 盏灯火已到账`, 4000, 'ok');
     } catch (err) { showToast(err.message, undefined, 'err'); }
     finally { btn.disabled = false; btn.textContent = '注册并登录'; }
   });
@@ -2312,6 +2299,29 @@ function openEmailBindModal() {
     : '绑定后可以用邮箱找回密码。邮箱加密保存，不会出现在主页和作品里。';
   showModal($('emailBindModal'));
   setTimeout(() => { try { $('bindEmail').focus(); } catch { /* 已关闭 */ } }, 80);
+}
+
+// 2026-12-22 站长定：注册成功后的一条温和提示「绑个邮箱，忘了密码能自己找回」。
+// 非强制：只发一条带「去绑定」按钮的 toast，不弹窗拦路；等欢迎/实名奖励 toast 收掉再出，
+// 别互相盖掉。邮箱通道没开（收不到码）或已经绑了邮箱都不提。
+function maybeNudgeBindEmail() {
+  if (!state.user || state.user.hasEmail) return;
+  const fire = () => {
+    if (!emailChannelOn || !state.user || state.user.hasEmail) return;
+    const t0 = Date.now();
+    const tick = () => {
+      if (!state.user || state.user.hasEmail) return;
+      const t = document.getElementById('toast');
+      const busy = t && t.classList.contains('show');
+      if (busy && Date.now() - t0 < 7000) { setTimeout(tick, 400); return; }
+      showToast('绑个邮箱，忘了密码能自己找回', 8000, undefined, {
+        label: '去绑定',
+        onClick: () => { try { openEmailBindModal(); } catch { /* 弹窗没就绪就算了 */ } },
+      });
+    };
+    setTimeout(tick, 2600);
+  };
+  if (emailChannelOn) fire(); else loadEmailStatus().then(fire).catch(() => {});
 }
 
 function setupEmailAuth() {
@@ -2546,13 +2556,15 @@ async function smsSendCode(phone, btn, retried) {
   } catch { btn.disabled = false; showToast('网络异常，稍后再试', undefined, 'err'); return false; }
 }
 
-// 注册表单那两栏已经不用了：手机号改到发布/发消息时再收（见 ensurePhoneVerified）。
-// 这里仍然把行藏掉 + 禁用 input，是为了兼容老页面结构，也避免 FormData 带上脏值。
-async function refreshRegSmsRow() {
+// 2026-12-22 公安备案整改：注册即手机实名（通道强制期间展开「手机号 + 验证码」两栏并置 required）。
+// 与 /api/register、publishGate 共用 smsRequired 口径：通道没开时收起并禁用，不挡注册。
+async function refreshRegSmsRow(force) {
   const row = $('regSmsRow');
   if (!row) return;
-  row.style.display = 'none';
-  row.querySelectorAll('input').forEach(i => { i.disabled = true; i.value = ''; });
+  let on = false;
+  try { const st = await smsStatus(force); on = !!(st && st.required); } catch { on = false; }
+  row.style.display = on ? '' : 'none';
+  row.querySelectorAll('input').forEach(i => { i.disabled = !on; i.required = on; if (!on) i.value = ''; });
 }
 
 // 发布前的统一闸口。after = 核验**成功后**才要继续的那件事（绑定成功的回调里会调它，
@@ -2927,9 +2939,17 @@ function afterLoadAuth() {
         ? `${viaName} 已绑定，${ghBonus} 盏灯火已到账`
         : `${viaName} 已绑定：${(prof && (prof.login || prof.email || prof.name)) || ''}`,
         undefined, ghBonus ? 'ok' : undefined);
-      else if ((okGh || okG) === 'new') showToast(state.user.nickname
-        ? `已用 ${viaName} 建号，作品上署名「${state.user.nickname}」，设好账号再领 200 盏灯火`
-        : `已用 ${viaName} 建号 @${state.user.username}，去「账号与密码」设好登录名和密码，还能领 200 盏灯火`);
+      else if ((okGh || okG) === 'new') {
+        showToast(state.user.nickname
+          ? `已用 ${viaName} 建号，作品上署名「${state.user.nickname}」，设好账号再领 200 盏灯火`
+          : `已用 ${viaName} 建号 @${state.user.username}，去「账号与密码」设好登录名和密码，还能领 200 盏灯火`);
+        // 2026-12-22 注册即手机实名：第三方新建的号同样要补手机号核验（发布闸门会拦，这里主动引导）
+        smsStatus(true).then(st => {
+          if (st && st.required && state.user && state.user.hasPhone === false) {
+            showBindModal(`按《网络安全法》要求，新注册账号需完成手机号实名核验。验证一次永久有效${Number(st.bonus) > 0 ? `，通过后还有 ${st.bonus} 盏灯火奖励` : ''}。`);
+          }
+        }).catch(() => {});
+      }
       else showToast(`欢迎回来，${state.user.nickname || state.user.username}`, undefined, 'ok');
     }
   }

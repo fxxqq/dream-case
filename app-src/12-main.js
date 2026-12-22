@@ -35,11 +35,11 @@ async function init() {
     zmPath() === '/ads' ||
     zmPath() === '/enterprise' ||   // 企业产品入驻页：同样整页 SSR
     zmPath() === '/app' ||          // App 下载页：整页 SSR，漏了会被当垃圾删掉
-    zmPath().startsWith('/brand/') ||   // 品牌橱窗页：整页 SSR，删了这块就只剩空首页
     zmPath() === '/open' ||
     zmPath() === '/column' || zmPath().startsWith('/column/') ||
     zmPath() === '/en' || zmPath() === '/en/column' ||   // 英文面整页 SSR（2026-12-03），漏了会被当垃圾删掉
     zmPath() === '/alipay/pay' || zmPath() === '/alipay/return' ||   // 支付宝付款页 / 回跳页：整页 SSR，漏了会被当垃圾删掉
+    zmPath() === '/waffo/pay' || zmPath() === '/waffo/return' ||   // Waffo 国际支付付款页 / 回跳页（2026-12-21）
     zmPath().startsWith('/rank/scene/') ||   // 场景作品榜落地页（2026-12-17）：整页 SSR，漏了会被当垃圾删掉只剩空首页
     zmPath() === '/stars';   // 每日之星档案页：整页 SSR，漏了会被当垃圾删掉只剩首页
   if (!keepSeo) removeSeoBlock();
@@ -110,9 +110,6 @@ async function init() {
   // 4G 节流下实测白等 2.6 秒，期间屏幕上还是首页——「换页总先加载首页」就是这么来的。
   route();
   setupQuickSearch();   // `/` 从首帧起可用，不必等第一次点击唤醒其它交互
-  // 品牌橱窗页（2026-12-10）：SSR 整页不会被 route 接管互动，首次交互才初始化会
-  // 让点赞数/评论区首屏一直是初始 0，所以这里主动跑一次（内部有 dataset.bound 守卫，重复调安全）。
-  if (zmPath().startsWith('/brand/')) setupBrandSocial();
   // 2026-12-04 首页右栏「酒馆最热」：容器是静态 HTML，画好就拉（pageshow 首次触发会再调一次，有并发标志合并）
   if (zmPath() === '/') { loadHomeBarHot(); loadHomeStar(); loadSiteStats(); loadHomeLive(); loadHomeCollections(); loadHomeDailyTopics(); }   // 首页右栏与数据条：容器是静态 HTML，画好就拉（并发标志合并）
   // 登录态回来了，补画依赖用户的部分；直进详情页且身份跟快照不一致时按真实登录态刷新一次按钮

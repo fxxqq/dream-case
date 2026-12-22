@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="54" viewBox="0 0 200 54" fill="none">
+  <rect x="1" y="1" width="198" height="52" rx="10" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
+  <rect x="12" y="10" width="34" height="34" rx="8" fill="#000000"/>
+  <path transform="translate(12,10) scale(0.0664)" d="M411 256C411 276.355 406.991 296.51 399.201 315.316C391.412 334.121 379.995 351.208 365.602 365.602C351.208 379.995 334.121 391.412 315.316 399.201C296.51 406.991 276.355 411 256 411C235.645 411 215.49 406.991 196.684 399.201C177.879 391.412 160.792 379.995 146.398 365.602C132.005 351.208 120.588 334.121 112.799 315.316C105.009 296.51 101 276.355 101 256L256 256H411Z" fill="#ffffff"/>
+  <text x="56" y="22" font-family="system-ui, -apple-system, sans-serif" font-size="10" font-weight="600" letter-spacing="0.08em" fill="#64748b">FEATURED ON</text>
+  <text x="56" y="40" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="700" fill="#0f172a">新趣集</text>
+</svg>

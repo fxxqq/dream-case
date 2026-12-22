@@ -182,13 +182,17 @@ async function toggleFollow(ref, btn, label) {
 async function loadFollowPage() {
   const box = $('followList'), empty = $('followEmpty');
   if (!box || !empty) return;
+  const tWrap = $('followTopicsWrap'), tBox = $('followTopicsList');
   if (!state.user) {
     box.innerHTML = '';
     empty.style.display = 'block';
+    if (tWrap) tWrap.style.display = 'none';
+    if (tBox) tBox.innerHTML = '';
     return;
   }
   box.innerHTML = dmLoadHtml('正在整理你关注的人…');
   empty.style.display = 'none';
+  loadFollowTopics(tWrap, tBox);   // 不 await：专题区独立拉，失败/慢都不挡作者列表
   try {
     const d = await (await fetch('/api/me/following', { cache: 'no-store' })).json();
     const items = Array.isArray(d.items) ? d.items : [];
@@ -226,6 +230,28 @@ async function loadFollowPage() {
     empty.style.display = 'block';
     showToast('没拉到你关注的列表，稍后再试');
   }
+}
+
+// 我关注的专题（2026-12-20）：/following 页顶部区块，一行一个专题（编号 / 标题 / 人数热度 / 已关注）。
+// 关注按钮走 05-pages 里统一的 [data-topicfollow] 委托（data-tfol-row 标出这一行取关后要摘掉）。
+async function loadFollowTopics(wrap, box) {
+  if (!wrap || !box) return;
+  try {
+    const d = await (await fetch('/api/me/topic-follows', { cache: 'no-store' })).json();
+    const items = Array.isArray(d.items) ? d.items : [];
+    if (!items.length) { box.innerHTML = ''; wrap.style.display = 'none'; return; }
+    box.innerHTML = items.map(it => `
+      <div class="ftl-row">
+        <a class="ftl-main" href="/topic/${encodeURIComponent(it.slug)}" data-nav>
+          <span class="ftl-no">${String(Number(it.no) || 0).padStart(2, '0')}</span>
+          <span class="ftl-tt">${escapeHtml(it.title)}${it.subtitle ? `<em class="ftl-sub">${escapeHtml(it.subtitle)}</em>` : ''}</span>
+          <span class="ftl-ms">${Number(it.followers) || 0} 人关注 · 热度 ${Number(it.heat) || 0}</span>
+        </a>
+        <button type="button" class="tfol-btn is-on" data-topicfollow="${escapeHtml(it.slug)}" data-tfol-row="1" aria-pressed="true" title="再点一下取消关注这个专题"><i class="ico" data-ico="check"></i>已关注</button>
+      </div>`).join('');
+    wrap.style.display = '';
+    try { if (window.Icons && Icons.hydrate) Icons.hydrate(box); } catch (e) { /* 图标没加载就裸文字 */ }
+  } catch (e) { wrap.style.display = 'none'; }
 }
 
 
@@ -2165,12 +2191,34 @@ function setupHeader() {
     } finally { autoMoreBusy = false; }
   };
   $('loadMore').onclick = loadNextPage;
-  // 2026-11-19 站长决定：列表不再「滚到底自动续页」。
+  // 2026-11-19 站长决定：默认不再「滚到底自动续页」。
   // 原来这里挂了个 IntersectionObserver（提前 500px 触发），滑到按钮附近就自动拉下一页，
   // 列表于是无限往下长 —— 首页默认排序还是「随便逛逛」，服务端按页洗牌发牌、翻到头会续新批次，
   // 等于永远没有尽头：列表末尾那条 home-bottom 广告位和整条页脚（友链 / 编年史 / RSS / 小程序入口）
-  // 谁也看不到。改成「一页到底 + 用户亲手点『加载更多』」，第一页 20 件之后就是底部。
-  // 别再加回自动触发：真要恢复，先想清楚底部广告位的曝光怎么补。
+  // 谁也看不到。改成「一页到底 + 用户亲手点『加载更多』」。
+  // 2026-12-22：按站长新要求，右侧加「下拉自动加载」开关（默认关，opt-in）：
+  // 用户主动开才恢复自动续页，默认行为与底部广告/页脚曝光不受影响；分段露出 stagedReveal 期间不抢跑。
+  const homeAutoBtn = $('homeAutoMoreBtn');
+  zmBindAutoMore(homeAutoBtn);
+  const syncHomeAutoBtn = () => {
+    const lm = $('loadMore');
+    if (lm && homeAutoBtn) homeAutoBtn.style.display = lm.style.display === 'none' ? 'none' : '';
+  };
+  syncHomeAutoBtn();
+  if (window.MutationObserver && $('loadMore')) {
+    new MutationObserver(syncHomeAutoBtn).observe($('loadMore'), { attributes: true, attributeFilter: ['style'] });
+  }
+  let homeAutoMoreTick = 0;
+  window.addEventListener('scroll', () => {
+    if (!zmAutoMoreOn() || zmPath() !== '/') return;
+    const lm = $('loadMore');
+    if (!lm || lm.style.display === 'none' || stagedReveal || autoMoreBusy || !state.hasMore) return;
+    const now = Date.now();
+    if (now - homeAutoMoreTick < 700) return;
+    if (!zmNearBottom(240)) return;
+    homeAutoMoreTick = now;
+    loadNextPage();
+  }, { passive: true });
 
   // 榜单五个下拉（形态/周期/排序/数量/分类）共用一套开合逻辑
   [['rankTypeBtn', 'rankTypeDD', 'rankTypePanel', 'type'],
@@ -2178,13 +2226,34 @@ function setupHeader() {
    ['rankByBtn', 'rankByDD', 'rankByPanel', 'by'],
    ['rankLimitBtn', 'rankLimitDD', 'rankLimitPanel', 'limit'],
    ['rankCatBtn', 'rankCatDD', 'rankCatPanel', 'cat']].forEach(([btnId, ddId, panelId, attr]) => {
+    // 2026-12-22 切榜提速：鼠标移到「周期 / 排序」胶囊、按下或打开下拉时，按当前其它条件预取其它选项，
+    // 点下去直接命中缓存 / 等在飞请求（实现见 06-author-rank.js 的 prefetchRankPeriodsAround / prefetchRankBysAround）。
+    const prefetchOpts = attr === 'period' || attr === 'by';
+    const kick = () => {
+      if (!prefetchOpts) return;
+      try {
+        if (attr === 'period') prefetchRankPeriodsAround(); else prefetchRankBysAround();
+      } catch { /* 预取失败不影响正常点选 */ }
+    };
     $(btnId).addEventListener('click', e => {
       e.stopPropagation();
       const dd = $(ddId);
       const wasOpen = dd.classList.contains('open');
       closeAllDD();
-      if (!wasOpen) dd.classList.add('open');
+      if (!wasOpen) {
+        dd.classList.add('open');
+        kick();   // 悬停没触发（键盘/触屏）时，打开面板兜底预取
+      }
     });
+    if (prefetchOpts) {
+      [btnId, ddId].forEach(id => {
+        const el = $(id);
+        if (!el) return;
+        el.addEventListener('pointerenter', kick);
+        el.addEventListener('pointerover', kick);   // 冒泡兜底：鼠标划过子节点也能触发（pointerenter 偶有不触发）
+        el.addEventListener('pointerdown', kick);
+      });
+    }
     $(panelId).addEventListener('click', e => {
       const t = e.target.closest('.dd-opt');
       if (!t || !t.dataset[attr]) return;
@@ -2264,10 +2333,14 @@ function setupHeader() {
 
   // 浏览器后退键关闭详情：此时弹窗还开着、地址还是 /w/xxx，同样保留列表不重载
   window.addEventListener('popstate', () => {
-    if (detailModal && detailModal.style.display === 'flex' && !zmPath().startsWith('/w/')) {
-      skipNextListReload = true;
-    }
+    const hadSkip = skipNextListReload;
+    // 2026-12-21：详情弹窗开着退回列表（keepList）已有 dmDetailFrom 还原位置，先记下别跟下面的自愈打架
+    const keepForDetail = !!(detailModal && detailModal.style.display === 'flex' && !zmPath().startsWith('/w/'));
+    if (keepForDetail) skipNextListReload = true;
     route();
+    // 2026-12-21 站长报「首页→短作者页→返回，首页落到底部」：普通回退到首页时首页列表会重建
+    // （骨架/分批露出），浏览器自带的滚动恢复会被矮文档钳错；这里用离开前记下的位置盯帧还原。
+    if (!hadSkip && !keepForDetail && typeof zmRestoreHomeScrollAfterBack === 'function') zmRestoreHomeScrollAfterBack();
   });
 
   // 从详情竖排条跳的作者主页后退回来：还原背景页 + 弹窗内的滚动位置（2026-11-19 用户反馈）。
@@ -3283,106 +3356,6 @@ function setupFeedback() {
   }
 }
 
-// ---------- 企业自助入驻（2026-12-10）：游客填表 → 直接发布一页 /brand/xxx ----------
-// 与意见反馈分开：反馈是「说一句，站长回」；这里是「填一页，当场上线」。
-// 入口是 /enterprise 页上的 [data-ent-apply] 按钮；弹窗模板在 index.html 的 dm-tpl-entApplyModal。
-function setupEnterpriseApply() {
-  const modal = $('entApplyModal');
-  const form = $('entApplyForm');
-  if (!modal || !form) return;
-  const done = $('entApplyDone');
-
-  function open() {
-    form.hidden = false;
-    done.hidden = true;
-    showModal(modal);
-    setTimeout(() => form.name.focus(), 60);
-  }
-  function close() { hideModal(modal); }
-
-  // 全局委托：/enterprise 页的几个「提交产品」按钮，都不再走意见反馈弹窗
-  document.addEventListener('click', e => {
-    const b = e.target.closest && e.target.closest('[data-ent-apply]');
-    if (!b) return;
-    e.preventDefault();
-    open();
-  });
-  $('entApplyClose').onclick = close;
-  modal.addEventListener('click', e => { if (e.target === modal) close(); });
-
-  // 图片：选完直接传 /api/enterprise/upload，把站内地址填回对应字段。
-  // 游客可用、按 IP 限频；类型/大小/内容安全闸都在服务端那一侧。
-  form.querySelectorAll('[data-ent-upload]').forEach(input => {
-    input.addEventListener('change', async () => {
-      const kind = input.dataset.entUpload;
-      const files = Array.from(input.files || []);
-      if (!files.length) return;
-      const target = form.elements[kind];
-      const old = input.disabled;
-      input.disabled = true;
-      let ok = 0;
-      try {
-        for (const f of files) {
-          const fd = new FormData();
-          fd.append('file', f);
-          const r = await fetch('/api/enterprise/upload', { method: 'POST', body: fd, credentials: 'same-origin' });
-          const j = await r.json().catch(() => ({}));
-          if (!r.ok || !j.url) throw new Error(j.error || '上传失败，请重试');
-          if (kind === 'shots') {
-            const line = j.url + '|' + (f.name.replace(/\.[^.]+$/, '') || '截图');
-            target.value = target.value ? target.value.replace(/\n?$/, '\n') + line : line;
-          } else {
-            target.value = j.url;
-          }
-          ok++;
-        }
-        if (ok) showToast('图片已上传，记得补一句说明', undefined, 'ok');
-      } catch (err) {
-        showToast(err.message || '上传失败', undefined, 'err');
-      } finally {
-        input.disabled = old;
-        input.value = '';
-      }
-    });
-  });
-
-  form.addEventListener('submit', async e => {
-    e.preventDefault();
-    const btn = $('entApplySubmit');
-    const payload = {};
-    Array.from(form.elements).forEach(el => {
-      if (el.name) payload[el.name] = el.value;
-    });
-    if (!payload.name || !payload.slug || !payload.ctaUrl || !payload.contact) {
-      showToast('把带 * 的几项填完整', undefined, 'err'); return;
-    }
-    btn.disabled = true;
-    const old = btn.textContent;
-    btn.textContent = '发布中…';
-    try {
-      const r = await fetch('/api/enterprise/apply', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload), credentials: 'same-origin'
-      });
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(data.error || '提交失败，请重试');
-      // 蜜罐命中：服务端假装成功但没真发布，别给机器人真链接
-      if (!data.slug) { close(); return; }
-      form.hidden = true;
-      const link = $('entApplyLink');
-      link.href = data.url;
-      link.textContent = data.url;
-      done.hidden = false;
-      showToast('已发布，品牌橱窗上线了', undefined, 'ok');
-    } catch (err) {
-      showToast(err.message || '提交失败，请重试', undefined, 'err');
-    } finally {
-      btn.disabled = false;
-      btn.textContent = old;
-    }
-  });
-}
-
 // ---------- 安装到桌面（PWA） ----------
 // Chrome/Edge/安卓会派发 beforeinstallprompt，攒起来给「一键安装」按钮用；
 // iOS Safari 不派发，只能走扫码 + 手动添加到主屏幕的指引
@@ -3421,8 +3394,10 @@ function setupInstall() {
   const modal = $('installModal');
   if (!modal) return;
 
-  // 已经装成 App 在用（桌面 Chrome / 安卓 standalone，或 iOS 主屏打开）就别再打扰：藏起右下角浮标，页脚入口保留
-  if (window.matchMedia('(display-mode: standalone)').matches || navigator.standalone) {
+  // 2026-12-22：已经装到桌面 / 在安卓 APP 里就别再打扰，藏起右下角浮标，页脚入口保留。
+  // 判断统一走 zmInstalledClient()：认 dm_cli=app/pwa（安卓原生桥 / PWA），并兜底
+  // display-mode / navigator.standalone——原来的判断只认 standalone，安卓 APP 漏藏。
+  if (zmInstalledClient()) {
     const fab = $('installFab');
     if (fab) fab.style.display = 'none';
   }
@@ -4089,185 +4064,5 @@ window.addEventListener('resize', () => {
     document.querySelectorAll('.wtag-grid').forEach(g => fitWtagGrid(g));
   }, 120);
 });
-
-// ---------- 品牌橱窗页互动（2026-12-10）：点赞 / 收藏 / 评论 ----------
-// 数据走 /api/brands/:slug/*，与作品体系分家（不污染综合分、收藏夹、评论后台）。
-// 只在 /brand/:slug 页生效：SSR 整页，SPA 不覆盖，所以这里直接找 #seoContent 里的 .brand-social。
-let brandSocialSlug = '';
-let brandCmtLoaded = false;
-function brandSocialRoot() {
-  const root = document.querySelector('#seoContent .brand-social');
-  return root && root.dataset.brandSlug ? root : null;
-}
-async function loadBrandSocial() {
-  const root = brandSocialRoot();
-  if (!root) return;
-  brandSocialSlug = root.dataset.brandSlug;
-  let s = {};
-  try {
-    const r = await fetch('/api/brands/' + encodeURIComponent(brandSocialSlug) + '/social', { cache: 'no-store' });
-    if (!r.ok) return;
-    s = await r.json();
-  } catch { return; }
-  const likeBtn = root.querySelector('[data-bs="like"]');
-  const favBtn = root.querySelector('[data-bs="fav"]');
-  const likeNum = root.querySelector('[data-bs-num="like"]');
-  const cmtNum = root.querySelector('[data-bs-num="cmt"]');
-  if (likeBtn) likeBtn.setAttribute('aria-pressed', s.liked ? 'true' : 'false');
-  if (favBtn) favBtn.setAttribute('aria-pressed', s.faved ? 'true' : 'false');
-  if (likeNum) likeNum.textContent = String(s.likes || 0);
-  if (cmtNum) cmtNum.textContent = String(s.comments || 0);
-  // 登录态：昵称框登录后藏起来，提示换成用站内昵称
-  const nick = root.querySelector('[name="nickname"]');
-  const hint = root.querySelector('[data-bs-hint]');
-  if (nick && state.user) {
-    nick.style.display = 'none';
-    if (hint) hint.textContent = '将以站内昵称「' + (anamePlain(state.user) || state.user.username || '你') + '」发言。';
-  }
-}
-async function loadBrandComments() {
-  const root = brandSocialRoot();
-  if (!root || brandCmtLoaded) return;
-  brandCmtLoaded = true;
-  const box = root.querySelector('[data-bs-list]');
-  if (!box) return;
-  box.innerHTML = '<p class="brand-cmt-empty">正在加载讨论…</p>';
-  try {
-    const r = await fetch('/api/brands/' + encodeURIComponent(brandSocialSlug || root.dataset.brandSlug) + '/comments', { cache: 'no-store' });
-    if (!r.ok) throw new Error('status ' + r.status);
-    const list = await r.json();
-    if (!Array.isArray(list) || !list.length) {
-      box.innerHTML = '<p class="brand-cmt-empty">还没有人发言，来当第一个。</p>';
-      return;
-    }
-    box.innerHTML = list.map(c => {
-      const avatar = c.avatar
-        ? '<img class="bc-avatar" src="' + escapeHtml(c.avatar) + '" alt="" />'
-        : '<span class="bc-avatar bc-avatar-ph">' + escapeHtml((c.displayName || '匿').slice(0, 1)) + '</span>';
-      const name = c.authorRef
-        ? '<a class="bc-name" href="/u/' + encodeURIComponent(c.authorRef) + '" data-nav>' + escapeHtml(c.displayName) + '</a>'
-        : '<span class="bc-name">' + escapeHtml(c.displayName) + '</span>';
-      const del = c.owned ? '<button type="button" class="bc-del" data-bc-del="' + escapeHtml(c.id) + '" title="删除">删除</button>' : '';
-      return '<div class="bc-item" data-bc-id="' + escapeHtml(c.id) + '">' + avatar +
-        '<div class="bc-main"><div class="bc-top">' + name +
-        '<span class="bc-time">' + escapeHtml(formatDate(c.createdAt)) + '</span>' + del + '</div>' +
-        '<p class="bc-text">' + escapeHtml(c.text) + '</p></div></div>';
-    }).join('');
-  } catch {
-    box.innerHTML = '<p class="brand-cmt-empty">讨论暂时加载失败，稍后再试。</p>';
-    brandCmtLoaded = false;
-  }
-}
-function setupBrandSocial() {
-  const root = brandSocialRoot();
-  if (!root || root.dataset.bound) return;
-  root.dataset.bound = '1';
-  brandSocialSlug = root.dataset.brandSlug;
-  loadBrandSocial();
-
-  const likeBtn = root.querySelector('[data-bs="like"]');
-  const favBtn = root.querySelector('[data-bs="fav"]');
-  const likeNum = root.querySelector('[data-bs-num="like"]');
-
-  // 点赞：匿名可点，按 ip 去重；来回切净额守恒，按钮态即时翻转
-  if (likeBtn) likeBtn.addEventListener('click', async () => {
-    const on = likeBtn.getAttribute('aria-pressed') !== 'true';
-    likeBtn.disabled = true;
-    try {
-      const r = await fetch('/api/brands/' + encodeURIComponent(brandSocialSlug) + '/like', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ on })
-      });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(d.error || '操作失败');
-      likeBtn.setAttribute('aria-pressed', d.liked ? 'true' : 'false');
-      if (likeNum) likeNum.textContent = String(d.likes || 0);
-    } catch (e) { showToast(e.message || '点赞失败', undefined, 'err'); }
-    likeBtn.disabled = false;
-  });
-
-  // 收藏：需登录，未登录弹登录框
-  if (favBtn) favBtn.addEventListener('click', async () => {
-    if (!state.user) { showToast('登录后才能收藏', undefined, 'err'); openAuth('login'); return; }
-    const on = favBtn.getAttribute('aria-pressed') !== 'true';
-    favBtn.disabled = true;
-    try {
-      const r = await fetch('/api/brands/' + encodeURIComponent(brandSocialSlug) + '/fav', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ on })
-      });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(d.error || '操作失败');
-      favBtn.setAttribute('aria-pressed', d.faved ? 'true' : 'false');
-      showToast(d.faved ? '已收藏，可在「我的收藏」找到' : '已取消收藏', undefined, 'ok');
-    } catch (e) { showToast(e.message || '收藏失败', undefined, 'err'); }
-    favBtn.disabled = false;
-  });
-
-  // 发表评论
-  const form = root.querySelector('[data-bs-form]');
-  if (form) form.addEventListener('submit', async e => {
-    e.preventDefault();
-    const btn = form.querySelector('button[type="submit"]');
-    const text = form.text.value.trim();
-    const nickname = form.nickname && form.nickname.value.trim();
-    if (!text) { showToast('写点什么再发表', undefined, 'err'); return; }
-    btn.disabled = true;
-    const old = btn.textContent;
-    btn.textContent = '发表中…';
-    try {
-      const payload = { text };
-      if (!state.user && nickname) payload.nickname = nickname;
-      const r = await fetch('/api/brands/' + encodeURIComponent(brandSocialSlug) + '/comments', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(d.error || '发表失败');
-      form.text.value = '';
-      const cmtNum = root.querySelector('[data-bs-num="cmt"]');
-      if (cmtNum) cmtNum.textContent = String(d.total || 0);
-      brandCmtLoaded = false;
-      await loadBrandComments();
-      showToast('已发表', undefined, 'ok');
-    } catch (er) { showToast(er.message || '发表失败', undefined, 'err'); }
-    btn.disabled = false;
-    btn.textContent = old;
-  });
-
-  // 删除自己的评论（事件委托，列表重渲染也生效）
-  const list = root.querySelector('[data-bs-list]');
-  if (list) list.addEventListener('click', async e => {
-    const del = e.target.closest('[data-bc-del]');
-    if (!del) return;
-    if (!state.user) { showToast('请先登录', undefined, 'err'); openAuth('login'); return; }
-    del.disabled = true;
-    try {
-      const r = await fetch('/api/brands/' + encodeURIComponent(brandSocialSlug) + '/comments/' + encodeURIComponent(del.dataset.bcDel), { method: 'DELETE' });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(d.error || '删除失败');
-      const item = del.closest('[data-bc-id]');
-      if (item) item.remove();
-      const cmtNum = root.querySelector('[data-bs-num="cmt"]');
-      if (cmtNum) cmtNum.textContent = String(d.total || 0);
-      if (!list.querySelector('[data-bc-id]')) list.innerHTML = '<p class="brand-cmt-empty">还没有人发言，来当第一个。</p>';
-      showToast('已删除', undefined, 'ok');
-    } catch (er) { showToast(er.message || '删除失败', undefined, 'err'); del.disabled = false; }
-  });
-
-  // 评论标题点一下（或跳到评论区）时加载列表
-  const jump = root.querySelector('.bs-jump');
-  if (jump) jump.addEventListener('click', () => loadBrandComments());
-  // 评论区进入视口自动加载一次
-  const cmtBox = root.querySelector('.brand-cmt');
-  if (cmtBox && 'IntersectionObserver' in window) {
-    const io = new IntersectionObserver(entries => {
-      if (entries.some(x => x.isIntersecting)) { loadBrandComments(); io.disconnect(); }
-    }, { rootMargin: '120px' });
-    io.observe(cmtBox);
-  } else {
-    loadBrandComments();
-  }
-}
 
 // ---------- 启动 ----------

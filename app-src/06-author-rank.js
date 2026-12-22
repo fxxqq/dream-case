@@ -2696,7 +2696,7 @@ const BY_LEGEND = {
 // SHORT/HINT/byLegend 三处口径跟着一起改，别再留「本周热榜」的旧叫法。
 const PERIOD_SHORT = { day: '日榜', weekhot: '7日飙升榜', monthhot: '30日飙升榜', week: '近7日榜', month: '近30日榜', all: '总榜', peak: '高光榜' };
 const PERIOD_HINT = {
-  day: '日榜 · 全站作品按当日新增数据排名，不限上架日，次日 0 点结算出「昨日之星」',
+  day: '日榜 · 全站作品按当日新增数据排名，不限上架日；连续夺冠 3 天后休赛 7 个自然日，第 8 天恢复资格，次日 0 点结算出「昨日之星」',
   weekhot: '7日飙升榜 · 全站作品按近 7 天新增数据排名（含跳转），不限上架日，老作品也能上榜',
   monthhot: '30日飙升榜 · 全站作品按近 30 天新增数据排名（含跳转），不限上架日；样本比 7 日大 4 倍，噪声更小',
   week: '近7日榜 · 只收近 7 天上架的作品，按日均分排，不足 3 天按 3 天算',
@@ -2707,7 +2707,7 @@ const PERIOD_HINT = {
 // 图例一句话说明跟着「排序 + 周期」走（weekhot 分支仅剩旧链接会用到）
 function byLegend(by, period) {
   if (period === 'day') {
-    if (by === 'hot') return '每日之星分 = 当天获赞×2 + 收藏×3 + 评论×3 + 跳转人数×0.1 + 当天访客×1（超 40 人部分按 0.4 折算）+ 回访加分；全站公开作品按当日新增分排名（不限上架日），次日 0 点结算出「昨日之星」';
+    if (by === 'hot') return '每日之星分 = 当天获赞×2 + 收藏×3 + 评论×3 + 跳转人数×0.1 + 当天访客×1（超 40 人部分按 0.4 折算）+ 回访加分；全站公开作品按当日新增分排名（不限上架日），同一件作品连续夺冠 3 天后休赛 7 个自然日、第 8 天起恢复冠军资格，次日 0 点结算出「昨日之星」';
     if (by === 'likes') return '日榜按当天新增获赞排序（点赞时间戳自 2026-11-07 起记录，之前的赞不计）';
     if (by === 'favs') return '日榜按当天新增收藏排序';
     if (by === 'pv' || by === 'uv') return '日榜按当天的访问次数 / 访客人数排序，访客按人去重';
@@ -2752,11 +2752,20 @@ function byLegend(by, period) {
 // 条数口径跟「周期」走：7日榜显示的是近 7 天上架的作品数，不是全站总量
 // （数据来自 /api/rank/counts，按周期缓存；没回来前先退回全站数，回来后重绘补上）。
 const rankCountsCache = {};   // period -> { total, counts }
+// 2026-12-22：同一条数的并发请求合成一趟（预取/切榜同时触发时不重复发）
+const rankCountsInflight = {};
 async function loadRankTypeCounts() {
   const p = rankState.period;
   if (rankCountsCache[p]) return;
   try {
-    rankCountsCache[p] = await (await fetch('/api/rank/counts?period=' + p)).json();
+    if (!rankCountsInflight[p]) {
+      rankCountsInflight[p] = fetch('/api/rank/counts?period=' + p)
+        .then(r => r.json())
+        .then(d => { rankCountsCache[p] = d; })
+        .finally(() => { delete rankCountsInflight[p]; });
+    }
+    await rankCountsInflight[p];
+    if (!rankCountsCache[p]) return;
     renderRankTypePanel();   // 条数按周期修正后重绘一次（勾选态不变）
     renderRankCatPanel();    // 分类下拉同一次返回里带 cats，一起补数字
   } catch { /* 拉不到就沿用全站数，不影响筛选 */ }
@@ -2846,6 +2855,81 @@ function rankTypeMeta(w) {
   return `<span class="rk-types" title="${full}">${escapeHtml(ts[0])} 等 ${ts.length} 种</span>`;
 }
 
+// 2026-12-22 切榜提速（站长反馈切榜要等）：原来每次切周期都要现发一趟 /api/rank，
+// 等服务端排序往返 + 重绘，体感就是「正在切换到…」要停两三百毫秒（高光榜冷聚合更久）。
+// 做法：PC 端鼠标移到「周期 / 排序」下拉按钮（或打开下拉）时，就按当前其它筛选条件预取其它选项，
+// 最多 3 个并发；点下去命中 30 秒缓存，或直接在等同一趟在飞请求。下拉条数改到榜单渲染完再拉，
+// 不再和榜单请求抢同一个事件循环。缓存 TTL / 服务端口径都不动，名次新鲜度跟原来一致。
+const rankPcInflight = {};
+function rankPcApiUrl(period, by, limit, type, cat) {
+  const tParam = type && type !== '全部' ? `&type=${encodeURIComponent(type)}` : '';
+  const cParam = cat && cat !== '全部' ? `&category=${encodeURIComponent(cat)}` : '';
+  // brief=1：榜单行之外的字段（二维码、英文介绍、九宫格图等）一张榜都用不上
+  return `/api/rank?period=${period}&by=${by}&limit=${limit}&brief=1${tParam}${cParam}`;
+}
+function fetchRankPc(period, by, limit, type, cat) {
+  const key = `${period}|${by}|${type}|${cat}|${limit}`;
+  const hit = rankPcCache[key];
+  if (hit && Date.now() - hit.at < RANK_CLIENT_TTL) return Promise.resolve(hit.data);
+  if (rankPcInflight[key]) return rankPcInflight[key];
+  const p = fetch(rankPcApiUrl(period, by, limit, type, cat))
+    .then(r => r.json())
+    .then(data => { rankPcCache[key] = { at: Date.now(), data }; return data; })
+    .finally(() => { delete rankPcInflight[key]; });
+  rankPcInflight[key] = p;
+  return p;
+}
+const rankPrefetchQueue = [];
+let rankPrefetchRunning = 0;
+const RANK_PREFETCH_MAX = 3;   // 并发上限：预取别把站内其它请求挤住
+function pumpRankPrefetch() {
+  while (rankPrefetchRunning < RANK_PREFETCH_MAX && rankPrefetchQueue.length) {
+    const t = rankPrefetchQueue.shift();
+    const hit = rankPcCache[t.key];
+    if ((hit && Date.now() - hit.at < RANK_CLIENT_TTL) || rankPcInflight[t.key]) continue;
+    rankPrefetchRunning++;
+    fetchRankPc(t.period, t.by, t.limit, t.type, t.cat)
+      .catch(() => { /* 预取失败不打扰用户，真点下去 loadRank 会照常重试 */ })
+      .finally(() => { rankPrefetchRunning--; pumpRankPrefetch(); });
+  }
+}
+function prefetchRankPc(period, by, limit, type, cat) {
+  const key = `${period}|${by}|${type}|${cat}|${limit}`;
+  const hit = rankPcCache[key];
+  if (hit && Date.now() - hit.at < RANK_CLIENT_TTL) return;
+  if (rankPcInflight[key] || rankPrefetchQueue.some(t => t.key === key)) return;
+  rankPrefetchQueue.push({ key, period, by, limit, type, cat });
+  pumpRankPrefetch();
+}
+// 周期下拉：按当前排序/数量/形态/分类预取其它周期，下拉里排前面的先取
+function prefetchRankPeriodsAround() {
+  if (isH5View()) return;
+  const { period, by, limit, type, cat } = rankState;
+  ['month', 'week', 'weekhot', 'monthhot', 'day', 'all', 'peak']
+    .filter(p => p !== period)
+    .forEach(p => prefetchRankPc(p, by, limit, type, cat));
+}
+// 排序下拉：预取当前周期的其它排序维度
+function prefetchRankBysAround() {
+  if (isH5View()) return;
+  const { period, by, limit, type, cat } = rankState;
+  RANK_BYS.map(b => b.value).filter(v => v !== by)
+    .forEach(v => prefetchRankPc(period, v, limit, type, cat));
+}
+// 2026-12-22 切榜提速（补）：下拉胶囊上的悬停监听是 setupHeader 里挂的，而 setupHeader 平时要等用户
+// 第一次 pointerdown（见 ensureInteractiveSetups）才跑——刚进榜页第一次把鼠标移到「周期 / 排序」上时
+// 还没人接事件，预取落空。这里加载期就在 document 上以捕获阶段委托 pointerover 兜住这段空窗；
+// rankPcShownSig 非空（首屏榜已渲染）才预取，免得和首屏榜单请求抢带宽。预取函数自带缓存/在飞去重，重复触发无副作用。
+document.addEventListener('pointerover', e => {
+  try {
+    if (isH5View() || !rankPcShownSig) return;
+    const t = e.target && e.target.closest ? e.target.closest('#rankPeriodBtn,#rankPeriodDD,#rankByBtn,#rankByDD') : null;
+    if (!t) return;
+    if (t.id === 'rankPeriodBtn' || t.id === 'rankPeriodDD') prefetchRankPeriodsAround();
+    else prefetchRankBysAround();
+  } catch { /* 预取失败不影响正常点选 */ }
+}, { passive: true, capture: true });
+
 // 2026-12-12 切榜竞态（同 H5）：PC 靠自增序号只认最后一次请求的响应。
 let rankReqSeq = 0;
 async function loadRank(period, by, limit, type, cat) {
@@ -2873,7 +2957,8 @@ async function loadRank(period, by, limit, type, cat) {
   if (limitVal) limitVal.textContent = rankState.limit + ' 条';
   renderRankTypePanel();   // 形态下拉的勾选态与按钮当前值跟着变
   renderRankCatPanel();    // 分类下拉同理
-  loadRankTypeCounts();    // 条数按当前周期修正（有缓存，切回来不用再请求）
+  // 2026-12-22：条数（/api/rank/counts）改到榜单渲染完成后再拉（见下方成功分支）——
+  // 之前和 /api/rank 同时发出，高光榜冷聚合时条数请求先占住服务端事件循环，把榜单本身堵慢几百毫秒。
   // 切榜过渡（同 H5）：数量档位变了但内容一样也算同一张榜，所以签名只认周期+维度+形态+分类
   const pcSig = `${rankState.period}|${rankState.by}|${rankState.type}|${rankState.cat}`;
   const pcBox = $('rankList');
@@ -2884,21 +2969,9 @@ async function loadRank(period, by, limit, type, cat) {
   }
   rankSwapStart('rankList', pcLabel);
   const seq = ++rankReqSeq;
-  // 数量档位也进了 key：50 条和 100 条是两张不同的榜，不能互相顶替。
-  const cacheKey = `${pcSig}|${rankState.limit}`;
-  const hit = rankPcCache[cacheKey];
   try {
-    let list;
-    if (hit && Date.now() - hit.at < RANK_CLIENT_TTL) {
-      list = hit.data;   // 同一张榜 30 秒内切回来，直接复用，不再发请求
-    } else {
-      const tParam = rankState.type !== '全部' ? `&type=${encodeURIComponent(rankState.type)}` : '';
-      const cParam = rankState.cat !== '全部' ? `&category=${encodeURIComponent(rankState.cat)}` : '';
-      // brief=1：榜单行之外的字段（二维码、英文介绍、九宫格图等）一张榜都用不上
-      const url = `/api/rank?period=${rankState.period}&by=${rankState.by}&limit=${rankState.limit}&brief=1${tParam}${cParam}`;
-      list = await (await fetch(url)).json();
-      rankPcCache[cacheKey] = { at: Date.now(), data: list };
-    }
+    // 缓存 / 在飞去重 / 预取结果都收在 fetchRankPc 里：悬停预取已发出的请求，这里直接等同一趟，不重复发
+    const list = await fetchRankPc(rankState.period, rankState.by, rankState.limit, rankState.type, rankState.cat);
     if (seq !== rankReqSeq) return;   // 期间又切了榜，这次的结果已经过期
     const cur = rankState.by;
     // 综合分 tooltip（2026-12-17 新权重）：日榜 / 飙升榜 / 近7日 / 近30日 / 总榜的分数里都含
@@ -2973,6 +3046,7 @@ async function loadRank(period, by, limit, type, cat) {
     // PC 榜单不是走 bindCards 的（每行自己接点击），渐显要在这里单独挂一次
     rankPcShownSig = pcSig;
     rankSwapEnd('rankList');      // 撤压暗 + 新榜淡入（在 revealCards 之前，行进场动画照常）
+    loadRankTypeCounts();         // 2026-12-22：榜单先换完，再补形态/分类下拉条数（有缓存，切回来不请求）
     revealCards($('rankList'));
     wsObserveRank();              // 榜单：露出过半 + 停留 1.5s 记一次曝光
     bindRankSurfaceClicks();      // 榜单：点进详情记一次点击

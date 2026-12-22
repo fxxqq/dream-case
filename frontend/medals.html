@@ -130,6 +130,13 @@ body{
 .eband .eb-hd .eb-en{font-size:10px;letter-spacing:1px;color:var(--primary);font-weight:600}
 .eband .eb-hd .eb-desc{font-size:12px;color:var(--muted);margin-left:auto;text-align:right}
 .eblead{font-size:12px;color:var(--muted);line-height:1.8;margin:10px 0 16px}
+/* 2026-12-21：邀请奖励只放页面说明区，不绘制进 SVG 勋章，避免外挂图变成广告卡。 */
+.eb-reward{margin:0 0 18px;padding:15px 16px;border:1px solid #f0e3b8;border-radius:12px;background:#fffaed;color:#5b5334;line-height:1.85}
+.eb-reward h3{font-size:13px;font-weight:600;color:#4a4327;margin:0 0 5px}
+.eb-reward p{font-size:12px;margin:0}
+.eb-reward .eb-reward-note{margin-top:6px;color:#8a8061;font-size:11px}
+.eb-reward b{color:#7a5a12;font-weight:600}
+@media(max-width:640px){.eb-reward{padding:13px 14px}}
 /* 12-07 重设计：六档并排（当晚补上昨日之星），卡片顶部用各档强调色做一道细条，
    按钮也跟着档位色走——一眼能分清是哪档。列数写死 6/3/2，避免 auto-fit 在窄屏落单张。 */
 .eb-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
@@ -337,6 +344,11 @@ body{
       <span class="eb-desc">拿到名次就能带走 · 永久有效</span>
     </div>
     <p class="eblead">把徽章贴到你自己的主页、GitHub README 或作品介绍里。六档对应站里六种真实成绩：今日第一（实时榜首）/ 昨日之星（0 点结算的每日冠军）/ 本周精选 / 总榜前十 / 本周热榜前二十 / 新作30日榜前五十。每一档都在领取那一刻定格成专属 SVG，带上你的名字与回链——之后榜单怎么变，它都还是你那天的成绩。访客点回来会记在你名下。</p>
+    <aside class="eb-reward" aria-label="徽章邀请奖励说明">
+      <h3>把这枚徽章贴出去，还能顺手拿两份奖励</h3>
+      <p>徽章里的回链会自动认出你，<b>不用填邀请码、不用改链接</b>。朋友点回来注册，你就能同时拿到两份：一份是<b>充值返现</b>——他 365 天内的实际充值，你拿 <b>30%</b>；一份是<b>灯火奖励</b>——注册立刻 <b>+100 盏</b>、他上架第一件作品再 <b>+1000 盏</b>，累计满 5 人另加 <b>2000 盏</b>，往后每满 5 人再 <b>+3000 盏，不封顶</b>。</p>
+      <p class="eb-reward-note">现金返现和灯火分开记账：退款订单对应返现作废，返现满 ¥30 就能申请提现；灯火是站内道具，不可提现。以上说明只写在这页，不会印进徽章图片。</p>
+    </aside>
     <div id="embedBody"></div>
   </section>
 
@@ -649,7 +661,7 @@ function renderEmbed() {
         '<div class="eb-crow"><label>图片直链</label><input readonly value="' + ebEsc(svgUrl) + '"><button data-copy="' + ebEsc(svgUrl) + '">复制</button></div>' +
         '</div></div>';
     });
-    html += '</div><p class="eb-tip">Markdown 贴 GitHub README，图片会链回你的主页；HTML 贴自己网站；小红书封面可下载 SVG 后截图。徽章永久有效，掉榜也不会失效。</p>';
+    html += '</div><p class="eb-tip">Markdown 贴 GitHub README，图片会链回你的主页；HTML 贴自己网站；小红书封面可下载 SVG 后截图。徽章永久有效，掉榜也不会失效；回链自动认出你，朋友点回来注册的充值返现与灯火奖励，按上面的说明照常累计。</p>';
   }
   box.innerHTML = html;
   box.querySelectorAll('[data-claim]').forEach(btn => {

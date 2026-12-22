@@ -80,6 +80,129 @@ function trackUmami(name, data) {
   } catch (e) { /* 统计失败不影响页面 */ }
 }
 
+// ---------- 历史回退滚动位置自愈（2026-12-21）----------
+// 站长报：从首页（滚到某处）进一个短作者页 /u/xxx 再按返回，首页直接落到页底/错位。
+// 根因：回首页时列表要重建（清空→骨架→数据到→分批露出→图片撑高），文档高度先塌后涨；
+// 浏览器自带的 scroll restoration 在矮文档那一刻就把位置钳掉（或被 scroll anchoring 带偏），
+// 等内容长回来也不再纠正。两种「返回」都中招：
+//   1) SPA 后退（popstate → route()）：keepList=false 时 loadWorks() 重置列表；
+//   2) 整页后退（back_forward，例如没带 data-nav 的入口整页跳走再返回）：Chrome 只按首页
+//      SSR 的半截高度恢复一次。
+// 做法：滚动停下时 + 任何 pushState 前 + pagehide 时，把当前页面（路径+查询串）的 scrollY
+// 记进 sessionStorage；回到首页后自己盯帧把位置摁回离开时的值——等内容高度够了才写，
+// 最多等 6 秒，用户一动手（滚轮/触摸/按键/点击）立刻让位。记录端在「程序自己在改滚动」的
+// 窗口内静音，免得把 popstate 时被浏览器钳错的中间值写回记录，覆盖掉真正要用的那份。
+(function () {
+  const SK = 'zmScrollY:';
+  const curPath = () => location.pathname + location.search;
+  let ignoreUntil = 0;   // 这之前的 scroll 不算「用户滚到的位置」，不覆盖记录
+  let restoring = null;  // 正在还原：{ alive }
+  let flushTimer = 0, pendPath = '', pendY = 0;
+
+  function saveY(y, path) {
+    try {
+      const v = Math.round(y);
+      if (!isFinite(v) || v < 0) return;
+      sessionStorage.setItem(SK + (path || curPath()), String(v));
+    } catch (e) { /* 无痕/配额满就不记，绝不连累页面 */ }
+  }
+  function flushPending() {
+    if (flushTimer) { clearTimeout(flushTimer); flushTimer = 0; }
+    if (pendPath) { saveY(pendY, pendPath); pendPath = ''; }
+  }
+  // 记录：scroll 事件当下就锁定路径与位置，别等定时器到点再读 location（中途切了路由会记到别人头上）
+  window.addEventListener('scroll', function () {
+    if (restoring || Date.now() < ignoreUntil) return;
+    const p = curPath();
+    if (pendPath && pendPath !== p) flushPending();
+    pendPath = p; pendY = window.scrollY || 0;
+    if (!flushTimer) flushTimer = setTimeout(flushPending, 160);
+  }, { passive: true });
+  // 整页离开（含关标签）时 scroll 可能还没节流出去，补一次；bfcache 场景同样适用
+  window.addEventListener('pagehide', function () {
+    flushPending();
+    if (!restoring) saveY(window.scrollY || 0);
+  });
+  // SPA 跳转前（pushState 调用时 location 还没变）：把「即将成为旧条目」的当前位置落盘，
+  // 不依赖节流，点击后立刻跳走也不丢。弹窗锁滚时页面真实位置在 scrollLockY 上（window.scrollY 归 0/旧值）。
+  (function wrapPushState() {
+    const orig = history.pushState;
+    if (typeof orig !== 'function' || orig.__zmScrollWrapped) return;
+    const wrapped = function () {
+      try {
+        flushPending();
+        const locked = (typeof scrollLockCount === 'number' && scrollLockCount > 0 && typeof scrollLockY === 'number');
+        saveY(locked ? scrollLockY : (window.scrollY || 0), curPath());
+      } catch (e) { /* 记不上也不能挡住跳转 */ }
+      return orig.apply(this, arguments);
+    };
+    wrapped.__zmScrollWrapped = true;
+    history.pushState = wrapped;
+  })();
+
+  // 还原：只在回到首页时出手（首页是列表异步重建的重灾区）；由 11-social 的 popstate 处理器和
+  // 下面的整页 back_forward 入口调用。详情→作者主页那条链（auHomeReturn）与详情弹窗退回
+  // （keepList + dmDetailFrom）都有自己的还原，调用方/本函数跳过不掺和。
+  window.zmRestoreHomeScrollAfterBack = function () {
+    if (location.pathname !== '/') return;
+    if (auHomeReturn) return;
+    let want = 0;
+    try { want = parseInt(sessionStorage.getItem(SK + curPath()) || '', 10) || 0; } catch (e) {}
+    if (!(want > 0)) return;
+    if (restoring) restoring.alive = false;
+    const st = { alive: true };
+    restoring = st;
+    const started = Date.now();
+    let landedAt = 0, lastMax = -1, stableAt = Date.now();
+    ignoreUntil = Math.max(ignoreUntil, started + 6200);
+    function finish(user) {
+      if (!st.alive) return;
+      st.alive = false;
+      if (restoring === st) restoring = null;
+      // 用户自己动手：立即恢复记录端；程序收尾：留 300ms 让最后一次 scrollTo 的回声落地别写进记录
+      ignoreUntil = user ? 0 : Date.now() + 300;
+      window.removeEventListener('wheel', onUser, true);
+      window.removeEventListener('touchstart', onUser, true);
+      window.removeEventListener('pointerdown', onUser, true);
+      window.removeEventListener('keydown', onUser, true);
+    }
+    function onUser() { finish(true); }
+    window.addEventListener('wheel', onUser, { capture: true, passive: true });
+    window.addEventListener('touchstart', onUser, { capture: true, passive: true });
+    window.addEventListener('pointerdown', onUser, { capture: true, passive: true });
+    window.addEventListener('keydown', onUser, true);
+    (function tick() {
+      if (!st.alive) return;
+      if (location.pathname !== '/') return finish(false);   // 期间又切去别的路由，别乱滚
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      const now = Date.now();
+      if (max !== lastMax) { lastMax = max; stableAt = now; }
+      if (max >= want) {
+        if (Math.abs((window.scrollY || 0) - want) > 1) window.scrollTo(0, want);
+        if (!landedAt) landedAt = now;
+        if (now - landedAt > 900) return finish(false);       // 落位后再盯 0.9s，防图片/广告加载再带偏
+      } else {
+        // 高度还不够（手机首页分批露出：reset 后只露前几行，其余 .dm-deferred 藏着，要滚到近底
+        // 才放下一行——见 04-home stagedReveal）：先贴到当前可滚底部把放行链路带起来，
+        // 每放一批高度就长一截，长够 want 再落位。桌面通常一帧就够。
+        if (max > 0 && Math.abs((window.scrollY || 0) - max) > 1) window.scrollTo(0, max);
+        // 手机首页 reset 后只露前 3 行，其余 .dm-deferred 由 04-home 的 stagedReveal 按 scroll 事件
+        // 放行；我们已停在底、重复 scrollTo 同值不会再派发 scroll，这里直接催一下（高度长够就落位停手）
+        if (typeof stagedRevealTick === 'function') { try { stagedRevealTick(); } catch (e) {} }
+        // 列表真的变短（如内容变动/加载失败）：高度 2s 没动就认账，落点停在当前底部，别耗满 6s
+        if (now - started > 6000 || (now - stableAt > 2000 && now - started > 1200)) return finish(false);
+      }
+      requestAnimationFrame(tick);
+    })();
+  };
+
+  // 整页后退（back_forward）回首页：document 脚本就绪后拉起还原（首页此时 h 还是半截，等 JS 跑完）
+  try {
+    const ent = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+    if (ent && ent.type === 'back_forward') setTimeout(function () { window.zmRestoreHomeScrollAfterBack(); }, 0);
+  } catch (e) { /* 老浏览器没有 navigation timing：不还原也不影响页面 */ }
+})();
+
 // ---------- 英文面：给 API 请求带语言标记（2026-12-14）----------
 // 为什么要包装 fetch：前端所有作品接口都是裸 /api/xxx，服务端看不到语言（/en 前缀只在页面路由上，
 // fetch 不会带）。不告诉服务端，英文站的列表就会把中文作品一起吐出来。
@@ -140,6 +263,25 @@ function barPostActive() { return document.body.classList.contains('on-bar-post'
     else if (has) document.cookie = 'dm_cli=; path=/; max-age=0; SameSite=Lax';
   } catch { /* 拿不到就退回按 UA 判断，不影响页面 */ }
 })();
+
+// 是否已经在「装到桌面的 PWA / 原生 APP」里运行（2026-12-22）：装到桌面入口据此自隐，
+// 别在已经是 APP/PWA 的环境里还引导用户再装一遍。信号与上面 dm_cli 上报同源：
+// 优先读 dm_cli=app/pwa（01-core 每页同步落好），再认原生桥 / display-mode 兜底
+// ——隐私模式清掉 cookie 时仍能正确判断。
+function zmInstalledClient() {
+  try {
+    const m = document.cookie.match(/(?:^|;\s*)dm_cli=([^;]*)/);
+    if (m && (m[1] === 'app' || m[1] === 'pwa')) return true;
+  } catch { /* cookie 被禁就走下面的信号 */ }
+  try {
+    const cap = window.Capacitor;
+    if (cap && ((typeof cap.isNativePlatform === 'function' && cap.isNativePlatform())
+      || (typeof cap.getPlatform === 'function' && cap.getPlatform() !== 'web')
+      || (cap.platform && cap.platform !== 'web'))) return true;
+  } catch { /* 拿不到桥就走下面的信号 */ }
+  return !!(window.matchMedia && (window.matchMedia('(display-mode: standalone)').matches
+    || window.matchMedia('(display-mode: minimal-ui)').matches)) || window.navigator.standalone === true;
+}
 
 // 站点图标（统一在 /icons.js 里定义）：取不到就返回空串，不影响页面其他内容
 const ic = (name, size) => (window.Icons ? Icons.icon(name, size) : '');
@@ -321,6 +463,19 @@ function imgUrl(u, width) {
   if (u.indexOf('/uploads/') !== 0) return u;
   return '/t/' + width + '/' + u.slice('/uploads/'.length);
 }
+// 详情大图兜底（2026-12-22）：/t/1200/ 首次生成偶发 200 但 0 字节空壳，SW cacheFirst 会把空壳缓存住，
+// 大图就裂、刷新才好。统一走这里：加载失败自动退回原图 /uploads/…（静态文件不经缩图链路，稳）。
+// 只在失败时回退一次，回退图再失败不处理，避免死循环。
+function setDetailImgSrc(img, u) {
+  if (!img) return;
+  u = String(u || '');
+  img.onerror = function () {
+    this.onerror = null;
+    const fallback = u.indexOf('/uploads/') === 0 ? u : '';
+    if (fallback && this.src !== new URL(fallback, location.href).href) this.src = fallback;
+  };
+  img.src = imgUrl(u, 1200);
+}
 // 响应式候选：手机 45vw / 平板 30vw / 桌面 260px 左右
 function imgSet(u) {
   return `${imgUrl(u, 400)} 400w, ${imgUrl(u, 800)} 800w`;
@@ -419,6 +574,31 @@ const REMEMBER_KEY = 'dm_filters_remember';
 const FILTER_KEYS = ['type', 'scene', 'category', 'openSource', 'range', 'payment'];
 function readRemember() {
   try { return localStorage.getItem(REMEMBER_KEY) === '1'; } catch { return false; }  // 默认不勾
+}
+// 2026-12-22：「下拉自动加载」开关（首页「加载更多」与发现页「再看 N 件」右侧共用）。
+// 默认关——11-19 站长定过默认手动续页，保住底部 home-bottom 广告位和页脚曝光；
+// 用户主动点开才自动加载，状态记本机，两处按钮实时同步。
+const AUTO_MORE_KEY = 'dm_auto_more';
+function zmAutoMoreOn() {
+  try { return localStorage.getItem(AUTO_MORE_KEY) === '1'; } catch { return false; }
+}
+function zmSetAutoMore(on) {
+  const next = !!on;
+  try { localStorage.setItem(AUTO_MORE_KEY, next ? '1' : '0'); } catch {}
+  document.querySelectorAll('.auto-more-btn').forEach(btn => {
+    btn.classList.toggle('is-on', next);
+    btn.setAttribute('aria-pressed', next ? 'true' : 'false');
+    btn.textContent = (btn.dataset.label || '下拉自动加载') + '：' + (next ? '开' : '关');
+  });
+}
+function zmBindAutoMore(btn) {
+  if (!btn) return;
+  btn.onclick = () => zmSetAutoMore(!zmAutoMoreOn());
+  zmSetAutoMore(zmAutoMoreOn());
+}
+function zmNearBottom(px) {
+  const d = document.documentElement;
+  return (d.scrollHeight - (window.scrollY + (window.innerHeight || 800))) <= (px || 240);
 }
 function readSavedFilters() {
   const out = {};
@@ -727,8 +907,6 @@ function ensureInteractiveSetups() {
   setupPhoneVerify();
   setupPhoneKeep();
   setupFeedback();
-  setupEnterpriseApply();
-  setupBrandSocial();
   setupCollections();
   setupCompare();
   ZMLazy.on('grow', 'setupPromoKit');
@@ -790,7 +968,11 @@ function hideModal(el) {
   if (!el) return;
   // 作品详情现在是独立整页（body.on-work）而不是遮罩弹窗：统一从 hideModal 这里摘掉
   // 页面标记，route() 切走时用 closeAllViews 关详情才不会把「整页态」带到下一页。
-  if (el === detailModal) document.body.classList.remove('on-work');
+  if (el === detailModal) {
+    document.body.classList.remove('on-work');
+    // 实况图（2026-12-21）：关详情就停掉主图上的短视频，别在后台继续播
+    if (typeof stopDetailLive === 'function') stopDetailLive();
+  }
   const wasHidden = el.style.display === 'none';
   el.style.display = 'none';
   const idx = modalStack.indexOf(el);
@@ -808,7 +990,10 @@ function hideModal(el) {
 // 发布产品独立页（2026-11-30）：/publish 复用 #uploadModal 这一份表单 DOM，
 // 只把遮罩摘成整页（body.publish-page-mode 交给 CSS 摆三栏）。不另克隆一份表单，
 // 免得两套 ID / 两套事件分叉；编辑作品仍走原来的 showModal 弹窗链路。
-let publishEntered = false;
+// 2026-12-21：企业产品入驻并入普通作品表单与接口——去掉模式 tab，?kind=enterprise 只作为来源标记，
+// 提交时由 08-upload.js 打 enterprise=1，服务端存到作品对象（不再走 /api/enterprise/apply 那套独立表单）。
+let publishEntered = false; // 当前这次进页是否已初始化普通作品表单（企业模式直进时不跑作品草稿恢复）
+let publishPageMode = 'work';
 // 发布进度的刷新句柄（12-01）：setupUploadForm 里赋值；进发布页时要先刷一遍，
 // 否则「还差 N 项必填」要等用户第一次敲键盘才出现
 let refreshPubProgress = () => {};
@@ -829,6 +1014,47 @@ function arrangePublishQuickTools(enter) {
     if (feed.parentElement === quick) anchor.parentElement.insertBefore(feed, anchor);
   }
 }
+function requestedPublishMode() {
+  return new URLSearchParams(location.search).get('kind') === 'enterprise' ? 'enterprise' : 'work';
+}
+// 2026-12-21 站长：去掉「普通作品 / 企业产品入驻」这个 tab——企业入驻并入普通作品表单，
+// 只按来源给作品打标记（见 08-upload.js 的 enterprise 字段），不再另起一套表单/接口。
+// 保留函数体是为了兼容还在调用它的地方；老的 tab DOM 若被缓存下来就顺手清掉。
+function ensurePublishModeTabs(main) {
+  const tabs = $('pubModeTabs');
+  if (tabs) tabs.remove();
+  return null;
+}
+function setPublishPageMode(mode, syncUrl = true) {
+  const next = mode === 'enterprise' ? 'enterprise' : 'work';
+  publishPageMode = next;
+  const work = $('uploadModal');
+  const main = document.querySelector('main.container') || document.body;
+  // 2026-12-21：企业入驻不再有独立表单，统一走普通作品表单 + /api/works。
+  // 两种模式都显示同一份表单，区别只在提交时带不带 enterprise 标记（见 08-upload.js）。
+  document.body.classList.remove('publish-enterprise-mode');
+  if (work) {
+    if (work.parentElement !== main) main.appendChild(work);
+    work.style.display = 'block';
+  }
+  ensurePublishModeTabs(main);
+  arrangePublishQuickTools(true);
+  refreshPubProgress();
+  if (!publishEntered && typeof startNewSubmission === 'function') {
+    publishEntered = true;
+    startNewSubmission();
+  }
+  setTitle('发布产品');
+  if (syncUrl) {
+    try {
+      const u = new URL(location.href);
+      // 保留 kind=enterprise 作为「来源标记」，供提交时打 enterprise 字段；地址栏语义仍是发布产品
+      if (next === 'enterprise') u.searchParams.set('kind', 'enterprise');
+      else u.searchParams.delete('kind');
+      history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+    } catch { /* 老浏览器不支持 URL 时只切页面，不改地址栏 */ }
+  }
+}
 function showPublishPage() {
   const el = $('uploadModal');
   if (!el) return;
@@ -836,30 +1062,32 @@ function showPublishPage() {
   // 点左栏步骤会先跑一遍 setupUploadForm/setupMdEditor，表单当场长高/变矮，页面看起来猛地一跳。
   // 进整页态前先初始化，让布局在点之前就定下来；弹窗态仍走 showModal 里原有那条路。
   ensureInteractiveSetups();
-  arrangePublishQuickTools(true);
   // 弹窗模板首次取出来时挂在 body 末尾；整页态必须搬进 main，否则会被排到页脚下面。
   // 退出时搬回 body，编辑作品那条 showModal 链路完全不受影响。
   const main = document.querySelector('main.container') || document.body;
   if (el.parentElement !== main) main.appendChild(el);
   document.body.classList.add('publish-page-mode');
-  refreshPubProgress();   // 必须在 class 加完之后再刷，否则 updatePubProgress 会提前 return
-  el.style.display = 'block';   // 整页态用 block；仍是「非 none」，预览轮询照常跑
   el.removeAttribute('role');
   el.removeAttribute('aria-modal');
   const t = $('modalTitle');
   if (t) t.textContent = '发布产品';
+  setPublishPageMode(requestedPublishMode(), false);
 }
 function leavePublishPage() {
   if (!document.body.classList.contains('publish-page-mode')) return;
   arrangePublishQuickTools(false);
-  const el = $('uploadModal');
-  if (el) { el.style.display = 'none'; document.body.appendChild(el); resetUploadForm(); }
-  document.body.classList.remove('publish-page-mode');
+  const work = $('uploadModal');
+  if (work) { work.style.display = 'none'; document.body.appendChild(work); resetUploadForm(); }
+  const tabs = $('pubModeTabs');
+  if (tabs) tabs.remove();
+  document.body.classList.remove('publish-page-mode', 'publish-enterprise-mode');
   publishEntered = false;
+  publishPageMode = 'work';
 }
 // 新投稿的各条路（草稿恢复、登录后继续）统一从这里进：整页态别再压回弹窗。
 function openSubmissionForm() {
-  if (document.body.classList.contains('publish-page-mode')) showPublishPage();
+  // 12-21：草稿恢复会再次进入这里；整页态只切普通模式，不能按旧 URL 参数把企业模式切回来。
+  if (document.body.classList.contains('publish-page-mode')) setPublishPageMode('work', false);
   else showModal(uploadModal);
 }
 function closeSubmissionForm() {
@@ -1238,6 +1466,14 @@ const aname = w => '@' + (dname(w) || '站内作者');
 // 带「头像圆点」一起出现时的作者名：@ 前缀省掉，避免「创 @创客77」这种重复感
 const anamePlain = w => dname(w) || '站内作者';
 const cname = c => (c && (c.displayName || c.username)) || '';
+// 2026-12-21：brAuthorHtml 原来在 09-bar.js（酒馆分包）里，主包评论列表调它时分包还没预取完，
+// 实名评论直接 ReferenceError → 整列表「评论加载失败」。搬回主包，分包和主包共用这一份。
+function brAuthorHtml(ref, name) {
+  const n = escapeHtml(name || '');
+  return ref
+    ? `<a class="br-name" href="/u/${encodeURIComponent(ref)}" data-nav title="看 ${n} 的主页">@${n}</a>`
+    : `<span class="br-name">@${n}</span>`;
+}
 
 // ---------- 兜底头像着色 ----------
 // 没有真实头像时按稳定 key 生成固定底色：同人永远同色，不同人颜色不同。

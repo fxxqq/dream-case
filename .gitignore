@@ -74,6 +74,9 @@ mobile/
 /.alipay-sandbox.json
 # 支付宝生产配置（含应用私钥，仅部署方本地/服务器持有，绝不入库）
 /.alipay-prod.json
+# Waffo Pancake 收款配置与私钥文件（2026-12-21 接入，仅部署方本地/服务器持有，绝不入库）
+/.waffo-pay.json
+/.waffo-*.pem
 
 # deploy-patch 临时目录（对比截图，每次发版生成，不入库）
 .deploy-tmp/

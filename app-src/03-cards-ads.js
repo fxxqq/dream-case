@@ -410,11 +410,12 @@ function cardHtml(w, opts = {}) {
     <div class="card${opts.rank ? ' rank-card' : ''}${ownTools && w.hidden ? ' is-self-hidden' : ''}" data-id="${w.id}">
       ${/* 投稿表单的实时预览用 span 占位：预览里的卡不可点，别让人以为点一下就能打开作品 */''}
       ${opts.preview ? '<span class="card-link" aria-hidden="true"></span>' : `<a class="card-link" href="/w/${w.id}" aria-label="查看《${escapeHtml(w.title)}》完整页面"></a>`}
-      <div class="card-img-wrap"${lqip ? ` style="--lqip:url('${lqip}')"` : ''}>
+      <div class="card-img-wrap"${w.liveVideo ? ' data-live' : ''}${lqip ? ` style="--lqip:url('${lqip}')"` : ''}>
         ${opts.rank ? `<span class="rank-num${opts.rank <= 3 ? ' top3 r' + opts.rank : ''}" aria-label="第 ${opts.rank} 名">${opts.rank}</span>` : ''}
         <img class="card-img" src="${imgUrl(w.thumb, 400)}" srcset="${imgSet(w.thumb)}"
              sizes="(max-width: 640px) 45vw, (max-width: 1024px) 30vw, 260px"
-             alt="${escapeHtml(w.title)}" width="800" height="600"${imgLoadMode}${imgFallbackOnError} onload="this.closest('.card-img-wrap').classList.add('img-ld')" />
+             alt="${escapeHtml(w.title)}" width="800" height="600"${imgLoadMode}${imgFallbackOnError} onload="var p=this.closest('.card-img-wrap');if(p)p.classList.add('img-ld')" />
+        ${w.liveVideo ? `<video class="live-video card-live" muted loop playsinline preload="none" poster="${escapeHtml(imgUrl(w.thumb, 400))}" src="${escapeHtml(w.liveVideo)}" aria-hidden="true"></video><span class="live-badge" aria-hidden="true">实况</span>` : ''}
         <span class="type-badge" title="${escapeHtml(types.join(' / '))}">${typeTextHtml(w)}</span>
         ${statusBadge}
         ${updAt && !opts.preview ? `<span class="card-updated" title="最近更新 ${escapeHtml(formatDate(updAt))}，非实时">有新更新</span>` : ''}
@@ -1290,6 +1291,45 @@ async function loadAds() {
 // 延时补跑几次是因为 route() 早于 ensureAds()：详情/榜单的槽位可能先渲染空、广告回来才填。
 let adspotSpotlightTimers = [];
 let adspotToastDone = false;   // 延时补跑几次，但提示只弹一次
+// 看效果落地页：站头横幅空位时的演示横幅（2026-12-21 站长）
+// 只在带 ?adspot=top-banner 且这个位真的空着（页面没有 #zmTopBanner）时显示，
+// 让投放者预览「投放后作品卡片长什么样」。正常访客不带参数，永远看不到。
+// 纯展示：不挂 data-ad、不触发任何计费埋点、不写 localStorage 关闭态。
+function injectAdspotDemoBanner() {
+  if (document.getElementById('zmTopBanner') || document.getElementById('zmTopBannerDemo')) return;
+  var header = document.querySelector('header.site-header');
+  if (!header || header.parentNode !== document.body) return;   // 首页才有这个站头，别的页不硬塞
+  var css = [
+    '#zmTopBannerDemo{position:relative;z-index:11;background:linear-gradient(100deg,color-mix(in srgb,var(--primary) 9%,var(--card,#fff)),color-mix(in srgb,var(--primary) 20%,var(--card,#fff)) 50%,color-mix(in srgb,var(--primary) 9%,var(--card,#fff)));border-bottom:1px solid color-mix(in srgb,var(--primary) 24%,var(--border,#e6e6f0));animation:zm-tb-in .38s ease both}',
+    '#zmTopBannerDemo .zm-tb-inner{display:flex;align-items:center;gap:12px;max-width:1400px;margin:0 auto;min-height:44px;padding:6px 20px}',
+    '#zmTopBannerDemo .zm-tb-cover{flex:0 0 auto;width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,#5b5bd6,#8b5bd6);color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center}',
+    '#zmTopBannerDemo .zm-tb-badge{flex:0 0 auto;background:#e11d48;color:#fff;font-size:12px;font-weight:700;line-height:1;padding:6px 10px;border-radius:999px;white-space:nowrap}',
+    '#zmTopBannerDemo .zm-tb-main{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:10px;flex-wrap:wrap}',
+    '#zmTopBannerDemo .zm-tb-title{flex:0 0 auto;font-size:14px;color:var(--text,#2a2a35)}',
+    '#zmTopBannerDemo .zm-tb-text{flex:1 1 240px;min-width:0;font-size:13px;color:var(--muted,#6b6b7b)}',
+    '#zmTopBannerDemo .zm-tb-cta{flex:0 0 auto;display:inline-flex;align-items:center;gap:5px;background:var(--primary,#5b5bd6);color:#fff;text-decoration:none;font-size:13px;font-weight:600;line-height:1;padding:8px 14px;border-radius:999px;white-space:nowrap}',
+    '#zmTopBannerDemo .zm-tb-cta:hover{opacity:.86}',
+    '@keyframes zm-tb-in{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}',
+    '@media(max-width:720px){#zmTopBannerDemo .zm-tb-inner{padding:6px 14px;gap:8px}#zmTopBannerDemo .zm-tb-text{display:none}}'
+  ].join('');
+  var style = document.createElement('style');
+  style.id = 'zmTbDemoStyle';
+  style.textContent = css;
+  document.head.appendChild(style);
+  var bar = document.createElement('div');
+  bar.id = 'zmTopBannerDemo';
+  bar.className = 'zm-tb';
+  bar.setAttribute('role', 'region');
+  bar.setAttribute('aria-label', '站头横幅演示');
+  bar.innerHTML = '<div class="zm-tb-inner">' +
+    '<span class="zm-tb-cover" aria-hidden="true">示例</span>' +
+    '<span class="zm-tb-badge">演示 · 作者自荐</span>' +
+    '<div class="zm-tb-main"><strong class="zm-tb-title">示例作品标题</strong>' +
+    '<span class="zm-tb-text">这是演示效果：投放后你的作品卡片会出现在这里，全站每页可见。</span></div>' +
+    '<a class="zm-tb-cta" href="/promote">去看看<span aria-hidden="true">→</span></a>' +
+    '</div>';
+  header.parentNode.insertBefore(bar, header);
+}
 function scheduleAdspotSpotlight() {
   if (!new URLSearchParams(location.search).get('adspot')) return;
   adspotSpotlightTimers.forEach(clearTimeout);
@@ -1315,7 +1355,24 @@ function applyAdspotSpotlight() {
     // 直接给一句提示并滚到页顶，别让点击「看效果」的人以为点坏了。
     if (slot === 'top-banner') {
       try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (_) { window.scrollTo(0, 0); }
-      if (!adspotToastDone) { adspotToastDone = true; showToast('站头横幅位当前没有在投的作品，这里是站内公告'); }
+      // 空位时给一条演示横幅，让投放者看到这个位投放后的样子（2026-12-21 站长）
+      injectAdspotDemoBanner();
+      if (!adspotToastDone) { adspotToastDone = true; showToast('站头横幅位当前没有在投的作品，上方是效果演示'); }
+      return;
+    }
+    // 2026-12-21 站长：梦友推荐放开后「看效果」也走这里。它没有 data-ad-slot 容器（区块是 #spotlightSection，
+    // 里面补位条不带 data-ad），空投时退到圈整块梦友推荐区，免得点下去没任何反应。
+    if (slot === 'spotlight') {
+      const sec = document.getElementById('spotlightSection');
+      if (sec && sec.offsetParent !== null) {
+        sec.classList.add('adspot-hl', 'is-empty');
+        const tip = document.createElement('span');
+        tip.className = 'adspot-flag';
+        tip.textContent = '这一位当前没有在投的作品，下面是补位展示';
+        sec.appendChild(tip);
+        try { sec.scrollIntoView({ block: 'center' }); } catch (_) {}
+        if (!adspotToastDone) { adspotToastDone = true; showToast('梦友推荐位当前没有在投的作品，红框是这一位所在位置'); }
+      }
       return;
     }
     // 这一位当前没在投（或未下发）：退而圈住槽位容器本身，并在里面说明，别让人以为点坏了。
@@ -1364,6 +1421,9 @@ function adHtml(a, opts) {
   const hasImg = !isText && a.image;
   // compact = 半宽并排时用（标题一行、描述铺满第二行），见 style.css 的 .ad-compact
   const compact = !!(opts && opts.compact);
+  // 2026-12-21 站长：跳转链接可以不填（节日祝福 / 站内公告这类纯展示卡）——
+  // 没链接就渲染成 <div>：不出按钮、不跳转、不记点击，曝光照常走 data-ad 埋点。
+  const noLink = !String(a.url || '').trim();
   // 页脚徽章位（2026-12-03 站长）：改成左侧方形作品图标，不再用铺底淡纹。
   // 图标仍落在 .ad-card 这个 <a> 里，点击照常走原来的曝光/点击计费链路。
   const footerIcon = !!(opts && opts.footerIcon);
@@ -1375,16 +1435,13 @@ function adHtml(a, opts) {
       ? `<img class="ad-icon" src="${escapeHtml(imgUrl(a.image, 400))}" alt="" loading="lazy" />`
       : `<span class="ad-icon ad-icon-empty">${escapeHtml((String(a.title || '').trim().slice(0, 1) || '作'))}</span>`)
     : '';
-  // 品牌橱窗页（/brand/xxx）是站内页：同一标签页打开，读起来像「内容」而不是「跳广告」。
-  // 站外链接与其他站内地址维持新窗口（既有行为，别顺手改）。
-  const isBrand = String(a.url || '').startsWith('/brand/');
   // 站内作品的推荐位（url = /w/xxx）不新开标签：点了原地弹详情、关掉回到原页面。
   // 原来一律 target=_blank 整页打开 /w/xxx，新标签里没有任何 history 来源，
   // 点 ✕ 只能走兜底回首页（2026-11-14 用户报「榜单页点上面那条推荐，关了跳首页」）。
   // href 保留 /w/xxx 给没 JS 的兜底，data-ad-work 交给下方全局捕获点击处理。
   const adWorkId = !a.extUrl && /^\/w\//.test(String(a.url || ''))
     ? (a.workId || decodeURIComponent(String(a.url).slice(3))) : '';
-  const newTab = !isBrand && !adWorkId;
+  const newTab = !adWorkId;
   // 自荐位必须露出作者署名（《互联网广告可识别性执法指南》第八条）：运营广告没有作者，留空不渲染。
   const adAuthor = a.source === 'redeem' ? (a.authorName || (a.work && a.work.authorName) || '') : '';
   // 2026-12-04 站长：页脚徽章位里的产品投放，角标写成「作者自荐」——比单写「自荐」更清楚，
@@ -1392,9 +1449,13 @@ function adHtml(a, opts) {
   // 2026-12-10 站长：运营广告角标改后台可配（字段 badge），留空仍显示「广告」；
   // 自荐位（source=redeem）不看 badge，法规口径「自荐/作者自荐」不能动。
   const badgeText = a.source === 'redeem' ? (footerIcon ? '作者自荐' : '自荐') : (a.badge || '广告');
+  // 有链接才是 <a>（target/rel 只给真跳转的卡）；无链接用 <div> 承载同样的外观
+  const tag = noLink ? 'div' : 'a';
+  const linkAttrs = noLink
+    ? ''
+    : ` href="${escapeHtml(a.url)}"${newTab ? ' target="_blank"' : ''} rel="noopener nofollow sponsored"`;
   return `<div class="ad-card-wrap">
-    <a class="ad-card${hasImg ? ' has-img' : ''}${isText ? ' ad-text-card' : ''}${compact ? ' ad-compact' : ''}" href="${escapeHtml(a.url)}"
-      ${newTab ? 'target="_blank" ' : ''}rel="noopener nofollow sponsored" data-ad="${escapeHtml(a.id)}"${adWorkId ? ` data-ad-work="${escapeHtml(adWorkId)}"` : ''}>
+    <${tag} class="ad-card${hasImg ? ' has-img' : ''}${isText ? ' ad-text-card' : ''}${compact ? ' ad-compact' : ''}${noLink ? ' ad-nolink' : ''}"${linkAttrs} data-ad="${escapeHtml(a.id)}"${adWorkId ? ` data-ad-work="${escapeHtml(adWorkId)}"` : ''}>
       ${img}
       <span class="ad-body">
         ${iconHtml}
@@ -1402,9 +1463,9 @@ function adHtml(a, opts) {
         ${a.title ? `<b class="ad-title">${escapeHtml(a.title)}</b>` : ''}
         ${adAuthor ? `<span class="ad-author">作者 ${escapeHtml(adAuthor)}</span>` : ''}
         ${a.desc ? `<span class="ad-desc">${escapeHtml(a.desc)}</span>` : ''}
-        <span class="ad-cta">${escapeHtml(a.cta || '了解更多')} →</span>
+        ${noLink ? '' : `<span class="ad-cta">${escapeHtml(a.cta || '了解更多')} →</span>`}
       </span>
-    </a>
+    </${tag}>
     <button class="ad-close" type="button" data-ad-close="${escapeHtml(a.id)}"
       aria-label="关闭这条广告" title="不想看，关掉">
       <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" /></svg>
@@ -1510,8 +1571,9 @@ function observeAds(root) {
       entries.forEach(en => { if (en.isIntersecting) maybeReportAd(en.target); });
     }, { threshold: 0.5 });
   }
-  // 灯火自荐位渲染成正常作品卡后也带 data-ad（data-native-promo），一并纳入曝光埋点
-  root.querySelectorAll('a.ad-card, .promo-card[data-ad], .card[data-native-promo], .work-row[data-native-promo], .spotlight-item[data-native-promo]').forEach(el => adObserver.observe(el));
+  // 灯火自荐位渲染成正常作品卡后也带 data-ad（data-native-promo），一并纳入曝光埋点；
+  // 2026-12-21：无链接公告卡是 <div class="ad-card">，同样按 data-ad 纳入曝光（点击委托只认 a.ad-card）
+  root.querySelectorAll('.ad-card[data-ad], .promo-card[data-ad], .card[data-native-promo], .work-row[data-native-promo], .spotlight-item[data-native-promo]').forEach(el => adObserver.observe(el));
 }
 
 // 推荐小条的缩略图兜底处理器已随白底小条样式一起下线（2026-11-10 统一走图文横幅，
@@ -1676,15 +1738,17 @@ function weightedSplice(rest) {
 function adLineHtml(a) {
   const internal = !a.extUrl && (!!a.workId || /^\/w\//.test(String(a.url || '')));
   const id = a.workId || String(a.url || '').split('/w/')[1] || '';
+  // 2026-12-21 站长：跳转链接可留空——无链接的公告条不渲染成链接，也不显示右侧去向箭头
+  const noLink = !String(a.url || '').trim();
   const flag = a.source === 'redeem' ? '自荐' : (a.badge || '广告');
-  const tag = internal ? 'div' : 'a';
-  const href = internal ? '' : ` href="${escapeHtml(a.url)}" target="_blank" rel="noopener nofollow sponsored"`;
-  return `<${tag} class="ad-line${internal ? '' : ' promo-ext'}"${href}
+  const tag = (internal || noLink) ? 'div' : 'a';
+  const href = (internal || noLink) ? '' : ` href="${escapeHtml(a.url)}" target="_blank" rel="noopener nofollow sponsored"`;
+  return `<${tag} class="ad-line${(internal || noLink) ? '' : ' promo-ext'}${noLink ? ' ad-nolink' : ''}"${href}
       ${internal ? `data-id="${escapeHtml(id)}"` : ''} data-ad="${escapeHtml(a.id)}">
       ${internal ? `<a class="card-link" href="/w/${escapeHtml(id)}" aria-label="查看《${escapeHtml(a.title)}》"></a>` : ''}
       <span class="ad-line-flag${a.source === 'redeem' ? '' : ' is-ad'}">${flag}</span>
       <span class="ad-line-title">${escapeHtml(a.title)}</span>
-      <span class="ad-line-go">${a.extUrl ? '打开链接 ↗' : '看看 →'}</span>
+      ${noLink ? '' : `<span class="ad-line-go">${a.extUrl ? '打开链接 ↗' : '看看 →'}</span>`}
     </${tag}>`;
 }
 
@@ -1872,7 +1936,8 @@ function renderAdSlot(el, slot, opts = {}) {
         adTrack(node.dataset.ad, 'click');
         openWork(node.dataset.id);
       });
-    } else if (node) {
+    } else if (node && node.dataset && node.dataset.ad && node.tagName === 'A') {
+      // 2026-12-21：只给真链接（<a>）记点击；无链接公告条是 <div>，点了不跳转也不计点击
       node.addEventListener('click', () => adTrack(node.dataset.ad, 'click'));
     }
   } else if (slot === 'footer-badge') {
@@ -1963,7 +2028,42 @@ function renderAllAdSlots() {
   });
   // 2026-12-15：广告数据到位 / 刷新后，作者主页右栏的显隐跟着重算（右栏广告在 #authorSide 里）
   if (typeof syncAuthorRailAds === 'function') syncAuthorRailAds();
+  // 2026-12-22：重渲染后补一下 home-top 的位置（节点归属可能被重建，幂等）
+  syncHomeTopAdSlot();
 }
+
+// ---------- 首页 home-top 活动条：PC 放到作品列表头上方（2026-12-22 站长定 A） ----------
+// 背景：同日首屏瘦身 V1 把 hero 里的 .ad-slot-hero（home-top 广告位）在 PC 隐藏了；
+// 站长要求 PC 仍能看到这条（圣诞活动等）。定稿位置：作品列表头 #worksHead 正下方、#gallery 上方，
+// 一条通栏细条（样式见 style.css 末尾 2026-12-22 配套段）。
+// 只搬同一个 DOM 节点（广告数据 / slot / 曝光与关闭埋点都不变，节点上的监听器跟着走）：
+//   ≥1024（PC）：搬到 #worksHead 后；<1024（手机）：放回 hero 原位置（.hero-stats 前），手机端保持原样。
+// 跨断点由 matchMedia 监听补搬，不用刷新。
+const HOME_TOP_PC_MQ = window.matchMedia ? window.matchMedia('(min-width: 1024px)') : null;
+function syncHomeTopAdSlot() {
+  const home = document.getElementById('homeView');
+  if (!home) return;
+  const el = home.querySelector('.ad-slot-hero');
+  if (!el) return;
+  const pc = HOME_TOP_PC_MQ ? HOME_TOP_PC_MQ.matches : (window.innerWidth >= 1024);
+  if (pc) {
+    const head = document.getElementById('worksHead');
+    if (head && head.nextElementSibling !== el) head.insertAdjacentElement('afterend', el);
+  } else if (el.parentElement && el.parentElement.classList.contains('home-main-col')) {
+    // 从 PC 新位置回到 hero 原处：index.html 原顺序在 .hero-stats 前面
+    const hero = home.querySelector('.hero');
+    if (hero) hero.insertBefore(el, hero.querySelector('.hero-stats') || null);
+  }
+}
+(function bindHomeTopAdSlot() {
+  const run = () => syncHomeTopAdSlot();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run);
+  else run();
+  if (HOME_TOP_PC_MQ) {
+    if (HOME_TOP_PC_MQ.addEventListener) HOME_TOP_PC_MQ.addEventListener('change', run);
+    else if (HOME_TOP_PC_MQ.addListener) HOME_TOP_PC_MQ.addListener(run);
+  }
+})();
 
 // ---------- 首页第一格：推荐卡（独占位，用原生卡片而不是横幅） ----------
 // 这是积分兑换买来的位置，卡片样式跟普通作品卡一致，只多一个「宣传」角标，
@@ -2010,6 +2110,22 @@ function spotlightAds() {
 function spotlightLeftText(a) {
   const end = Number(a.flatEndsAt || 0);
   if (!end) return '今日点亮';
+  const h = Math.ceil((end - Date.now()) / 3600000);
+  return h > 0 ? `今日点亮 · 剩 ${h} 小时` : '今日点亮';
+}
+// 补位条（注册返佣产品）按自然日 24 小时轮换：优先用服务端下发的 fillEndsAt（北京时间次日 0 点），
+// 兜底按同一口径本地算（北京时间 00:00 = UTC 16:00）。
+// 2026-12-21 站长：访客不需要知道后台补位/返佣机制，角标统一写「今日点亮 · 剩 X 小时」，
+// 和付费条文案一致；补位条依旧不挂 data-ad / 广告埋点，只是文案对齐，不改变投放口径。
+function spotlightFillEndsAt(w) {
+  const e = Number(w && w.fillEndsAt || 0);
+  if (e) return e;
+  const now = new Date();
+  const next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 16, 0, 0);
+  return next > now.getTime() ? next : next + 86400000;
+}
+function spotlightFillLeftText(w) {
+  const end = spotlightFillEndsAt(w);
   const h = Math.ceil((end - Date.now()) / 3600000);
   return h > 0 ? `今日点亮 · 剩 ${h} 小时` : '今日点亮';
 }
@@ -2084,12 +2200,12 @@ function mountSpotlight() {
   const used = new Set(ads.map(a => a.work && a.work.id).filter(Boolean));
   const need = Math.max(0, SPOTLIGHT_MIN - paidRows.length);
   const fills = spotlightFillWorks(used, need);
-  const fillRows = fills.map(w => spotlightRow(w, '', ''));
+  const fillRows = fills.map(w => spotlightRow(w, spotlightFillLeftText(w), ''));
   const rows = paidRows.concat(fillRows);
   if (!rows.length) { sec.hidden = true; grid.innerHTML = ''; return; }
   grid.innerHTML = rows.join('');
   sec.hidden = false;
-  // 付费条保留「今日点亮 · 剩 X 小时」角标；补位条不挂角标，副标题按有没有付费条说清楚。
+  // 2026-12-21 站长：付费条与补位条角标统一「今日点亮 · 剩 X 小时」，不向访客暴露返佣补位机制；副标题按有没有付费条说清楚。
   const sub = sec.querySelector('.spotlight-sub');
   if (sub) {
     sub.textContent = paidRows.length
@@ -2750,3 +2866,115 @@ document.addEventListener('click', e => {
 
 
 // 形态由后台管理：从接口拿名称 + 图标，动态渲染投稿 chips 与筛选下拉
+// ---------- 实况图（2026-12-21）：列表卡片封面悬停 / 长按播放 ----------
+// 作品带 liveVideo 时封面里叠了一层 muted+loop 的静音 <video>（见 cardHtml / discCardHtml），
+// 默认 opacity:0、preload:none 不耗流量；只有交互才播：
+//   桌面：鼠标移到封面上播、移出走（mouseover/mouseout 委托，mouseenter 不冒泡没法委托）
+//   手机：按住封面 220ms 播、松手 / 开始滑动停；长按抬手后补发的 click 吞掉，别跳进详情
+// 没网 / 编码不支持时 video.play() reject 或 error：摘掉 is-live-playing 退回静态图，不报错。
+let liveCardEl = null;        // 桌面当前悬停的卡片
+let liveCardWrap = null;      // 桌面当前在播的封面
+let liveCardTouchWrap = null; // 手指按住中的封面
+let liveCardTouchAt = 0;      // 最近一次触摸时间：挡掉手机浏览器补发的 mouseover，免得点一下就播
+let liveCardPressAt = 0;      // 长按真的播出过：抬手后的 click 不算数
+let liveCardTimer = 0;
+let liveCardX = 0, liveCardY = 0;
+
+function playCardLive(wrap) {
+  const v = wrap && wrap.querySelector('video.card-live');
+  if (!v) return;
+  wrap.classList.add('is-live-playing');
+  try { if (v.currentTime > 0.05) v.currentTime = 0; } catch { /* 元数据未到忽略 */ }
+  const p = v.play();
+  if (p && p.catch) p.catch(() => wrap.classList.remove('is-live-playing'));
+}
+function stopCardLive(wrap) {
+  if (!wrap) return;
+  const v = wrap.querySelector('video.card-live');
+  if (v && !v.paused) {
+    v.pause();
+    try { v.currentTime = 0; } catch { /* 忽略 */ }
+  }
+  wrap.classList.remove('is-live-playing');
+}
+function liveCardWrapOfCard(t) {
+  const card = t && t.closest && t.closest('.card');
+  return card ? card.querySelector('.card-img-wrap[data-live]') : null;
+}
+
+// 桌面悬停：.card-link 绝对铺满整卡（z2）压着封面，命中目标通常是它而不是封面里的 <img>，
+// 所以按「整张卡片」判定悬停（鼠标进入卡片任意处就播，离开卡片才停）。
+document.addEventListener('mouseover', e => {
+  if (Date.now() - liveCardTouchAt < 800) return;
+  const t = e.target;
+  const card = t && t.closest ? t.closest('.card') : null;
+  if (card === liveCardEl) return;
+  if (liveCardWrap) stopCardLive(liveCardWrap);
+  liveCardEl = card;
+  liveCardWrap = card ? card.querySelector('.card-img-wrap[data-live]') : null;
+  if (liveCardWrap) playCardLive(liveCardWrap);
+});
+document.addEventListener('mouseout', e => {
+  if (!liveCardEl) return;
+  // 在同一张卡片内部子元素之间移动不算离开
+  if (e.relatedTarget && liveCardEl.contains(e.relatedTarget)) return;
+  if (liveCardWrap) stopCardLive(liveCardWrap);
+  liveCardEl = null;
+  liveCardWrap = null;
+});
+
+// 手机长按（按住封面或卡片任意处都算；.card-link 铺满整卡，触摸目标通常是它）
+document.addEventListener('touchstart', e => {
+  liveCardTouchAt = Date.now();
+  if (e.touches.length > 1) return;
+  const wrap = liveCardWrapOfCard(e.target);
+  if (liveCardWrap) { stopCardLive(liveCardWrap); liveCardWrap = null; }
+  clearTimeout(liveCardTimer);
+  liveCardTouchWrap = wrap;
+  if (!wrap) return;
+  const t = e.touches[0];
+  liveCardX = t.clientX; liveCardY = t.clientY;
+  liveCardTimer = setTimeout(() => {
+    if (liveCardTouchWrap !== wrap) return;
+    liveCardPressAt = Date.now();
+    playCardLive(wrap);
+  }, 220);
+}, { passive: true });
+document.addEventListener('touchmove', e => {
+  if (!liveCardTouchWrap) return;
+  const t = e.touches[0];
+  if (Math.abs(t.clientX - liveCardX) > 10 || Math.abs(t.clientY - liveCardY) > 10) {
+    clearTimeout(liveCardTimer);
+    const w = liveCardTouchWrap;
+    liveCardTouchWrap = null;
+    if (w.classList.contains('is-live-playing')) {
+      stopCardLive(w);
+      liveCardPressAt = Date.now(); // 滑动取消后浏览器也不会补 click，但留着无害
+    }
+  }
+}, { passive: true });
+function endCardLiveTouch() {
+  liveCardTouchAt = Date.now(); // 松手后浏览器补发的 mouseover 不触发桌面悬停播放
+  clearTimeout(liveCardTimer);
+  const w = liveCardTouchWrap;
+  liveCardTouchWrap = null;
+  if (w && w.classList.contains('is-live-playing')) {
+    stopCardLive(w);
+    liveCardPressAt = Date.now(); // 长按松手后补发的 click 不跳详情
+  }
+}
+document.addEventListener('touchend', endCardLiveTouch, { passive: true });
+document.addEventListener('touchcancel', endCardLiveTouch, { passive: true });
+// 长按链接在手机上会弹系统菜单 / 预览，长按实况期间压住
+document.addEventListener('contextmenu', e => {
+  if (liveCardTouchWrap && Date.now() - liveCardTouchAt < 1500) e.preventDefault();
+});
+// 长按播放后抬手那一下 click 吞在捕获阶段：卡片自己的跳转、点赞等一律不触发
+document.addEventListener('click', e => {
+  if (liveCardWrap) { stopCardLive(liveCardWrap); liveCardWrap = null; liveCardEl = null; }
+  if (Date.now() - liveCardPressAt < 600) {
+    liveCardPressAt = 0;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+}, true);

@@ -9,7 +9,8 @@
  *  - /api、/admin、跨域请求：完全不拦截
  * 发版时把 VERSION 常量 +1，旧缓存会在 activate 阶段自动清理。
  */
-const VERSION = 'v102';  // v102: 2026-12-16 深夜全量发布（首页内容优先改版：站头搜索/右栏创作者入口+本周精选/每日之星+找工具+推广联盟卡、统计条复刻设计稿；另有去标签逛逛、详情页数据行文案、多形态胶囊、queued3d 7天→3天、小程序入口撤下等）；bump 强制 activate 清旧缓存，让老用户立刻拿到新 HTML/JS/CSS。
+const VERSION = 'v103';  // v103: 2026-12-22 图片缓存加固——cacheFirst 遇 0 字节响应不缓存，避免 /t/ 偶发空壳导致详情大图裂、刷新才好；bump 让老用户清掉已缓存的空壳。
+                          // v102: 2026-12-16 深夜全量发布（首页内容优先改版：站头搜索/右栏创作者入口+本周精选/每日之星+找工具+推广联盟卡、统计条复刻设计稿；另有去标签逛逛、详情页数据行文案、多形态胶囊、queued3d 7天→3天、小程序入口撤下等）；bump 强制 activate 清旧缓存，让老用户立刻拿到新 HTML/JS/CSS。
                           // v101: 2026-12-16 晚全量发布（老访客首屏收缩：口号/轮播/热词收起、H1 缩成一行、展开/收起按钮；另有注册昵称预填/小住客气泡等）；bump 强制 activate 清旧缓存，让老用户立刻拿到新 HTML/JS/CSS。
                           // v100: 2026-12-16 全量发布（卡片质感/站头改版/搜索下拉合并/卡片底边去抖动等十几笔）；bump 强制 activate 清旧缓存，让老用户立刻拿到新 HTML/JS/CSS。
                           // v99: 2026-12-16 消息打开即结算已读（app.js/app.min.js 更新）；bump 强制 activate 清旧缓存，避免老用户继续用缓存里的旧 app.min.js。
@@ -86,9 +87,20 @@ async function cacheFirst(request, cacheName) {
   const cached = await cache.match(request);
   if (cached) return cached;
   const fresh = await fetch(request);
+  // 0 字节响应不缓存（2026-12-22）：/t/ 首次生成偶发 200 但空壳，缓存住就会一直裂图、要刷新才好。
+  // content-length=0 直接判空；没有该头就读字节确认非空再缓存，避免把坏响应固化。
   if (fresh && fresh.ok) {
-    cache.put(request, fresh.clone());
-    trimCache(cacheName, IMG_CACHE_MAX);
+    const cl = fresh.headers && fresh.headers.get('content-length');
+    if (cl === '0') return fresh;
+    let bodyOk = true;
+    try {
+      const buf = await fresh.clone().arrayBuffer();
+      bodyOk = buf.byteLength > 0;
+    } catch (e) { bodyOk = false; }
+    if (bodyOk) {
+      cache.put(request, fresh.clone());
+      trimCache(cacheName, IMG_CACHE_MAX);
+    }
   }
   return fresh;
 }

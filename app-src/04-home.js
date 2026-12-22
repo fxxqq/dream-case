@@ -119,7 +119,8 @@ function setDetailImage(i) {
   if (!list.length) return;
   galState.idx = (i + list.length) % list.length;
   const img = $('detailImg');
-  img.src = imgUrl(list[galState.idx], 1200);
+  // 大图兜底：/t/1200/ 空壳时自动退回原图，避免偶发裂图（2026-12-22）
+  setDetailImgSrc(img, list[galState.idx]);
   if (img.complete && img.offsetHeight) lockGalleryArrowTop();
   else img.addEventListener('load', lockGalleryArrowTop, { once: true });
   document.querySelectorAll('#detailGallery img').forEach((im, k) =>
@@ -133,7 +134,150 @@ function setDetailImage(i) {
     const left = Math.max(0, gal.scrollLeft + aa.left - ga.left + aa.width / 2 - gal.clientWidth / 2);
     gal.scrollTo({ left, behavior: 'smooth' });
   }
+  // 实况图（2026-12-21）：只有封面（idx=0）能播；切到别的宣传图就收起可播态（见 syncDetailLiveCover）
+  if (typeof syncDetailLiveCover === 'function') syncDetailLiveCover();
 }
+
+// 实况图（2026-12-21）：详情主图可播态 = 当前是封面 && 作品带 liveVideo。
+// 换到别的宣传图（idx≠0）就摘掉 data-live，让悬停 / 长按不再触发播放；回封面再恢复。
+function syncDetailLiveCover() {
+  const media = $('detailMedia'), badge = $('detailLiveBadge');
+  if (!media) return;
+  const ok = galState.idx === 0 && !!media.dataset.liveSrc;
+  if (ok) {
+    media.setAttribute('data-live', '');
+  } else {
+    if (media.classList.contains('is-live-playing')) stopDetailLive();
+    media.removeAttribute('data-live');
+  }
+  if (badge) badge.style.display = ok ? '' : 'none';
+}
+
+// 实况图（2026-12-21）：详情页播放。视频只在「封面 + 带 liveVideo」时可播，
+// 桌面鼠标悬停播放 / 移出停止，手机按住主图播放 / 松手或开始滑动就停止。
+// 视频层自身 pointer-events:none，所有手势仍落在大图 <img> 上，不挡点击全屏、不挡滑动翻图。
+let detailLiveAt = 0;       // 最近一次因长按播放而抬手的时间：紧跟着的 click 别当成「点开全屏」
+let detailTouchAt = 0;      // 最近一次触摸主图的时间：手机点按后补发的 mouseenter 别当成桌面悬停
+let detailLiveTimer = 0;
+function startDetailLive() {
+  const media = $('detailMedia'), lv = $('detailLiveVideo');
+  if (!media || !lv || !media.hasAttribute('data-live') || !media.dataset.liveSrc) return;
+  media.classList.add('is-live-playing');
+  try { lv.currentTime = 0; } catch { /* 元数据还没到时设 currentTime 可能抛错，忽略 */ }
+  const p = lv.play();
+  if (p && p.catch) p.catch(() => { media.classList.remove('is-live-playing'); });
+}
+function stopDetailLive() {
+  clearTimeout(detailLiveTimer); detailLiveTimer = 0;
+  const media = $('detailMedia'), lv = $('detailLiveVideo');
+  if (media) media.classList.remove('is-live-playing');
+  if (lv && !lv.paused) {
+    lv.pause();
+    try { lv.currentTime = 0; } catch { /* 同上 */ }
+  }
+}
+// 详情主图是按比例自适应的大图（整页态宽度跟着图走、弹窗态 contain），视频层不能简单铺满
+// 整个 .detail-media：竖图时两侧会多出一块。每次布局变化把视频对齐到主图 <img> 的实际盒子上。
+let detailLiveBox = ''; // 12-21：RO + load + resize 一帧内可能调多次，盒子没变就不写，避免同帧反复触发布局
+function positionDetailLive() {
+  const media = $('detailMedia'), img = $('detailImg'), lv = $('detailLiveVideo');
+  if (!media || !img || !lv) return;
+  const w = img.offsetWidth, h = img.offsetHeight;
+  if (!w || !h) return;
+  const left = img.offsetLeft, top = img.offsetTop;
+  const box = left + ',' + top + ',' + w + ',' + h;
+  if (box === detailLiveBox) return; // 盒子没变就不写，减少不必要的布局抖动
+  detailLiveBox = box;
+  lv.style.left = left + 'px';
+  lv.style.top = top + 'px';
+  lv.style.width = w + 'px';
+  lv.style.height = h + 'px';
+}
+// 进详情时由 openWork 调：写入视频源并回到「第 0 张封面」判断
+function setupDetailLive(src) {
+  const media = $('detailMedia'), lv = $('detailLiveVideo');
+  if (!media || !lv) return;
+  detailLiveBox = ''; // 换源/换图后强制重新对齐一次（新图宽高比可能变）
+  stopDetailLive();
+  media.dataset.liveSrc = src || '';
+  if (src) {
+    if (lv.getAttribute('src') !== src) lv.setAttribute('src', src);
+    const img = $('detailImg');
+    if (img && img.src) lv.poster = img.src;
+  } else {
+    lv.removeAttribute('src');
+    try { lv.load(); } catch { /* 忽略 */ }
+  }
+  positionDetailLive();
+  syncDetailLiveCover();
+}
+// 播到一半出错（文件被清理 / 老浏览器不支持编码）：收起实况层，别留一块黑屏盖住封面
+(function bindDetailLive() {
+  const media = $('detailMedia'), img = $('detailImg'), lv = $('detailLiveVideo');
+  if (!media || !img || !lv) return;
+  lv.addEventListener('error', () => { if (lv.getAttribute('src')) stopDetailLive(); });
+  // 主图尺寸 / 位置会随图片加载、窗口缩放、整页与弹窗模式切换、切图而变：跟着重新对齐视频层
+  img.addEventListener('load', positionDetailLive);
+  window.addEventListener('resize', positionDetailLive);
+  if (window.ResizeObserver) {
+    // 12-21 修详情页报错 "ResizeObserver loop completed with undelivered notifications"：
+    // 旧写法把 positionDetailLive 直接当 RO 回调，回调里同步写 lv 的 left/top/width/height
+    // 会让浏览器同帧再次布局、反复 deliver 从而抛错。改为下一帧 rAF 里写，打断这个同步反馈；
+    // detailLiveRaf 去重，一帧最多排一次。值缓存守卫见 positionDetailLive。
+    let detailLiveRaf = 0;
+    new ResizeObserver(() => {
+      if (detailLiveRaf) return;
+      detailLiveRaf = requestAnimationFrame(() => {
+        detailLiveRaf = 0;
+        positionDetailLive();
+      });
+    }).observe(img);
+  }
+  // 桌面：悬停播放 / 移出停止。不用 matchMedia('(hover:hover)') 挡手机：
+  // 无头浏览器 / 外接鼠标的平板都会把它判成 false，改成「刚摸过屏 800ms 内忽略鼠标事件」。
+  img.addEventListener('mouseenter', () => {
+    if (Date.now() - detailTouchAt < 800) return;
+    if (media.hasAttribute('data-live')) startDetailLive();
+  });
+  img.addEventListener('mouseleave', stopDetailLive);
+  // 手机：按住 220ms 才开播（短按仍是点开全屏）；手上滑超过 10px 视为翻图 / 滚动，立刻取消
+  let sx = 0, sy = 0, pressing = false;
+  img.addEventListener('touchstart', e => {
+    detailTouchAt = Date.now();
+    if (!media.hasAttribute('data-live')) return;
+    const t = e.touches[0];
+    sx = t.clientX; sy = t.clientY; pressing = true;
+    clearTimeout(detailLiveTimer);
+    detailLiveTimer = setTimeout(() => {
+      if (!pressing) return;
+      detailLiveAt = Date.now();
+      startDetailLive();
+    }, 220);
+  }, { passive: true });
+  img.addEventListener('touchmove', e => {
+    if (!pressing) return;
+    const t = e.touches[0];
+    if (Math.abs(t.clientX - sx) > 10 || Math.abs(t.clientY - sy) > 10) {
+      pressing = false;
+      clearTimeout(detailLiveTimer);
+      if (media.classList.contains('is-live-playing')) {
+        stopDetailLive();
+        detailLiveAt = Date.now();
+      }
+    }
+  }, { passive: true });
+  const endPress = () => {
+    detailTouchAt = Date.now(); // 松手后浏览器补发的 mouseenter 也别当成桌面悬停重新开播
+    pressing = false;
+    clearTimeout(detailLiveTimer);
+    if (media.classList.contains('is-live-playing')) {
+      stopDetailLive();
+      detailLiveAt = Date.now(); // 长按松手后浏览器补发的 click 不打开全屏
+    }
+  };
+  img.addEventListener('touchend', endPress, { passive: true });
+  img.addEventListener('touchcancel', endPress, { passive: true });
+})();
 
 // 缩略图条两端箭头：只有在对应方向还能滚时才显示
 function updateThumbArrows() {
@@ -182,9 +326,14 @@ function openImgFull() {
     <span class="img-full-hint">点空白处或按 Esc 关闭${multi ? ' · 左右滑动翻图' : ''}</span>`;
   box.onclick = closeImgFull;
   box.querySelector('.img-full-close').onclick = e => { e.stopPropagation(); closeImgFull(); };
-  // 全屏图要 1600 高清档；线上缩略服务还没这档时（THUMB_SIZES 未发新版）退回 1200 详情档
+  // 全屏图要 1600 高清档；线上缩略服务还没这档时（THUMB_SIZES 未发新版）退回 1200 详情档；
+  // 1200 也遇到空壳时再退回原图 —— 两级兜底，避免偶发裂图（2026-12-22）
   box.querySelector('img').onerror = function () {
-    this.onerror = null;
+    this.onerror = function () {
+      this.onerror = null;
+      const fb = galState.list[galState.idx];
+      if (fb && fb.indexOf('/uploads/') === 0 && this.src !== new URL(fb, location.href).href) this.src = fb;
+    };
     this.src = imgUrl(galState.list[galState.idx], 1200);
   };
   document.body.appendChild(box);
@@ -215,8 +364,13 @@ function imgFullShow(i) {
   if (!imgFullEl || !galState.list.length) return;
   setDetailImage(i);  // 详情弹窗那张一起同步（弹窗在全屏层底下看不见，但关掉后就在这张上）
   const im = imgFullEl.querySelector('img');
-  im.onerror = function () {   // 每次换图都要重挂兜底：1600 档没上线时退 1200
-    this.onerror = null;
+  // 每次换图都要重挂两级兜底：1600 没上线退 1200，1200 空壳再退原图（2026-12-22）
+  im.onerror = function () {
+    this.onerror = function () {
+      this.onerror = null;
+      const fb = galState.list[galState.idx];
+      if (fb && fb.indexOf('/uploads/') === 0 && this.src !== new URL(fb, location.href).href) this.src = fb;
+    };
     this.src = imgUrl(galState.list[galState.idx], 1200);
   };
   im.src = imgUrl(galState.list[galState.idx], 1600);
@@ -572,6 +726,7 @@ function setupFeatCarousel() {
    resize 都会整页重建（idx 归零可接受）。 */
 const FEAT_RAIL_PAGE = 6;
 let featRailTimer = null;
+let featPageIdx = 0;   // 2026-12-21 站长：内容优先右栏「本周精选」当前页码（0 起），翻页 / resize / 重渲染共用
 function setupFeatRail() {
   const row = $('featRow'), dotsBox = $('featDots'), section = $('featuredSection');
   if (featRailTimer) { clearInterval(featRailTimer); featRailTimer = null; }
@@ -580,33 +735,43 @@ function setupFeatRail() {
   // 2026-12-16 内容优先：右栏改为固定六条文字精选，不再套用六条分页轮播，避免空跑定时器。
   if (document.querySelector('.hero-content-first')) {
     reset();
-    // 2026-12-16 站长要求补「换一批」：接口榜单保持原顺序，只在当前 DOM 内按六条一轮换，
-    // 不伪造随机数据；重排后同步序号，保证前三名的颜色仍跟着真实展示位置走。
-    const refresh = $('featRefresh');
-    if (refresh && !refresh._bound) {
-      refresh._bound = true;
-      refresh.onclick = () => {
-        const cards = Array.from(row.querySelectorAll('.featured-card'));
-        if (cards.length <= FEAT_RAIL_PAGE || refresh.disabled) return;
-        refresh.disabled = true;
-        // 2026-12-16 站长要求：点击才快速转两圈，转完即停，避免常驻动画分散注意力。
-        const spinIcon = refresh.querySelector('span');
-        if (spinIcon) {
-          spinIcon.classList.remove('is-spinning');
-          void spinIcon.offsetWidth;
-          spinIcon.classList.add('is-spinning');
-        }
-        cards.slice(0, FEAT_RAIL_PAGE).forEach(card => row.appendChild(card));
-        row.querySelectorAll('.featured-card').forEach((card, i) => {
-          const no = card.querySelector('.feat-no');
-          if (no) no.textContent = String(i + 1);
-        });
-        setTimeout(() => {
-          refresh.disabled = false;
-          if (spinIcon) spinIcon.classList.remove('is-spinning');
-        }, 480);
-      };
-    }
+    // 2026-12-21 站长：把「换一批」（无边界随机轮转、用户不知道总共几批）改成左右翻页 + 页码。
+    // 接口榜单保持原顺序，按每页 6 条真实分页：页数 = ceil(总数/6)，当前页 X/N 直接显示。
+    // 序号沿用服务端给的展示位序号（1..N），不重排、不改文案——金银铜/名次口径一律不动。
+    // 翻页只切换 nth-child 的显示区间（靠 JS 给卡片加 .feat-pg-hide），不碰 DOM 顺序，
+    // 这样 SSR 直出的卡、点击绑定、规则气泡全都稳定，跨断点 resize 也能整页重建。
+    const pager = $('featPager'), label = $('featPageLabel');
+    const prevBtn = $('featPagePrev'), nextBtn = $('featPageNext');
+    if (!pager || !prevBtn || !nextBtn || !label) return;
+    const cards = Array.from(row.querySelectorAll('.featured-card'));
+    if (!cards.length) return;
+    // 告诉 CSS 进入「JS 分页接管」模式：右栏卡片默认全隐，只看带 .feat-pg-on 的当前页 6 张。
+    // 窄屏这条 CSS 在 @media(min-width:1024px) 内不生效，通栏横滑照旧，不受影响。
+    const side = $('homeFeatSide');
+    if (side) side.setAttribute('data-feat-paged', '1');
+    const pageCount = Math.max(1, Math.ceil(cards.length / FEAT_RAIL_PAGE));
+    if (featPageIdx >= pageCount) featPageIdx = pageCount - 1;
+    const paint = () => {
+      cards.forEach((card, i) => {
+        const inPage = i >= featPageIdx * FEAT_RAIL_PAGE && i < (featPageIdx + 1) * FEAT_RAIL_PAGE;
+        card.classList.toggle('feat-pg-on', inPage);
+      });
+      label.textContent = (featPageIdx + 1) + ' / ' + pageCount;
+      prevBtn.disabled = featPageIdx <= 0;
+      nextBtn.disabled = featPageIdx >= pageCount - 1;
+      pager.hidden = pageCount <= 1;   // 只有一页就别显示「1 / 1」和灰按钮
+    };
+    // 每次 setupFeatRail 都重新绑定（loadFeatured 重绘后行节点还是老的、按钮节点不变），
+    // 但 pageCount 是当次闭包算的，所以用 onclick 覆盖，避免累加监听器。
+    prevBtn.onclick = () => {
+      if (featPageIdx <= 0) return;
+      featPageIdx--; paint();
+    };
+    nextBtn.onclick = () => {
+      if (featPageIdx >= pageCount - 1) return;
+      featPageIdx++; paint();
+    };
+    paint();
     return;
   }
   // 2026-12-04 修：/w/ 等内页是整页模式，#homeView 被 CSS display:none。
@@ -2341,7 +2506,8 @@ async function loadHomeStar() {
 }
 
 // ---------- 今日三题（首页板块，2026-12-20）----------
-// 每天自动挑 3 个专题（/api/work-topics/daily：日期做种子 + 热度加权，同一天全站一致，过 0 点换一批）。
+// 每次进首页自动挑下一组 3 个专题（/api/work-topics/daily：2026-12-20 站长改按曝光次数公平轮转——
+// 首页每展示一次就往后取 3 个，一轮内每个专题恰好曝光一次；不按天，周日/工作日流量差太多）。
 // 容器是静态 HTML 且默认 hidden，拉不到就整块不露，不影响其它首页模块；5 分钟冷却防来回切页打接口。
 let homeDailyAt = 0, homeDailyList = null, homeDailyInflight = null;
 function homeDailyCardHtml(t) {
@@ -2355,9 +2521,9 @@ function homeDailyCardHtml(t) {
   return `<a class="hdd-card" href="/topic/${encodeURIComponent(t.slug)}" data-nav title="进专题：${escapeHtml(t.title || '')}">
     <span class="hdd-top">
       <span class="hdd-no">专题 ${String(Number(t.no) || 0).padStart(2, '0')}</span>
+      <b class="hdd-title">${escapeHtml(t.title || '')}</b>
       <span class="hdd-heat${heat > 0 ? '' : ' is-zero'}" title="${escapeHtml(heatTip)}">热度 ${heat}</span>
     </span>
-    <b class="hdd-title">${escapeHtml(t.title || '')}</b>
     <span class="hdd-sub">${escapeHtml(t.subtitle || t.summary || '')}</span>
     <span class="hdd-foot">
       <span class="hdd-thumbs">${thumbs}</span>
@@ -2546,7 +2712,8 @@ function liveAgo(at) {
   return Math.floor(s / 86400) + ' 天前';
 }
 
-const LIVE_ICON = { like: 'heart', new: 'sparkle', fav: 'fav', comment: 'chat', visit: 'globe', download: 'arrowout', collection: 'shelf', post: 'wish' };
+// guest-visit（2026-12-20）：未登录访客按作品聚合的浏览，用眼睛图标和「外跳访问」的地球区分
+const LIVE_ICON = { like: 'heart', new: 'sparkle', fav: 'fav', comment: 'chat', visit: 'globe', 'guest-visit': 'eye', download: 'arrowout', collection: 'shelf', post: 'wish' };
 
 // 一行放不下「谁做了什么 + 作品全名 + 时间」，所以拆两行：动作带时间在上，标题在下。
 // 标题按类型包书名号，超长交给 CSS 省略，不再让书名号被截掉半截。

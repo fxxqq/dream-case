@@ -323,12 +323,7 @@ function barViewsHtml(item) {
 }
 // 11-17 酒馆 @作者可点：跳作者主页 /u/<id|账号名>（authorRef 由服务端下发，查无此人/匿名就还是纯文字，不给 404 链接）
 // 11-30 作品评论/回复的昵称也复用这一枚：同一套「站内有人才能点」口径，别做一个两个样。
-function brAuthorHtml(ref, name) {
-  const n = escapeHtml(name || '');
-  return ref
-    ? `<a class="br-name" href="/u/${encodeURIComponent(ref)}" data-nav title="看 ${n} 的主页">@${n}</a>`
-    : `<span class="br-name">@${n}</span>`;
-}
+// 2026-12-21：brAuthorHtml 已搬回 01-core.js（主包）——评论列表不等酒馆分包，见那边注释。
 // 2026-12-02 三栏版式：卡片顶部是「头像 @昵称 · 主题 · 时间」，正文独占中段，
 // 作品卡与互动退到底部。数据口径一个没变，只是把 11-17 塞在底行的三样搬到顶上。
 // 官方身份帖（榜单播报「造梦小助手」）：作者名后挂一枚「官方」角标，跟普通闲聊区分（2026-12-08）
@@ -1135,7 +1130,7 @@ async function saveChatEdit(id) {
 // ---------- 统一发布入口：一颗加号，四条出路（2026-11-12） ----------
 // 头部（PC / 平板）和手机底部 Tab 中间是同一个按钮、同一份 #pubMenu，打开/收起只维护一处状态。
 // 四条路都不新开业务：提交作品 = 原来的投稿弹窗；提想法 / 随便聊 = 酒馆那个发布框的两种模式；
-// 企业产品入驻 = /ads 的「品牌橱窗」那节（企业交产品故事做一页，不是买横幅）。这里只做入口收口。
+// 企业产品入驻 = /publish?kind=enterprise（与普通作品共用发布页）。这里只做入口收口。
 // 企业这条按「产品 / 合作」说：菜单上不出现刊例、广告位字样，纯广告招商仍只在页脚「投放合作」和 /ads。
 let pubMenuOpen = false;
 
@@ -2528,6 +2523,9 @@ async function submitIdeaDiscussion() {
   const text = ta.value.trim();
   if (text.length < 4) { if (msg) msg.textContent = '至少写 4 个字，说清楚一点'; return; }
   if (!state.user) { openAuth('login'); return; }
+  // 2026-12-22 备案合规：酒馆讨论已挂实名闸门（服务端 publishGate），前置核验后重入，
+  // 与发想法/发闲聊/发回应同一口径；核验成功后输入框内容还在（本函数从 input 重读）。
+  if (!(await ensurePhoneVerified(() => submitIdeaDiscussion(), '发讨论'))) return;
   const btn = $('idDiscussSubmit');
   btn.disabled = true;
   if (msg) msg.textContent = '';

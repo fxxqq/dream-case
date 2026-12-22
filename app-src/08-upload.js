@@ -809,6 +809,58 @@ function setupUploadForm() {
   let qrUrl = '';          // 服务端已有的二维码
   let favUrl = '';         // 服务端已有的作品图标（favicon，选填）
   let favCleared = false;  // 编辑模式：图标被删除（提交时真正删服务器上的那张）
+  // 实况图短视频（2026-12-21，选填）：与图标同一套「已有 → 换新 / 删除」口径；
+  // 本地无 ffmpeg 不转码，选中的原文件直接进 FormData（格式 / 体积 / 时长只在前端把关）
+  let liveUrl = '';        // 服务端已有的实况视频（草稿续填 / 编辑回填）
+  let liveCleared = false; // 已有视频被手动删掉（提交 / 存草稿时带 removeLiveVideo=1）
+  let livePickUrl = '';    // 本次所选本地视频的预览 objectURL
+  let livePickName = '';
+  const LIVE_MAX_MB = 15;  // 硬上限（服务端 multer 25MB），文案建议 10MB 内
+  const LIVE_EXT_RE = /\.(mp4|webm)$/i;
+  const LIVE_MIME_RE = /^video\/(mp4|webm)$/i;
+
+  function liveStatus(msg, kind) {
+    const el = $('liveVideoStatus');
+    if (!el) return;
+    el.textContent = msg || '';
+    el.classList.toggle('is-err', kind === 'err');
+    el.classList.toggle('is-ok', kind === 'ok');
+  }
+  function liveStopPreview() {
+    const pv = $('liveVideoPreview');
+    if (pv) { try { pv.pause(); } catch {} pv.removeAttribute('src'); try { pv.load(); } catch {} }
+  }
+  function liveShowPreview(src) {
+    const box = $('liveVideoPreviewBox'), pv = $('liveVideoPreview');
+    if (!box || !pv || !src) return;
+    liveStopPreview();
+    pv.src = src;
+    box.style.display = 'block';
+  }
+  function liveHidePreview() {
+    liveStopPreview();
+    if ($('liveVideoPreviewBox')) $('liveVideoPreviewBox').style.display = 'none';
+  }
+  function liveRevokePick() {
+    if (livePickUrl) { try { URL.revokeObjectURL(livePickUrl); } catch {} livePickUrl = ''; }
+    livePickName = '';
+  }
+  // 预览对齐真实状态：优先本次新选的文件，其次服务端已有的，都没有就收起
+  function liveSyncPreview() {
+    const file = form.liveVideo && form.liveVideo.files[0];
+    if (file && livePickUrl) { liveShowPreview(livePickUrl); return; }
+    if (liveUrl && !liveCleared) { liveShowPreview(liveUrl); return; }
+    liveHidePreview();
+  }
+  // 换作品 / 清空表单时整个归零
+  function liveReset() {
+    liveRevokePick();
+    if (form.liveVideo) form.liveVideo.value = '';
+    liveHidePreview();
+    liveUrl = '';
+    liveCleared = false;
+    liveStatus('');
+  }
   let draftTimer = null;   // 输入防抖
   let draftBusy = false;   // 串行化：同一时刻只跑一个保存请求
   let draftAgain = false;  // 保存期间又有改动 → 完事再来一次
@@ -1445,6 +1497,7 @@ function setupUploadForm() {
     favUrl = '';
     favCleared = false;
     if ($('favFetchStatus')) { $('favFetchStatus').textContent = ''; $('favFetchStatus').className = 'form-hint fav-fetch-status'; }
+    liveReset();   // 实况视频（选填）同样归零：预览、状态、已存地址全清
     hideQrTip();   // 换作品/清空表单时把上一张码的体检结论一起收掉
     $('submitBtn').textContent = '提交';
     galleryItems.forEach(it => { if (it.kind === 'new') URL.revokeObjectURL(it.src); });
@@ -1547,6 +1600,7 @@ function setupUploadForm() {
     if (['wname', 'wtag', 'link', 'miniLink', 'prompt', 'positioning', 'problem', 'audience', 'steps', 'diff']
       .some(k => form[k] && form[k].value.trim())) return true;
     if (form.image.files.length || (form.qrcode && form.qrcode.files.length)) return true;
+    if (form.liveVideo && form.liveVideo.files.length) return true;   // 只选了实况视频也算在填（2026-12-21）
     if (coverUrl || qrUrl) return true;
     if (galleryItems.length) return true;
     return false;
@@ -1711,6 +1765,10 @@ function setupUploadForm() {
         const fav = await resizeImage(favFile, 256, 0.92, 'image/png');   // 图标留透明底，统一出 PNG
         fd.set('favicon', fav || favFile, fav ? 'favicon.png' : (favFile.name || 'favicon.png'));
       } else if (favCleared && draftId) fd.set('removeFavicon', '1');
+      // 实况图视频（选填）：新选的随草稿上传；没选就不带文件；明确删过才通知服务端清掉
+      const liveFile = form.liveVideo && form.liveVideo.files[0];
+      if (liveFile) fd.set('liveVideo', liveFile, liveFile.name || 'live.mp4');
+      else if (liveCleared && draftId) fd.set('removeLiveVideo', '1');
 
       const res = await fetch('/api/drafts', { method: 'POST', body: fd });
       const data = await res.json().catch(() => ({}));
@@ -1754,6 +1812,18 @@ function setupUploadForm() {
         } else if (favCleared) {
           $('favPreviewImg').removeAttribute('src');
           $('favPreviewBox').style.display = 'none';
+        }
+      }
+      // 实况视频回写：本地 File 已变成服务端文件，清掉 input 免得下次重复上传；删掉的保持空
+      if (data.liveVideo !== undefined) {
+        if (data.liveVideo && !liveCleared) {
+          liveUrl = data.liveVideo;
+          liveRevokePick();
+          if (form.liveVideo) form.liveVideo.value = '';
+          liveShowPreview(liveUrl);
+        } else if (liveCleared) {
+          liveUrl = '';
+          liveHidePreview();
         }
       }
       if ((data.image || Array.isArray(data.images)) && galleryItems.some(it => it.kind === 'new')) {
@@ -1825,6 +1895,13 @@ function setupUploadForm() {
       if (favUrl) { $('favPreviewImg').src = favUrl; $('favPreviewBox').style.display = 'block'; }
       else { $('favPreviewImg').removeAttribute('src'); $('favPreviewBox').style.display = 'none'; }
     }
+    // 实况图视频（选填）：续填时把草稿里已存的视频挂回预览
+    liveUrl = d.liveVideo || '';
+    liveCleared = false;
+    liveRevokePick();
+    if (form.liveVideo) form.liveVideo.value = '';
+    liveSyncPreview();
+    liveStatus(liveUrl ? '已有实况视频；重新选择可替换，点 ✕ 删除' : '');
     originalImages = Array.isArray(d.images) ? d.images.slice() : [];
     // 封面跟着第一张图走：把封面拼回列表第 0 位，界面上它仍是「首图」
     coverAutoSet = true;
@@ -2042,6 +2119,13 @@ function setupUploadForm() {
       if (favUrl) { $('favPreviewImg').src = favUrl; $('favPreviewBox').style.display = 'block'; }
       else { $('favPreviewImg').removeAttribute('src'); $('favPreviewBox').style.display = 'none'; }
     }
+    // 实况图视频（选填）回填：编辑已有作品时把已存的视频显示出来，方便换 / 删
+    liveUrl = w.liveVideo || '';
+    liveCleared = false;
+    liveRevokePick();
+    if (form.liveVideo) form.liveVideo.value = '';
+    liveSyncPreview();
+    liveStatus(liveUrl ? '已有实况视频；重新选择可替换，点 ✕ 删除' : '');
     showModal(uploadModal);
     // 补全入口：弹窗展开后再把光标送到缺的那一栏（等一拍布局稳定，smooth 滚到中间）
     if (gapFocus) {
@@ -2496,9 +2580,13 @@ function setupUploadForm() {
     if (restored) showToast('已恢复上次未提交的草稿（图片需重新选择）', undefined, 'ok');
   };
   // 站内所有「提交作品」入口（＋菜单 / hero / 指南 CTA / 我的页…）都走这里，
-  // 当前页跳 /publish；已经在发布页再点只滚回顶部，不清空填到一半的表单。
+  // 当前页跳 /publish；已经在发布页则切回普通作品并滚回顶部，不清空填到一半的表单。
   $('openUpload').onclick = () => {
-    if (zmPath() === '/publish') { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    if (zmPath() === '/publish') {
+      setPublishPageMode('work');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     navigate('/publish');
   };
   $('closeUpload').onclick = tryCloseUpload;
@@ -2868,6 +2956,65 @@ function setupUploadForm() {
     $('favPreviewImg').src = URL.createObjectURL(file);
     $('favPreviewBox').style.display = 'block';
   });
+  // 实况图视频（选填）：格式 / 体积 / 时长前端先把关，不合格就退回原状态并说清原因；
+  // 通过就立刻循环预览（静音），选中的原文件在提交 / 存草稿时原样上传
+  if (form.liveVideo) form.liveVideo.addEventListener('change', e => {
+    const file = e.target.files[0];
+    if (!file) { liveRevokePick(); liveSyncPreview(); return; }
+    const extOk = LIVE_EXT_RE.test(file.name || '');
+    const mimeOk = LIVE_MIME_RE.test(file.type || '');
+    if (!extOk && !mimeOk) {
+      liveStatus('只支持 mp4 / webm 格式的视频，换一个文件试试', 'err');
+      showToast('实况视频只支持 mp4 / webm', undefined, 'err');
+      form.liveVideo.value = '';
+      liveRevokePick();
+      liveSyncPreview();
+      return;
+    }
+    if (file.size > LIVE_MAX_MB * 1024 * 1024) {
+      const mb = (file.size / 1048576).toFixed(1);
+      liveStatus(`视频 ${mb}MB 太大了，压到 10MB 以内最好（最多 ${LIVE_MAX_MB}MB）`, 'err');
+      showToast('实况视频不能超过 ' + LIVE_MAX_MB + 'MB', undefined, 'err');
+      form.liveVideo.value = '';
+      liveRevokePick();
+      liveSyncPreview();
+      return;
+    }
+    liveRevokePick();
+    liveCleared = false;
+    livePickUrl = URL.createObjectURL(file);
+    livePickName = file.name || 'live.mp4';
+    liveShowPreview(livePickUrl);
+    const sizeTxt = file.size < 1048576
+      ? (file.size / 1024).toFixed(0) + 'KB'
+      : (file.size / 1048576).toFixed(1) + 'MB';
+    liveStatus(`已选择：${livePickName} · ${sizeTxt}，保存时随作品一起上传`, 'ok');
+    // 元数据到了再看时长：偏长只提醒不拦截（剪短加载更快）
+    const pv = $('liveVideoPreview');
+    if (pv) pv.addEventListener('loadedmetadata', function onMeta() {
+      pv.removeEventListener('loadedmetadata', onMeta);
+      const dur = pv.duration;
+      if (!isFinite(dur) || dur <= 0) return;
+      if (dur > 8) {
+        liveStatus(`${livePickName} 时长 ${dur.toFixed(1)} 秒偏长，剪到 3 秒左右、10MB 以内手机上加载更快`, 'err');
+        showToast(`实况视频 ${dur.toFixed(1)} 秒有点长，建议 3 秒左右`, undefined, 'info');
+      } else {
+        liveStatus(`已选择：${livePickName} · ${dur.toFixed(1)} 秒 · ${sizeTxt}，保存时随作品一起上传`, 'ok');
+      }
+    });
+  });
+  // 实况视频点 ✕：新选的或服务端已有的都清掉；提交 / 存草稿时带 removeLiveVideo 让服务端删文件
+  if ($('liveVideoClear')) $('liveVideoClear').onclick = e => {
+    e.preventDefault();
+    const had = !!(form.liveVideo && form.liveVideo.files.length) || !!liveUrl;
+    liveRevokePick();
+    if (form.liveVideo) form.liveVideo.value = '';
+    liveUrl = '';
+    liveCleared = true;
+    liveHidePreview();
+    liveStatus('');
+    if (had) { showToast('已删除实况视频', undefined, 'ok'); scheduleDraftSave(300); }
+  };
   form.images.addEventListener('change', e => {
     for (const f of e.target.files) {
       if (galleryItems.length >= MAX_GALLERY_ITEMS) { showToast(`作品图片最多 ${MAX_GALLERY_ITEMS} 张`, undefined, 'err'); break; }
@@ -3370,8 +3517,20 @@ function setupUploadForm() {
       } else if (!qrAllowed) {
         fd.delete('qrcode');
       }
+      // 实况视频（选填）：新选的由 FormData 原样带上（不压缩）；没选就删掉空文件字段，
+      // 编辑 / 草稿续填时明确删过才带 removeLiveVideo 让服务端删掉旧文件
+      if (!form.liveVideo || !form.liveVideo.files.length) {
+        fd.delete('liveVideo');
+        if (liveCleared && (editId || draftId)) fd.set('removeLiveVideo', '1');
+      }
       // 草稿转正：告诉服务端这份内容来自哪份草稿，图片从草稿里取，成功后草稿自动消失
       if (draftId && !editId) fd.set('draftId', draftId);
+      // 2026-12-21 站长：企业入驻并入普通作品接口，不再有独立表单/接口。
+      // 从 /publish?kind=enterprise 进来的作品打上 enterprise=1，存到作品对象供后台统计企业入驻数；
+      // 展示、排序、权益与普通作品完全一致，只是多一个可统计的来源标记。编辑态不覆盖原标记。
+      if (!editId && new URLSearchParams(location.search).get('kind') === 'enterprise') {
+        fd.set('enterprise', '1');
+      }
 
       // 宣传图最终顺序：已有图为 URL，新图为 __new__<下标>（下标对应下面 append 的顺序）
       if (sendItems.length) {
@@ -3831,6 +3990,7 @@ function setupDetailActions() {
   // 点大图全屏看：刚滑完翻图手势的那一下不算点击
   $('detailImg').onclick = () => {
     if (Date.now() - detailSwipeAt < 600) return;
+    if (Date.now() - detailLiveAt < 600) return; // 实况图长按松手后补发的 click，不打开全屏（2026-12-21）
     openImgFull();
   };
 
@@ -4618,7 +4778,15 @@ function setupDetailActions() {
         body: JSON.stringify(payload)
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || '发送失败');
+      if (!res.ok) {
+        // 2026-12-22 备案合规：作品评论已挂实名闸门，匿名通道关闭。403 needPhone 按是否登录分流引导
+        if (res.status === 403 && data && data.needPhone) {
+          if (data.needLogin) { showToast('评论前请先登录，登录后验证一次手机号即可', undefined, 'err'); openAuth('login'); }
+          else { showToast('评论前先核验一次手机号，验完再点发送', undefined, 'err'); showBindModal('评论前请验证一次手机号，仅用于身份核验、加密保存，验证一次永久有效。'); }
+          return;
+        }
+        throw new Error(data.error || '发送失败');
+      }
       input.value = '';
       const cb = $('commentPriv');
       if (cb) cb.checked = false;

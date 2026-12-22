@@ -83,6 +83,10 @@
   const RE_FENCE = /^(?:```|~~~)\s*([\w+#.-]*)\s*$/;
   // 整行就是一张图：渲染成独立图块（figure），比塞在段落里好排版
   const RE_IMG_LINE = /^!\[([^\]]*)\]\(([^()\s]+)\)$/;
+  // 表格（2026-12-22）：连续以 | 开头结尾的行；第二行必须是分隔行 |---|---|。
+  // 只在「首行是表格行 且 次行是分隔行」时才当表格，避免正文里的竖线被误判。
+  const RE_TABLE_ROW = /^\s*\|.*\|\s*$/;
+  const RE_TABLE_DIV = /^\s*\|[\s|:-]*-[\s|:-]*\|\s*$/;
 
   function render(src) {
     let text = String(src == null ? '' : src).replace(/\r\n?/g, '\n');
@@ -116,6 +120,21 @@
           ? `<figure class="md-img"><img src="${u}" alt="${esc(imgLine[1])}" loading="lazy"></figure>`
           : '<p>' + inline(esc(imgLine[1])) + '</p>');
         i++;
+        continue;
+      }
+
+      // 表格：首行表头 + 次行分隔行，后续连续表格行是数据。
+      // 单元格内容走 inline(esc()) 白名单渲染，和正文同一套安全口径。
+      if (RE_TABLE_ROW.test(line) && i + 1 < lines.length && RE_TABLE_DIV.test(lines[i + 1])) {
+        flushParagraph(para);
+        const cells = s => s.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+        const head = cells(line);
+        i += 2; // 跳过表头与分隔行
+        const rows = [];
+        while (i < lines.length && RE_TABLE_ROW.test(lines[i])) { rows.push(cells(lines[i])); i++; }
+        const th = head.map(c => '<th>' + inline(esc(c)) + '</th>').join('');
+        const trs = rows.map(r => '<tr>' + r.map(c => '<td>' + inline(esc(c)) + '</td>').join('') + '</tr>').join('');
+        out.push('<table><thead><tr>' + th + '</tr></thead><tbody>' + trs + '</tbody></table>');
         continue;
       }
 
@@ -199,6 +218,7 @@
       .replace(/^[-*+]\s+/gm, '')
       .replace(/^\d{1,3}[.、]\s+/gm, '')
       .replace(/^(\*{3,}|-{3,}|_{3,})$/gm, '')
+      .replace(/^\s*\|.*\|\s*$/gm, '') // 表格行整段剥掉：卡片 / meta 不该冒出竖线分隔行
       .replace(/!\[([^\]]*)\]\([^)]*\)/g, '') // 图片整段剥掉：卡片 / meta / RSS 不该冒出「截图1」这类 alt
       .replace(/\[([^\]]+)\]\(([^)]*)\)/g, '$1')
       .replace(/`([^`]*)`/g, '$1')

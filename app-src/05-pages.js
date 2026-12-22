@@ -326,8 +326,9 @@ function updateNavActive() {
   const onGuide = zmPath() === '/guide';
   // 2026-11-27 站长改主意：首页不亮「发现」，只有进 /discover 才亮
   //（11-26 曾按站头参考图让首页也点亮，实际看着像误选中，撤掉）
-  // 2026-12-20：顶导新增「主题」（/find 专题墙 + /topic/:slug 专题主页），/find 改亮「主题」不再亮「发现」
-  const onTopics = zmPath() === '/find' || zmPath().startsWith('/topic/');
+  // 2026-12-20：顶导新增「主题」（主题墙 + /topic/:slug 专题主页），只亮「主题」不再亮「发现」
+  // 2026-12-21：主题墙地址 /find → /topics
+  const onTopics = zmPath() === '/topics' || zmPath().startsWith('/topic/');
   const onDiscover = zmPath() === '/discover';
   const onCreators = zmPath() === '/creators';
   // 2026-12-13 每日之星 / 标签广场放出来到顶导，进这两个页要给新入口点亮（单标签页 /tag/:key 也算标签广场）
@@ -357,7 +358,7 @@ function updateNavActive() {
   if (guideLink) guideLink.classList.toggle('active', onGuide);
   const discoverLink = document.querySelector('.nav-btn[href="/discover"]');
   if (discoverLink) discoverLink.classList.toggle('active', onDiscover);
-  const topicsLink = document.querySelector('.nav-btn[href="/find"]');
+  const topicsLink = document.querySelector('.nav-btn[href="/topics"]');
   if (topicsLink) topicsLink.classList.toggle('active', onTopics);
   const creatorsLink = document.querySelector('.nav-btn[href="/creators"]');
   if (creatorsLink) creatorsLink.classList.toggle('active', onCreators);
@@ -601,7 +602,7 @@ function crDrawPage() {
     (crQuery.trim()
       ? '没找到相关的' + (crMode === 'star' ? '开源作品' : crMode === 'cert' ? '企业产品' : '创作者')
       : crMode === 'cert'
-        ? '还没有企业认证产品。<a href="/enterprise" data-nav>提交你的产品 →</a>'
+        ? '还没有企业认证产品。<a href="/publish?kind=enterprise" data-nav>提交你的产品 →</a>'
         : '书架还在整理中，稍后再来看看') + '</div>';
   crRenderPager(list.length);
   try { if (window.Icons && Icons.hydrate) Icons.hydrate(grid); } catch { /* 图标脚本没加载就裸文字 */ }
@@ -922,10 +923,11 @@ function discCardHtml(w, col) {
   return `
     <div class="card disc-card" data-id="${w.id}">
       <a class="card-link" href="/w/${w.id}" aria-label="查看《${escapeHtml(w.title)}》完整页面"></a>
-      <div class="card-img-wrap">
+      <div class="card-img-wrap"${w.liveVideo ? ' data-live' : ''}>
         <img class="card-img" src="${imgUrl(w.thumb, 400)}" srcset="${imgSet(w.thumb)}"
              sizes="(max-width: 640px) 45vw, (max-width: 1024px) 30vw, 260px"
              alt="${escapeHtml(w.title)}" width="800" height="600" loading="lazy" />
+        ${w.liveVideo ? `<video class="live-video card-live" muted loop playsinline preload="none" poster="${escapeHtml(imgUrl(w.thumb, 400))}" src="${escapeHtml(w.liveVideo)}" aria-hidden="true"></video><span class="live-badge" aria-hidden="true">实况</span>` : ''}
         ${col.key === '小程序' && scan ? '<span class="disc-scan-badge">可扫码</span>' : ''}
         ${limitedRewardHtml(w, 'card-lt')}
       </div>
@@ -1221,7 +1223,15 @@ let discPcBootZoneCounts = null; // 服务端首屏直出的专区计数：完�
 let discPcBootCatCounts = null;  // 分类计数同理，首屏直出就有
 let discPcPool = null;       // 会话内作品池：首屏先接 24 件，筛选或加载更多时再补全
 let discPcPoolReady = false; // 完整池是否已到齐；失败时保留首屏内容并允许下次重试
-let discPcFullLoad = null;   // 后台补全请求，避免同一会话重复发起
+let discPcFullLoad = null;   // 后台补全请求，避免同一会话重复发起（2026-12-22 起筛选不再走它，仅留兜底）
+// 2026-12-22：筛选/加载更多改走 /api/discover/query 服务端分页，不再为筛一次拉 4.5MB 全量池。
+// 计数仍用首屏直出的 discPcBootZoneCounts / discPcBootCatCounts（本来就是全站准确数）。
+let discPcSrvMode = false;   // 当前列表是否来自服务端分页
+let discPcSrvItems = [];     // 服务端按页返回的作品
+let discPcSrvTotal = 0;      // 当前筛选条件下的总数
+let discPcSrvPage = 1;
+let discPcSrvHasMore = false;
+let discPcSrvSeq = 0;        // 请求序号：快速连点分类/专区时只认最后一次响应
 let discPcTotal = 0;         // 服务端已知总数，用来在未拉全时显示「还有更多」
 let discPcVisibleLimit = 48; // 实时 DOM 最多先挂 48 张卡，避免再次把全量作品堆进页面
 let discPcCats = null;       // 分类名列表（/api/categories，去掉「全部」）
@@ -1359,10 +1369,41 @@ function discPcLoadFull() {
   return discPcFullLoad;
 }
 
+// 2026-12-22：按当前筛选条件向服务端分页取数（48 件/页，约 0.3s / 76KB），
+// 取代原来「先拉全站 4.5MB 再在浏览器里筛」的 discPcLoadFull()；顺序/哨兵/排序口径与服务端一致。
+let discPcAppendBusy = false;   // 仅「追加下一页」防重入；筛选重拉靠 discPcSrvSeq 认最后一次
+async function discPcQuery(append = false) {
+  if (append && discPcAppendBusy) return;
+  if (append) discPcAppendBusy = true;
+  const seq = ++discPcSrvSeq;
+  const page = append ? discPcSrvPage + 1 : 1;
+  const p = new URLSearchParams({ page: String(page), pageSize: '48', sort: discPcState.sort, vid: visitorId() });
+  if (discPcState.cat) p.set('cat', discPcState.cat);
+  if (discPcState.type) p.set('type', discPcState.type);
+  if (discPcState.q) p.set('q', discPcState.q);
+  try {
+    const d = await (await fetch('/api/discover/query?' + p, { cache: 'no-store' })).json();
+    if (seq !== discPcSrvSeq || !document.getElementById('discPcGallery')) return;
+    discPcSrvMode = true;
+    discPcSrvItems = append ? discPcSrvItems.concat(d.items || []) : (d.items || []);
+    discPcSrvTotal = Number(d.total) || discPcSrvItems.length;
+    discPcSrvPage = Number(d.page) || page;
+    discPcSrvHasMore = !!d.hasMore;
+    discPcVisibleLimit = discPcSrvItems.length;   // 服务端已按页给，前端不再二次截断
+    discPcRenderList();
+  } catch {
+    if (seq === discPcSrvSeq) {
+      showToast('作品没加载出来，稍后再试', undefined, 'err');
+      discPcRenderList();   // 还原「再看 N 件」按钮，别卡在「正在加载…」
+    }
+  } finally {
+    if (append) discPcAppendBusy = false;
+  }
+}
+
 function discPcRefreshFilter() {
   discPcVisibleLimit = 48;
-  discPcRenderList();
-  if (!discPcPoolReady) discPcLoadFull();
+  discPcQuery();
 }
 
 function discPcRenderZones() {
@@ -1635,11 +1676,11 @@ function discPcFiltered() {
 function discPcRenderList() {
   const gallery = $('discPcGallery'), empty = $('discPcEmpty');
   if (!gallery) return;
-  const arr = discPcFiltered();
+  const arr = discPcSrvMode ? discPcSrvItems : discPcFiltered();
   const shown = arr.slice(0, discPcVisibleLimit);
   gallery.innerHTML = shown.map(w => cardHtml(w, { compare: true })).join('');
   empty.innerHTML = '这个分类暂时没有作品';
-  if (!arr.length && !discPcPoolReady && (discPcState.cat || discPcState.type || discPcState.q)) {
+  if (!arr.length && !discPcSrvMode && !discPcPoolReady && (discPcState.cat || discPcState.type || discPcState.q)) {
     empty.textContent = '正在加载更多作品，马上就能按这个条件筛选…';
   } else if (!arr.length && discPcState.q) {
     empty.textContent = '「' + discPcState.q + '」在这个筛选里没命中，可能只是说法不一样';
@@ -1658,8 +1699,9 @@ function discPcRenderList() {
   // 这 24 件里常常一件都没有，页面就写「共 0 件」——服务端其实已经把各专区准确计数放在
   // BOOT.zoneCounts 里了。池子没到齐时先用那个计数，别拿首屏切片的数量当专区总量。
   const bootZoneCount = discPcState.type ? discPcZoneCount(discPcState.type) : null;
-  const n = !discPcPoolReady && bootZoneCount != null ? bootZoneCount
-    : (!discPcPoolReady && !filtered ? (discPcTotal || arr.length) : arr.length);
+  const n = discPcSrvMode ? discPcSrvTotal
+    : (!discPcPoolReady && bootZoneCount != null ? bootZoneCount
+      : (!discPcPoolReady && !filtered ? (discPcTotal || arr.length) : arr.length));
   const fairHint = discPcState.sort === 'fair' ? '新作老作轮流露出，每件都有机会被看到' : '';
   $('discPcDesc').textContent =
     zone && discPcState.cat ? '「' + discPcState.cat + '」分类里符合这个平台的共 ' + n + ' 件，点开详情直接体验。'
@@ -1667,10 +1709,13 @@ function discPcRenderList() {
     : discPcState.cat ? '共 ' + n + ' 件作品 · 造梦橱窗里属于「' + discPcState.cat + '」的精选'
     : (fairHint ? fairHint + '（共 ' + n + ' 件）' : '按用途逛一逛，找到刚好能帮上忙的那一个（共 ' + n + ' 件）');
   const more = $('discPcMore'), moreBtn = $('discPcMoreBtn');
-  const hasMore = arr.length > shown.length || (!discPcPoolReady && discPcTotal > (discPcPool || []).length);
+  const hasMore = discPcSrvMode ? discPcSrvHasMore
+    : (arr.length > shown.length || (!discPcPoolReady && discPcTotal > (discPcPool || []).length));
   if (more) more.style.display = hasMore ? '' : 'none';
   if (moreBtn) {
-    moreBtn.textContent = discPcPoolReady ? '再看 ' + Math.min(48, arr.length - shown.length) + ' 件' : '加载全部作品';
+    moreBtn.textContent = discPcSrvMode
+      ? '再看 ' + Math.min(48, discPcSrvTotal - discPcSrvItems.length) + ' 件'
+      : (discPcPoolReady ? '再看 ' + Math.min(48, arr.length - shown.length) + ' 件' : '加载全部作品');
     moreBtn.disabled = false;
   }
   if (shown.length) { bindCards(gallery); revealCards(gallery); }
@@ -1755,11 +1800,9 @@ function renderDiscoverPc() {
     discPcRenderZones();
     discPcRenderCats();
     discPcRenderList();
-    // 2026-12-03：首次进来就带着筛选（iPhone UA 默认 App Store 专区、或「记住我的选择」）
-    // 时，只有首屏 24 件切片可筛，专区里往往一件都不剩（站长手机上实测「共 0 件」）。
-    // 手点筛选走 discPcRefreshFilter() 会自动补全池子，初始筛选以前漏了这一步；
-    // 这里补一次同样的请求，池子到齐后 discPcLoadFull() 自己重绘列表，不用用户再点一次。
-    if (!discPcPoolReady && (discPcState.type || discPcState.cat)) discPcLoadFull();
+    // 首次进来就带着筛选（iPhone UA 默认 App Store 专区、或「记住我的选择」）时，
+    // 只有首屏 24 件切片可筛；2026-12-22 起改走服务端分页取当前筛选的第 1 页，不再拉全量池。
+    if (!discPcPoolReady && (discPcState.type || discPcState.cat || discPcState.q)) discPcQuery();
     syncDiscPcScrollHints();   // 首屏渲染完先判一次溢出；字体晚到会改变胶囊宽度，补一次延迟校准
     setTimeout(syncDiscPcScrollHints, 600);
     syncDiscPcChips();     // 恢复出来的平台要亮在胶囊上，别让筛选生效了、高亮还停在「全部平台」
@@ -1912,15 +1955,35 @@ function discPcScrollMainTop() {
   });
   const moreBtn = $('discPcMoreBtn');
   if (moreBtn) moreBtn.onclick = async () => {
-    if (!discPcPoolReady) {
+    if (discPcSrvMode) {
       moreBtn.disabled = true;
       moreBtn.textContent = '正在加载…';
-      await discPcLoadFull();
+      await discPcQuery(true);
+      return;
+    }
+    if (!discPcPoolReady) {
+      // 2026-12-22：首屏「加载全部作品」也改走服务端分页，发现页不再有任何 4.5MB 全量请求
+      moreBtn.disabled = true;
+      moreBtn.textContent = '正在加载…';
+      await discPcQuery();
       return;
     }
     discPcVisibleLimit += 48;
     discPcRenderList();
   };
+  // 2026-12-22：「下拉自动加载」开关（与首页共用本机状态，默认关，用户主动开才滚到底自动续页）
+  zmBindAutoMore($('discPcAutoBtn'));
+  let discAutoMoreTick = 0;
+  window.addEventListener('scroll', () => {
+    if (!zmAutoMoreOn() || zmPath() !== '/discover') return;
+    const more = $('discPcMore');
+    if (!more || more.style.display === 'none' || discPcAppendBusy) return;
+    const now = Date.now();
+    if (now - discAutoMoreTick < 700) return;
+    if (!zmNearBottom(240)) return;
+    discAutoMoreTick = now;
+    if (moreBtn) moreBtn.click();
+  }, { passive: true });
 })();
 
 // ---------- 我的页（移动端 Tab）：深色版式——用户卡 + 数据条 + 四宫格 + 签到横幅 + 快捷入口 ----------
@@ -1933,7 +1996,9 @@ const ME_FAB_TILES = [
 ];
 function meFabTilesHtml() {
   const hasNew = !!document.querySelector('#feedbackBtn.has-new');
-  return ME_FAB_TILES.map(([id, icon, label]) =>
+  // 2026-12-22：已装到桌面 / 在安卓 APP 里就不再给「装到桌面」宫格入口，免得引导重复安装
+  const installed = zmInstalledClient();
+  return ME_FAB_TILES.filter(([id]) => !(id === 'installFab' && installed)).map(([id, icon, label]) =>
     `<button type="button" class="me-quick-card me-quick-fab${id === 'feedbackBtn' && hasNew ? ' has-new' : ''}" data-fab="${id}"><span class="me-quick-ico">${ic(icon, 20)}</span>${label}</button>`
   ).join('');
 }
@@ -3295,8 +3360,6 @@ function route() {
   // 英文面（2026-12-03 /en）：整页 SSR，与 /column 同一套「保留 SEO 区块、藏首页」的逻辑；
   // 标题已由服务端按英文写好，下面 setTitle 分支要跳过，别被中文标题盖掉
   const isEnPage = path === '/en' || path === '/en/column';
-  // 品牌橱窗页：企业合作内容的落地页，标题由服务端按品牌写好，SPA 不覆盖
-  const isBrandPage = path.startsWith('/brand/');
   // 作品档案页（2026-12-04）：整页 SSR，服务端已按作品写好标题与内容，SPA 只藏首页、不覆盖标题
   const isCasePage = path.startsWith('/case/');
   // 每日之星档案页（2026-12-07）：整页 SSR，服务端已按当日冠军写好标题，SPA 只藏首页、不覆盖标题
@@ -3304,8 +3367,8 @@ function route() {
   // 场景作品榜落地页（2026-12-17）：/rank/scene/<场景key>，整页 SSR（与 /tag/:key 同款）；
   // title/正文由服务端写好，SPA 只藏首页、露出 #seoContent，不覆盖标题
   const isRankScenePage = path.startsWith('/rank/scene/');
-  const isStaticPage = isChronicle || isColumn || isEnPage || isBrandPage || path === '/about' || path === '/rules' || path === '/install' || path === '/invite' || path === '/ads' || path === '/enterprise' || path === '/open' || path === '/app'
-    || path === '/alipay/pay' || path === '/alipay/return' || isCasePage || isStarsPage || isRankScenePage;   // 支付宝网页支付：付款页与同步回跳结果页，整页 SSR，别被 SPA 当垃圾删掉
+  const isStaticPage = isChronicle || isColumn || isEnPage || path === '/about' || path === '/rules' || path === '/install' || path === '/invite' || path === '/ads' || path === '/enterprise' || path === '/open' || path === '/app'
+    || path === '/alipay/pay' || path === '/alipay/return' || path === '/waffo/pay' || path === '/waffo/return' || isCasePage || isStarsPage || isRankScenePage;   // 支付宝 / Waffo 网页支付：付款页与同步回跳结果页，整页 SSR，别被 SPA 当垃圾删掉
   document.body.classList.toggle('on-work', isWorkPage);
   // 2026-12-08：离开 /w/:id 时撤掉 showDetailPage 为防止 SSR→详情换稿跳动撑起的 minHeight。
   if (!isWorkPage) {
@@ -3329,10 +3392,9 @@ function route() {
     if (seoEl) {
       seoEl.style.display = '';
       $('homeView').style.display = 'none';
-      // 品牌橱窗页的 title 由服务端按品牌生成（「品牌名 · 一句话 - 品牌橱窗」），这里别覆盖成「作品规范」；
       // 英文面（/en、/en/column）的 title 也是服务端按英文生成的，同样跳过；
       // /case/ 档案页标题带作品名、/stars 标题带当日冠军，都是服务端写好的，别覆盖成通用静态页标题
-      if (!isBrandPage && !isEnPage && !isCasePage && !isStarsPage && !isRankScenePage) setTitle(isChronicle ? '造梦编年史'
+      if (!isEnPage && !isCasePage && !isStarsPage && !isRankScenePage) setTitle(isChronicle ? '造梦编年史'
         : isColumn ? '精选专栏'
         : (path === '/install' ? '安装到桌面'
         : path === '/ads' ? '投放合作'
@@ -3341,7 +3403,8 @@ function route() {
         : path === '/app' ? '造梦橱窗 App'
         : path === '/about' ? '关于造梦橱窗'
         : path === '/alipay/pay' ? '灯火包 · 支付宝支付'
-        : path === '/alipay/return' ? '支付结果确认'
+        : path === '/waffo/pay' ? '灯火包 · Waffo 支付'
+        : path === '/alipay/return' || path === '/waffo/return' ? '支付结果确认'
         : (path === '/invite' ? '邀请你来收录作品' : '作品规范')));
       updateNavActive();
       return;
@@ -3412,13 +3475,12 @@ function route() {
     return;
   }
   if (path === '/publish') {
-    // 发布产品：整页复用投稿表单，首次进入跑一遍草稿恢复（和点「＋ 提交作品」同一条链路），
+    // 发布产品：普通作品与企业产品入驻共用这一页；首次进入相应模式时由 showPublishPage 初始化。
     // 站内返回再进来也会重跑；在同页再点入口只滚回顶部，别把填到一半的内容清掉。
     showPublishPage();
     setTitle('发布产品');
     updateNavActive();
     window.scrollTo(0, 0);
-    if (!publishEntered) { publishEntered = true; startNewSubmission(); }
     return;
   }
   // 标签广场 /tags 与单标签页 /tag/:key（2026-12-09）：SPA 视图，服务端另有 SSR 区块给爬虫
@@ -3576,10 +3638,10 @@ function route() {
     restoreScroll();
     return;
   }
-  // 发现页新版（/find，2026-12-16）：轻量漫游页，与旧 /discover 并行，等站长验收后再决定切不切主入口
-  if (path === '/find') {
+  // 主题墙（/topics，2026-12-21 从 /find 改名）：SPA 路由用新地址；旧 /find 由服务端 301 过来
+  if (path === '/topics') {
     showView('findView');
-    setTitle('发现');
+    setTitle('主题');
     renderFindPage();
     updateNavActive();
     restoreScroll();
@@ -3813,7 +3875,12 @@ function fpRenderTopic(t) {
         ${t.subtitle ? `<p class="fp-sub">${escapeHtml(t.subtitle)}</p>` : ''}
         ${t.summary ? `<p class="fp-sum">${escapeHtml(t.summary)}</p>` : ''}
         ${tags ? `<div class="fp-tags">${tags}</div>` : ''}
+      </div>
+      <!-- 2026-12-21：操作区从文字流末尾挪到卡片右侧独立一列（窄屏回落成正文下方一行），
+           进专题改实心主按钮——站长反馈原文字链太不显著、两个操作要顺手够到 -->
+      <div class="fp-act">
         <a class="fp-go" href="/topic/${encodeURIComponent(t.slug)}">进专题 · 看完整清单 <span aria-hidden="true">→</span></a>
+        ${tfolBtnHtml(t.slug, !!t.following, t.followers)}
       </div>
     </div>
     <div class="fp-wgrid">${works || '<div class="fp-empty">这个专题暂时还没有作品</div>'}</div>
@@ -3850,7 +3917,7 @@ async function renderFindPage() {
   const list = $('fpList');
   if (list && !list.children.length) list.innerHTML = '<div class="fp-loading">正在整理专题…</div>';
   const ok = await fpEnsureData();
-  if (zmPath() !== '/find') return;
+  if (zmPath() !== '/topics') return;
   if (!ok) {
     if (list) list.innerHTML = '<div class="fp-empty">专题没打开，刷新再试一次</div>';
     return;
@@ -3894,20 +3961,20 @@ async function renderTopicPage(slug) {
   const t = await ftEnsureData(slug);
   if (zmPath() !== '/topic/' + slug) return;
   if (!t) {
-    head.innerHTML = '<a class="ft-back" href="/find" data-nav>← 回到主题</a><div class="fp-empty">这个专题不存在或还没有上线作品</div>';
+    head.innerHTML = '<a class="ft-back" href="/topics" data-nav>← 回到主题</a><div class="fp-empty">这个专题不存在或还没有上线作品</div>';
     grid.innerHTML = '';
     return;
   }
   const tags = (t.tags || []).slice(0, 6).map(x => `<span class="fp-tag">#${escapeHtml(x)}</span>`).join('');
   const heatTip = `近 30 天 ${Number(t.uv) || 0} 人进过 · ${Number(t.pv) || 0} 次进入（热度 = 人数 + 次数÷4）`;
   head.innerHTML = `
-    <a class="ft-back" href="/find" data-nav>← 回到主题</a>
+    <a class="ft-back" href="/topics" data-nav>← 回到主题</a>
     <span class="fp-en">TOPIC · 专题 ${String(t.no || 0).padStart(2, '0')}</span>
     <h1 class="ft-title">${escapeHtml(t.title)}</h1>
     ${t.subtitle ? `<p class="ft-sub">${escapeHtml(t.subtitle)}</p>` : ''}
     ${t.summary ? `<p class="ft-sum">${escapeHtml(t.summary)}</p>` : ''}
     ${tags ? `<div class="fp-tags">${tags}</div>` : ''}
-    <div class="ft-count">这一专题共 ${Number(t.count) || 0} 件<span class="fp-heat" title="${escapeHtml(heatTip)}">热度 ${Number(t.heat) || 0}</span></div>`;
+    <div class="ft-count">这一专题共 ${Number(t.count) || 0} 件<span class="fp-heat" title="${escapeHtml(heatTip)}">热度 ${Number(t.heat) || 0}</span>${tfolBtnHtml(t.slug, !!t.following, t.followers)}</div>`;
   const works = t.works || [];
   grid.innerHTML = works.length ? works.map(w => cardHtml(w, {})).join('')
     : '<div class="fp-empty">这个专题暂时还没有作品</div>';
@@ -3917,6 +3984,76 @@ async function renderTopicPage(slug) {
       + '</div>';
   }
 }
+
+// ---------- 专题关注（2026-12-20）----------
+// 按钮出现在三处：/find 专题墙、/topic/:slug 头部、/following「我关注的专题」。
+// 关注一个专题 = 订阅它：作品刚上线后被归进这个专题，站内消息发一条提醒（服务端做 24h 合并）。
+// 状态与人数以服务端回传的 following/followers 为准；换状态后同步本地缓存，并把同 slug 的按钮全部重绘，
+// 免得「专题墙点了关注、专题页里还是关注」两处各说各话。
+function tfolBtnHtml(slug, following, followers) {
+  const n = Number(followers) || 0;
+  const tip = following ? '已关注：这个专题有新作品会站内消息提醒你，再点一下取消' : '关注后，这个专题有新作品时会站内消息提醒你';
+  return `<button type="button" class="tfol-btn${following ? ' is-on' : ''}" data-topicfollow="${escapeHtml(slug)}" aria-pressed="${following ? 'true' : 'false'}" title="${tip}"><i class="ico" data-ico="${following ? 'check' : 'plus'}"></i>${following ? '已关注' : '关注'}<span class="tfol-n">${n} 人</span></button>`;
+}
+function tfolPaint(btn, following, followers) {
+  if (!btn) return;
+  btn.classList.toggle('is-on', !!following);
+  btn.setAttribute('aria-pressed', following ? 'true' : 'false');
+  btn.title = following ? '已关注：这个专题有新作品会站内消息提醒你，再点一下取消' : '关注后，这个专题有新作品时会站内消息提醒你';
+  btn.innerHTML = `<i class="ico" data-ico="${following ? 'check' : 'plus'}"></i>${following ? '已关注' : '关注'}<span class="tfol-n">${Number(followers) || 0} 人</span>`;
+  try { if (window.Icons && Icons.hydrate) Icons.hydrate(btn); } catch (e) { /* 图标脚本没加载就裸文字 */ }
+}
+function tfolSyncLocal(slug, following, followers) {
+  if (fpState.data && Array.isArray(fpState.data.topics)) {
+    fpState.data.topics.forEach(x => { if (x && x.slug === slug) { x.following = following; x.followers = followers; } });
+  }
+  if (fpState.topic && fpState.topic.slug === slug) { fpState.topic.following = following; fpState.topic.followers = followers; }
+}
+async function toggleTopicFollow(slug, btn) {
+  if (!state.user) {
+    openAuth('login');
+    showToast('登录后才能关注专题');
+    return null;
+  }
+  if (!slug || (btn && btn.dataset.busy === '1')) return null;
+  const on = btn ? btn.classList.contains('is-on') : !!(fpState.topic && fpState.topic.slug === slug && fpState.topic.following);
+  if (btn) btn.dataset.busy = '1';
+  try {
+    const r = await fetch('/api/work-topics/' + encodeURIComponent(slug) + '/follow', {
+      method: on ? 'DELETE' : 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}'
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { showToast(d.error || '操作失败，稍后再试'); return null; }
+    tfolSyncLocal(slug, !!d.following, Number(d.followers) || 0);
+    document.querySelectorAll('[data-topicfollow]').forEach(b => {
+      if (b.dataset.topicfollow === slug) tfolPaint(b, !!d.following, d.followers);
+    });
+    // /following 页「我关注的专题」：取关后把这一行当场摘掉（列表空了就收起整块）
+    if (!d.following && btn && btn.hasAttribute('data-tfol-row')) {
+      const row = btn.closest('.ftl-row');
+      if (row) row.remove();
+      const box = $('followTopicsList'), wrap = $('followTopicsWrap');
+      if (box && !box.children.length && wrap) wrap.style.display = 'none';
+    }
+    showToast(d.following ? '已关注这个专题，有新作品会提醒你' : '已取消关注这个专题');
+    return d;
+  } catch (e) {
+    showToast('网络不稳，稍后再试');
+    return null;
+  } finally {
+    if (btn) delete btn.dataset.busy;
+  }
+}
+(function bindTopicFollow() {
+  document.addEventListener('click', e => {
+    const t = e.target instanceof Element ? e.target.closest('[data-topicfollow]') : null;
+    if (!t) return;
+    e.preventDefault();
+    toggleTopicFollow(t.dataset.topicfollow, t);
+  });
+})();
 
 (function bindFindTopic() {
   const root = $('fpRoot');

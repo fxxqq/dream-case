@@ -311,6 +311,63 @@ function paintAiTake(w) {
   paintAiTakeBox($('detailAiTake'), w);
 }
 
+// ---------- 相关专题（2026-12-21 站长：AI 点评下边放一块「相关专题」，每次随机列 3 件作品） ----------
+// 数据来自 /api/works/:id/related-topic：服务端按作品归属的专题随机选题，再随机洗牌取 3 件（剔除当前作品）。
+// 每次打开 / 换作品都重新请求一次，所以同一件作品每次看到的 3 件也不一样；取不到（专题里没有别件）整块收起。
+// 行卡直接复用「相关作品」的 .related-item 样式，点一条就地换到那件作品（同 renderDetailBox 的口径）。
+let relatedTopicToken = 0;   // 只让最后一次请求渲染：快速连换作品时，慢回来的旧结果直接丢弃
+function relatedTopicHtml(t, list) {
+  const thumbHtml = x => {
+    const u = x.thumb || x.image;
+    return u
+      ? `<img class="related-thumb" src="${escapeHtml(imgUrl(u, 400))}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'" />`
+      : '<span class="related-thumb" aria-hidden="true"></span>';
+  };
+  const nameOf = x => (typeof zmShowEn === 'function' && zmShowEn())
+    ? (zmEnField(x, 'titleEn', 'titleName') || zmEnField(x, 'titleEn', 'title') || x.title || '')
+    : (x.titleName || x.title || '');
+  const descOf = x => (typeof zmShowEn === 'function' && zmShowEn() && String(x.introEn || '').trim())
+    ? (zmEnField(x, 'summaryEn', '') || zmEnField(x, 'titleEn', '') || String(x.cardDesc || '').trim())
+    : (x.cardDesc || x.introText || '');
+  const no = Number(t.no) ? '专题 ' + String(Number(t.no)).padStart(2, '0') : '专题';
+  const url = '/topic/' + encodeURIComponent(t.slug);
+  return `<div class="drt-head">
+      <span class="drt-badge"><i class="ico">${ic('layers')}</i> 相关专题</span>
+      <span class="drt-no">${escapeHtml(no)}</span>
+    </div>
+    <a class="drt-title" href="${url}" data-nav title="进入专题：${escapeHtml(t.title || '')}"><span>${escapeHtml(t.title || '')}</span><span class="drt-arrow" aria-hidden="true">→</span></a>
+    <div class="related-list drt-list">${list.map(x => `
+      <button type="button" class="related-item" data-rt-work="${escapeHtml(x.id)}">
+        ${thumbHtml(x)}
+        <span class="related-main">
+          <b class="related-name">${escapeHtml(nameOf(x))}</b>
+          <span class="related-desc">${escapeHtml(descOf(x))}</span>
+        </span>
+      </button>`).join('')}</div>
+    <a class="drt-more" href="${url}" data-nav>进专题看全部 ${Number(t.count) || list.length} 件 <span aria-hidden="true">›</span></a>`;
+}
+function paintRelatedTopic(w) {
+  const box = $('detailRelatedTopic');
+  if (!box) return;
+  const token = ++relatedTopicToken;
+  box.style.display = 'none';
+  box.innerHTML = '';
+  if (!w || !w.id) return;
+  fetch('/api/works/' + encodeURIComponent(w.id) + '/related-topic', { cache: 'no-store' })
+    .then(r => (r.ok ? r.json() : null))
+    .then(d => {
+      if (token !== relatedTopicToken) return;   // 期间换了作品，这次结果作废
+      if (!d || !d.ok || !d.topic || !d.topic.slug || !Array.isArray(d.works) || !d.works.length) return;
+      box.innerHTML = relatedTopicHtml(d.topic, d.works.slice(0, 3));
+      box.style.display = '';
+      box.querySelectorAll('[data-rt-work]').forEach(el => {
+        // 滚动位置统一交给 openWork 处理（同相关作品），这里不手动清零
+        el.onclick = () => openWork(el.dataset.rtWork);
+      });
+    })
+    .catch(() => {});
+}
+
 // ---------- 小住客解读（2026-11-27，详情弹窗评论区顶部） ----------
 // 服务端现算（见 server.js /api/works/:id/insight）：读公开评论区 + 实时数据，
 // 用小住客口吻聊几句。点击才生成（不自动打模型，省调用也省访客等待）；
@@ -924,7 +981,8 @@ async function openWork(id, push = true, opts = {}) {
     }
     setTitle(w.title);
 
-    $('detailImg').src = imgUrl(w.image, 1200);
+    // 大图兜底：/t/1200/ 空壳时自动退回原图，避免偶发裂图（2026-12-22）
+    setDetailImgSrc($('detailImg'), w.image);
     // 标题：名字保持原大小，「一句话简介」拆出来小一号浅灰（.detail-intro，2026-11-10 用户反馈）；
     // 开源作品在标题后面直接跟一颗可点的「源码」小徽标
     const [dtName, dtTag] = detailTitleParts(w);
@@ -941,7 +999,9 @@ async function openWork(id, push = true, opts = {}) {
       osBadgeHtml(w) +
       paidBadgeHtml(w) +
       // 适用场景（2026-12-07）：结构化标签，跟分类/形态同一行；最多 3 枚，多了这行挤。
-      (Array.isArray(w.sceneNames) ? w.sceneNames.map(n => `<span class="badge-cat" title="适用场景">${escapeHtml(n)}</span>`).join('') : '') +
+      // 2026-12-22：13 场景按分类归属、场景名即分类名，场景徽章常和上面的分类徽章同名，
+      // 同一行冒出两个一模一样的「职场办公」。这里滤掉与分类同名的场景，只留真正补充信息的。
+      (Array.isArray(w.sceneNames) ? w.sceneNames.filter(n => n !== w.category).map(n => `<span class="badge-cat" title="适用场景">${escapeHtml(n)}</span>`).join('') : '') +
       (w.featured ? `<span class="badge-featured"><span class="ico">${ic('sparkle')}</span> 精选</span>` : '') +
       (detailUpdAt ? `<span class="badge-updated" title="最近更新 ${escapeHtml(formatDate(detailUpdAt))}，非实时">有新更新</span>` : '') +
       // 限时任务直达口（2026-11-24）：卡片角标只写「体验送 N 盏」，详情里说全动作，
@@ -1017,6 +1077,7 @@ async function openWork(id, push = true, opts = {}) {
     dp.classList.add('md-body');
     dp.innerHTML = w.introHtml || (w.intro ? escapeHtml(w.intro).replace(/\n/g, '<br>') : '');
     paintAiTake(w);   // AI 一句话点评：简介之后的「外部视角」，没有缓存会自己发起一次懒生成
+    paintRelatedTopic(w);   // 右栏相关专题：排在 AI 点评下边，每次随机 3 件（2026-12-21）
     // 更新记录：作者写下的那句话才叫更新，普通编辑不在这里留痕
     const du = $('detailUpdates');
     if (du) {
@@ -1335,6 +1396,8 @@ async function openWork(id, push = true, opts = {}) {
     // 2026-12-04：每换一件作品都重定箭头高度，别沿用上一件的首图中心
     galState.arrowTop = null;
     $('detailMedia').style.removeProperty('--gal-arrow-top');
+    // 实况图（2026-12-21）：带 liveVideo 才挂实况视频层；此刻 idx=0 即封面，syncDetailLiveCover 决定可播态与角标
+    setupDetailLive(w.liveVideo || '');
     const hasArrow = galState.list.length > 1;
     $('galPrev').style.display = hasArrow ? 'flex' : 'none';
     $('galNext').style.display = hasArrow ? 'flex' : 'none';
@@ -1573,7 +1636,33 @@ function commentBadges(c) {
 
 // 2026-11-30：评论昵称跟酒馆 @作者用同一套跳转口径——服务端查到站内有这个账号才给链接，
 // 匿名或同名但没账号的仍是纯文字，不给点进去 404 的假入口。brAuthorHtml 在函数声明提升后可用。
+// 2026-12-21 站长：私密评论（仅作者可见）别人也要在列表里看到占位，别只剩一个评论数。
+// 服务端对无权查看的人只下发 masked 外壳（无昵称/头像/正文/时间），这里只画锁 + 徽标 + 提示。
+function commentMaskedHtml(c, isReply) {
+  return `
+    <div class="${isReply ? 'comment-reply-item' : 'comment-item'} is-masked" data-id="${escapeHtml(c.id)}">
+      <span class="comment-avatar${isReply ? ' sm' : ''} comment-avatar-mask" aria-hidden="true">${ic('lock')}</span>
+      <div class="comment-body">
+        <div class="comment-meta">
+          <b>私密评论</b><span class="cmt-badge priv">仅作者可见</span>
+        </div>
+        <div class="comment-text comment-mask-text">这条评论仅作品作者和发言者本人可见</div>
+      </div>
+    </div>`;
+}
+
 function commentItemHtml(c, replies) {
+  if (c.masked) {
+    return `
+    <div class="comment-item is-masked" data-id="${escapeHtml(c.id)}">
+      <span class="comment-avatar comment-avatar-mask" aria-hidden="true">${ic('lock')}</span>
+      <div class="comment-body">
+        <div class="comment-meta"><b>私密评论</b><span class="cmt-badge priv">仅作者可见</span></div>
+        <div class="comment-text comment-mask-text">这条评论仅作品作者和发言者本人可见</div>
+        ${(replies || []).length ? `<div class="comment-replies">${replies.map(r => commentReplyHtml(r, c.id)).join('')}</div>` : ''}
+      </div>
+    </div>`;
+  }
   return `
     <div class="comment-item${c.kind === 'question' ? ' is-question' : ''}" data-id="${escapeHtml(c.id)}">
       ${avaHtml(cname(c), c.anon ? '' : c.avatar, 'comment-avatar' + (c.anon ? ' anon' : ''), !!c.anon, c.username)}
@@ -1593,6 +1682,7 @@ function commentItemHtml(c, replies) {
 }
 
 function commentReplyHtml(r, rootId) {
+  if (r.masked) return commentMaskedHtml(r, true);
   return `
     <div class="comment-reply-item" data-id="${escapeHtml(r.id)}">
       ${avaHtml(cname(r), r.anon ? '' : r.avatar, 'comment-avatar sm' + (r.anon ? ' anon' : ''), !!r.anon, r.username)}

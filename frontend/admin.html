@@ -1774,11 +1774,11 @@
               <button class="tab active" data-tab="all">作品列表</button>
               <button class="tab" data-tab="offline">已下架</button>
               <button class="tab" data-tab="pending">待审核</button>
+              <button class="tab" data-tab="topiccls" title="作者自己提交的主题归类调整：通过才写回作品主题，驳回保持原归类">归类待审</button>
               <button class="tab" data-tab="worksurface" title="每件作品每天在各浏览位置的曝光与点击">产品位置统计</button>
               <button class="tab" data-tab="scheduled" title="设了定时发布、到点前不公开的作品">发布设置</button>
               <button class="tab" data-tab="blockrec">产品屏蔽记录</button>
               <button class="tab" data-tab="featured">本周精选</button>
-              <button class="tab" data-tab="brands">企业品牌橱窗</button>
               <button class="tab" data-tab="comments">产品评论管理</button>
             </div>
           </div>
@@ -2226,12 +2226,13 @@
           <input name="desc" maxlength="120" placeholder="补充卖点，展示在标题下方" />
         </div>
         <div class="field">
-          <label>跳转链接 *</label>
-          <input name="url" maxlength="500" placeholder="https://..." />
+          <label>跳转链接（选填）</label>
+          <input name="url" maxlength="500" placeholder="https://...（留空 = 纯展示公告）" />
+          <div class="hint" style="padding:6px 0 0;font-size:12px">留空时卡片只展示内容：不显示按钮、不可点击、不跳转（适合节日祝福 / 站内公告）；填了才会带按钮跳转。</div>
         </div>
         <div class="field">
           <label>按钮文字（选填）</label>
-          <input name="cta" maxlength="20" placeholder="了解更多" />
+          <input name="cta" maxlength="20" placeholder="了解更多（需填跳转链接才显示）" />
         </div>
         <div class="field">
           <label>角标文字（选填）</label>
@@ -2338,102 +2339,6 @@
     </div>
   </div>
 
-  <!-- 品牌橱窗（/brand/xxx）：企业合作内容的落地页正文。
-       两种身份：免费入驻（标「企业合作」、可索引）/ 收费投放（标「广告」、不进索引），由表单里的「合作类型」决定 -->
-  <div class="modal-mask" id="brandMask">
-    <div class="modal" style="max-width:680px">
-      <h2 id="brandFormTitle">新建品牌橱窗</h2>
-      <form id="brandForm">
-        <div class="grid2">
-          <div class="field">
-            <label>slug（网址那一段）*</label>
-            <input name="slug" maxlength="41" placeholder="例如 zhaotab" />
-            <p class="form-hint">小写字母 / 数字 / 连字符，前台地址是 <b>/brand/slug</b>；广告位的跳转链接就填它。</p>
-          </div>
-          <div class="field">
-            <label>品牌 / 产品名 *</label>
-            <input name="name" maxlength="40" placeholder="例如 找Tab" />
-          </div>
-        </div>
-        <div class="field">
-          <label>一句话（跟在名字下面）</label>
-          <input name="tagline" maxlength="80" placeholder="例如 打开就是一块干净的桌面" />
-        </div>
-        <div class="field">
-          <label>导语（首屏那段，2-3 句）</label>
-          <textarea name="lead" rows="3" maxlength="240" placeholder="说的是产品本身，不是广告词：谁做的、为什么做、现在到哪一步了"></textarea>
-        </div>
-        <div class="field">
-          <label>产品故事（空一行分段，最多 12 段）</label>
-          <textarea name="story" rows="6" maxlength="8000" placeholder="第一段：为什么会做这个东西…（空一行）第二段：中间踩过的坑、现在什么样…"></textarea>
-        </div>
-        <div class="field">
-          <label>卖点（每行一条，最多 4 条，写成「标题|说明」）</label>
-          <textarea name="points" rows="3" maxlength="800" placeholder="不注册也能用|打开网页就能传文件，不经过服务器&#10;打开就是桌面|不用先建收藏夹、先注册账号"></textarea>
-        </div>
-        <div class="field">
-          <label>适合谁用（每行一条，最多 8 条）</label>
-          <textarea name="audience" rows="3" maxlength="400" placeholder="每天开电脑先开十几个网页的人&#10;嫌导航站太乱、只想快点做事的人"></textarea>
-        </div>
-        <div class="field">
-          <label>截图（每行一张，写成「图片地址|说明」，最多 6 张）</label>
-          <textarea name="shots" rows="3" maxlength="2000" placeholder="/uploads/xxx.jpg|主界面：一屏看完全部待办"></textarea>
-          <label class="upload-dropzone small" style="margin-top:8px">
-            <input type="file" id="brandShotFiles" accept="image/*" multiple />
-            <span class="dropzone-icon">+</span>
-            <span class="dropzone-text">上传截图（自动追加成一行，地址已填好，说明自己补）</span>
-          </label>
-        </div>
-        <div class="grid2">
-          <div class="field">
-            <label>Logo（选填，方图）</label>
-            <input name="logo" maxlength="300" placeholder="/uploads/xxx.png 或 https://..." />
-            <input type="file" id="brandLogoFile" accept="image/*" />
-          </div>
-          <div class="field">
-            <label>封面图（选填，横图，铺在首屏）</label>
-            <input name="cover" maxlength="300" placeholder="/uploads/xxx.jpg" />
-            <input type="file" id="brandCoverFile" accept="image/*" />
-          </div>
-        </div>
-        <div class="grid2">
-          <div class="field">
-            <label>按钮文字</label>
-            <input name="ctaLabel" maxlength="24" placeholder="去产品主页看看" />
-          </div>
-          <div class="field">
-            <label>按钮链接（https:// 开头，站外）</label>
-            <input name="ctaUrl" maxlength="300" placeholder="https://example.com" />
-          </div>
-        </div>
-        <div class="field">
-          <label>合作类型 *</label>
-          <select name="paid">
-            <option value="0">免费入驻 — 标「企业合作」，可被搜索收录</option>
-            <option value="1">收费投放 — 标「广告」，不进搜索索引</option>
-          </select>
-          <p class="form-hint">走 /enterprise 请进来的企业一律选免费的；真收了钱就必须标「广告」（《互联网广告管理办法》），这不是可选项。</p>
-        </div>
-        <div class="grid2">
-          <div class="field">
-            <label>合作备注（选填，跟在标识后面）</label>
-            <input name="note" maxlength="80" placeholder="例如 2026 年 11 月档期 / 首批入驻" />
-          </div>
-          <div class="field">
-            <label>状态</label>
-            <select name="active">
-              <option value="1">上线展示</option>
-              <option value="0">先下线（保存但前台 404）</option>
-            </select>
-          </div>
-        </div>
-        <div class="modal-foot">
-          <button type="button" class="btn btn-ghost" id="brandCancel">取消</button>
-          <button type="submit" class="btn btn-primary" id="brandSaveBtn">保存</button>
-        </div>
-      </form>
-    </div>
-  </div>
 
   <!-- 用户管理：调整灯火弹窗（数量填正数 = 送、负数 = 扣；附言必填防止忘写） -->
   <div class="modal-mask" id="pointsMask">
@@ -2972,22 +2877,23 @@
 
     // 2026-12-04 站长：顶栏「在账金额」= 微信 / 支付宝两处 sum.incomeFen 相加（已付未退）。
     // 支付 tab 里原来的分渠道卡片不动，顶栏只是常驻总数；钱的接口只站长能读，非站长直接藏掉。
-    function updateIncomeBanner(xp, al) {
+    function updateIncomeBanner(xp, al, wf) {
       const wrap = $('incomeBannerWrap');
       if (!wrap) return;
       if (!ADMIN_ME || !ADMIN_ME.isOwner) { wrap.style.display = 'none'; return; }
-      const fen = ((xp && xp.sum && xp.sum.incomeFen) || 0) + ((al && al.sum && al.sum.incomeFen) || 0);
+      const fen = ((xp && xp.sum && xp.sum.incomeFen) || 0) + ((al && al.sum && al.sum.incomeFen) || 0) + ((wf && wf.sum && wf.sum.incomeFen) || 0);
       $('incomeBanner').textContent = '¥' + (fen / 100).toFixed(2);
       wrap.style.display = '';
     }
     async function loadIncomeBanner() {
       if (!ADMIN_ME || !ADMIN_ME.isOwner) { updateIncomeBanner(); return; }
       try {
-        const [xp, al] = await Promise.all([
+        const [xp, al, wf] = await Promise.all([
           api('/api/admin/xpay-orders'),
           api('/api/admin/alipay-orders').catch(() => null),
+          api('/api/admin/waffo-orders').catch(() => null),
         ]);
-        updateIncomeBanner(xp, al && !al.error ? al : null);
+        updateIncomeBanner(xp, al && !al.error ? al : null, wf && !wf.error ? wf : null);
       } catch { /* 钱的接口暂时拿不到就先不显示，别打断后台其它数据 */ }
     }
 
@@ -3032,7 +2938,7 @@
         if (currentTab === 'traffic') renderTraffic(s);
         // 作品/互动统计卡已撤出「注册统计」页（2026-11-12 站长：跟注册无关），KPI 行只由 reg-stats 渲染
         // 待处理数直接标在对应标签上，一眼看到哪里有活
-        updateTabBadges({ pending: s.pending, offline: s.offline || 0, reports: s.reports, claims: s.claims || 0, feedback: s.feedback, friends: s.friendReqs || 0, wxkf: s.kf || 0, opensub: s.openSubmits || 0, limited: s.limitedTasks || 0, admins: s.adminApps || 0, badges: s.badgeApplies || 0, jury: s.juryOpen || 0, replies: s.repliesUnread || 0, survey: s.surveys || 0 });
+        updateTabBadges({ pending: s.pending, offline: s.offline || 0, reports: s.reports, claims: s.claims || 0, topiccls: s.topicCls || 0, feedback: s.feedback, friends: s.friendReqs || 0, wxkf: s.kf || 0, opensub: s.openSubmits || 0, limited: s.limitedTasks || 0, admins: s.adminApps || 0, badges: s.badgeApplies || 0, jury: s.juryOpen || 0, replies: s.repliesUnread || 0, survey: s.surveys || 0 });
       } catch (e) {
         if (e.status === 401 || e.status === 403) backToLogin('口令已失效，请重新输入');
         else toast(e.message);
@@ -3756,6 +3662,7 @@
     // ---- 页头：每页显示「分组 / 页名」，文字取自左侧菜单，不碰各页 innerHTML。2026-12-14 ----
     const PAGE_HEAD_DESC = {
       all:'按状态筛选、排序、批量管理作品', pending:'审核新投稿的作品', offline:'已下架的作品',
+      topiccls:'作者提交的归类调整，通过才生效',
       users:'站内注册用户与归属', regstats:'注册来源与趋势', traffic:'访客从哪来、用什么设备',
       ads:'站内广告位与投放', adsense:'谷歌广告浏览 / 请求 / 曝光', orders:'微信与支付宝支付订单',
       feedback:'用户提交的意见反馈', reports:'用户投诉处理', claims:'作品认领申请',
@@ -3814,6 +3721,7 @@
       if (tab === 'all') return loadWorks('published');
       if (tab === 'scheduled') return loadWorks('scheduled');
       if (tab === 'pending') return loadWorks('pending');
+      if (tab === 'topiccls') return loadTopicClsAdmin();
       if (tab === 'offline') return loadWorks('offline');
       if (tab === 'blockrec') return loadBlockRecords();
       if (tab === 'reports') return loadReports();
@@ -3836,7 +3744,6 @@
       if (tab === 'orders') return loadXpayOrders();
       if (tab === 'affiliate') return loadAffiliate();
       if (tab === 'invite') return loadInviteProducts();
-      if (tab === 'brands') return loadBrands();
       if (tab === 'promos') return loadPromos();
       if (tab === 'users') { applyUserHash(); return loadUsers(); }
       if (tab === 'points') { applyUserHash(); return loadUsers(); }   // 兼容旧入口
@@ -4141,17 +4048,20 @@
     // 钱的事只站长能动：接口挂 requireOwner，tab 归「推广」权限组。
     let lastXpay = null;
     let lastAlipay = null;   // 支付宝订单（2026-11-25）：跟微信表同一个 tab，renderXpayOrders 之后追加渲染
+    let lastWaffo = null;    // Waffo 订单（2026-12-21）：同 tab 追加渲染
     async function loadXpayOrders() {
       try {
-        const [d, al] = await Promise.all([
+        const [d, al, wf] = await Promise.all([
           api('/api/admin/xpay-orders'),
           api('/api/admin/alipay-orders').catch(e => ({ error: e.message })),
+          api('/api/admin/waffo-orders').catch(e => ({ error: e.message })),
         ]);
-        lastXpay = d; lastAlipay = al;
+        lastXpay = d; lastAlipay = al; lastWaffo = wf;
         // 顶栏金额跟着订单一起刷新：退款 / 补发后不用再点一次顶部刷新
-        updateIncomeBanner(d, al && !al.error ? al : null);
+        updateIncomeBanner(d, al && !al.error ? al : null, wf && !wf.error ? wf : null);
         renderXpayOrders(d);
         renderAlipayOrders(al);
+        renderWaffoOrders(wf);
       } catch (e) {
         if (e.status === 401 || e.status === 403) return backToLogin('口令已失效，请重新输入');
         panel.innerHTML = '<div class="empty">加载失败：' + esc(e.message) + '</div>';
@@ -4175,7 +4085,7 @@
       const from = monday.getTime();
       const count = d => (d && d.orders ? d.orders : []).filter(o =>
         (o.paidAt || 0) >= from && ['paid', 'delivered', 'refunded'].includes(o.status)).length;
-      return count(lastXpay) + count(lastAlipay && !lastAlipay.error ? lastAlipay : null);
+      return count(lastXpay) + count(lastAlipay && !lastAlipay.error ? lastAlipay : null) + count(lastWaffo && !lastWaffo.error ? lastWaffo : null);
     }
     function renderXpayOrders(d) {
       const sum = d.sum || {};
@@ -4470,6 +4380,66 @@
             btn.disabled = false; btn.textContent = '关单';
             if (e.status === 401 || e.status === 403) return backToLogin('口令已失效，请重新输入');
             toast('关单失败：' + e.message);
+          }
+        };
+      });
+    }
+
+    // Waffo 国际收款订单（2026-12-21）：跟微信、支付宝同 tab，renderAlipayOrders 之后追加。
+    // 核实补发走 /api/admin/waffo-orders/verify（按订单号向 Waffo 查单，completed 才发货）。
+    function renderWaffoOrders(d) {
+      if (!d) return;
+      if (d.error) {
+        panel.insertAdjacentHTML('beforeend',
+          '<h2 style="margin-top:34px">Waffo 订单</h2><div class="xp-warn">Waffo 订单加载失败：' + esc(d.error) + '</div>');
+        return;
+      }
+      const sum = d.sum || {};
+      const rows = (d.orders || []).map(o => {
+        const [st, cls] = alStatus(o.status);
+        const canVerify = o.status === 'pending' || o.status === 'paid';
+        return `
+        <tr>
+          <td class="xp-no">${esc(o.outTradeNo)}${o.orderId ? `<i>Waffo ${esc(o.orderId)}</i>` : ''}</td>
+          <td>${esc(o.subject || '')}<i class="xp-kind">${o.kind === 'lamp' ? (o.lamps + ' 盏灯火') : '商品'}</i></td>
+          <td>${esc(o.username)}</td>
+          <td class="xp-fee">¥${(o.priceFen / 100).toFixed(2)}</td>
+          <td><span class="xp-st ${cls}">${st}</span>${o.lastError ? `<i class="xp-kind" title="${esc(o.lastError)}">有异常</i>` : ''}</td>
+          <td class="xp-time">${xpTime(o.createdAt)}${o.paidAt ? `<i>付 ${xpTime(o.paidAt)}</i>` : ''}${o.deliveredAt ? `<i>发 ${xpTime(o.deliveredAt)}</i>` : ''}</td>
+          <td class="xp-act">
+            ${canVerify ? `<button type="button" class="xp-btn wf-verify" data-no="${esc(o.outTradeNo)}">核实补发</button>` : ''}
+          </td>
+        </tr>`;
+      }).join('');
+      panel.insertAdjacentHTML('beforeend', `
+        <h2 style="margin-top:34px">Waffo 订单 <span class="xp-sub">Waffo Pancake · 国际收款${d.mode === 'test' ? ' · 测试模式' : ''}</span></h2>
+        <div class="xp-tiles">
+          <span class="stat-tile"><b>${sum.all || 0}</b><span>总单数</span></span>
+          <span class="stat-tile"><b>¥${((sum.incomeFen || 0) / 100).toFixed(2)}</b><span>在账金额（未退）</span></span>
+          <span class="stat-tile"><b>¥${((sum.refundFen || 0) / 100).toFixed(2)}</b><span>累计退款</span></span>
+          <span class="stat-tile"><b>${sum.pending || 0}</b><span>待支付</span></span>
+          <span class="stat-tile"><b>${sum.delivered || 0}</b><span>已发货</span></span>
+          <span class="stat-tile"><b>${sum.refunded || 0}</b><span>已退款</span></span>
+        </div>
+        ${!d.enabled ? '<div class="xp-warn">Waffo 收款未启用（缺 API Key 配置），不会有新订单进来。</div>' : ''}
+        <div class="rd-scroll"><table class="rd-table xp-table">
+          <thead><tr><th>单号</th><th>商品</th><th>用户</th><th>金额</th><th>状态</th><th>时间</th><th>操作</th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="7" class="empty">还没有订单</td></tr>'}</tbody>
+        </table></div>
+        <p class="xp-foot">「核实补发」按订单号向 Waffo 查单（GraphQL onetimeOrders），查到 completed 才标记已支付并发货，幂等不会重复送灯。Waffo 回调走 /api/waffo/notify（原始体验签）；漏单可在这里补。退款 / 争议在 Waffo 后台「付款」处理，退款成功回调会自动扣回灯火并作废返现。</p>`);
+      panel.querySelectorAll('.wf-verify').forEach(btn => {
+        btn.onclick = async () => {
+          const no = btn.dataset.no;
+          if (!confirm('核实补发 ' + no + '？会向 Waffo 查单，查到已完成才发货。')) return;
+          btn.disabled = true; btn.textContent = '核实中…';
+          try {
+            const r = await api('/api/admin/waffo-orders/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ outTradeNo: no }) });
+            toast('核实完成：' + (r.status === 'delivered' ? '已发货' : r.status) + (r.note ? '（' + r.note + '）' : ''));
+            loadXpayOrders();
+          } catch (e) {
+            btn.disabled = false; btn.textContent = '核实补发';
+            if (e.status === 401 || e.status === 403) return backToLogin('口令已失效，请重新输入');
+            toast('核实失败：' + e.message);
           }
         };
       });
@@ -10674,6 +10644,73 @@
       } catch (e) { panel.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
     }
 
+    // ---- 归类待审（2026-12-22）----
+    // 作者自选主题只是「申请」，在这里点通过才写回作品主题；驳回可选填一句原因，作者会在站内消息看到回执。
+    async function loadTopicClsAdmin() {
+      try {
+        const d = await api('/api/admin/topic-cls/pending');
+        const items = Array.isArray(d.items) ? d.items : [];
+        const recent = Array.isArray(d.recent) ? d.recent : [];
+        const fmt = s => { const t = Date.parse(s || ''); return t ? new Date(t).toLocaleString('zh-CN', { hour12: false }) : '—'; };
+        panel.innerHTML = `
+          <div class="hint" style="padding:10px 18px;line-height:1.8">
+            作者提交「调整归类」后<b>不会立刻生效</b>：在这里点<b>通过</b>才写回作品主题；点<b>驳回</b>作品保持原归类，并给作者发一条未通过的通知。
+          </div>
+          <div class="form-inline" style="border-bottom:1px solid var(--border)">
+            <b style="font-size:14px">待审核 ${items.length}</b>
+            <span style="color:var(--muted);font-size:12px">同一件作品重复提交只保留最新一条</span>
+          </div>
+          ${items.length ? items.map(it => `
+            <div class="row">
+              <div class="row-main">
+                <div class="row-title"><a href="/w/${esc(it.workId)}" target="_blank" rel="noopener">${esc(it.workTitle || it.workId)}</a>${it.workAlive ? '' : ' <span class="tag bad">作品已删</span>'}</div>
+                <div class="row-meta">作者 <b>${esc(it.authorName || '—')}</b> · 提交时间 ${esc(fmt(it.at))}</div>
+                <div class="row-meta">当前归类：${esc((it.curTitles || []).join('、') || '未归类')} → 申请改为：<b>${esc((it.newTitles || []).join('、'))}</b></div>
+              </div>
+              <div class="row-actions">
+                <a class="btn btn-ghost btn-sm" href="/w/${esc(it.workId)}" target="_blank">查看作品</a>
+                ${it.workAlive ? `<button class="btn btn-ok btn-sm" data-tc-act="approve" data-tc-id="${esc(it.id)}">通过</button>
+                <button class="btn btn-danger btn-sm" data-tc-act="reject" data-tc-id="${esc(it.id)}">驳回</button>` : ''}
+              </div>
+            </div>`).join('') : '<div class="empty">没有待审核的归类调整</div>'}
+          ${recent.length ? `<div class="form-inline" style="border-bottom:1px solid var(--border);margin-top:8px">
+            <b style="font-size:14px">最近已审</b><span style="color:var(--muted);font-size:12px">最近 50 条 · 写回的当前归类已是最新值</span>
+          </div>` + recent.map(it => `
+            <div class="row">
+              <div class="row-main">
+                <div class="row-title"><a href="/w/${esc(it.workId)}" target="_blank" rel="noopener">${esc(it.workTitle || it.workId)}</a> ${it.status === 'approved' ? '<span class="tag ok">已通过</span>' : '<span class="tag bad">已驳回</span>'}</div>
+                <div class="row-meta">${esc(it.authorName || '—')} · ${esc(fmt(it.reviewedAt))} · 当前归类：${esc((it.curTitles || []).join('、') || '未归类')}${it.status === 'rejected' && it.reason ? ' · 驳回原因：' + esc(it.reason) : ''}</div>
+              </div>
+            </div>`).join('') : ''}`;
+        panel.querySelectorAll('[data-tc-act]').forEach(btn => {
+          btn.onclick = async () => {
+            const id = btn.dataset.tcId, act = btn.dataset.tcAct;
+            let reason = '';
+            if (act === 'approve') {
+              if (!confirm('确认通过？作品主题会立刻按作者的选择更新，作者会收到「已通过」通知。')) return;
+            } else {
+              const r = prompt('驳回这件作品的归类调整（可留空）。要告诉作者的原因：', '');
+              if (r === null) return;
+              reason = r.trim();
+            }
+            btn.disabled = true;
+            try {
+              await api('/api/admin/topic-cls/review', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id, action: act, reason })
+              });
+              toast(act === 'approve' ? '已通过，主题已更新' : '已驳回');
+              loadStats();
+              loadTopicClsAdmin();
+            } catch (e) { btn.disabled = false; toast(e.message || '操作失败'); }
+          };
+        });
+      } catch (e) {
+        if (e.status === 401 || e.status === 403) return backToLogin('口令已失效，请重新输入');
+        panel.innerHTML = '<div class="empty">加载失败：' + esc(e.message) + '</div>';
+      }
+    }
+
     async function loadClaims() {
       try {
         const list = await api('/api/admin/claims');
@@ -10775,7 +10812,7 @@
           return `
           <div class="row">
             <div class="row-main">
-              <div class="row-title">${isDm ? '<span class="tag warn">私信</span> ' : ''}${isCat ? '<span class="tag">分类建议</span> ' : ''}${esc(r.workTitle)} <span class="tag ${r.status === '待处理' ? 'warn' : 'ok'}">${esc(r.status)}${actionTag}</span></div>
+              <div class="row-title">${r.risk ? '<span class="tag warn">风控</span> ' : ''}${isDm && !r.risk ? '<span class="tag warn">私信</span> ' : ''}${isCat ? '<span class="tag">分类建议</span> ' : ''}${esc(r.workTitle)} <span class="tag ${r.status === '待处理' ? 'warn' : 'ok'}">${esc(r.status)}${actionTag}</span></div>
               ${isCat
                 ? `<div class="row-meta">建议把「${esc(r.currentCat || '未分类')}」改成 <b>${esc(r.suggestCat || '')}</b>
                     ${r.description ? ' · ' + esc(r.description) : ''} · ${esc(when)}
@@ -10783,7 +10820,7 @@
                 : `<div class="row-meta">原因：${esc(r.reason)}${r.description ? ' · ' + esc(r.description) : ''}
                     ${r.contact ? ' · 联系方式：' + esc(r.contact) : ''} · ${esc(when)}
                     ${Number(r.count) > 1 ? ' · 已举报 ' + Number(r.count) + ' 次' : ''}</div>`}
-              ${isDm ? `<div class="row-meta">举报人 @${esc(r.reporterName || '')} · 被举报 @${esc(r.peerName || '')}</div>` : ''}
+              ${isDm ? `<div class="row-meta">${r.risk ? '检测来源：' : '举报人 @'}${esc(r.reporterName || '')}${r.risk ? '' : ' · 被举报 @' + esc(r.peerName || '')}${r.risk ? ' · 发信人 @' + esc(r.peerName || '') : ''}</div>` : ''}
               ${ev.length ? `<details style="margin-top:6px">
                 <summary style="cursor:pointer;font-size:12px;color:var(--muted)">证据快照（${ev.length} 条，举报时截取，被举报那条标红）</summary>
                 <div class="row-meta" style="line-height:1.9">
@@ -11468,29 +11505,39 @@
     // ---- 分类 ----
     let CAT_ORDER = [];
     let CAT_EDIT = null;   // 正在改名的分类：点「改名」后这一行原地变成输入框
+    let CAT_MERGE = null;  // 正在填「合并到…」的分类（2026-12-20）
     async function loadCategories() {
       try {
         const list = await api('/api/admin/categories');   // [{ name, count }]
         CAT_ORDER = list.map(c => c.name);
         if (CAT_EDIT && !CAT_ORDER.includes(CAT_EDIT)) CAT_EDIT = null;
+        if (CAT_MERGE && !CAT_ORDER.includes(CAT_MERGE)) CAT_MERGE = null;
         panel.innerHTML = `
           <div class="form-inline">
             <input id="newCat" placeholder="新增分类名称" maxlength="20" />
             <button class="btn btn-primary" id="addCatBtn">添加</button>
           </div>
-          <div class="hint">顺序即前台筛选下拉的顺序（前台只显示有作品的分类）。改名会把已发布作品的分类一起换成新名字；删除分类不会影响已发布作品的分类标签。</div>
+          <div class="hint">顺序即前台筛选下拉的顺序（前台只显示有作品的分类）。改名会把已发布作品的分类一起换成新名字；合并会把源分类的作品并进目标分类，再从列表里移除源分类；删除分类不会影响已发布作品的分类标签。</div>
           ` + list.map((c, i) => {
             const editing = CAT_EDIT === c.name;
+            const merging = CAT_MERGE === c.name;
             return `
             <div class="row">
               ${editing
                 ? `<div class="row-main"><input class="cat-edit" id="catRenameInput" maxlength="20" value="${esc(c.name)}" /></div>`
-                : `<div class="row-main"><div class="row-title">${esc(c.name)} <span class="tag">${c.count || 0} 件作品</span></div></div>`}
+                : merging
+                  ? `<div class="row-main"><input class="cat-edit" id="catMergeInput" list="catMergeList" maxlength="20" placeholder="并入哪个分类，如：图片处理" />
+                     <datalist id="catMergeList">${list.filter(x => x.name !== c.name).map(x => `<option value="${esc(x.name)}"></option>`).join('')}</datalist>
+                     </div>`
+                  : `<div class="row-main"><div class="row-title">${esc(c.name)} <span class="tag">${c.count || 0} 件作品</span></div></div>`}
               <div class="row-actions">
                 ${editing ? `
                 <button class="btn btn-primary btn-sm" data-csave="${esc(c.name)}">保存</button>
-                <button class="btn btn-ghost btn-sm" data-ccancel="1">取消</button>` : `
+                <button class="btn btn-ghost btn-sm" data-ccancel="1">取消</button>` : merging ? `
+                <button class="btn btn-primary btn-sm" data-cmergeok="${esc(c.name)}">合并</button>
+                <button class="btn btn-ghost btn-sm" data-cmcancel="1">取消</button>` : `
                 <button class="btn btn-ghost btn-sm" data-crename="${esc(c.name)}">改名</button>
+                <button class="btn btn-ghost btn-sm" data-cmerge="${esc(c.name)}">合并</button>
                 <button class="btn btn-ghost btn-sm" data-cup="${esc(c.name)}" ${i === 0 ? 'disabled' : ''}>↑</button>
                 <button class="btn btn-ghost btn-sm" data-cdown="${esc(c.name)}" ${i === list.length - 1 ? 'disabled' : ''}>↓</button>
                 <button class="btn btn-danger btn-sm" data-cat="${esc(c.name)}">删除</button>`}
@@ -11500,6 +11547,9 @@
         if (CAT_EDIT) {
           const inp = $('catRenameInput');
           if (inp) { inp.focus(); inp.select(); }
+        } else if (CAT_MERGE) {
+          const inp = $('catMergeInput');
+          if (inp) inp.focus();
         }
       } catch (e) { panel.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
     }
@@ -11518,7 +11568,37 @@
       }
       if (e.target.dataset.crename) {
         CAT_EDIT = e.target.dataset.crename;
+        CAT_MERGE = null;
         loadCategories();
+        return;
+      }
+      if (e.target.dataset.cmerge) {
+        CAT_MERGE = e.target.dataset.cmerge;
+        CAT_EDIT = null;
+        loadCategories();
+        return;
+      }
+      if (e.target.dataset.cmcancel) {
+        CAT_MERGE = null;
+        loadCategories();
+        return;
+      }
+      if (e.target.dataset.cmergeok) {
+        const from = e.target.dataset.cmergeok;
+        const to = (($('catMergeInput') || {}).value || '').trim();
+        if (!to) return toast('请填要并入的分类名');
+        if (to === from) return toast('不能合并到自己');
+        if (!confirm(`把「${from}」并入「${to}」？\n\n${from} 的作品分类会改成 ${to}，然后从分类列表里移除「${from}」；撤不回来。`)) return;
+        try {
+          const r = await api('/api/admin/categories/merge', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ from, to })
+          });
+          CAT_MERGE = null;
+          toast(`已把「${from}」并入「${to}」${r && r.moved ? `，${r.moved} 件作品的分类已同步` : ''}`);
+          loadCategories();
+          if (typeof loadCatOptions === 'function') loadCatOptions();
+        } catch (err) { toast(err.message); }
         return;
       }
       if (e.target.dataset.ccancel) {
@@ -11569,8 +11649,19 @@
       }
     });
 
-    // 改名输入框：回车保存、Esc 取消
+    // 改名 / 合并输入框：回车保存、Esc 取消（2026-12-20 合并）
     panel.addEventListener('keydown', e => {
+      if (CAT_MERGE && e.target.id === 'catMergeInput') {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          const ok = panel.querySelector('[data-cmergeok]');
+          if (ok) ok.click();
+        } else if (e.key === 'Escape') {
+          CAT_MERGE = null;
+          loadCategories();
+        }
+        return;
+      }
       if (!CAT_EDIT || e.target.id !== 'catRenameInput') return;
       if (e.key === 'Enter') {
         e.preventDefault();
@@ -13292,213 +13383,6 @@
       const i = q.findIndex(x => x.id === o.id);
       return i < 0 ? 0 : i + 1;
     };
-
-    // ---- 品牌橱窗（/brand/slug）：企业合作内容的落地页 ----
-    // 2026-11-12「中改」：企业不交横幅素材，交一页产品故事；站内露出仍走广告位、仍标「广告」。
-    // 这里只维护「那页写了什么」，投放本身还是去「广告位」新建一条、跳转链接填 /brand/<slug>。
-    // 数据在 data/brands.json（deploy 排除 data/，线上改这里即生效，不用重启）。
-    let BRANDS = [], BRAND_EDIT = null;
-
-    async function loadBrands() {
-      try {
-        const d = await api('/api/admin/brands');
-        BRANDS = Array.isArray(d.brands) ? d.brands : [];
-        renderBrands();
-      } catch (e) {
-        if (e.status === 401 || e.status === 403) return backToLogin('口令已失效，请重新输入');
-        panel.innerHTML = '<div class="empty">加载失败：' + esc(e.message) + '</div>';
-      }
-    }
-
-    function renderBrands() {
-      const live = BRANDS.filter(b => b.active).length;
-      panel.innerHTML = `
-        <div class="hint" style="padding:16px 18px">
-          企业不一定非得买一条横幅：这里给企业做的是<b>产品故事落地页</b>，地址 /brand/slug。
-          两条来源分开记：<b>免费入驻</b>（走 /enterprise 请进来的，标「企业合作」、可被搜索收录）、
-          <b>收费投放</b>（标「广告」、不进索引，站内露出还得去「广告位」新建一条、跳转链接填 <b>/brand/slug</b>）。
-          <div class="pm-split">
-            已建 ${BRANDS.length} 页、${live} 页在展示。两条硬线别动：<b>外链带 sponsored nofollow</b>、
-            <b>首屏第一行标清身份</b>（收钱写「广告」，没收钱写「企业合作」）——收钱不标广告是违法的，标错也会让人不信。
-            档期结束就把这里切「下线」（前台直接 404），广告位里那条同步停用，别让它挂着指空。
-          </div>
-        </div>
-        <div class="ad-group">
-          <div class="ad-group-head">
-            <div class="grow">
-              <div class="ad-group-name">品牌橱窗<span class="tag">/brand/</span></div>
-              <div class="ad-group-where">一页一个品牌 · 产品故事 + 卖点 + 截图 + 产品主页按钮</div>
-            </div>
-            <div class="ad-head-acts">
-              <button class="btn btn-primary btn-sm" id="brandNew">＋ 新建一页</button>
-            </div>
-          </div>
-          ${BRANDS.length ? BRANDS.map(brandRowHtml).join('')
-            : '<div class="ad-empty">还没有品牌橱窗。要接企业单时：先谈好位置档期，再回来建这一页，最后去「广告位」把链接指过来。</div>'}
-        </div>`;
-    }
-
-    function brandRowHtml(b) {
-      const on = b.active !== false;
-      return `<div class="ad-row" data-brandrow="${esc(b.id)}">
-        <div class="row-main">
-          <div class="row-title">${esc(b.name || '(未命名)')} <span class="tag">${esc(b.slug)}</span>
-            ${on ? '<span class="tag ok">展示中</span>' : '<span class="tag bad">已下线</span>'}
-            ${b.paid ? '<span class="tag">广告 · 收费</span>' : (b.source === 'ent-self' ? '<span class="tag" style="background:#edf4fb;color:#2b5b8f">企业入驻 · 自助</span>' : '<span class="tag">企业合作 · 免费</span>')}
-            ${b.story ? `<span class="tag">${b.story} 段故事</span>` : ''}
-            ${b.hasCover ? '<span class="tag">有封面</span>' : ''}
-          </div>
-          <div class="row-meta">${esc(b.tagline || '—')} ·
-            <a class="row-link" href="/brand/${esc(b.slug)}" target="_blank" rel="noopener">/brand/${esc(b.slug)}</a>
-            ${b.contact ? ' · 联系：' + esc(b.contact) : ''}
-            ${b.updatedAt ? ' · 改于 ' + esc(String(b.updatedAt).slice(0, 10)) : ''}</div>
-        </div>
-        <div class="row-actions">
-          <button class="btn btn-ghost btn-sm" data-brandedit="${esc(b.id)}">编辑</button>
-          <button class="btn btn-ghost btn-sm" data-brandtoggle="${esc(b.id)}">${on ? '下线' : '上线'}</button>
-          <button class="btn btn-danger btn-sm" data-branddel="${esc(b.id)}" data-name="${esc(b.name || b.slug)}">删除</button>
-        </div>
-      </div>`;
-    }
-
-    // 空表单：字段名与后台表单一一对应，提交时整包回传（服务端做清洗与校验）
-    // paid 默认 '0'（免费入驻）：走 /enterprise 进来的都是免费；收费的必须手动改成「收费投放」
-    const BRAND_BLANK = {
-      id: '', slug: '', name: '', tagline: '', lead: '', story: '', points: '',
-      audience: '', shots: '', logo: '', cover: '', ctaLabel: '', ctaUrl: '', note: '',
-      paid: '0', active: '1'
-    };
-
-    async function openBrandEditor(id) {
-      let b = { ...BRAND_BLANK };
-      if (id) {
-        try {
-          const d = await api('/api/admin/brands/' + encodeURIComponent(id));
-          b = {
-            id: d.id, slug: d.slug || '', name: d.name || '', tagline: d.tagline || '',
-            lead: d.lead || '', note: d.note || '',
-            story: (d.story || []).join('\n\n'),
-            points: (d.points || []).map(p => p.t + (p.d ? '|' + p.d : '')).join('\n'),
-            audience: (d.audience || []).join('\n'),
-            shots: (d.shots || []).map(s => s.src + (s.cap ? '|' + s.cap : '')).join('\n'),
-            logo: d.logo || '', cover: d.cover || '',
-            ctaLabel: d.ctaLabel || '', ctaUrl: d.ctaUrl || '',
-            paid: d.paid === true ? '1' : '0',
-            active: d.active === false ? '0' : '1'
-          };
-        } catch (e) { return toast(e.message); }
-      }
-      BRAND_EDIT = b.id || null;
-      $('brandFormTitle').textContent = BRAND_EDIT ? '编辑品牌橱窗' : '新建品牌橱窗';
-      const f = $('brandForm').elements;
-      ['slug', 'name', 'tagline', 'lead', 'story', 'points', 'audience', 'shots', 'logo', 'cover', 'ctaLabel', 'ctaUrl', 'note'].forEach(k => {
-        if (f[k]) f[k].value = b[k] || '';
-      });
-      f.paid.value = b.paid || '0';
-      f.active.value = b.active;
-      $('brandMask').style.display = 'flex';
-      setTimeout(() => { try { f.slug.focus(); } catch (e) { /* ignore */ } }, 40);
-    }
-
-    // 图片上传：一次一张，返回 /uploads/xxx，字段由调用方自己塞进表单
-    async function brandUpload(file) {
-      const fd = new FormData();
-      fd.append('image', file);
-      const d = await api('/api/admin/brands/upload', { method: 'POST', body: fd });
-      return d.url;
-    }
-
-    $('brandLogoFile').onchange = async () => {
-      const file = $('brandLogoFile').files[0];
-      if (!file) return;
-      try {
-        $('brandForm').elements.logo.value = await brandUpload(file);
-        toast('Logo 已上传');
-      } catch (e) { toast(e.message); }
-      $('brandLogoFile').value = '';
-    };
-    $('brandCoverFile').onchange = async () => {
-      const file = $('brandCoverFile').files[0];
-      if (!file) return;
-      try {
-        $('brandForm').elements.cover.value = await brandUpload(file);
-        toast('封面已上传');
-      } catch (e) { toast(e.message); }
-      $('brandCoverFile').value = '';
-    };
-    // 截图可以一次选多张：每张传完就往文本框追加一行「地址|」，说明留给站长自己补
-    $('brandShotFiles').onchange = async () => {
-      const files = Array.from($('brandShotFiles').files || []);
-      if (!files.length) return;
-      const ta = $('brandForm').elements.shots;
-      for (const file of files) {
-        try {
-          const url = await brandUpload(file);
-          ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + url + '|';
-        } catch (e) { toast(e.message); break; }
-      }
-      $('brandShotFiles').value = '';
-    };
-
-    $('brandCancel').onclick = () => { $('brandMask').style.display = 'none'; };
-
-    $('brandForm').onsubmit = async e => {
-      e.preventDefault();
-      const f = e.target.elements;
-      const payload = { id: BRAND_EDIT || '' };
-      ['slug', 'name', 'tagline', 'lead', 'story', 'points', 'audience', 'shots', 'logo', 'cover', 'ctaLabel', 'ctaUrl', 'note', 'paid', 'active']
-        .forEach(k => { payload[k] = f[k] ? f[k].value : ''; });
-      payload.slug = payload.slug.trim().toLowerCase();
-      try {
-        const r = await api('/api/admin/brands', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
-        });
-        BRANDS = r.brands || BRANDS;
-        $('brandMask').style.display = 'none';
-        toast('已保存 · /brand/' + payload.slug);
-        renderBrands();
-      } catch (err) { toast(err.message); }
-    };
-
-    panel.addEventListener('click', async e => {
-      if (e.target.id === 'brandNew') return openBrandEditor(null);
-      const ed = e.target.dataset.brandedit;
-      if (ed) return openBrandEditor(ed);
-      const tg = e.target.dataset.brandtoggle;
-      if (tg) {
-        // 启停没有单独接口：取全量 → 翻转 active → 整包回存（服务端会重新清洗，不会丢字段）
-        try {
-          const d = await api('/api/admin/brands/' + encodeURIComponent(tg));
-          const payload = {
-            id: d.id, slug: d.slug, name: d.name, tagline: d.tagline, lead: d.lead, note: d.note,
-            story: (d.story || []).join('\n\n'),
-            points: (d.points || []).map(p => p.t + (p.d ? '|' + p.d : '')).join('\n'),
-            audience: (d.audience || []).join('\n'),
-            shots: (d.shots || []).map(s => s.src + (s.cap ? '|' + s.cap : '')).join('\n'),
-            logo: d.logo, cover: d.cover, ctaLabel: d.ctaLabel, ctaUrl: d.ctaUrl,
-            paid: d.paid === true ? '1' : '0',
-            active: d.active === false ? '1' : '0'
-          };
-          const r = await api('/api/admin/brands', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
-          });
-          BRANDS = r.brands || BRANDS;
-          renderBrands();
-          toast(payload.active === '1' ? '已上线' : '已下线（前台 404）');
-        } catch (err) { toast(err.message); }
-        return;
-      }
-      const del = e.target.dataset.branddel;
-      if (del) {
-        if (!confirm(`删除「${e.target.dataset.name}」这一页？前台链接会立刻 404，广告位里指着它的那条记得一起停掉。`)) return;
-        try {
-          const r = await api('/api/admin/brands/' + encodeURIComponent(del), { method: 'DELETE' });
-          BRANDS = r.brands || BRANDS;
-          renderBrands();
-          toast('已删除');
-        } catch (err) { toast(err.message); }
-      }
-    });
 
     async function loadPromos(opts) {
       // 静默刷新（2026-11-19）：点「＋记曝光 / ＋记点击」这类小动作之后，不要再把整块
@@ -15471,7 +15355,7 @@
 
     // ---- 进群二维码（2026-11-27）：「更多 → 开发者群」弹窗里的图和有效期后台可配 ----
     // 微信群码 7 天就过期：换码 = 传新图 + 改日期 + 保存，站上立即生效，不用改代码发版。
-    // 图片上传复用 brands 的上传口（已过类型/大小闸），字段也是 image。
+    // 图片上传走后台通用上传口（已过类型/大小闸），字段名 image。
     async function loadGroupQr() {
       panel.innerHTML = `
         <div class="hint">「更多 → 开发者群」弹窗里的群二维码和有效期都在这儿配。微信群码 7 天就过期：<b>换码 = 传一张新图 + 改一下日期 + 保存</b>，站上立即生效，不用改代码发版。</div>
@@ -15496,7 +15380,7 @@
         try {
           const fd = new FormData();
           fd.append('image', file);
-          const d = await api('/api/admin/brands/upload', { method: 'POST', body: fd });
+          const d = await api('/api/admin/image-upload', { method: 'POST', body: fd });
           qr = d.url;
           $('gqPreview').src = qr;
           toast('新二维码已上传，记得点保存');

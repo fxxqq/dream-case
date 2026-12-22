@@ -13,6 +13,12 @@
  * 用法三（服务端 SSR，server.js 直接 require 本文件）：
  *   const Icons = require('./frontend/icons.js');
  *   `<span class="ico">${Icons.ICONS.wish}</span> 造梦酒馆`
+ *
+ * 构建（2026-12-20 P2）：线上 nginx 直出的是压缩产物 frontend/icons.min.js（约 51KB / gzip 12.6KB，
+ *   原文件 61KB / 18.6KB，且它是 head 里的同步阻塞脚本）。改完本文件后务必执行：
+ *     npx terser frontend/icons.js -c passes=2 -o frontend/icons.min.js
+ *   再跑 node tools/static-sync.cjs（或等 1 分钟 cron）。icons.min.js 比本文件旧时 static-sync 会删产物，
+ *   nginx 自动回退 Node 发本文件（不会发旧图标，只是没压缩）。
  */
 (function (global, factory) {
   const api = factory();

@@ -150,6 +150,7 @@
     return [
       '【造梦橱窗 · 邀请你来收录作品】',
       '你亲手做的网站、小程序、App、智能体、软件、游戏，都可以免费收录进来（不用是大项目，认真做完的小工具也算）；提交过审后就有独立主页，能被搜到、被分享、被扫码打开。',
+      '通过这条邀请链接注册后，你照常免费收录作品，我可获得你 365 天内实际充值的 30% 现金返现，并累计邀请灯火奖励——全程不用填邀请码。',
       '作者本人来投就行 → ' + inviteUrl(),
       '来自「造梦橱窗」：目标很朴素，让创作被看见'
     ].join('\n');
@@ -174,9 +175,11 @@
     ctx.textAlign = 'left';
 
     // 品牌头部
-    var logo = logoImgs[t.logo];
-    if (logo) ctx.drawImage(logo, PAD, 58, 64, 64);
-    else { ctx.fillStyle = t.logo; star(PAD + 32, 90, 18); ctx.fill(); }
+    // 2026-12-21：图片 onload 后仍可能是 broken 状态（SVG 解码失败等），drawImage 会抛 InvalidStateError，
+    // 一张图坏掉整张海报就画不出来；用 try/catch 兜住并退回内置星形 logo。
+    var logo = logoImgs[t.logo], drewLogo = false;
+    if (logo) { try { ctx.drawImage(logo, PAD, 58, 64, 64); drewLogo = true; } catch (e) {} }
+    if (!drewLogo) { ctx.fillStyle = t.logo; star(PAD + 32, 90, 18); ctx.fill(); }
     ctx.fillStyle = t.text;
     ctx.font = '700 36px ' + FONT;
     ctx.fillText(SITE, PAD + 82, 58);
@@ -263,8 +266,9 @@
     ctx.fillStyle = t.qrPad;
     roundRect(qrX - 8, qrY - 8, qrSize + 16, qrSize + 16, 16); ctx.fill();
     ctx.restore();
-    if (qrImg) ctx.drawImage(qrImg, qrX, qrY, qrSize, qrSize);
-    else { ctx.fillStyle = 'rgba(0,0,0,.06)'; roundRect(qrX, qrY, qrSize, qrSize, 10); ctx.fill(); }
+    var drewQr = false;
+    if (qrImg) { try { ctx.drawImage(qrImg, qrX, qrY, qrSize, qrSize); drewQr = true; } catch (e) {} }
+    if (!drewQr) { ctx.fillStyle = 'rgba(0,0,0,.06)'; roundRect(qrX, qrY, qrSize, qrSize, 10); ctx.fill(); }
 
     var leftW = qrX - PAD - 40;
     ctx.fillStyle = t.text;
@@ -388,7 +392,7 @@
     var el = document.getElementById('ivLampTip');
     if (!el) return;
     if (me) {
-      el.textContent = '海报已带上 @' + inviteName() + ' 的邀请身份：好友从这里进来注册，灯火会记到你名下。';
+      el.textContent = '海报二维码已认出 @' + inviteName() + '：朋友从这里进来注册，充值返现和灯火两份奖励都记到你名下。';
     } else {
       el.innerHTML = '未登录也能保存海报，只是不带邀请身份。<button type="button" class="iv-login" id="ivLoginBtn" ' +
         'style="border:0;background:none;padding:0;color:#4747c2;font-weight:600;cursor:pointer;text-decoration:underline">登录</button>后刷新本页，海报会带上你的名字。';

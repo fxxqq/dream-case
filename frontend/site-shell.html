@@ -25,7 +25,8 @@
   2026-12-13 站长定：「每日之星」「标签广场」从「更多」放出来到顶导，排在「发现」之后、「更多」之前；
   2026-12-16 站长再定：「标签广场」收回「更多」，给首页唯一搜索框让位；「每日之星」留在顶导。
   2026-12-16 站长再定：「小程序」从首页「更多」下拉撤下（首屏「小程序版更顺手」已是同一个码）；独立页仍留 /mini 入口。
-  2026-12-20 站长定：在「发现」前加「主题」Tab（→ /find 专题墙，话题编号+热度排）；首页「今天逛什么」也链到它。
+  2026-12-20 站长定：在「发现」前加「主题」Tab（→ /topics 主题墙，话题编号+热度排）；首页「今天逛什么」也链到它。
+  2026-12-21 站长定：地址从 /find 改成 /topics（旧地址 301 过来）。
 -->
 <header class="site-header">
   <div class="sh-inner">
@@ -38,7 +39,7 @@
         <a class="nav-btn nav-rank" href="/rank" data-nav data-tip="作品热度排行：访客、收藏、评论、灯火加权计分，每周换一届" aria-label="榜单：作品的热度排行，访客、收藏、评论、灯火加权计分，每周换一届"><i class="ico" data-ico="rank"></i><span class="em" aria-hidden="true">🔥</span> 榜单</a>
         <a class="nav-btn" href="/bar" data-nav data-tip="说出你想要的作品，等创作者认领实现；也能闲聊、安利、分享" aria-label="造梦酒馆：说出你想要的作品，等创作者认领实现，也能闲聊、安利、分享"><i class="ico" data-ico="wish"></i><span class="em" aria-hidden="true">🍻</span> 酒馆</a>
         <a class="nav-btn" href="/creators" data-nav data-tip="认识认真造梦的创作者，看他们的作品与访客" aria-label="创作者：认识认真造梦的创作者，看他们的作品与访客"><i class="ico" data-ico="shelf"></i><span class="em" aria-hidden="true">👥</span> 创作者</a>
-        <a class="nav-btn nav-topics" href="/find" data-nav data-tip="按主题逛作品：每个主题都有编号，从最热的开始排" aria-label="主题：按主题逛作品，每个主题都有编号，从最热的开始排"><i class="ico" data-ico="layers"></i><span class="em" aria-hidden="true">🗂️</span> 主题</a>
+        <a class="nav-btn nav-topics" href="/topics" data-nav data-tip="按主题逛作品：每个主题都有编号，从最热的开始排" aria-label="主题：按主题逛作品，每个主题都有编号，从最热的开始排"><i class="ico" data-ico="layers"></i><span class="em" aria-hidden="true">🗂️</span> 主题</a>
         <a class="nav-btn nav-discover" href="/discover" data-nav data-tip="按平台和分类逛作品——iOS、安卓、小程序、游戏、效率工具都在这儿" aria-label="发现：按平台和分类逛作品，iOS、安卓、小程序、游戏、效率工具都在这儿"><i class="ico" data-ico="globe"></i><span class="em" aria-hidden="true">🧭</span> 发现</a>
         <!-- 2026-12-13 站长定：每日之星、标签广场从「更多」放出来到顶导，href 原样搬到 /stars、/tags，
              保留 data-nav 走 SPA 路由；同时从下拉里撤掉这两条，避免两处重复（同 12-10 App/公众号撤下的口径）。

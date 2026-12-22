@@ -176,7 +176,6 @@ html[data-page="chronicle"] #homeView,
 html[data-page="rules"] #homeView,
 html[data-page="invite"] #homeView,
 html[data-page="ads"] #homeView,
-html[data-page="brand"] #homeView,
 html[data-page="enterprise"] #homeView,
 html[data-page="app"] #homeView,
 html[data-page="open"] #homeView,
@@ -1710,8 +1709,49 @@ body.on-work #detailModal .detail-rail #detailCmtNum {
    复用 #uploadModal 这一份表单 DOM：弹窗态一切照旧，/publish 时把遮罩摘成整页。
    页面专属三块（左步骤 / 顶部提示 / 底部操作条）默认隐藏，只有 body.publish-page-mode 才亮，
    免得老弹窗凭空多出导航。 */
-.pub-step-nav, .pub-launch-tip, .pub-sticky-bar { display: none; }
+.pub-step-nav, .pub-launch-tip, .pub-sticky-bar, .pub-mode-tabs { display: none; }
 .pub-step-anchor { height: 1px; scroll-margin-top: 96px; }
+/* 2026-12-21：普通作品 / 企业产品入驻共用 /publish，顶部只留一枚轻量切换，不再维护第二套发布页。 */
+body.publish-page-mode .pub-mode-tabs {
+  display: flex; align-items: center; gap: 6px; width: fit-content;
+  margin: 22px 0 18px; padding: 5px; border: 1px solid var(--border);
+  border-radius: 12px; background: var(--card);
+}
+.pub-mode-tab {
+  border: 0; border-radius: 8px; padding: 8px 15px; background: none;
+  color: var(--muted); font-size: 13.5px; font-weight: 600; cursor: pointer;
+}
+.pub-mode-tab:hover { color: var(--text); background: var(--tk96); }
+.pub-mode-tab.active { color: #fff; background: var(--primary); }
+body.publish-enterprise-mode #entApplyModal {
+  position: static; inset: auto; padding: 0 0 96px; background: none;
+  z-index: auto; animation: none; user-select: auto; -webkit-user-select: auto;
+}
+body.publish-enterprise-mode #entApplyModal .modal {
+  max-width: 860px; margin: 0 auto; padding: 0; max-height: none; overflow: visible;
+  border: 1px solid var(--border); border-radius: 18px; background: var(--card);
+  box-shadow: 0 12px 34px rgba(24, 22, 52, .045); animation: none;
+}
+body.publish-enterprise-mode #entApplyModal .modal-head {
+  margin: 0; padding: 22px 26px; border-bottom: 1px solid var(--border);
+  border-radius: 18px 18px 0 0;
+  background: linear-gradient(100deg, rgba(var(--tk58-rgb), .09), var(--card) 78%);
+}
+body.publish-enterprise-mode #entApplyClose { display: none; }
+body.publish-enterprise-mode #entApplyModal .ent-apply-body {
+  max-height: none; overflow: visible; padding: 22px 26px 28px;
+}
+body.publish-enterprise-mode #entApplyForm { max-width: 720px; margin: 0 auto; }
+body.publish-enterprise-mode #entApplyForm .btn-block { margin-top: 22px; }
+body.publish-enterprise-mode #entApplyForm input:not([type="file"]):not([type="hidden"]),
+body.publish-enterprise-mode #entApplyForm textarea { background: var(--card); color: var(--text); }
+@media (max-width: 640px) {
+  body.publish-page-mode .pub-mode-tabs { width: 100%; margin: 14px 0 12px; }
+  .pub-mode-tab { flex: 1; padding: 8px 10px; }
+  body.publish-enterprise-mode #entApplyModal { padding: 0 12px 120px; }
+  body.publish-enterprise-mode #entApplyModal .modal-head { padding: 18px 16px; }
+  body.publish-enterprise-mode #entApplyModal .ent-apply-body { padding: 18px 16px 22px; }
+}
 body.publish-page-mode #uploadModal {
   position: static; inset: auto; padding: 18px 0 96px;
   background: none; z-index: auto; animation: none; user-select: auto; -webkit-user-select: auto;
@@ -3020,6 +3060,16 @@ body.on-work #detailModal .modal.detail.is-mobile .gal-arrow { top: var(--gal-ar
 .comment-reply-item { display: flex; gap: 7px; align-items: flex-start; }
 .reply-to { color: var(--muted); }
 .comment-empty { font-size: 12px; color: var(--muted); padding: 2px 0 4px; }
+/* 2026-12-21 站长：私密评论（仅作者可见）占位行——无权看的人也能看到这一条，但只露锁 + 徽标 + 提示，不露正文/昵称/头像 */
+.comment-avatar-mask {
+  background: var(--tk96); color: var(--tk58); border: 1px dashed var(--tk88);
+  box-sizing: border-box;
+}
+.comment-avatar-mask svg { width: 14px; height: 14px; display: block; }
+.comment-avatar-mask.sm svg { width: 11px; height: 11px; }
+.comment-item.is-masked .comment-meta b,
+.comment-reply-item.is-masked .comment-meta b { color: var(--tk50); font-weight: 600; }
+.comment-mask-text { color: var(--tk60); }
 .comment-form { display: flex; flex-direction: column; gap: 8px; }
 /* 2026-12-03：类型 tab 和「抢先说一句」合并为一组胶囊。
    左四个定类型，细竖线后五个带句干（点一下同时选类型 + 填字，不自动发表）。
@@ -3269,6 +3319,13 @@ body.on-work #detailModal .modal.detail.is-mobile .gal-arrow { top: var(--gal-ar
 .md-body figure.md-img img, .md-preview figure.md-img img {
   width: 100%; box-shadow: 0 1px 4px rgba(20, 20, 60, .08); border: 1px solid var(--border);
 }
+/* 简介里的表格（Markdown |...| 语法，2026-12-22）：细边框 + 斑马纹，深色主题走变量 */
+.md-body table, .md-preview table { border-collapse: collapse; width: 100%; margin: 10px 0; font-size: .95em; }
+.md-body th, .md-body td, .md-preview th, .md-preview td {
+  border: 1px solid var(--border); padding: 6px 10px; text-align: left; line-height: 1.6;
+}
+.md-body th, .md-preview th { background: var(--tk96, var(--bg)); font-weight: 600; }
+.md-body tbody tr:nth-child(even), .md-preview tbody tr:nth-child(even) { background: var(--card, transparent); }
 
 /* ---------- 投稿表单里的 Markdown 编辑器（写 / 预览 双 Tab） ---------- */
 .md-editor { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: #fff; }
@@ -4925,6 +4982,13 @@ body.on-work #detailModal .modal.detail.is-mobile .gal-arrow { top: var(--gal-ar
   padding: 10px 26px; border-radius: 10px; font-size: 14px; cursor: pointer;
 }
 .btn-ghost:hover { border-color: var(--primary); color: var(--primary); }
+/* 2026-12-22：「加载更多」右侧「下拉自动加载」开关。默认关（opt-in），
+   保留 11-19 定的默认手动口径，避免底部 home-bottom 广告位和页脚永远滚不到；
+   用户主动开后滚到底自动续页，首页与发现页共用同一开关状态。 */
+.load-more-actions, #discPcMore { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.auto-more-btn { padding: 10px 16px; font-size: 13px; color: var(--ink-400); border-style: dashed; }
+.auto-more-btn:hover { border-color: var(--primary); color: var(--primary); }
+.auto-more-btn.is-on { border-style: solid; border-color: var(--primary); color: var(--primary); }
 
 /* 顶栏登录按钮：醒目样式 */
 .auth-box .auth-open {
@@ -7965,11 +8029,14 @@ a.board-row:hover:not(.is-me) { background: var(--tk96); }
 .lp-unit { color: #a68855; }
 .lp-save { margin-left: auto; padding: 1px 7px; border-radius: 999px; background: #e9f6e6; color: #3c7a3c; font-size: 10.5px; }
 .lp-desc { margin: 0; font-size: 11.5px; line-height: 1.5; color: var(--muted); min-height: 18px; }
-.lp-acts { display: flex; gap: 6px; margin-top: auto; }
+.lp-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }
 .lp-buy, .lp-ali { flex: 1; min-width: 0; font-size: 11.5px; padding: 6px 8px; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; text-align: center; }
 .lp-buy { background: linear-gradient(90deg, #e6a23c, #cf7a13); border-color: transparent; }
 .lp-ali { border-radius: 6px; text-decoration: none; color: #1677ff; background: #eaf3ff; border: 1px solid #cfe2ff; }
 .lp-ali:hover { background: #dceaff; }
+/* Waffo 国际卡入口（2026-12-21）：和支付宝并排，第三颗换行占整行，窄卡不挤 */
+.lp-wf { flex: 1 0 100%; min-width: 0; font-size: 11.5px; padding: 6px 8px; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; text-align: center; border-radius: 6px; text-decoration: none; color: var(--primary); background: var(--tk98); border: 1px solid var(--tk86); }
+.lp-wf:hover { background: var(--tk94); }
 .lp-tip { font-size: 12px; line-height: 1.7; color: var(--muted); margin: 0; }
 .lp-tip.lp-legal, .xp-tip.lp-legal { margin-top: 8px; }
 /* 2026-12-14 站长圈图「这张卡没有买的欲望」，投放页入口卡重做：旧紫棕渐变+整条橙按钮换成
@@ -9589,6 +9656,17 @@ button.install-mini b { display: block; margin-top: 2px; color: var(--primary); 
   background: #f1f2f6; color: #8a8f99;
 }
 .nc-promo { background: #fff2e8; color: #c2410c; }
+/* 2026-12-22 站长：通知小标签不能全是灰的——按分区/来源各给一个浅色底，一眼分得清是哪一类
+   （系统蓝 / 投放青 / 灯火金 / 消息绿 / 营销橙 / 酒馆棕 / 关注玫红 / 标签紫 / 归类草绿；
+   专题沿用上面的 --primary 主题色。配色沿用站内小标签的浅底深字口径，深色见下方 dark 覆盖） */
+.nc-system   { background: #e8f1ff; color: #2059c9; }
+.nc-ad       { background: #e3f6f7; color: #0c8599; }
+.nc-points   { background: #fff4d6; color: #8a5200; }
+.nc-msg      { background: #e7f7ef; color: #128a63; }
+.nc-bar      { background: #f6efe4; color: #8a5a2c; }
+.nc-follow   { background: #fdeaf2; color: #be185d; }
+.nc-tagnew   { background: #f3e8ff; color: #7e22ce; }
+.nc-topiccls { background: #e9f7e3; color: #3f7a1e; }
 /* scrollbar-gutter:stable（2026-11-27）：列表数据异步到位、滚动条一出现，
    内容宽会瞬间缩一个槽位（15px），行整体左移一跳——开弹窗那一下的"抖"就是它。
    提前把槽位留死，滚动条出不出现行宽都不变（2026-11-27 实测 497→482 的跳变）。 */
@@ -10831,6 +10909,11 @@ button.install-mini b { display: block; margin-top: 2px; color: var(--primary); 
   transform: translateY(-1px); border-color: var(--tk90);
   box-shadow: 0 8px 20px rgba(var(--tk58-rgb), .11);
 }
+/* 2026-12-21 站长：跳转链接可以不填——无链接的公告卡不是链接（<div>），鼠标保持默认、不做悬浮上浮，
+   免得看着像能点却点不动；.ad-line / .promo-tile 两种无链接形态同样处理 */
+.ad-card.ad-nolink, .ad-line.ad-nolink, .promo-tile.is-nolink { cursor: default; }
+.ad-card.ad-nolink:hover { transform: none; border-color: var(--tk92); box-shadow: 0 1px 2px rgba(31, 35, 48, .04); }
+.promo-tile.is-nolink:hover { transform: none; }
 .ad-card.has-img { background: #fff; }
 /* 配图只留最右侧一小条：左半完全透明化，白色渐变压在上面，保证文字区一直是干净的白 */
 .ad-bg {
@@ -14548,290 +14631,6 @@ html.dm-quiet *::after {
   .adv-final h2 { font-size: 20px; }
 }
 
-/* ==========================================================================
-   品牌橱窗页（/brand/:slug）· 企业合作内容的落地页
-   - 和 /ads 的关系：那页是招商（卖位置），这页是交付物（企业买到的那一页）
-   - 视觉刻意「像站内的内容页、不像广告页」：留白、细边框、正文阅读字号，
-     但「广告」角标死守首屏第一行——软的是形态，不是标识
-   - 选择器一律收在 .brand- 前缀下，不外溢
-   - 2026-12-17 修复：12-13 那次全量发布误删了这一整块主体样式，只剩零散几条和 @media 覆盖，
-     导致线上 /brand/* 页全按浏览器默认样式渲染（logo 首字母掉出来、无卡片留白、文字挤成一坨）。
-     现从 1be1381^ 原样恢复，恢复后 PC/手机两端截图核对排版正常。
-   ========================================================================== */
-.brand-page { padding-top: 4px; }
-.brand-btn { padding: 12px 24px; font-size: 15px; font-weight: 600; border-radius: 12px; }
-.brand-cta-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-top: 24px; }
-.brand-btn-ghost { padding: 11px 20px; font-size: 14.5px; border-radius: 12px; }
-/* 段落小标题：统一 kicker + 大标题，阅读节奏靠它分层 */
-.brand-sec-head { margin-bottom: 22px; }
-.brand-sec-kicker {
-  display: inline-block; font-size: 11px; font-weight: 800; letter-spacing: .16em;
-  color: var(--primary); margin-bottom: 8px;
-}
-.brand-sec-head h2 { font-size: 23px; line-height: 1.35; font-weight: 800; letter-spacing: -.01em; }
-
-/* ---- 首屏：品牌自述 ---- */
-.brand-hero {
-  position: relative;
-  padding: 40px 40px 38px;
-  border: 1px solid var(--border);
-  border-radius: 26px;
-  background:
-    radial-gradient(60% 120% at 0% 0%, rgba(var(--tk58-rgb), .13), transparent 68%),
-    radial-gradient(52% 90% at 100% 0%, rgba(var(--tk64-rgb), .12), transparent 66%),
-    linear-gradient(180deg, #fff 0%, var(--tk98) 100%);
-  overflow: hidden;
-  box-shadow: 0 18px 50px -30px rgba(var(--tk58-rgb), .35);
-}
-/* 顶部一道渐变细边：让首屏在满屏白卡里有一眼可辨的"这是主角"的仪式感 */
-.brand-hero::before {
-  content: ''; position: absolute; left: 0; right: 0; top: 0; height: 4px;
-  background: linear-gradient(90deg, var(--tk58), var(--tk64), var(--tk78));
-}
-/* 右上角一颗柔光装饰球，纯装饰不抢正文 */
-.brand-hero::after {
-  content: ''; position: absolute; right: -60px; top: -70px; width: 240px; height: 240px;
-  border-radius: 50%; background: radial-gradient(circle, rgba(var(--tk64-rgb), .16), transparent 70%);
-  pointer-events: none;
-}
-.brand-hero > * { position: relative; z-index: 1; }
-/* 有封面图：图铺满 + 深色遮罩，字转白。遮罩必须够重，否则白字压在浅色图上读不出来 */
-.brand-hero.has-cover {
-  background-image:
-    linear-gradient(115deg, rgba(20, 22, 34, .86) 0%, rgba(28, 30, 48, .7) 58%, rgba(38, 30, 62, .62) 100%),
-    var(--brand-cover);
-  background-size: cover;
-  background-position: center;
-  border-color: rgba(255, 255, 255, .12);
-  color: #fff;
-}
-.brand-hero.has-cover::before { background: linear-gradient(90deg, rgba(255,255,255,.85), rgba(255,255,255,.45)); }
-.brand-hero.has-cover::after { background: radial-gradient(circle, rgba(255,255,255,.12), transparent 70%); }
-.brand-hero.has-cover .brand-tagline,
-.brand-hero.has-cover .brand-lead { color: rgba(255, 255, 255, .88); }
-.brand-hero.has-cover .brand-lead { border-left-color: rgba(255, 255, 255, .32); }
-.brand-hero.has-cover .brand-flag {
-  background: rgba(255, 255, 255, .92); border-color: transparent; color: #3b3f4f;
-}
-.brand-hero.has-cover .brand-flag-txt { color: rgba(255, 255, 255, .82); }
-.brand-hero.has-cover .brand-btn-ghost {
-  color: #fff; border-color: rgba(255, 255, 255, .42); background: transparent;
-}
-.brand-hero.has-cover .brand-btn-ghost:hover { background: rgba(255, 255, 255, .14); color: #fff; }
-
-/* 「广告」标识：首屏第一行，先于品牌名出现。不做成可关闭的小角标，也不塞进页脚 */
-.brand-flag-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 24px; }
-.brand-flag {
-  display: inline-flex; align-items: center; height: 25px; padding: 0 10px;
-  font-size: 12px; font-weight: 700; letter-spacing: .06em;
-  color: #4a5065; background: var(--tk94);
-  border: 1px solid rgba(31, 35, 48, .1); border-radius: 7px;
-}
-/* 免费入驻的企业合作内容：不标「广告」，用一套中性的淡青，和「广告」区分开又不抢眼 */
-.brand-flag.is-coop { color: #2f6b57; background: #eef7f2; border-color: rgba(47, 107, 87, .18); }
-/* 企业自助入驻：独立冷蓝，跟返佣产品的橙色「合作」标、收费的「广告」标一眼分开（12-10 站长定的边界） */
-.brand-flag.is-self { color: #2b5b8f; background: #edf4fb; border-color: rgba(43, 91, 143, .2); }
-.brand-flag-txt { font-size: 12.5px; color: var(--muted); }
-
-.brand-hero-main { display: flex; align-items: center; gap: 22px; }
-.brand-logo {
-  flex: 0 0 auto; width: 84px; height: 84px; border-radius: 22px; overflow: hidden;
-  display: flex; align-items: center; justify-content: center;
-  background: #fff; border: 1px solid var(--border);
-  box-shadow: 0 14px 30px -12px rgba(var(--tk58-rgb), .4);
-}
-.brand-logo-img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.brand-logo-txt {
-  font-size: 38px; font-weight: 800; color: var(--primary);
-  background: linear-gradient(135deg, rgba(var(--tk58-rgb), .16), rgba(var(--tk64-rgb), .12));
-  width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
-}
-.brand-hero-id { min-width: 0; }
-.brand-hero h1 { font-size: 38px; line-height: 1.22; font-weight: 800; letter-spacing: -.02em; }
-.brand-tagline { margin-top: 10px; font-size: 17px; line-height: 1.6; color: var(--primary-dark); font-weight: 600; }
-.brand-lead {
-  margin-top: 26px; padding: 2px 0 2px 18px; border-left: 3px solid rgba(var(--tk58-rgb), .5);
-  font-size: 16px; line-height: 1.95; color: #3d4356; max-width: 780px;
-}
-
-/* ---- 正文各段：白卡 + 细边框，靠字号和留白分层，不堆色块 ---- */
-.brand-story, .brand-who {
-  margin-top: 18px; padding: 34px 38px;
-  border: 1px solid var(--border); border-radius: 22px; background: #fff;
-}
-.brand-prose p {
-  font-size: 16px; line-height: 2.05; color: #3d4356; max-width: 780px;
-  margin-bottom: 18px; position: relative;
-}
-.brand-prose p:last-child { margin-bottom: 0; }
-.brand-prose p::first-letter { color: var(--primary-dark); font-weight: 700; }
-
-.brand-points-wrap { margin-top: 18px; padding: 34px 38px; border: 1px solid var(--border); border-radius: 22px; background: #fff; }
-.brand-points {
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-}
-.brand-point {
-  position: relative; padding: 26px 24px 24px; background: linear-gradient(180deg, var(--tk98), #fff);
-  border: 1px solid var(--border); border-radius: 18px;
-  transition: transform .22s ease, box-shadow .22s ease, border-color .22s ease;
-}
-.brand-point:hover { transform: translateY(-4px); box-shadow: 0 16px 34px -20px rgba(var(--tk58-rgb), .5); border-color: rgba(var(--tk58-rgb), .32); }
-.brand-point-no {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 34px; height: 34px; margin-bottom: 16px; border-radius: 10px;
-  font-size: 15px; font-weight: 800; color: #fff;
-  background: linear-gradient(135deg, var(--tk58), var(--tk64));
-  box-shadow: 0 8px 16px -8px rgba(var(--tk58-rgb), .6);
-}
-.brand-point h3 { font-size: 17px; font-weight: 800; margin-bottom: 10px; }
-.brand-point p { font-size: 14.5px; line-height: 1.85; color: #5a6076; }
-
-.brand-shots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 18px; }
-.brand-shot { border: 1px solid var(--border); border-radius: 18px; background: #fff; overflow: hidden; }
-.brand-shot img { display: block; width: 100%; height: auto; }
-.brand-shot figcaption { padding: 12px 16px; font-size: 13px; color: var(--muted); border-top: 1px solid var(--tk96); }
-/* 只有一张截图时铺满，别留半个空格子 */
-.brand-shots .brand-shot:only-child { grid-column: 1 / -1; }
-
-.brand-who ul { display: flex; flex-wrap: wrap; gap: 10px; list-style: none; }
-.brand-who li {
-  font-size: 14px; font-weight: 500; color: var(--primary-dark); background: var(--tk96);
-  border: 1px solid var(--tk92); border-radius: 999px; padding: 9px 18px;
-}
-
-.brand-final {
-  position: relative; overflow: hidden;
-  margin: 22px 0 0; padding: 46px 32px; border-radius: 24px; text-align: center;
-  background: linear-gradient(120deg, var(--tk58) 0%, var(--tk64) 58%, var(--tk64) 100%);
-  color: #fff; box-shadow: 0 22px 50px -22px rgba(var(--tk58-rgb), .55);
-}
-.brand-final::before {
-  content: ''; position: absolute; width: 320px; height: 320px; border-radius: 50%;
-  left: -80px; top: -160px; background: radial-gradient(circle, rgba(255,255,255,.16), transparent 70%);
-}
-.brand-final > * { position: relative; z-index: 1; }
-.brand-final h2 { font-size: 28px; font-weight: 800; margin-bottom: 12px; }
-.brand-final p { font-size: 14.5px; line-height: 1.9; color: rgba(255, 255, 255, .88); max-width: 640px; margin: 0 auto; }
-.brand-final .brand-cta-row { justify-content: center; }
-.brand-final .btn-primary { background: #fff; color: var(--primary-dark); }
-.brand-final .btn-primary:hover { background: var(--tk96); }
-
-/* ---- 互动区：点赞 / 收藏 / 评论 ---- */
-.brand-social { margin-top: 18px; }
-.brand-social-bar {
-  display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
-  padding: 14px 18px; border: 1px solid var(--border); border-radius: 18px; background: #fff;
-}
-.bs-act {
-  display: inline-flex; align-items: center; gap: 8px;
-  min-height: 40px; padding: 8px 16px; border-radius: 11px;
-  font-size: 14px; font-weight: 600; color: #4a5065;
-  background: var(--tk98); border: 1px solid var(--tk94);
-  text-decoration: none; cursor: pointer;
-  transition: background .18s, color .18s, border-color .18s, transform .18s;
-}
-.bs-act:hover { background: var(--tk96); color: var(--primary-dark); border-color: var(--tk90); transform: translateY(-1px); }
-.bs-act:disabled { opacity: .6; cursor: default; transform: none; }
-.bs-act svg { flex: 0 0 auto; }
-.bs-act-num { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; }
-.bs-jump { margin-left: auto; }
-/* 激活态：赞过 / 已藏 —— 实心渐变 + 主色，和未激活一眼分开 */
-.bs-act[aria-pressed="true"] {
-  color: #fff; border-color: transparent;
-  background: linear-gradient(120deg, var(--tk58), var(--tk64));
-  box-shadow: 0 10px 20px -10px rgba(var(--tk58-rgb), .55);
-}
-.bs-act[aria-pressed="true"] .bs-act-num { color: rgba(255,255,255,.9); }
-.bs-act[aria-pressed="true"] svg path { fill: rgba(255,255,255,.22); }
-
-.brand-cmt {
-  margin-top: 14px; padding: 28px 30px 30px;
-  border: 1px solid var(--border); border-radius: 20px; background: #fff;
-}
-.brand-cmt-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
-.brand-cmt-head h3 { font-size: 18px; font-weight: 800; }
-.brand-cmt-tip { font-size: 13px; color: var(--muted); }
-.brand-cmt-form textarea {
-  display: block; width: 100%; resize: vertical; min-height: 84px;
-  padding: 14px 16px; font: inherit; font-size: 14.5px; line-height: 1.7; color: #33384c;
-  border: 1px solid var(--border); border-radius: 14px; background: var(--tk98);
-  transition: border-color .18s, background .18s;
-}
-.brand-cmt-form textarea:focus { outline: none; border-color: var(--tk76); background: #fff; }
-.brand-cmt-form-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
-.brand-cmt-form-row input[type="text"] {
-  flex: 1 1 220px; min-width: 0; padding: 11px 14px; font: inherit; font-size: 14px;
-  border: 1px solid var(--border); border-radius: 12px; background: var(--tk98); color: #33384c;
-}
-.brand-cmt-form-row input[type="text"]:focus { outline: none; border-color: var(--tk76); background: #fff; }
-.brand-cmt-form-row .brand-btn { flex: 0 0 auto; }
-.brand-cmt-form-row .brand-btn:disabled { opacity: .6; }
-.brand-cmt-hint { margin-top: 10px; font-size: 12px; color: var(--muted); }
-.brand-cmt-list { margin-top: 24px; border-top: 1px solid var(--tk96); padding-top: 8px; }
-.brand-cmt-empty { padding: 26px 4px; text-align: center; font-size: 14px; color: var(--muted); }
-.bc-item { display: flex; gap: 12px; padding: 18px 2px; border-bottom: 1px solid var(--tk96); }
-.bc-item:last-child { border-bottom: 0; }
-.bc-avatar {
-  flex: 0 0 auto; width: 38px; height: 38px; border-radius: 50%; object-fit: cover; background: var(--tk94);
-}
-.bc-avatar-ph {
-  display: flex; align-items: center; justify-content: center;
-  font-size: 16px; font-weight: 700; color: #fff;
-  background: linear-gradient(135deg, var(--tk58), var(--tk64));
-}
-.bc-main { flex: 1 1 auto; min-width: 0; }
-.bc-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
-.bc-name { font-size: 14px; font-weight: 700; color: var(--primary-dark); text-decoration: none; }
-a.bc-name:hover { text-decoration: underline; }
-.bc-time { font-size: 12px; color: var(--muted); }
-.bc-del { margin-left: auto; font-size: 12px; color: var(--muted); background: none; border: 0; cursor: pointer; }
-.bc-del:hover { color: var(--danger); }
-.bc-text { font-size: 14.5px; line-height: 1.75; color: #3d4356; word-break: break-word; white-space: pre-wrap; }
-
-.brand-disclaimer {
-  margin: 16px 0 6px; font-size: 12px; line-height: 1.9; color: var(--muted);
-}
-.brand-disclaimer b { color: #4a5065; }
-.brand-disclaimer a { color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }
-
-.brand-missing {
-  padding: 56px 26px; text-align: center; background: #fff;
-  border: 1px solid var(--border); border-radius: 20px;
-}
-.brand-missing h1 { font-size: 22px; margin-bottom: 10px; }
-.brand-missing p { font-size: 14px; line-height: 1.9; color: var(--muted); margin-bottom: 18px; }
-
-@media (max-width: 980px) {
-  .brand-hero { padding: 32px 26px; }
-  .brand-hero h1 { font-size: 31px; }
-  .brand-logo { width: 72px; height: 72px; border-radius: 20px; }
-  .brand-points { grid-template-columns: 1fr; }
-  .brand-shots { grid-template-columns: 1fr; }
-  .brand-story, .brand-who, .brand-points-wrap { padding: 26px 24px; }
-}
-@media (max-width: 560px) {
-  .brand-hero { padding: 26px 18px 24px; border-radius: 18px; }
-  .brand-hero h1 { font-size: 26px; }
-  .brand-tagline { font-size: 15px; }
-  .brand-logo { width: 58px; height: 58px; border-radius: 16px; }
-  .brand-logo-txt { font-size: 28px; }
-  .brand-hero-main { gap: 14px; }
-  .brand-lead { font-size: 14.5px; line-height: 1.9; padding-left: 12px; }
-  .brand-prose p { font-size: 15px; line-height: 1.95; }
-  .brand-story, .brand-who, .brand-points-wrap { padding: 22px 18px; border-radius: 16px; }
-  .brand-sec-head h2 { font-size: 20px; }
-  .brand-point { padding: 20px 18px; border-radius: 14px; }
-  .brand-final { padding: 30px 18px; border-radius: 18px; }
-  .brand-final h2 { font-size: 22px; }
-  .brand-cta-row { gap: 10px; }
-  .brand-hero .brand-cta-row .brand-btn-ghost { padding: 4px 0; border: 0; background: none; color: var(--primary); font-size: 13.5px; }
-  .brand-social-bar { padding: 12px 12px; gap: 8px; }
-  .bs-act { padding: 7px 12px; font-size: 13px; }
-  .bs-jump { margin-left: 0; }
-  .brand-cmt { padding: 22px 16px; border-radius: 16px; }
-  .brand-cmt-form-row .brand-btn { flex: 1 1 auto; }
-}
 .ent-page .breadcrumb { padding-bottom: 14px; }
 
 /* 企业自助入驻表单（2026-12-10）：填完直接发布，不走反馈通道 */
@@ -15358,8 +15157,13 @@ html.dm-quiet .jar-fly-star { display: none; }
    这里刻意不用 :focus-within —— 鼠标点一下触发器也会留下焦点，扇面就会「粘住」不放。
    transform 只在这里写两遍（显式展开 / hover 展开），因为媒体查询没法混进同一个选择器列表；
    触屏端刻意不认 :hover —— 手机点完卡片会留着 hover 态，扇面会一直挂在那儿。 */
-.card-actions.is-open .ca-item,
-.card-actions:has(:focus-visible) .ca-item {
+/* 2026-12-22：这组旧扇面「展开态」只对旧结构（内含 .ca-trigger 的 ✦ 扇面）生效，一律加 :has(.ca-trigger) 门闩。
+   为什么：新结构只有两颗按钮，鼠标一移到按钮上 .card-actions:hover 同样命中 —— 而 style.css 被 css-split
+   拆成 critical（先加载）+ rest（后加载）后，这组旧规则因「首页覆盖率没用过」被分进 rest，新的
+   .card .card-actions .ca-item{transform:none} 是新规则进 critical，两者优先级同为 (0,3,0)，
+   后加载的旧规则反超，按钮就被 rotate(-8deg) translateY(-r) 的旧扇面公式抬走约 55px（2026-12-22 站长截图）。 */
+.card-actions.is-open:has(.ca-trigger) .ca-item,
+.card-actions:has(:focus-visible):has(.ca-trigger) .ca-item {
   transform: rotate(calc(var(--ang) * -1)) translateY(calc(var(--r) * -1)) rotate(var(--ang)) scale(1);
   opacity: 1; visibility: visible;
   transition: transform .46s cubic-bezier(.22, 1.16, .36, 1) calc(30ms + var(--i, 0) * 30ms),
@@ -15383,7 +15187,7 @@ html.dm-quiet .jar-fly-star { display: none; }
 .card-actions:has(:focus-visible) .ca-trigger svg { transform: rotate(-90deg) scale(1.08); }
 
 @media (hover: hover) {
-  .card-actions:hover .ca-item {
+  .card-actions:hover:has(.ca-trigger) .ca-item {
     transform: rotate(calc(var(--ang) * -1)) translateY(calc(var(--r) * -1)) rotate(var(--ang)) scale(1);
     opacity: 1; visibility: visible;
     transition: transform .46s cubic-bezier(.22, 1.16, .36, 1) calc(30ms + var(--i, 0) * 30ms),
@@ -17711,6 +17515,7 @@ html[data-theme="dark"] .gift-msg.bad,
   html[data-theme="dark"] .lp-sec,
   html[data-theme="dark"] .lp-card { background-color: var(--card); }
 html[data-theme="dark"] .lp-ali,
+  html[data-theme="dark"] .lp-wf,
   html[data-theme="dark"] .lp-entry .lps-offer,
   html[data-theme="dark"] .lampbuy .lpbuy-skel,
   html[data-theme="dark"] .calc-card,
@@ -17985,7 +17790,16 @@ html[data-theme="dark"] .bh-kind.is-idea { background-color: rgba(133,119,232,.1
 html[data-theme="dark"] .bh-kind.is-seek { background-color: rgba(133,119,232,.12); }
 html[data-theme="dark"] .bar-rail .ad-slot[data-ad-slot="rank"], .cr-side .ad-slot[data-ad-slot="rank"] .ad-card .ad-badge.is-redeem { background-color: rgba(133,119,232,.12); }
 html[data-theme="dark"] .br-kind-seek { background-color: rgba(133,119,232,.12); }
-html[data-theme="dark"] .nc-promo { background-color: rgba(133,119,232,.12); }
+/* 2026-12-22 通知小标签深色版：深底上用低透明同色底 + 提亮文字；把原来统一糊成紫底的做法换掉 */
+html[data-theme="dark"] .nc-promo { background-color: rgba(249,115,22,.18); color: #fdba74; }
+html[data-theme="dark"] .nc-system { background-color: rgba(59,130,246,.18); color: #93c5fd; }
+html[data-theme="dark"] .nc-ad { background-color: rgba(6,182,212,.16); color: #67e8f9; }
+html[data-theme="dark"] .nc-points { background-color: rgba(245,158,11,.18); color: #fcd34d; }
+html[data-theme="dark"] .nc-msg { background-color: rgba(16,185,129,.16); color: #6ee7b7; }
+html[data-theme="dark"] .nc-bar { background-color: rgba(180,140,90,.20); color: #e2c08f; }
+html[data-theme="dark"] .nc-follow { background-color: rgba(244,63,94,.18); color: #fda4af; }
+html[data-theme="dark"] .nc-tagnew { background-color: rgba(168,85,247,.18); color: #d8b4fe; }
+html[data-theme="dark"] .nc-topiccls { background-color: rgba(132,204,22,.16); color: #bef264; }
 html[data-theme="dark"] .ck-arrive { background-color: rgba(133,119,232,.12); }
 html[data-theme="dark"] .ad-card.ad-text-card .ad-badge.is-redeem { background-color: rgba(133,119,232,.12); }
 html[data-theme="dark"] .detail-stage.is-reviewing { background-color: rgba(133,119,232,.12); }
@@ -19904,6 +19718,42 @@ body.on-work #detailModal .detail-aside > .detail-aitake {
   padding: 16px;
 }
 body.on-work #detailModal .detail-aside > .detail-aitake .at-text { font-size: 13.5px; line-height: 1.7; }
+/* 相关专题（2026-12-21 站长：AI 点评下边放一块相关专题，每次随机列 3 件作品）：
+   外层沿用右栏白卡规格（底色/边框全部走主题变量，夜色自动适配）；整页态靠 order:4 压在 AI 点评之后。
+   三条作品行直接复用「相关作品」的 .related-item 行卡（缩略图 + 名字 + 一句话），只补头部/底部的小样式。 */
+.detail-rtopic {
+  width: 100%; margin: 16px 0; flex: none; padding: 14px 16px;
+  background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+  box-shadow: 0 2px 10px rgba(24, 22, 52, .04);
+}
+body.on-work #detailModal .detail-aside > .detail-rtopic { margin: 0; order: 4; }
+.drt-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.drt-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--primary); }
+.drt-badge .ico { font-size: 1em; background: none; padding: 0; }
+.drt-no { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.drt-title {
+  display: flex; align-items: center; gap: 6px; margin-bottom: 10px;
+  font-size: 15px; font-weight: 600; line-height: 1.4; color: var(--text); text-decoration: none;
+}
+.drt-title > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drt-title:hover { color: var(--primary); }
+.drt-arrow { flex: none; color: var(--muted); }
+.drt-title:hover .drt-arrow { color: var(--primary); }
+.drt-list { gap: 8px; }
+.drt-more {
+  display: inline-flex; align-items: center; gap: 4px; margin-top: 10px;
+  font-size: 12.5px; line-height: 1.4; color: var(--primary); text-decoration: none;
+}
+.drt-more:hover { text-decoration: underline; }
+/* 手机窄屏（≤640）：「相关作品」那组行卡会改成横滑（见下方 12-11 移动端精简批次），
+   右栏这块只有 3 条、处在纵向流里，回竖排更紧凑（三条一眼看全，不出现半张横滑卡）。
+   选择器多带 .detail-rtopic 一档，盖住文件后面那条横滑规则。 */
+@media (max-width: 640px) {
+  body.on-work #detailModal .detail-rtopic .drt-list {
+    flex-direction: column; overflow: visible; padding-bottom: 0; scroll-snap-type: none;
+  }
+  body.on-work #detailModal .detail-rtopic .related-item { flex: none; width: 100%; scroll-snap-align: none; }
+}
 /* 更新记录 / 同类工具沿用浅底，和正文卡区分层级 */
 body.on-work #detailModal #detailUpdates { background: var(--tk98); }
 /* 底部操作条独立成行，不再是长卡末尾 */
@@ -20253,7 +20103,9 @@ body.on-work #detailModal .dc-identity .detail-stats {
 /* 2026-12-14 卡内 ⓘ（口径/防刷说明）：视觉沿用页脚 .footer-stats .fs-info，只是选择器换成卡片作用域 */
 .home-ops-card .fs-info { display: inline-flex; align-items: center; margin: -3px 0 -3px -1px; padding: 3px 4px; color: var(--muted); cursor: pointer; transition: color .15s; }
 .home-ops-card .fs-info:hover, .home-ops-card .fs-info:focus-visible, .home-ops-card .fs-info.open { color: var(--primary); outline: none; }
-.ops-total b { font-size: 22px; font-weight: 700; color: var(--text); line-height: 1; }
+/* 2026-12-21 站长：PC 右栏「双端累计」是卡内次级信息，数字不能大过模块标题；
+   收到 16px/650，与标签同基线，避免看起来像浮在卡片上层。 */
+.ops-total b { font-size: 16px; font-weight: 650; color: var(--text); line-height: 1; }
 .ops-unit { font-size: 12px; color: var(--muted); }
 .ops-grid { display: flex; flex-direction: column; gap: 10px; }
 .ops-cell { display: flex; flex-direction: column; gap: 3px; }
@@ -20680,6 +20532,10 @@ body.on-work #detailModal .detail-aside > .sched-tip { order: 0; margin: 0; }
   display: inline-flex; align-items: center; justify-content: center;
   background: var(--tk94); color: var(--primary); font-size: 18px;
 }
+/* 2026-12-21 站长：平台图标（web/ios/win…）在 icons.js 里写死 fill=#5b5bd6 紫色，
+   换到 jade/amber/ink/dark 主题后压在主题色块上不跟随（截图那枚绿底紫窗格）。
+   这里让图标块内的 SVG 跟 currentColor：首卡 color:#fff 自动反白，其余跟 var(--primary)。 */
+.out-link-card .olc-ico svg [fill="#5b5bd6"] { fill: currentColor; }
 .out-link-card .olc-main {
   display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 auto;
 }
@@ -20769,6 +20625,25 @@ body.on-work #detailModal .detail-aside > .sched-tip { order: 0; margin: 0; }
   font-family: inherit; font-size: 11.5px; text-decoration: underline; cursor: pointer;
 }
 .nta-btn:hover { color: var(--primary); }
+/* 作品归类通知的两个动作（2026-12-22 站长反馈「调整归类不明显」）：
+   主按钮「调整归类」实心主题色 + 次按钮「归得准」浅底描边，不再用标签退订那种下划小字 */
+.notice-cls-acts { gap: 10px; margin-top: 10px; }
+.notice-cls-acts .nta-btn {
+  padding: 6px 16px; border-radius: 999px; text-decoration: none;
+  font-size: 12.5px; font-weight: 600; line-height: 1.4;
+  border: 1px solid var(--tk90); background: var(--tk96); color: var(--text);
+  transition: background .15s, border-color .15s, color .15s, opacity .15s, filter .15s;
+}
+.notice-cls-acts .nta-btn:hover { border-color: var(--primary); color: var(--primary); }
+.notice-cls-acts .nta-btn.nta-main { background: var(--primary); border-color: var(--primary); color: #fff; }
+.notice-cls-acts .nta-btn.nta-main:hover { background: var(--primary); color: #fff; filter: brightness(1.06); }
+.notice-cls-acts .nta-btn:disabled { opacity: .55; cursor: default; }
+/* 归类通知标题里的《作品名》可点跳详情（整条卡片不再跳，2026-12-22） */
+.notice-work-link {
+  padding: 0; border: 0; background: none; font: inherit; font-weight: 600;
+  color: var(--primary); cursor: pointer; text-decoration: underline; text-underline-offset: 2px;
+}
+.notice-work-link:hover { text-decoration-thickness: 2px; }
 /* 标签通知设置弹窗 */
 .tn-list-title { margin: 16px 0 8px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
 .npref-row.is-focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--tk96); }
@@ -21648,6 +21523,32 @@ body.rd-immersive.on-bar-post .rd-immersive-tools { display: flex; }
 .aff-board-num small { display: block; color: var(--muted); font-size: 10px; margin-top: 2px; }
 .aff-board-earn { text-align: right; font-size: 11px; color: var(--muted); }
 .aff-board-gap { text-align: center; padding: 7px; color: var(--muted); font-size: 12px; background: var(--card); }
+/* 邀请达人榜挪到右栏顶部（2026-12-21 站长）：推广卡顺排其下。
+   右栏只有 300px，宽屏把行压成「名次+头像+昵称+邀请注册」四列，访问/收益人数在窄栏省略，
+   自己在榜上仍旧高亮；窄屏右栏整栏本会隐藏，但榜单是功能不是广告，改为顺排到正文下方给手机看，
+   推广卡/广告继续收起不给正文添堵。 */
+#affiliateView .aff-rail .aff-rail-board { margin-bottom: 14px; }
+#affiliateView .aff-rail .aff-rail-board .aff-section-head { margin-bottom: 8px; }
+#affiliateView .aff-rail .aff-rail-board .aff-section-head h3 { font-size: 15px; }
+#affiliateView .aff-rail .aff-rail-board .aff-section-head p { font-size: 11px; line-height: 1.5; }
+#affiliateView .aff-rail .aff-rail-board .aff-note { font-size: 10.5px; }
+@media (min-width: 901px) {
+  #affiliateView .aff-rail .aff-rail-board .aff-board-row { grid-template-columns: 24px 30px minmax(0, 1fr) 44px; gap: 7px; padding: 9px 10px; }
+  #affiliateView .aff-rail .aff-rail-board .aff-board-row .aff-board-num.is-visit,
+  #affiliateView .aff-rail .aff-rail-board .aff-board-row .aff-board-earn { display: none; }
+  #affiliateView .aff-rail .aff-rail-board .aff-board-av { width: 30px; height: 30px; font-size: 12px; }
+  #affiliateView .aff-rail .aff-rail-board .aff-board-name { font-size: 12px; }
+  #affiliateView .aff-rail .aff-rail-board .aff-board-num b { font-size: 13px; }
+  #affiliateView .aff-rail .aff-rail-board .aff-board-num small { font-size: 9px; }
+  #affiliateView .aff-rail .aff-rail-board .aff-board-rank { font-size: 14px; }
+  #affiliateView .aff-rail .aff-rail-board .aff-board-row.is-top .aff-board-rank { font-size: 16px; }
+}
+@media (max-width: 900px) {
+  #affiliateView .aff-rail { display: block; }
+  #affiliateView .aff-rail .promo-tile,
+  #affiliateView .aff-rail .adsense-unit { display: none; }
+  #affiliateView .aff-rail .aff-rail-board { margin-top: 20px; }
+}
 @media (max-width: 760px) {
   #affiliateView .aff-panel { padding: 0; }
   .aff-hero { padding: 17px 16px; }
@@ -23187,39 +23088,46 @@ html[data-theme="chunjie"] body::before {
    只改信息层级，不删除既有节点与绑定；深色主题继续沿用全站色阶与背景变量。 */
 html #homeView .hero.hero-content-first {
   position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "brand stats" "title title" "tagline tagline";
+  /* 2026-12-21：home-top 已搬进首屏，必须排在数据条上方；精简版网格也要给 adtop 留行，
+     否则广告卡会被下方旧隐藏规则压没（JS 已渲染但 DOM 尺寸为 0）。 */
+  grid-template-areas: "adtop adtop" "brand stats" "title title" "tagline tagline";
   align-items: center; gap: 5px 24px; min-height: 0 !important; height: auto !important; padding: 16px 0;
-  grid-template-rows: max-content max-content max-content;
+  grid-template-rows: max-content max-content max-content max-content;
   padding: 12px 0 !important;
-  background: linear-gradient(100deg, var(--tk98), var(--bg) 62%, var(--tk98));
+  background: linear-gradient(105deg, var(--tk98) 0%, var(--bg) 46%, var(--tk96) 100%);
   border-bottom: 1px solid var(--border); overflow: hidden;
 }
 .hero-content-first::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .5; background-image: radial-gradient(var(--tk88) .7px, transparent .7px); background-size: 22px 22px; }
 .hero-content-first > * { position: relative; z-index: 1; }
 .hero-content-first .aurora, .hero-content-first .hero-sub, .hero-content-first .hero-picks-m,
 .hero-content-first .hero-search-row, .hero-content-first .hero-links, .hero-content-first .hero-hot,
-.hero-content-first .hero-showcase, .hero-content-first .guest-notice-bar, .hero-content-first .ad-slot-hero,
+.hero-content-first .hero-showcase, .hero-content-first .guest-notice-bar,
 .hero-content-first .hero-collapse, .hero-content-first .hero-expand { display: none !important; }
-.hero-content-first .hero-brand-m { grid-area: brand; display: inline-flex; align-items: center; gap: 7px; width: max-content; color: var(--primary); font-size: 12px; font-weight: 800; }
-.hero-content-first .hero-brand-m .logo-mark { width: 18px; height: 18px; }
-.hero-content-first h1 { grid-area: title; margin: 0; font-size: clamp(20px, 2vw, 25px); line-height: 1.25; }
-.hero-content-first .hero-tagline { grid-area: tagline; display: block; margin: 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
+/* 2026-12-21 首屏精修（站长定「紧凑条上直接改源码、做看得见的提升」）：
+   标题/数字/品牌行同比放大做实，背景渐变加一层——不加元素、不改文案、不动 grid 与隐藏规则，
+   全部走主题变量。为什么：这块是一眼看到的黄金位，字距微调等于没改，要看得见。 */
+.hero-content-first .hero-brand-m { grid-area: brand; display: inline-flex; align-items: center; gap: 8px; width: max-content; color: var(--primary); font-size: 13px; font-weight: 800; letter-spacing: .01em; }
+.hero-content-first .hero-brand-m .logo-mark { width: 20px; height: 20px; }
+.hero-content-first h1 { grid-area: title; margin: 0; font-size: clamp(23px, 2.4vw, 30px); line-height: 1.18; font-weight: 800; letter-spacing: -.02em; }
+.hero-content-first .hero-tagline { grid-area: tagline; display: block; margin: 0; font-size: 13px; line-height: 1.6; color: var(--muted); }
 html #homeView .hero.hero-content-first > .hero-search-combo { display: none; }
 .hero-content-first .hero-tagline b { color: var(--text); }
 .hero-content-first .hero-stats { grid-area: stats; display: flex; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
 .hero-content-first .hero-stats[hidden] { display: none; }
 .hero-content-first .hs-scale { display: flex; align-items: center; gap: 8px; }
 .hero-content-first .hs-cell { display: inline-flex; align-items: baseline; gap: 3px; padding: 0; border: 0; background: none; }
-.hero-content-first .hs-cell b { font-size: 13px; }
-.hero-content-first .hs-cell small { font-size: 11px; color: var(--muted); }
-.hero-content-first .hs-sep { width: 1px; height: 11px; background: var(--border); }
+/* 2026-12-21：数字放大到 17px + 800 字重 + 等宽 tabular-nums，扫读更醒；单位与分隔线同比放大。 */
+.hero-content-first .hs-cell b { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.015em; }
+.hero-content-first .hs-cell small { font-size: 11.5px; color: var(--muted); letter-spacing: .01em; }
+.hero-content-first .hs-sep { width: 1px; height: 15px; background: var(--border); }
 .hero-content-first .hs-queue, .hero-content-first .hs-queue-thumbs { display: none; }
 html #homeView .hero.hero-content-first .hero-brand-m { display: inline-flex; }
 html #homeView .hero.hero-content-first h1 { display: block; }
 html #homeView .hero.hero-content-first .hero-tagline { display: block; }
 html #homeView .hero.hero-content-first .hero-stats { display: flex; }
 html #homeView .hero.hero-content-first .hero-stats[hidden] { display: none; }
-.home-publish-cta { position: relative; overflow: hidden; padding: 18px; border: 1px solid var(--tk84); border-radius: 18px; color: #fff; background: linear-gradient(135deg, var(--tk48), var(--tk56) 58%, var(--tk70)); box-shadow: 0 14px 34px -18px rgba(var(--tk58-rgb), .65); }
+/* 2026-12-22 站长：右栏顶部紫色块太抢眼，混白淡化让视觉重心回到作品；仍基于主题变量，四套主题自动适配。 */
+.home-publish-cta { position: relative; overflow: hidden; padding: 18px; border: 1px solid var(--tk84); border-radius: 18px; color: #fff; background: linear-gradient(135deg, color-mix(in srgb, var(--tk48) 78%, #fff), color-mix(in srgb, var(--tk56) 78%, #fff) 58%, color-mix(in srgb, var(--tk70) 78%, #fff)); box-shadow: 0 12px 28px -18px rgba(var(--tk58-rgb), .45); }
 .home-publish-cta::after { content: ""; position: absolute; right: -26px; top: -30px; width: 120px; height: 120px; border-radius: 50%; background: rgba(255,255,255,.12); pointer-events: none; }
 .home-publish-eyebrow { position: relative; z-index: 1; font-size: 11px; font-weight: 700; opacity: .82; letter-spacing: .06em; }
 .home-publish-cta h2 { position: relative; z-index: 1; margin: 5px 0 6px; font-size: 18px; }
@@ -23264,7 +23172,7 @@ html #homeView .hero.hero-content-first .hero-stats[hidden] { display: none; }
   #homeView .home-main-layout { display: flex; flex-direction: column; }
   #homeView .home-main-col { order: 1; width: 100%; }
   #homeView .home-feat-side { order: 2; width: 100%; }
-  .hero-content-first { grid-template-columns: 1fr; grid-template-areas: "brand" "title" "tagline" "stats"; }
+  html #homeView .hero.hero-content-first { grid-template-columns: 1fr; grid-template-areas: "adtop" "brand" "title" "tagline" "stats"; }
   .hero-content-first .hero-stats { margin-top: 5px; }
   .home-feat-side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
   .home-feat-side > .featured-section { margin-top: 0; }
@@ -23312,6 +23220,20 @@ html #homeView .hero.hero-content-first .hero-stats[hidden] { display: none; }
 @keyframes feat-refresh-spin { from { transform: rotate(0); } to { transform: rotate(360deg); } }
 .featured-refresh:disabled { opacity: .65; cursor: default; }
 
+/* 2026-12-21 站长：「换一批」改左右翻页 + 页码。只在内容优先首页桌面右栏出现（与旧「换一批」同显示条件）。
+   margin-left:auto 把控件推到栏尾，ⓘ 仍贴标题；窄屏不显示（沿用通栏横滑进度条）。 */
+.feat-pager { display: none; align-items: center; gap: 7px; margin-left: auto; white-space: nowrap; }
+.fp-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 24px; height: 24px; padding: 0;
+  border: 1px solid var(--border); border-radius: 6px;
+  background: transparent; color: var(--muted);
+  font-size: 18px; line-height: 1; cursor: pointer;
+}
+.fp-btn:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); background: var(--tk96); }
+.fp-btn:disabled { opacity: .3; cursor: default; }
+.fp-page { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; min-width: 32px; text-align: center; }
+
 /* 2026-12-16 站长要求：搜索建议底部给明确的「让 AI 找找」按钮，空词也能直接发起。 */
 .sg-ask-btn {
   gap: 9px; margin-top: 4px; padding: 9px 11px;
@@ -23332,8 +23254,8 @@ html #homeView .hero.hero-content-first .hero-stats[hidden] { display: none; }
 @media (min-width: 1280px) {
 }
 @media (min-width: 1024px) {
-  /* 2026-12-16 站长：ⓘ 贴标题，「换一批」靠右；按钮 gap 是「换一批」文字与 ↻ 图标之间的留白（上一轮误加在按钮右侧，站长说没生效）。 */
-  .hero-content-first ~ .home-main-layout .featured-refresh { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; padding-right: 8px; }
+  /* 2026-12-21 站长：「换一批」改左右翻页 + 页码，靠右；ⓘ 贴标题不变。 */
+  .hero-content-first ~ .home-main-layout .feat-pager { display: inline-flex; }
   .hero-content-first ~ .home-main-layout .featured-head { gap: 8px; }
   /* 2026-12-16 站长纠正：ⓘ 要贴着「本周精选」标题，不是推到栏尾；DOM 已挪到标题后，这里同步取消 auto。 */
   .hero-content-first ~ .home-main-layout .featured-head .feat-info { margin-left: 0; }
@@ -23356,6 +23278,11 @@ html #homeView .hero.hero-content-first .hero-stats[hidden] { display: none; }
   .home-feat-side .featured-card:nth-child(-n+6) { display: flex; }
   .home-feat-side .featured-card:nth-child(6n) { border-bottom: 0; }
   .home-feat-side .featured-card:nth-child(n+7) { display: none; }
+  /* 2026-12-21 站长：换一批改翻页。JS 接管后右栏挂 data-feat-paged，
+     这里盖过上面「只露前 6 条」的限制：默认全隐，只显示当前页那 6 张（.feat-pg-on）。
+     卡上的序号仍是榜单真实展示位（1..30），金银铜/边框仍按 nth-child 走、天然对齐每页首尾。 */
+  .home-feat-side[data-feat-paged] .featured-card { display: none; }
+  .home-feat-side[data-feat-paged] .featured-card.feat-pg-on { display: flex; }
   .home-feat-side .featured-card > img { display: none; }
   .home-feat-side .featured-card .feat-no {
     left: 2px;
@@ -23479,8 +23406,8 @@ html #homeView .hero.hero-content-first .hero-stats[hidden] { display: none; }
 @media (min-width: 1024px) {
   html #homeView .hero.hero-content-first {
     grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: "title stats" "tagline stats";
-    grid-template-rows: auto auto;
+    grid-template-areas: "adtop adtop" "title stats" "tagline stats";
+    grid-template-rows: auto auto auto;
     align-items: center;
     gap: 10px 44px;
     min-height: 132px !important;
@@ -23623,8 +23550,8 @@ html #homeView .hero.hero-content-first .hero-stats[hidden] { display: none; }
   html #homeView .hero.hero-content-first {
     isolation: isolate !important;
     grid-template-columns: minmax(0, 1fr) !important;
-    grid-template-areas: "eyebrow" "title" "stats" !important;
-    grid-template-rows: max-content max-content max-content !important;
+    grid-template-areas: "adtop" "eyebrow" "title" "stats" !important;
+    grid-template-rows: max-content max-content max-content max-content !important;
     gap: 6px 0 !important;
     padding: 14px 0 !important;
     align-items: start !important;
@@ -23740,14 +23667,15 @@ html #homeView .hero.hero-content-first > .hero-search-row { display: none !impo
 }
 .home-findtool .hft-btn:hover .hft-kbd { border-color: var(--primary); color: var(--primary); }
 /* 2026-12-17 15:45 站长反馈：第二颗「AI 找工具」用 --tk94 浅底+透明边，贴上浅色右栏几乎看不出是按钮。
-   按本段原定口径（AI 走主色底区分）改成 --primary 实心主色底 + 白字，hover 走 primary-dark；图标保持原双色不变。 */
+   按本段原定口径（AI 走主色底区分）改成 --primary 实心主色底 + 白字，hover 走 primary-dark；图标保持原双色不变。
+   2026-12-22 站长：实心紫太重，主色混白 15% 淡化；白字仍在，对比度够，不破坏主题切换。 */
 .home-findtool .hft-btn.hft-ai {
-  background: var(--primary); color: #fff; border-color: var(--primary);
-  box-shadow: 0 2px 8px rgba(var(--tk58-rgb), .24);
+  background: color-mix(in srgb, var(--primary) 85%, #fff); color: #fff; border-color: color-mix(in srgb, var(--primary) 85%, #fff);
+  box-shadow: 0 2px 8px rgba(var(--tk58-rgb), .18);
 }
 .home-findtool .hft-btn.hft-ai:hover {
-  background: var(--primary-dark); border-color: var(--primary-dark);
-  box-shadow: 0 4px 12px rgba(var(--tk58-rgb), .30);
+  background: var(--primary); border-color: var(--primary);
+  box-shadow: 0 4px 12px rgba(var(--tk58-rgb), .26);
 }
 .home-findtool .hft-btn.hft-ai .ico { color: #fff; }
 @media (max-width: 640px) { .home-findtool { display: none; } }
@@ -24194,15 +24122,37 @@ html #homeView .hero.hero-content-first > .hero-search-row { display: none !impo
   html #homeView .hero.hero-content-first { margin-top: 8px !important; }
 }
 /* ============ /首页 hero 顶部留白收紧 结束 ============ */
-/* ============ 发现页专题墙 fp- / 专题主页 ft-（2026-12-20）============ */
-/* 一行一个专题：左信息、右 4 件作品。头部不再随机选题，去掉旧发现刊那套期号/换一期。 */
-.fp, .ft { max-width: 1120px; margin: 0 auto; padding: 28px 20px 60px; }
-.fp-mast { padding: 8px 2px 22px; border-bottom: 2px solid var(--ink, #211f2e); margin-bottom: 8px; }
+/* ============ 主题墙 /topics（fp-）、专题主页 /topic/:slug（ft-）（2026-12-20，2026-12-21 改版）============
+   2026-12-21 站长：主题墙地址 /find → /topics，去掉刊物式 masthead 对齐全站页头（.page-head + .page-title），
+   改两栏：≥1024 左专题墙 + 右 300px 侧栏（换个方式逛 / 谷歌广告 300×250 / 公众号），窄屏单栏、侧栏顺排到列表之后。
+   左栏一行一个专题、露 4 件作品（作品每次请求轮转换一批）；专题主页 ft- 头部与网格不变。 */
+.tpw { padding: 0 0 56px; }
+/* 2026-12-21 站长：/topics 页头上面留白太高。原因：.page-head 外层多包了一层 .tpw，
+   main > section[id$="View"] > .page-head:first-child{padding-top:0} 那条全站规则不命中，
+   于是 .page-head 的 36px 叠加 section 的 --page-top-gap(24px) = 60px，比其它页多出整整 36px。
+   这里按全站页头的实际口径收回：只留 section 给的 24px；底边 20px 不变。 */
+.tpw .tpw-head { padding-top: 0; }
+.tpw-head p { max-width: 680px; }
+.tpw-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: start; }
+.tpw-main { min-width: 0; }
+.tpw-side { min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+/* 右栏「换个方式逛」：一列站内主线入口，和榜单/书架右栏（.jrn/.rank-gzh）同一套白底圆角卡片 */
+.tpw-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 13px 13px 7px; margin: 0; }
+.tpw-card-h { display: flex; align-items: center; gap: 7px; margin-bottom: 4px; font-size: 13.5px; font-weight: 700; color: var(--text); }
+.tpw-card-h .ico { width: 16px; height: 16px; color: var(--primary); }
+.tpw-links { display: flex; flex-direction: column; }
+.tpw-links a { display: flex; align-items: center; gap: 9px; padding: 9px 2px; font-size: 13px; font-weight: 600; color: var(--text); text-decoration: none; border-top: 1px solid var(--tk96); }
+.tpw-card-h + .tpw-links a:first-child { border-top: 0; }
+.tpw-links a .ico { width: 15px; height: 15px; color: var(--primary); flex: none; }
+.tpw-links a small { margin-left: auto; font-size: 11px; font-weight: 400; color: var(--muted); white-space: nowrap; }
+.tpw-links a:hover { color: var(--primary); }
+.tpw-side .adsense-unit { margin: 0; }
+.tpw-side .adsense-unit ins.adsbygoogle { margin: 0 auto; }
+.tpw-side .rank-gzh { margin-bottom: 0; }
+.tpw-side .ad-slot { margin: 0; }
 .fp-en { display: block; font-size: 11px; letter-spacing: .2em; color: var(--primary); font-weight: 700; }
-.fp-title { font-size: 36px; line-height: 1.15; margin: 8px 0 10px; letter-spacing: -.02em; font-weight: 900; }
-.fp-lede { margin: 0; color: #7a7790; font-size: 14px; max-width: 620px; }
-.fp-list { margin-top: 8px; }
 .fp-topic { background: var(--card); border: 1px solid var(--line, #eceaf4); border-radius: 16px; padding: 22px 24px; margin: 16px 0; box-shadow: 0 2px 14px rgba(40,30,90,.04); }
+.fp-list > .fp-topic:first-child { margin-top: 0; }
 .fp-info { display: flex; gap: 16px; align-items: flex-start; }
 .fp-no { font-size: 30px; font-weight: 900; color: var(--primary); line-height: 1; letter-spacing: -.04em; min-width: 46px; padding-top: 2px; }
 .fp-info-body { min-width: 0; flex: 1; }
@@ -24214,7 +24164,7 @@ html #homeView .hero.hero-content-first > .hero-search-row { display: none !impo
 .fp-tag { font-size: 11px; color: #8a87a0; background: var(--tk98); border-radius: 5px; padding: 2px 8px; }
 .fp-go { display: inline-flex; align-items: center; gap: 6px; color: var(--primary); font-size: 13px; font-weight: 700; text-decoration: none; margin-top: 8px; }
 .fp-go:hover { gap: 10px; }
-.fp-wgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 16px; }
+.fp-wgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 16px; }
 .fp-w { display: flex; gap: 10px; align-items: center; text-decoration: none; color: inherit; background: var(--tk98); border: 1px solid var(--line, #eceaf4); border-radius: 11px; padding: 8px; min-width: 0; transition: .15s; }
 .fp-w:hover { border-color: var(--primary); background: var(--card); transform: translateY(-2px); box-shadow: 0 6px 18px rgba(91,91,214,.12); }
 .fp-w-img { width: 54px; height: 54px; flex: 0 0 54px; border-radius: 8px; overflow: hidden; background: #eee; }
@@ -24225,7 +24175,8 @@ html #homeView .hero.hero-content-first > .hero-search-row { display: none !impo
 .fp-w-meta { font-size: 10.5px; color: #9a97ab; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fp-empty, .fp-loading { padding: 30px 16px; text-align: center; color: #9a97ab; font-size: 13px; }
 
-/* 专题主页 */
+/* 专题主页 /topic/:slug */
+.ft { max-width: 1120px; margin: 0 auto; padding: 28px 20px 60px; }
 .ft-head { padding: 8px 2px 20px; border-bottom: 2px solid var(--ink, #211f2e); margin-bottom: 20px; }
 .ft-back { display: inline-block; font-size: 13px; color: var(--primary); text-decoration: none; margin-bottom: 16px; }
 .ft-back:hover { text-decoration: underline; }
@@ -24240,10 +24191,16 @@ html #homeView .hero.hero-content-first > .hero-search-row { display: none !impo
 .ft-others-list a { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: #4a475e; text-decoration: none; background: var(--tk98); border: 1px solid var(--line, #eceaf4); border-radius: 8px; padding: 7px 12px; }
 .ft-others-list a:hover { border-color: var(--primary); color: var(--primary); }
 .ft-others-list a span { font-size: 11px; color: var(--primary); font-weight: 800; }
-@media (max-width: 900px) { .fp-wgrid { grid-template-columns: repeat(2, 1fr); } }
+/* 作品小卡列数：单栏时 4 列；两栏（≥1024）主栏变窄先退 2 列，≥1280 回到 4 列（每格仍 ≥200px） */
+@media (max-width: 900px) { .fp-wgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1024px) {
+  .tpw-body { grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; }
+  .fp-wgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1280px) { .fp-wgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 640px) {
-  .fp, .ft { padding: 20px 14px 48px; }
-  .fp-title { font-size: 28px; }
+  .tpw { padding-bottom: 40px; }
+  .ft { padding: 20px 14px 48px; }
   .ft-title { font-size: 27px; }
   .fp-topic { padding: 18px 16px; }
   .fp-no { font-size: 24px; min-width: 34px; }
@@ -24296,4 +24253,377 @@ html #homeView .hero.hero-content-first > .hero-search-row { display: none !impo
   .home-daily-list { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; padding-bottom: 4px; }
   .hdd-card { flex: 0 0 min(78vw, 290px); scroll-snap-align: start; padding: 11px 13px 10px; }
   .hdd-title { font-size: 16px; }
+}
+
+/* ============ 专题关注（2026-12-20）============ */
+/* 专题墙 .fp-act / 专题页 .ft-count / /following .ftl-wrap 共用一颗按钮 */
+.tfol-btn { display: inline-flex; align-items: center; gap: 4px; flex: none; font-family: inherit; font-size: 12px; font-weight: 600; line-height: 1.4; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--tk92); background: var(--tk96); color: var(--primary); cursor: pointer; white-space: nowrap; transition: background .15s, border-color .15s, color .15s; }
+.tfol-btn:hover { border-color: var(--primary); }
+.tfol-btn.is-on { background: #fff1e6; border-color: #f0c9cb; color: #a4560f; }
+.tfol-btn:disabled { opacity: .6; cursor: default; }
+.tfol-btn .ico { width: 12px; height: 12px; }
+.tfol-n { font-size: 11px; font-weight: 600; opacity: .8; }
+.fp-act { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 8px; }
+.fp-act .fp-go { margin-top: 0; }
+/* 2026-12-21：专题墙操作区挪到卡片右侧独立一列，「进专题」由文字链改为实心主按钮（站长：太不显著、
+   进专题和关注都该在右手边好点）。只作用于 .fp-act 内，专题页 .ft-count / /following 的 .tfol-btn 不受影响 */
+.fp-info > .fp-act { flex: none; align-self: center; flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 8px; margin-top: 0; min-width: 172px; }
+.fp-info > .fp-act .fp-go { justify-content: center; white-space: nowrap; background: var(--primary); color: #fff; font-size: 13px; font-weight: 700; line-height: 1.4; padding: 10px 16px; border-radius: 10px; box-shadow: 0 4px 12px rgba(var(--tk58-rgb), .24); transition: transform .15s, box-shadow .15s, filter .15s, gap .15s; }
+.fp-info > .fp-act .fp-go:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(var(--tk58-rgb), .32); filter: brightness(1.07); text-decoration: none; }
+.fp-info > .fp-act .tfol-btn { justify-content: center; padding: 8px 14px; border-radius: 10px; font-size: 13px; background: var(--card); }
+.fp-info > .fp-act .tfol-btn:hover { background: var(--tk98); }
+.fp-info > .fp-act .tfol-btn.is-on { background: #fff1e6; }
+/* 窄屏（≤640）卡片里没地方放右侧列：操作区回落成正文下方一行，两颗按钮平分宽度、仍保持主次样式 */
+@media (max-width: 640px) {
+  .fp-info { flex-wrap: wrap; }
+  .fp-info > .fp-act { flex-direction: row; align-items: center; flex-wrap: nowrap; align-self: stretch; min-width: 0; width: 100%; margin-top: 12px; gap: 8px; }
+  .fp-info > .fp-act .fp-go, .fp-info > .fp-act .tfol-btn { flex: 1 1 0; min-width: 0; }
+}
+.ft-count .tfol-btn { margin-left: 10px; vertical-align: middle; }
+/* 消息栏「专题」小标签（关注专题上新） */
+.nc-topicnew { background: var(--tk98); color: var(--primary); }
+/* /following 页「我关注的专题」区块 */
+.ftl-wrap { margin-bottom: 22px; }
+.ftl-h { margin: 0 0 10px; font-size: 15px; font-weight: 700; }
+.ftl-list { display: flex; flex-direction: column; gap: 10px; }
+.ftl-row { display: flex; align-items: center; gap: 12px; padding: 11px 14px; background: var(--card); border: 1px solid var(--border); border-radius: 14px; transition: border-color .15s, box-shadow .15s; }
+.ftl-row:hover { border-color: var(--tk90); box-shadow: 0 4px 14px rgba(var(--tk58-rgb), .06); }
+.ftl-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; }
+.ftl-no { flex: none; font-size: 13px; font-weight: 900; color: var(--primary); font-variant-numeric: tabular-nums; }
+.ftl-tt { min-width: 0; flex: 1; font-size: 14px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ftl-sub { font-style: normal; font-weight: 500; font-size: 12px; color: var(--muted); margin-left: 6px; }
+.ftl-ms { flex: none; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+@media (max-width: 640px) {
+  .ftl-row { padding: 10px 12px; gap: 8px; }
+  .ftl-main { flex-wrap: wrap; row-gap: 2px; }
+  .ftl-ms { flex-basis: 100%; }
+  .ftl-row .tfol-btn { padding: 4px 10px; }
+}
+
+/* ============ 2026-12-20 站长定：三个主题（今天逛什么）挪到右栏「梦友推荐」下方 ============
+   为什么：原放主栏 hero 下，站长在梦友推荐下面找不到；右栏只有 296px，三张卡改竖排紧凑。
+   只加覆盖规则，不删旧规则（旧规则别处可能复用）。
+   21:32 站长：板块上方留一点白，别贴着梦友推荐——padding-top 10px。 */
+.home-daily { margin: 0 0 16px; padding-top: 10px; }
+.home-daily-head { margin-bottom: 8px; }
+.home-daily-head h2 { font-size: 16px; }
+.home-daily-sub { display: none; }
+.home-daily-more { font-size: 12px; }
+.home-daily-list { grid-template-columns: 1fr; gap: 8px; }
+.hdd-card { padding: 10px 12px; border-radius: 12px; }
+.hdd-title { font-size: 15px; margin-top: 5px; }
+.hdd-sub { font-size: 12px; min-height: 0; -webkit-line-clamp: 1; }
+.hdd-foot { margin-top: 7px; }
+.hdd-th { width: 28px; height: 28px; }
+.hdd-count { font-size: 11px; }
+@media (min-width: 1024px) {
+  /* 已在右栏内，不再给右栏让位（覆盖 24287 行的旧让位规则） */
+  .home-daily, #homeView:has(.home-feat-side .featured-section[hidden]) .home-daily { margin-right: 0; }
+}
+
+
+/* ============ 2026-12-20 21:38 站长：今天逛什么整块改白色面板 ============
+   为什么：站长说它要像右栏的梦友推荐 / 昨日之星 / 本周精选那样「整个板块一个白底」，
+   之前是透明底 + 三张各自带边框的白卡，节奏不一致。
+   做法：整块白底圆角面板（对齐 23446 段右栏模块口径），内部三卡透明化、用浅分隔线分行。 */
+@media (min-width: 1024px) {
+  .home-feat-side .home-daily {
+    margin: 14px 0 0; padding: 15px 14px 10px;
+    background: var(--card); border: 0; border-radius: 16px; box-shadow: none; overflow: hidden;
+  }
+  .home-feat-side .home-daily .hdd-card {
+    padding: 9px 4px; background: transparent; border: 0; border-bottom: 1px solid var(--tk94);
+    border-radius: 0; box-shadow: none;
+  }
+  .home-feat-side .home-daily .hdd-card:last-child { border-bottom: 0; }
+  .home-feat-side .home-daily .hdd-card:hover {
+    background: var(--tk96); border-color: transparent; border-radius: 8px;
+    transform: none; box-shadow: none;
+  }
+}
+
+/* ============ 2026-12-21 站长：今天逛什么「专题 NN」和「热度」折进标题同一行 ============
+   为什么：右栏只有 296px，原来「专题 14 …… 热度 0」独占一行，三张卡白占约 60px 高度；
+   现在一行排完：专题 14 + 标题（flex:1，超长省略）+ 热度徽章。
+   用 #homeDaily 提权：旧 .hdd-* 规则在 style.rest.css（后加载），新规则按指纹表进 critical（先加载），
+   不靠加载顺序也能盖住；移动端横滑卡（≤640）同样受益，所以不加媒体查询。 */
+#homeDaily .hdd-top { min-width: 0; gap: 6px; }
+#homeDaily .hdd-no { flex: none; white-space: nowrap; }
+#homeDaily .hdd-title { flex: 1 1 auto; min-width: 0; margin-top: 0; }
+#homeDaily .hdd-heat { margin-left: auto; }
+
+/* ============ 2026-12-21 实况图（Live Photo 风格封面）============
+   为什么：作品可以带一段 3 秒左右的静音短视频（liveVideo），像 iOS 实况图那样——
+   平时是静态封面，长按（手机）/ 悬停（电脑）才动起来，松手 / 移出回到静态。
+   做法：卡片封面与详情主图里各叠一层 muted+loop 的 <video class="live-video">，
+   默认 opacity:0 + pointer-events:none 不挡点击；交互由 03-cards-ads.js / 04-home.js 加
+   is-live-playing 才显形。层级：压在封面图（z1 / 静态流）之上、玻璃反光与徽标（z≥2）之下。
+   配色只用深色半透明 + 白字，两套主题都能读，不写死品牌色。 */
+.live-video {
+  display: block;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .22s ease;
+  background: transparent;
+}
+
+/* 卡片封面：视频铺满封面框（封面本身 4:3 cover 裁切，视频同裁法） */
+.card-img-wrap > .card-live {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; object-position: center top;
+  z-index: 1;
+}
+.card-img-wrap.is-live-playing > .card-live { opacity: 1; }
+
+/* 「实况」角标：左下角（左上形态胶囊、右上状态角标、右下扇形操作钮都占着，左下只可能撞付费价签/限时任务） */
+.live-badge {
+  position: absolute; left: 10px; bottom: 10px; z-index: 2;
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 8px 3px 7px; border-radius: 999px;
+  font-size: 11px; line-height: 1.3; font-weight: 600; letter-spacing: .04em;
+  color: #fff; background: rgba(20, 22, 34, .68);
+  white-space: nowrap; pointer-events: none;
+}
+.live-badge::before {
+  content: ''; width: 6px; height: 6px; border-radius: 50%;
+  background: #7cc4ff; box-shadow: 0 0 0 2px rgba(124, 196, 255, .28);
+}
+/* 播放中：小圆点呼吸一下，给人「正在动」的反馈 */
+@keyframes liveDotPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: .45; transform: scale(.78); }
+}
+.card-img-wrap.is-live-playing .live-badge::before,
+.detail-media.is-live-playing .live-badge::before { animation: liveDotPulse .9s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .card-img-wrap.is-live-playing .live-badge::before,
+  .detail-media.is-live-playing .live-badge::before { animation: none; }
+}
+/* 左下已有付费价签 / 限时任务角标时，「实况」往上让位（口径同 .card-lt 让 .img-paid） */
+.card-img-wrap:has(.img-paid) .live-badge,
+.card-img-wrap:has(.card-lt) .live-badge { bottom: 36px; }
+.card-img-wrap:has(.img-paid):has(.card-lt) .live-badge { bottom: 62px; }
+
+/* 带实况的卡片：长按封面是「播放」而不是弹链接菜单 / 文本选择 */
+.card:has(.card-img-wrap[data-live]) .card-link { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.card-img-wrap[data-live] .card-img { -webkit-user-drag: none; }
+
+/* 详情主图：视频层按主图实际盒子定位（04-home.js positionDetailLive 写 left/top/width/height），
+   竖图时不会多盖到两侧留白；圆角跟主图一致，左右箭头（z4）仍压在它上面 */
+.detail-media > .detail-live-video {
+  position: absolute; left: 0; top: 0; width: 0; height: 0;
+  object-fit: cover; object-position: center top;
+  z-index: 1; border-radius: 10px;
+}
+.detail-media.is-live-playing > .detail-live-video { opacity: 1; }
+/* 详情「实况」角标钉在主图区左上角：弹窗态贴 .detail-media 边，整页态让开白卡的 18px 内边距 + 10px 图角 */
+.detail-live-badge { left: 12px; top: 12px; bottom: auto; z-index: 5; background: rgba(20, 22, 34, .72); }
+body.on-work #detailModal .detail-live-badge { left: 28px; top: 28px; }
+@media (max-width: 720px) {
+  .modal.detail .detail-live-badge { left: 12px; top: 12px; }
+}
+
+/* 实况图上传区（2026-12-21）：状态提示沿用图标区的配色，预览视频限制宽度别把表单撑开 */
+#liveVideoField .fav-fetch-status { margin: 8px 0 0; min-height: 18px; font-size: 13px; }
+#liveVideoField .fav-fetch-status.is-err { color: var(--danger); }
+#liveVideoField .fav-fetch-status.is-ok { color: var(--primary); }
+#liveVideoPreviewBox video { display: block; width: 200px; max-width: 100%; border-radius: 10px; background: #000; }
+
+/* 2026-12-21 站长反馈：私信弹窗里点发送触发手机核验时，核验窗(.modal-mask 默认 z100)被 #dmMask(130) 压住，
+   只看到遮罩叠了一层变暗、弹窗看不见也点不到，发送状态像卡住。两个核验弹窗都抬到私信之上（与举报窗同级 140）。 */
+#phoneModal, #phoneKeepModal { z-index: 140; }
+
+/* 2026-12-21 站长截图问「底色怎么没了」并要求「把这三个设计成一个卡片，先改详情页」：
+   11-29 的旧口径是详情右栏自荐位每条去底色只留发丝边，右栏后来改成透出页面底色（带底纹），
+   三条就散在底纹里像没有底色。这里只在整页详情右栏给这叠行套一层卡片壳（全走主题变量，夜色自适应），
+   行卡自身不再带边框/圆角/浮起，改用行间细分隔线；「我也想推荐」收进壳内当卡脚。
+   :has(.ad-stack) 只命中 data-ad-stack 竖排 2-3 条的情况；空位的「虚位以待」示例条、
+   单条广告卡与首页/榜单/酒馆等其它广告位一律不受影响。
+   选择器上补 [data-ad-slot="detail"] 提权：12-14 的「自荐位整组吸顶」规则
+   :is(..., body.on-work #detailModal .detail-aside) > .ad-slot:has(.ad-badge.is-redeem)
+   带 background:var(--bg) 且特异性更高，不提权会把卡片壳刷回页面底色（就是「底色没了」的观感）。 */
+body.on-work #detailModal .detail-aside > .ad-slot-detail[data-ad-slot="detail"]:has(.ad-stack) {
+  background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+  box-shadow: 0 2px 10px rgba(24, 22, 52, .04);
+  margin: 0; padding: 4px 12px 8px;
+}
+body.on-work #detailModal .detail-aside > .ad-slot-detail[data-ad-slot="detail"]:has(.ad-stack) .ad-stack { display: block; }
+body.on-work #detailModal .detail-aside > .ad-slot-detail[data-ad-slot="detail"]:has(.ad-stack) .ad-stack > .ad-card-wrap + .ad-card-wrap {
+  border-top: 1px solid var(--border); margin-top: 3px; padding-top: 3px;
+}
+body.on-work #detailModal .detail-aside > .ad-slot-detail[data-ad-slot="detail"]:has(.ad-stack) .ad-card.ad-compact {
+  background: transparent; border: 0; border-radius: 0; box-shadow: none; color: var(--text);
+}
+body.on-work #detailModal .detail-aside > .ad-slot-detail[data-ad-slot="detail"]:has(.ad-stack) .ad-card.ad-compact:hover {
+  transform: none; border-color: transparent; box-shadow: none;
+}
+body.on-work #detailModal .detail-aside > .ad-slot-detail[data-ad-slot="detail"]:has(.ad-stack) .ad-join {
+  margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--border); text-align: center;
+}
+
+/* ============ 2026-12-22 首页首屏瘦身 V1（站长定）============
+   背景：新访客反馈首屏「杂 / 看不懂这站干嘛 / 一大堆文字就关了」。核对后噪音集中在首屏顶部：
+   活动横幅(home-top)、5格数据条、搜索组合条、大家在找热词、右列 showcase 叠卡、收起/展开按钮。
+   定稿：标题一行 + 定位句一行（V1 换行方案，消除 A 版一行并排时小字往上飘的对齐问题），
+   其余整块隐藏；筛选条与作品列表直接顶上来。手机端（<1024）首屏是另一套结构，完全不受影响。
+   本段放在全表末尾、用高特异性 + !important 盖掉历史 9 行网格/min-height/绝对定位 showcase。
+   整段可删即回滚到 12-21 基线。 */
+@media (min-width: 1024px) {
+  html #homeView .hero.hero-content-first {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    justify-content: flex-start !important;
+    gap: 0 !important;
+    min-height: 0 !important;
+    height: auto !important;
+    padding: 12px 0 13px !important;
+    background: transparent !important;
+    border-bottom: 1px solid var(--border) !important;
+    box-shadow: none !important;
+  }
+  /* 首屏噪音整块收起：装饰光晕 / 活动口令横幅 / 数据条 / 访客公告 / 收起展开 / 窄屏品牌行 /
+     搜索组合条 / 大家在找热词 / 右列叠卡。showcase 隐藏后 syncFeatPull 量到 rect=0 自动跳过。 */
+  html #homeView .hero.hero-content-first > .aurora,
+  html #homeView .hero.hero-content-first > .ad-slot-hero,
+  html #homeView .hero.hero-content-first > .hero-stats,
+  html #homeView .hero.hero-content-first > .guest-notice-bar,
+  html #homeView .hero.hero-content-first > .hero-collapse,
+  html #homeView .hero.hero-content-first > .hero-expand,
+  html #homeView .hero.hero-content-first > .hero-brand-m,
+  html #homeView .hero.hero-content-first > .hero-picks-m,
+  html #homeView .hero.hero-content-first > .hero-search-row,
+  html #homeView .hero.hero-content-first > .hero-search-combo,
+  html #homeView .hero.hero-content-first > .hero-hot,
+  html #homeView .hero.hero-content-first > .hero-showcase { display: none !important; }
+  /* 标题一行：收紧字号与下间距（盖掉 clamp(22px,2.2vw,28px) 和 14px margin） */
+  html #homeView .hero.hero-content-first > h1 {
+    margin: 0 !important; font-size: 20px !important; line-height: 1.35 !important;
+    font-weight: 800 !important; letter-spacing: -.01em !important;
+  }
+  /* 定位句下一行：紫色圆点眉标沿用既有 ::before 的做法，只收字号/行高/上间距 */
+  html #homeView .hero.hero-content-first > .hero-sub {
+    display: inline-flex !important; align-items: center !important; gap: 7px !important;
+    margin: 5px 0 0 !important; max-width: none !important;
+    font-size: 12.5px !important; font-weight: 600 !important; line-height: 1.45 !important;
+    color: var(--muted) !important;
+  }
+  html #homeView .hero.hero-content-first > .hero-sub::before {
+    content: "" !important; width: 6px; height: 6px; border-radius: 50% !important;
+    background: linear-gradient(#7c5cff, #c94f9d) !important; flex: none !important;
+  }
+}
+
+/* ============ 2026-12-22 站长定 A：home-top 活动条 PC 挪到作品列表头下方 ============
+   背景：同日首屏瘦身 V1 把 hero 内的 .ad-slot-hero（home-top 广告位）在 PC 隐藏，站长要求 PC 仍有曝光。
+   位置：作品列表头 #worksHead 正下方、卡片网格 #gallery 上方；JS 在 ≥1024 时把同一节点搬过来
+   （见 app-src/03-cards-ads.js syncHomeTopAdSlot），样式做成通栏细条（约 46-48px 高）。
+   <1024 手机端不套这段：节点留在 hero 原处，按原样式展示。
+   2026-12-22 站长反馈活动条贴着卡片太紧，下方留 12px（下 padding 口径），上边距不变。 */
+@media (min-width: 1024px) {
+  html #homeView .home-main-col > .ad-slot-hero {
+    margin: 10px 0 12px !important;
+    padding: 9px 8px 9px 12px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--card);
+    box-shadow: 0 1px 2px rgba(31, 35, 48, .04);
+  }
+  html #homeView .home-main-col > .ad-slot-hero .ad-card-wrap { width: 100%; }
+  html #homeView .home-main-col > .ad-slot-hero .ad-card.ad-text-card .ad-body {
+    flex-wrap: wrap; gap: 2px 10px; padding: 3px 34px 3px 2px;
+  }
+  html #homeView .home-main-col > .ad-slot-hero .ad-card.ad-text-card .ad-title { max-width: 46%; }
+  /* 描述不截断：这条活动的主信息是口令，通栏宽度下一行读完；窄一点时自然折行 */
+  html #homeView .home-main-col > .ad-slot-hero .ad-card.ad-text-card .ad-desc {
+    white-space: normal; overflow: visible; text-overflow: clip;
+  }
+}
+
+/* ---------- 2026-12-22 投放页：投放方式（按曝光 / 按位置固定） + 定点投放（投给谁看） ----------
+   站长要求：两种投放先分开走两条路；按曝光 · 曝光包下可选城市（默认不选），
+   列 5 个热门城市 + 3 个热门省份 + 海外单独一组，每档标「近 30 天访客」；
+   定点投放每次曝光多收 1 盏（由 curSlotCfg() 统一加到单价里，样式只做选中反馈）。 */
+.calc-plans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0 0 18px; }
+.calc-plan {
+  position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 12px 34px 12px 14px;
+  text-align: left; cursor: pointer; background: var(--card, #fff); border: 1.5px solid var(--border); border-radius: 14px;
+  transition: border-color .15s, background .15s, box-shadow .15s;
+}
+.calc-plan:hover { border-color: color-mix(in srgb, var(--primary) 45%, var(--border)); }
+.calc-plan.is-on {
+  border-color: var(--primary); background: color-mix(in srgb, var(--primary) 6%, var(--card, #fff));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 13%, transparent);
+}
+.cpn-ico {
+  flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+  width: 32px; height: 32px; border-radius: 10px; font-size: 17px;
+  color: var(--primary); background: color-mix(in srgb, var(--primary) 12%, var(--card, #fff));
+}
+.cpn-ico svg { width: 18px; height: 18px; display: block; }
+.cpn-tx { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.cpn-tx b { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 13.5px; font-weight: 700; color: var(--text); }
+.cpn-tx b em {
+  font-style: normal; font-size: 10px; font-weight: 700; line-height: 1.5; padding: 1px 6px;
+  border-radius: 999px; color: #fff; background: var(--primary); white-space: nowrap;
+}
+.calc-plan:not(.is-on) .cpn-tx b em { color: var(--primary); background: color-mix(in srgb, var(--primary) 11%, var(--card, #fff)); }
+.cpn-tx small { font-size: 11.5px; line-height: 1.55; color: var(--muted); }
+.cpn-check {
+  position: absolute; right: 11px; top: 11px; display: inline-flex; align-items: center; justify-content: center;
+  width: 18px; height: 18px; border-radius: 50%; font-style: normal; font-size: 11px; font-weight: 700;
+  color: #fff; background: var(--primary);
+}
+/* 定点投放：投给谁看 */
+.calc-geo.is-off { opacity: .82; }
+.calc-geo .redeem-empty { margin: 0; }
+.geo-all-row { margin-bottom: 10px; }
+.geo-groups { display: flex; flex-direction: column; gap: 10px; }
+.geo-group { padding: 10px 12px; background: var(--tk98); border: 1px solid var(--tk92); border-radius: 12px; }
+.geo-group-name { margin-bottom: 8px; font-size: 12px; font-weight: 700; color: var(--muted); }
+.geo-group-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.geo-chip {
+  display: flex; flex-direction: column; gap: 2px; min-width: 108px; padding: 7px 12px;
+  text-align: left; cursor: pointer; background: var(--card, #fff); border: 1.5px solid var(--border); border-radius: 10px;
+  transition: border-color .15s, background .15s, box-shadow .15s;
+}
+.geo-chip:hover { border-color: color-mix(in srgb, var(--primary) 45%, var(--border)); }
+.geo-chip.is-on {
+  border-color: var(--primary); background: color-mix(in srgb, var(--primary) 7%, var(--card, #fff));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 15%, transparent);
+}
+.geo-chip.geo-chip-all { flex-direction: row; align-items: center; gap: 8px; min-width: 0; padding: 8px 12px; }
+.geo-chip.geo-chip-all .gch-top { flex: 1 1 auto; min-width: 0; }
+.geo-chip.geo-chip-all small { margin: 0; }
+.gch-top { display: flex; align-items: center; gap: 5px; font-size: 13px; color: var(--text); }
+.geo-chip-all .gch-top { font-size: 12.5px; }
+.gch-top .ico { flex: 0 0 auto; display: inline-flex; align-items: center; font-size: 14px; color: var(--primary); }
+.gch-top .ico svg { width: 13px; height: 13px; display: block; }
+.gch-top b { font-weight: 700; white-space: nowrap; }
+.gch-on {
+  flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; margin-left: auto;
+  width: 15px; height: 15px; border-radius: 50%; font-style: normal; font-size: 10px; font-weight: 700;
+  color: #fff; background: var(--primary);
+}
+.geo-chip small { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.geo-chip small b { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.geo-chip.is-on small b { color: var(--primary); }
+.geo-note {
+  margin: 10px 0 0; padding: 9px 11px; font-size: 12px; line-height: 1.65; color: var(--text);
+  background: var(--tk98);
+  border: 1px solid var(--tk92); border-radius: 10px;
+}
+.geo-note b { color: var(--primary); }
+.geo-source { margin: 6px 0 0; font-size: 11px; line-height: 1.6; color: var(--muted); }
+/* 右栏摘要 & 我的投放卡片的定点标签 */
+.rsum-geo { color: var(--primary); font-weight: 600; }
+.ri-ext.ri-geo {
+  color: var(--primary); background: color-mix(in srgb, var(--primary) 8%, var(--card, #fff));
+  border-color: color-mix(in srgb, var(--primary) 26%, var(--border));
+  max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+@media (max-width: 720px) {
+  .calc-plans { grid-template-columns: 1fr; }
+  .geo-chip { flex: 1 1 calc(50% - 8px); min-width: 0; }
+  .geo-chip.geo-chip-all { flex: 1 1 100%; }
 }

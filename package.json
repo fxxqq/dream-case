@@ -10,6 +10,7 @@
     "node": ">=18"
   },
   "dependencies": {
+    "@waffo/pancake-ts": "^0.30.0",
     "alipay-sdk": "^4.14.0",
     "express": "^4.19.2",
     "ip2region-ts": "^2.0.1",

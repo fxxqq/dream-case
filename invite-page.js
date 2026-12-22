@@ -48,6 +48,17 @@ const STYLE = `
   .iv-stat { margin: 0; font-size: 13px; color: #7a8095; }
   .iv-stat b { color: #4747c2; font-weight: 700; font-size: 15px; }
 
+  /* 2026-12-21：邀请奖励只放页面文案区，Canvas 海报不绘制这些信息。 */
+  .iv-rewards { margin: 0 0 30px; padding: 24px 26px; border: 1px solid #f0e3b8; border-radius: 18px;
+    background: #fffaed; color: #5b5334; }
+  .iv-rewards h2 { margin: 0 0 8px; font-size: 21px; line-height: 1.4; color: #4a4327; }
+  .iv-rewards > p { margin: 0; font-size: 14px; line-height: 1.9; color: #665d42; }
+  .iv-reward-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 16px; }
+  .iv-reward-item { padding: 12px 13px; border: 1px solid #efe3bf; border-radius: 12px; background: rgba(255,255,255,.72); }
+  .iv-reward-item b { display: block; font-size: 16px; line-height: 1.4; color: #7a5a12; }
+  .iv-reward-item span { display: block; margin-top: 3px; font-size: 12px; line-height: 1.6; color: #8a8061; }
+  .iv-rewards .iv-reward-note { margin-top: 12px; font-size: 12px; color: #8a8061; }
+
   /* 海报工作区：左文案 / 右实时预览，窄屏纵向堆叠 */
   .iv-section { margin: 0 0 30px; }
   .iv-section > h2 { font-size: 21px; line-height: 1.4; color: #1f2330; margin: 0 0 8px; }
@@ -102,6 +113,8 @@ const STYLE = `
   @media (max-width: 960px) {
     .iv-share { grid-template-columns: minmax(0, 1fr) 280px; gap: 20px; padding: 20px; }
     .iv-hero { padding: 34px 30px 32px; }
+    .iv-rewards { padding: 22px; }
+    .iv-reward-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @media (max-width: 640px) {
     .iv-hero { padding: 28px 20px 26px; border-radius: 18px; margin: 12px 0 20px; }
@@ -111,6 +124,9 @@ const STYLE = `
     .iv-share { grid-template-columns: minmax(0, 1fr); padding: 18px; }
     .iv-poster { max-width: 340px; margin: 0 auto; }
     .iv-grid { grid-template-columns: minmax(0, 1fr); }
+    .iv-rewards { padding: 19px 17px; }
+    .iv-rewards h2 { font-size: 19px; }
+    .iv-reward-grid { grid-template-columns: minmax(0, 1fr); }
     .iv-section > h2, .iv-share h2 { font-size: 19px; }
   }
   @media (max-width: 400px) {
@@ -182,12 +198,25 @@ function render(o) {
     <p class="iv-stat">目前已收录 <b>${count}</b> 件作品，独立开发者与创作者仍在陆续加入</p>
   </header>
 
+  <!-- 邀请奖励说明：只出现在页面，不进入 Canvas 海报，保持海报干净。 -->
+  <section class="iv-rewards" aria-labelledby="ivRewardTitle">
+    <h2 id="ivRewardTitle">请朋友来造梦，充值返现和灯火两份奖励一起拿</h2>
+    <p>登录之后，你的邀请链接、海报二维码和徽章回链都会自动认出你，<b>不用填邀请码、不用改链接</b>。朋友从这些入口进来注册，你就能同时拿到两份奖励：一份是充值返现，一份是邀请灯火。</p>
+    <div class="iv-reward-grid">
+      <div class="iv-reward-item"><b>30%</b><span>朋友 365 天内实际充值，你拿返现</span></div>
+      <div class="iv-reward-item"><b>+100 盏</b><span>每位朋友完成注册</span></div>
+      <div class="iv-reward-item"><b>+1000 盏</b><span>朋友上架第一件作品</span></div>
+      <div class="iv-reward-item"><b>+2000 / +3000 盏</b><span>累计满 5 人 / 此后每满 5 人，不封顶</span></div>
+    </div>
+    <p class="iv-reward-note">现金返现和灯火分开记账：退款订单对应返现作废，返现满 ¥30 就能申请提现；灯火是站内道具，不可提现。邀请里程碑每档终身各一次。这段说明只写在页面，不会画进海报。</p>
+  </section>
+
   <!-- 海报工作区：页面内实时预览，不弹窗，扫一眼就知道转发出去是什么样 -->
   <section class="iv-section" id="ivPosterSection" aria-labelledby="ivPosterTitle">
     <div class="iv-share">
       <div>
         <h2 id="ivPosterTitle">顺手把这张海报转给同好</h2>
-        <p>海报上的二维码指向站内首页，朋友扫一下就能进站逛作品、直接点投稿。已登录时二维码会自动带上你的邀请身份，好友从这张海报进来注册，灯火会记到你名下。</p>
+        <p>海报上的二维码指向站内首页，朋友扫一下就能进站逛作品、直接点投稿。登录状态下二维码会自动认出你，朋友从这张海报进来注册，充值返现和灯火两份奖励照常记到你名下。这些说明只写在页面，不会画进海报本身。</p>
         <div class="iv-tpls" role="group" aria-label="选择海报配色">
           <span class="iv-tpls-label">配色</span>
           <button type="button" class="iv-tpl" data-tpl="grad" aria-pressed="true">渐变</button>
