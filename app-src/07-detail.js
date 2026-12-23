@@ -862,6 +862,10 @@ function detailStatsHtml(w, tlArg, linkEntriesArg) {
     const siteUrl = String(w.site || '').trim();
     const siteKey = canonLinkKey(siteUrl);
     if (siteKey && !linkEntries.some(e => canonLinkKey(e.url) === siteKey)) linkEntries.unshift({ t: null, k: 'site', url: siteUrl, site: true });
+    // 2026-12-23 站长：产品主页永远排第一。未单独填 site、只填了 Web 链接的作品，
+    // 以及 site 与 Web 链接重复的作品，也要把对应入口提到下载按钮前面。
+    const homeIdx = linkEntries.findIndex(e => e.site || e.t === 'Web' || (siteKey && canonLinkKey(e.url) === siteKey));
+    if (homeIdx > 0) linkEntries.unshift(linkEntries.splice(homeIdx, 1)[0]);
   }
   const outKinds = w.outClicksByKind || {};
   const outUvByKind = w.outClickUvByKind || {};
@@ -1127,6 +1131,9 @@ async function openWork(id, push = true, opts = {}) {
     const siteUrl = String(w.site || '').trim();
     const siteKey = canonLinkKey(siteUrl);
     if (siteKey && !linkEntries.some(e => canonLinkKey(e.url) === siteKey)) linkEntries.unshift({ t: null, k: 'site', url: siteUrl, site: true });
+    // 与统计行同一口径：Web / 产品主页优先，下载入口随后。
+    const homeIdx = linkEntries.findIndex(e => e.site || e.t === 'Web' || (siteKey && canonLinkKey(e.url) === siteKey));
+    if (homeIdx > 0) linkEntries.unshift(linkEntries.splice(homeIdx, 1)[0]);
     // 每个按钮带动作标记：点了算「访问」还是「下载」，按形态自动判（iOS/Android/桌面端=下载，其余=访问）
     // 埋点后不影响跳转——target=_blank + keepalive，新标签打开时上报也能发出去
     // href 走 /out 出口网关：真实地址在服务端按作品数据现查，这里不暴露直链（nofollow/黑名单/点击留痕都在网关做）
@@ -1991,6 +1998,7 @@ async function copyWorkAbsUrl(w, okMsg) {
     if (!(navigator.clipboard && navigator.clipboard.writeText)) throw new Error('no clipboard');
     await navigator.clipboard.writeText(url);
     showToast(okMsg || '链接已复制，可以发出去了', undefined, 'ok');
+    trackAction('share');
     return true;
   } catch {
     showToast(url, 6000);

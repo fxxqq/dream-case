@@ -1169,7 +1169,7 @@ function redeemPriceNote(slots) {
 // guest 参数保留但不再控制内容（调用处不动），游客态也能看到完整口径。
 function redeemFaqHtml(guest = false) {
   const ckSched = (state.user && state.user.checkin && Array.isArray(state.user.checkin.schedule) && state.user.checkin.schedule.length)
-    ? state.user.checkin.schedule : [5, 5, 10, 10, 20, 20, 30];
+    ? state.user.checkin.schedule : [5, 10, 20, 25, 30, 5, 5];
   const ckDays = ckSched.length;
   const ckSum = ckSched.reduce((a, b) => a + b, 0);
   // 「为什么值」第四问里两处动态口径：最多在投条数走服务端配置、位置差价按当前价位现算。
@@ -1886,6 +1886,7 @@ function renderRedeem() {
         <small class="calc-pill-actors${actors ? ' is-live' : ''}">${actors ? `${actors} 人在投` : '虚位以待'}${randomUsers ? ` · ${randomUsers} 人随机中` : ''}</small>
         <small class="calc-pill-d7" title="${d7Tip}">${d7Label} <b>${d7nf(s.d7pv)}</b> 曝光 · <b>${d7nf(s.d7clk)}</b> 点击</small>
         ${s.key === 'random-web' ? '<small class="calc-pill-random">六个 2 盏位随机落一个</small>' : ''}
+        ${s.deviceTargeted ? `<small class="calc-pill-target" title="按访客设备精准投放：安卓手机访客看到 Android 作品，iPhone / iPad 访客看到 iOS 作品，小程序两端都展示；电脑访问两端 + 小程序都可能展示">安卓 / iOS 按设备精准投放</small>` : ''}
       </button>`;
   };
   const pillsHtml = groupOrder.map(k => {
@@ -2166,7 +2167,7 @@ function renderRedeem() {
           <div class="rp-cmeta"><i></i><i></i></div>
           <div class="rp-cfoot"><span>我也想推荐自己的作品</span><b>看看 →</b></div>
         </div>
-        <div class="rp-ad"><span class="ico">${ic('promo')}</span> ${cfg.key === 'lite-first' ? '你的作品卡（极简版随便看看第一格 · 按访客手机系统推）' : '你的作品卡（第一格）'}</div>
+        <div class="rp-ad"><span class="ico">${ic('promo')}</span> ${cfg.key === 'lite-first' ? '你的作品卡（极简版随便看看第一格 · 按访客系统推）' : '你的作品卡（第一格）'}</div>
       </div>`;
     }
     // 一盏（2026-12-03）：发现页网格第二排随机一格，与第一格自荐位分开画。
@@ -2447,8 +2448,8 @@ function renderRedeem() {
     'detail': `↑ 作品卡出现在<b>详情弹窗右栏</b>，和作者名片同列，<br />PC 宽屏最多 ${rpDisp.detailSide || 3} 条竖排轮展；它只出现在<b>别人的</b>作品详情页，<br />投出去后用「我的投放 → 看效果」亲眼确认`,
     'list-first': '↑ 你的作品会以一张原生卡片出现在<br />首页作品列表的第一个位置',
     'discover-first': '↑ 你的作品会以一张原生卡片出现在<br />发现页作品网格的第一个位置',
-    // 2026-12-21 极简版「随便看看」第一格：只收 iOS / Android 形态作品，按访客设备形态精准推
-    'lite-first': '↑ 你的作品会以一张原生卡片出现在<b>极简版首页「随便看看」第一张卡</b>，<br />只收 <b>iOS / Android</b> 形态的 App 作品：iPhone 访客只看到 iOS 作品、安卓访客只看到安卓作品；<br />每次进页面随机展示 1 条、浏览期间不切换，4 盏 / 次曝光，多人同投也只抢这一格',
+    // 2026-12-21 极简版「随便看看」第一格：只收 iOS / Android / 小程序，按访客设备形态精准推（小程序两端通用）
+    'lite-first': '↑ 你的作品会以一张原生卡片出现在<b>极简版首页「随便看看」第一张卡</b>，<br />只收 <b>iOS / Android / 小程序</b> 形态的作品，<b>安卓 / iOS 按设备精准投放</b>：iPhone / iPad 访客只看到 iOS 作品、安卓访客只看到安卓作品，小程序两端都展示（可保存图片扫码）；<br />每次进页面随机展示 1 条、浏览期间不切换，4 盏 / 次曝光，多人同投也只抢这一格',
     // 2026-12-04 站长：这位一次只随机展示 1 件作品（不像右栏能同屏多条），买前就把「曝光积累慢」讲清楚，免得作者误以为投了就一直露出
     'discover-lamp': '↑ 你的作品会以一张原生卡片出现在<b>发现页第二排的某一格</b>，<br />每次进页面<b>只随机展示 1 件作品</b>，多人同投也只挑 1 条、浏览期间不切换；<br />同屏不会并排出现多条，<b>曝光积累会比较慢</b>，想快一点可以选右栏位；<br />第一格有自荐卡时照样露出，卡片不显示「自荐」标识',
     'mini-home-first': '↑ 你的作品会以一张原生卡片出现在<br />小程序首页作品流的第一个位置（独占）',
@@ -2507,10 +2508,11 @@ function renderRedeem() {
 
   // ---------- 定点投放：投给谁看（2026-12-22 站长）----------
   // 按曝光 · 曝光包才可选：默认「不限地区」；6 个热门城市 / 6 个热门省份 / 海外（海外及港澳台汇总 + 5 个国家）多选（并集，再点取消），
-  // 每档直接标「近 30 天访客」；选了任意地区后每次曝光多收 1 盏（多选不叠加；价格由 curSlotCfg 统一 +1，这里只展示口径）。
+  // 每档直接标「近 30 天访问次数」（2026-12-23 站长：这是访问次数不是去重人数，别写「访客」）；
+  // 选了任意地区后每次曝光多收 1 盏（多选不叠加；价格由 curSlotCfg 统一 +1，这里只展示口径）。
   const geoExtraBase = Math.max(1, Math.round(Number(geoData.extraPerView) || 1));
   // 服务端没给 geo（本地 dev 把 /api 代理到未发布的线上时会这样）：整块不渲染，
-  // 别让用户看到「近30天 0 访客 / 数据截至 空」这种像坏了的画面。
+  // 别让用户看到「近30天 0 次访问 / 数据截至 空」这种像坏了的画面。
   const geoGroups = Array.isArray(geoData.groups) ? geoData.groups : [];
   const hasGeoData = geoGroups.length > 0;
   const geoPicked = geoItemsSel.map(it => it.key);
@@ -2519,7 +2521,7 @@ function renderRedeem() {
     const on = key ? geoPicked.includes(key) : geoPicked.length === 0;
     return `<button type="button" class="geo-chip${on ? ' is-on' : ''}${key ? '' : ' geo-chip-all'}" data-rgeo="${escapeHtml(key)}" aria-pressed="${on}">
         <span class="gch-top">${icon ? `<span class="ico">${icon}</span>` : ''}<b>${escapeHtml(label)}</b>${on ? '<i class="gch-on">✓</i>' : ''}</span>
-        <small>近30天 <b>${geoNum(visitors)}</b> 访客</small>
+        <small>近30天 <b>${geoNum(visitors)}</b> 次访问</small>
       </button>`;
   };
   const geoGroupsHtml = geoGroups.map(g => `<div class="geo-group geo-group-${escapeHtml(g.type || '')}">
@@ -2538,7 +2540,7 @@ function renderRedeem() {
         <p class="geo-note">${hasGeo
           ? `已选 <b>${geoItemsSel.length}</b> 个地区：<b>${escapeHtml(geoLabel)}</b>，只投给其中任一地区的访客（按访问 IP 归属地识别，查不到地区的访客不会看到）· 每次曝光多收 <b>+${geoExtraBase} 盏</b>（多选不叠加）${noSlot ? '' : `（这一位 ${cfg.showPoints - geoExtra} + ${geoExtra} = <b>${cfg.showPoints} 盏/次</b>）`}`
           : `不选就是全站所有访客，原价不变。下面的城市 / 省份 / 海外卡片可多选（再点一次取消），选了以后每次曝光多收 <b>+${geoExtraBase} 盏</b>，只投给所选地区的访客；选多个地区也还是加 ${geoExtraBase} 盏，不叠加。`}</p>
-        <p class="geo-source">近 30 天访客：站内可识别到城市 / 省份 / 国家的访客数（数据截至 ${escapeHtml(geoData.updatedAt || '')}，${geoNum(geoData.totalVisitors || 0)} 位全站访客中可识别归属地的部分），仅作选城市参考。</p>
+        <p class="geo-source">近 30 天访问次数：按访问 IP 归属地统计的访问次数（同一访客多次访问重复计，非去重人数；数据截至 ${escapeHtml(geoData.updatedAt || '')}，全站 ${geoNum(geoData.totalVisitors || 0)} 次访问中可识别归属地的部分），仅作选地区参考。</p>
       </div>`);
 
   body.innerHTML = `
@@ -3017,7 +3019,8 @@ async function peekRedeem(slot, workId) {
   }
   // 详情位：随机开一件别人的热门作品
   try {
-    const items = (await (await fetch('/api/works?pageSize=all&sort=hot')).json()).items || [];
+    // 2026-12-23：演示只需要随机开一件别人的热门作品，取热门第一页 24 件即可，不再拉全站全量
+    const items = (await (await fetch('/api/works?sort=hot&pageSize=24&brief=1')).json()).items || [];
     const others = items.filter(w => !w.owned);
     if (!others.length) { showToast('暂时没有其他作品可以看，稍后再试'); return; }
     showToast('详情页广告每次随机展示，多打开几个别人的作品就能刷到你的');
@@ -3558,6 +3561,7 @@ async function submitRedeem(btn, opts) {
         : `兑换成功，已投到「${((redeemData.slots || []).find(x => x.key === redeemSel.slot) || {}).name || '推荐位'}」了`);
     // 定点投放：明确告诉作者这单只投给哪些地区的访客（每次曝光多 1 盏已在算价时展示过）
     showToast(geoPick.length && !d.queued ? `${doneBase}（仅投给${geoPickLabel}访客）` : doneBase, undefined, 'ok');
+    trackAction('redeem_slot', { slot: String(redeemSel.slot || '').slice(0, 24) });
     loadAds();   // 立刻刷新页面上的广告位
   } catch {
     showToast('兑换失败，请检查网络后重试', undefined, 'err');
@@ -3664,6 +3668,7 @@ async function submitGiftCode() {
     input.value = '';
     refreshPointsUI(d.points);
     showToast(`兑换成功 +${d.reward} 盏灯火`, undefined, 'ok');
+    trackAction('redeem_code');
   } catch (err) {
     msg.style.display = 'block';
     msg.className = 'gift-msg bad';

@@ -129,6 +129,24 @@
     @media (prefers-reduced-motion: reduce) {
       .splash-mark-wrap, .splash-bar span { animation: none; }
     }
+    /* 2026-12-22：从极简版「去网页版」过来的手机用户，在 PC 版随时能切回极简版。
+       仅 ≤640px 且带 ?full=1（或旧 zm_view=pc cookie，body.lite-return-on）时显示，贴在底栏上方；不进 style.css，不动 CSS 分包。 */
+    .lite-return-bar { display: none; }
+    @media (max-width: 640px) {
+      body.lite-return-on { padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px)); }
+      body.lite-return-on .lite-return-bar {
+        display: flex; align-items: center; justify-content: space-between; gap: 10px;
+        position: fixed; left: 0; right: 0; z-index: 79;
+        bottom: calc(67px + env(safe-area-inset-bottom, 0px));
+        padding: 7px 14px; background: rgba(243, 242, 254, .97);
+        border-top: 1px solid var(--border, rgba(107, 60, 228, .12));
+        color: var(--muted, #5c5c86); font-size: 12px; line-height: 1.45;
+      }
+      body.lite-return-on .lite-return-bar a {
+        flex: none; font-weight: 700; color: var(--primary, #5b5bd6); text-decoration: none;
+      }
+      body.scroll-locked .lite-return-bar { display: none; }
+    }
   </style>
   <!-- 2026-12-20 P1：style.css 一拆二（tools/css-split.cjs 生成，唯一源仍是 style.css）
        - /style.critical.css 首屏关键样式，阻塞加载（约 70KB gz，原全量约 175KB）
@@ -531,7 +549,12 @@
         <!-- 2026-12-02：H1 从口号改为站点品类（SEO 审计 P2），名词性定位「独立开发者作品库」，核心关键词保留，「收录」交给 title。
              2026-12-16 站长拍板删掉原副标题口号「每一个用心的作品，都值得被更多人看见」（看腻了、无信息量、与 H1 语义重叠）；
              口号删除后窄屏仍靠 .hero-tagline 定位，桌面首屏只留 H1 + 收录说明 + 搜索 + 数据条，内容更快露出。 -->
-        <h1>独立开发者作品库<button type="button" class="hero-collapse" id="heroCollapseBtn" title="收起首页完整介绍">收起介绍</button><button type="button" class="hero-expand" id="heroExpandBtn" title="展开首页完整介绍">展开介绍</button></h1>
+        <!-- 2026-12-23 站长按设计稿要求：标题右侧加「独立作品 · 持续更新」胶囊按钮，点上新页看最近收录。
+             用 flex 行包住 h1 与胶囊，保证两者同一行左右分列，避免受 hero 多套 grid-template-areas 覆盖影响。 -->
+        <div class="hero-title-row">
+          <h1>独立开发者作品库<button type="button" class="hero-collapse" id="heroCollapseBtn" title="收起首页完整介绍">收起介绍</button><button type="button" class="hero-expand" id="heroExpandBtn" title="展开首页完整介绍">展开介绍</button></h1>
+          <a class="hero-update-pill" href="/new" data-nav title="查看最近持续上架的新作品" aria-label="独立作品，持续更新，查看最近上架的新作品">独立作品 · 持续更新</a>
+        </div>
         <!-- 手机端才显示的一行定位：大标题在窄屏是藏掉的，没有这行新访客不知道这是什么站 -->
         <!-- 2026-12-04：窄屏把 .site-header 整行收掉后（.header-inner height:0 + .logo display:none），
              首屏第一行只剩「大家的作品」，看不出这是谁的站。补一个只显示在窄屏的品牌行，
@@ -683,8 +706,10 @@
           <button type="button" class="hft-btn" data-home-quick title="按键盘 / 键，任意页面都能快速搜作品" aria-label="搜作品：点击搜索，或按键盘斜杠键 / 快速打开">
             <i class="ico" data-ico="search"></i><span>搜作品</span><kbd class="hft-kbd" aria-hidden="true">/</kbd>
           </button>
-          <button type="button" class="hft-btn hft-ai" data-home-find aria-label="AI 找工具：说一句想要的，让 AI 帮你找">
-            <i class="ico" data-ico="sparkle"></i><span>AI 找工具</span>
+          <!-- 2026-12-23 站长定：AI 找工具也加单键快捷键 `（与搜作品的 / 成对，11-social.js keydown 接管）；
+               键帽沿用 .hft-kbd，title/aria-label 说明按 ` 键，不再让人猜。 -->
+          <button type="button" class="hft-btn hft-ai" data-home-find title="按键盘 ` 键，任意页面都能让 AI 帮你找工具" aria-label="AI 找工具：点击，或按键盘反引号键 ` 快速打开，说一句想要的让 AI 帮你找">
+            <i class="ico" data-ico="sparkle"></i><span>AI 找工具</span><kbd class="hft-kbd" aria-hidden="true">`</kbd>
           </button>
         </div>
         <!-- 2026-12-17 晚 站长定：梦友推荐·点亮一天从首页主栏挪到右栏（紧跟创作者入口 / 找工具之下）——
@@ -707,7 +732,7 @@
         <section class="home-daily" id="homeDaily" hidden aria-labelledby="homeDailyTitle">
           <div class="home-daily-head">
             <h2 id="homeDailyTitle" title="每次展示换 3 个专题，按曝光次数轮流上：一轮里每个专题各上一次，不按天、不按热度偏袒"><i class="ico" data-ico="layers"></i>今天逛什么</h2>
-            <span class="home-daily-sub">每次换三个主题逛，点进去看完整清单</span>
+            <span class="home-daily-sub">每次换三个专题逛，点进去看完整清单</span>
             <a class="home-daily-more" href="/topics" data-nav>全部专题 <span aria-hidden="true">›</span></a>
           </div>
           <div class="home-daily-list" id="homeDailyList" aria-live="polite"></div>
@@ -1146,7 +1171,7 @@
             <!-- 2026-12-12 站长定：飙升扩成 7 天 / 30 天两个窗口。30 天样本大 4 倍、噪声小，
                  给「这个月还在被点、被赞」的老作品一个位置；两榜都是绝对增量，都不按天数归一。 -->
             <button type="button" class="dd-opt" data-period="monthhot"><span class="dd-opt-label"><i class="ico" data-ico="flame"></i> 30日飙升榜</span><small class="dd-opt-desc">近 30 天新增最多的作品，不限上架日，样本更大、更稳</small></button>
-            <button type="button" class="dd-opt" data-period="day"><span class="dd-opt-label"><i class="ico" data-ico="calendar"></i> 日榜</span><small class="dd-opt-desc">全站作品按当日新增数据排名；连续夺冠 3 天后休赛 7 个自然日，第 8 天恢复资格，次日 0 点结算出「昨日之星」</small></button>
+            <button type="button" class="dd-opt" data-period="day"><span class="dd-opt-label"><i class="ico" data-ico="calendar"></i> 日榜</span><small class="dd-opt-desc">全站作品按当日新增数据真实排名；连续夺冠 3 天后休赛 7 个自然日只影响「昨日之星」冠军资格，日榜不剔除作品，第 8 天恢复资格，次日 0 点结算</small></button>
             <button type="button" class="dd-opt" data-period="all"><span class="dd-opt-label"><i class="ico" data-ico="all"></i> 总榜</span><small class="dd-opt-desc">全部作品，按上架以来的累计成绩；行尾附日均分供参考</small></button>
             <button type="button" class="dd-opt" data-period="peak"><span class="dd-opt-label"><i class="ico" data-ico="bolt"></i> 高光榜</span><small class="dd-opt-desc">每件作品最亮的 7 天，永久留档，不代表当前</small></button>
           </div>
@@ -1832,8 +1857,8 @@
           <p><b>分享、外宣、推荐、赚灯火、上榜单这几条路都能走</b>，按投入从轻到重挑着做：<br />· <b>分享卡片</b>：详情页一键生成带二维码的分享图，发朋友圈 / 小红书都行<br />
              · <b>外宣包</b>：按 Product Hunt、V2EX、少数派等 9 个平台生成现成投稿文案，复制就能投（见<a href="/guide">外宣指南</a>）<br />
              · <b>推荐</b>：用灯火给自己的作品换个推荐位，可投到「作品详情页」「榜单页顶部」「首页第一格」；榜单页顶部在榜单列表之外、<b>不占名次编号</b>，带「推荐」角标。曝光包按位置 1-4 灯火/次（首页第一格最贵），按「被看到」扣、点开的人只计数不另收费，去向固定「作品详情页」，具体单价以投放面板的实时价为准；多人投同一位置时每次随机展示一条、各家机会均等；兑换成功后你自己的浏览器会临时优先显示你那条，方便确认投放生效（其他访客仍随机）；同一访客每天最多消耗你 1 次曝光（超出不扣灯火）；随时可撤下，到期没投完也按剩余额度退回；投放只在推荐卡被看到 / 被点开时计数，<b>不改变「最新」「最热」「随便逛逛」的排序</b>，作品在那几处被正常浏览、点开也不扣灯火；一件作品可以同时投几个位置，<b>每个位置单独计</b>，同一个人当天在每个位置最多各扣 1 次<br />
-             · <b>赚灯火</b>：上传作品首件 +200（作品上线即到 100 盏，剩下 100 盏 24 小时无投诉到账）、之后每件 +50（上线 48 小时无投诉到账）、每日签到 5→5→10→10→20→20→30 七天一轮、第 7 天全勤共拿 100 盏（数字是每天拿多少，不是第几天；断一天就回到第 1 天的 5 盏重来，已经拿到的不倒扣）、微信小程序看激励视频每次 +30 盏（每天 3 次，与签到互不影响，网页签到卡也能扫码去领）、好友通过你的分享链接访问 +1、好友注册 +100（累计邀请注册满 5 人一次性 +2000、此后每满 5 人再 +3000，不封顶）、标注开源 +50、开源作品的 GitHub star 点「更新 star 奖励」同步后按 1:1 换灯火（100 以内当场到账）<br />
-             · <b>榜单</b>：按访客、点赞、收藏等数据评出各类榜单；日榜让全站作品按当天新增数据同场竞技，同一件作品连续夺冠 3 天后休赛 7 个自然日、第 8 天起恢复冠军资格，每天 0 点结算出一位「昨日之星」、第二天全天展示，近7日榜给近 7 天上架的新作一个位置，高光榜让每件作品的最好一周永久留档。数据好的作品会被「本周精选」收录，精选只是随机展示位、不参与排名<br />
+             · <b>赚灯火</b>：上传作品首件 +200（作品上线即到 100 盏，剩下 100 盏 24 小时无投诉到账）、之后每件 +50（上线 48 小时无投诉到账）、每日签到 5→10→20→25→30→5→5 七天一轮、全勤共拿 100 盏（前 5 天拿大头、第 5 天最多 30 盏；数字是每天拿多少，不是第几天；断一天就回到第 1 天的 5 盏重来，已经拿到的不倒扣）、微信小程序看激励视频每次 +30 盏（每天 3 次，与签到互不影响，网页签到卡也能扫码去领）、好友通过你的分享链接访问 +1、好友注册 +100（累计邀请注册满 5 人一次性 +2000、此后每满 5 人再 +3000，不封顶）、标注开源 +50、开源作品的 GitHub star 点「更新 star 奖励」同步后按 1:1 换灯火（100 以内当场到账）<br />
+             · <b>榜单</b>：按访客、点赞、收藏等数据评出各类榜单；日榜让全站作品按当天新增数据真实排名（不因冠军休赛剔除作品），同一件作品连续夺冠 3 天后休赛 7 个自然日、第 8 天起恢复冠军资格——休赛只约束「昨日之星」评选，每天 0 点结算出一位「昨日之星」、第二天全天展示，近7日榜给近 7 天上架的新作一个位置，高光榜让每件作品的最好一周永久留档。数据好的作品会被「本周精选」收录，精选只是随机展示位、不参与排名<br />
              · <b>榜单怎么算</b>：综合分 = 获赞×2 + 收藏×3 + 评论×3 + 跳转人数×0.1 + 访客人数×1（超 40 人部分按 0.4 折算）+ 回访加分（跳转计入日榜 / 7日飙升榜 / 30日飙升榜 / 近7日榜 / 近30日榜 / 总榜，按人去重、同一件作品的多个形态链接只算 1 次；高光榜是逐窗口回放、不计这一项；权重故意放轻——小程序跳不出站外、天生拿不到这类点击；2026-12-04 起灯火不计分）。点赞同一身份对同一作品只计 1 次（登录按账号、匿名按网络），作者给自己点赞不计；评论只有登录用户发的计入综合分，作者自评不计。<b>访客按人去重，四个入口同一套规则</b>：登录了按账号认（换手机换电脑都是同一个人）、小程序没登录按微信那台设备、网页 / H5 / App 没登录按这台设备的浏览器（本机随机标识，不含个人信息）。所以网页、H5、小程序、App 的访问现在能公平地放在一起比；以前网页端按网络地址认人，手机流量一大片人共用一个出口，几十上百人被算成一个人，那才是不公平。访客系数 1 是各项里最低的，因为「点开看一眼」成本最轻；但一个人只算 1 个、反复刷新不重复计人头，超 40 人的部分按 0.4 折算。真有人反复回来看的优秀作品另有很轻的<b>回访加分</b>：回访次数×0.01——同一个访客第 2 次打开起每次算 1 次回访、同一人最多计 10 次，所以同一个访客最多再加 0.1 分。防刷照旧：作者自己打开不计、无浏览器标识的脚本丢弃、同一网络对同一作品限频，同一网络每天最多计 50 台设备访客。高光榜要求窗口内访客 ≥ 10 且至少 1 次真实互动</p>
         </div>
       </div>
@@ -1968,26 +1993,26 @@
       </div>
     </section>
 
-    <!-- 主题墙（/topics，2026-12-21 从 /find 改名并重做）：左专题墙、右 300px 侧栏（换个方式逛 / 谷歌广告 / 公众号）。
+    <!-- 专题墙（/topics，2026-12-21 从 /find 改名并重做；12-22 对外用词统一为「专题」）：左专题墙、右 300px 侧栏（换个方式逛 / 谷歌广告 / 公众号）。
          一行一个专题，露 4 件作品（每次请求按轮转队列换一批，见 server.js /api/work-topics），点进 /topic/:slug。
          数据来自 /api/work-topics（只含已上线作品），文案与专题在 content/topics.json，gen-topics.js 生成。
          旧「发现刊」那套期号/换一期/场景轮值已下掉。样式 fp-/ft-/tpw- 前缀。 -->
     <section id="findView" style="display:none">
       <div class="tpw" id="fpRoot">
         <div class="page-head tpw-head">
-          <h1 class="page-title"><i class="ico" data-ico="layers"></i> 主题</h1>
-          <p>每个主题挑了一批作品，按近 30 天热度排；点进专题看完整清单。</p>
+          <h1 class="page-title"><i class="ico" data-ico="layers"></i> 专题</h1>
+          <p>每个专题挑了一批作品，按近 30 天热度排；点进去看完整清单，可按最热 / 最新排序。</p>
         </div>
         <div class="tpw-body">
           <div class="tpw-main">
             <div class="fp-list" id="fpList" aria-live="polite"></div>
-            <!-- 谷歌广告位（2026-12-21）：主题墙内容底部通栏，视图可见且快进视口时由页尾 pushViewAds 排队 -->
+            <!-- 谷歌广告位（2026-12-21）：专题墙内容底部通栏，视图可见且快进视口时由页尾 pushViewAds 排队 -->
             <div class="adsense-unit view-ad" id="adsFindBar">
               <ins class="adsense-728" style="width:728px;height:90px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="3262454437"></ins>
               <ins class="adsense-320" style="width:320px;height:100px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="9301249177"></ins>
             </div>
           </div>
-          <aside class="tpw-side" aria-label="主题页侧栏">
+          <aside class="tpw-side" aria-label="专题页侧栏">
             <!-- 换个方式逛：专题看完了还有地方去（入口与顶导 / 页脚同一批） -->
             <section class="tpw-card" aria-label="换个方式逛">
               <div class="tpw-card-h"><i class="ico" data-ico="wander"></i> 换个方式逛</div>
@@ -2424,7 +2449,7 @@
       <div class="fl-list" id="followList"></div>
       <div class="empty" id="followEmpty" style="display:none">
         <div class="empty-icon"><i class="ico" data-ico="palette"></i></div>
-        <p>还没有关注任何创作者——打开一位作者的主页，点名字旁边的「关注」，他发新作就会来找你；也可以在「主题」里关注喜欢的专题</p>
+        <p>还没有关注任何创作者——打开一位作者的主页，点名字旁边的「关注」，他发新作就会来找你；也可以在「专题」里关注喜欢的专题</p>
       </div>
     </section>
 
@@ -2474,6 +2499,13 @@
            data-ad-format="auto" data-full-width-responsive="true"></ins>
     </div>
     <div class="ad-slot ad-slot-footer" data-ad-slot="footer"></div>
+  </div>
+
+  <!-- 2026-12-22：手机点过极简版「去网页版」后（全端手机统一走 ?full=1；旧版本残留的 zm_view=pc 也兼容），
+       在完整网页版底栏上方常驻一条回极简版入口，点 /lite-mode 跳 /lite。由文末小脚本按 cookie/参数显隐。 -->
+  <div class="lite-return-bar" id="liteReturnBar">
+    <span>正在看完整网页版</span>
+    <a href="/lite-mode">切回极简版 ›</a>
   </div>
 
   <!-- 移动端底部 Tab（≤640px 显示，PC 隐藏）：橱窗/榜单/酒馆/我的，图标 gray/purple 两态。
@@ -4467,7 +4499,7 @@
         <details class="rr-qa">
           <summary>排序与周期怎么定</summary>
           <div class="rr-a">
-            <p>列表按所选维度降序排列，当前维度的数字会加粗显示。周期决定哪些作品能上榜：<b>日榜＝全站所有作品按当天新增数据排名（不限上架日）；同一件作品连续夺冠 3 天后休赛 7 个自然日，第 8 天起恢复冠军资格；名次固定、次日 0 点结算出「昨日之星」，当天实时榜首标「今日领先」</b>；<b>7日飙升榜＝全站作品按近 7 天新增数据排名、30日飙升榜＝近 30 天新增（两榜都不限上架日，老作品也能上榜，只是窗口长短不同：7 天灵敏、30 天样本大更稳）</b>；近7日榜＝近 7 天上架、近30日榜＝近 30 天上架、总榜＝全部作品（「近 7 / 30 天」是滚动窗口，不是自然周 / 自然月；星梦期刊才按自然周 / 月出一期）。日榜的分只算当天的赞、藏、评与访客；两个飙升榜只算窗口内的新增；近7日榜、近30日榜和总榜的综合分按上架以来累计——前两榜再除以在站天数得到「日均」（不足 3 天 / 7 天按下限算）。总榜仍按累计分排名，行尾另附「日均」供横向比较，不参与排序。</p>
+            <p>列表按所选维度降序排列，当前维度的数字会加粗显示。周期决定哪些作品能上榜：<b>日榜＝全站所有作品按当天新增数据真实排名（不限上架日，名次固定，不因冠军休赛剔除作品）；同一件作品连续夺冠 3 天后休赛 7 个自然日、第 8 天起恢复资格——休赛只约束「昨日之星」冠军评选，次日 0 点结算出「昨日之星」，当天具备冠军资格的实时第一名标「今日领先」</b>；<b>7日飙升榜＝全站作品按近 7 天新增数据排名、30日飙升榜＝近 30 天新增（两榜都不限上架日，老作品也能上榜，只是窗口长短不同：7 天灵敏、30 天样本大更稳）</b>；近7日榜＝近 7 天上架、近30日榜＝近 30 天上架、总榜＝全部作品（「近 7 / 30 天」是滚动窗口，不是自然周 / 自然月；星梦期刊才按自然周 / 月出一期）。日榜的分只算当天的赞、藏、评与访客；两个飙升榜只算窗口内的新增；近7日榜、近30日榜和总榜的综合分按上架以来累计——前两榜再除以在站天数得到「日均」（不足 3 天 / 7 天按下限算）。总榜仍按累计分排名，行尾另附「日均」供横向比较，不参与排序。</p>
           </div>
         </details>
       </div>
@@ -5314,6 +5346,8 @@
        history.pushState/replaceState（SPA 切页不走 hashchange，PV 全靠这一层） -->
   <script defer src="/ad-stats.js"></script>
   <script defer src="/app.js"></script>
+  <!-- 全站 Umami 功能点击自动埋点（2026-12-23）：与主站/极简版/独立页共用同一份口径 -->
+  <script defer src="/umami-auto.js"></script>
   <!-- 回放/热图录制脚本（recorder.js，190KB）：刻意不进 head，等 DOMContentLoaded 且浏览器空闲再注入，
        不跟首屏的 style.css / app.js / 字体抢带宽和主线程。它依赖 script.js 暴露的 window.umami，
        主脚本没加载成功就别白拉这 190KB；本地调试和后台标签页也跳过。
@@ -5485,6 +5519,18 @@
       if (rt) return;
       rt = setTimeout(function () { rt = null; pushViewAds(); }, 240);
     }, { passive: true });
+  })();
+  </script>
+  <script>
+  // 2026-12-23：全端手机（微信 / QQ / 手机浏览器 / 安卓 APP / iOS PWA）从极简版点「完整网页版」统一跳 /?full=1
+  // （不再种一年期 zm_view=pc）；这里据此亮出「切回极简版」条（兼容旧 pc cookie），点 /lite-mode 去 /lite。
+  (function () {
+    try {
+      if (/(?:^|;\s*)zm_view=pc(?:;|$)/.test(document.cookie)
+        || /(?:^|[?&])full=1(?:&|$)/.test(location.search)) {
+        document.body.classList.add('lite-return-on');
+      }
+    } catch (e) {}
   })();
   </script>
 </body>

@@ -127,7 +127,7 @@ function renderAuthBox() {
   if (typeof mountPubIntoAuth === 'function') mountPubIntoAuth();
 }
 
-// 每日签到：领灯火（一轮由服务端 CHECKIN_REWARDS 决定，现在是 7 天 5/5/10/10/20/20/30），
+// 每日签到：领灯火（一轮由服务端 CHECKIN_REWARDS 决定，现在是 7 天 5/10/20/25/30/5/5），
 // 断签时服务端会带 reset:true 回来，前端据此把「回到第 1 天」说清楚。成功后原地刷新顶部按钮状态
 async function doCheckin(after) {
   if (!state.user) { openAuth('login'); return; }
@@ -149,6 +149,7 @@ async function doCheckin(after) {
     state.user.checkin = d;
     if (typeof d.points === 'number') state.user.points = d.points;
     renderAuthBox();
+    trackAction('signin', { streak: String(d.streak || 1) });
     const nextReward = Array.isArray(d.schedule) ? d.schedule[d.dayInCycle % (d.cycle || 7)] : 0;
     // 梦蝶加成由服务端报 double / boostRate；前端只照着念，不自己按形象猜
     // （当前形象是本机偏好，不参与发灯火）。倍率写死会和服务端对不上，所以一律读后端。
@@ -223,7 +224,7 @@ function ckWeekHtml(ck, schedule) {
   const signed = week.filter(c => c.state === 'signed').length;
   const cycle = ck.cycle || 7;
   const dayInCycle = ck.dayInCycle || 1;
-  const sched = (Array.isArray(schedule) && schedule.length ? schedule : [5, 5, 10, 10, 20, 20, 30]).join('/');
+  const sched = (Array.isArray(schedule) && schedule.length ? schedule : [5, 10, 20, 25, 30, 5, 5]).join('/');
   return `<div class="ck-week">
       <div class="ck-week-head">
         <span class="ck-week-label">本周签到 <em>已签 ${signed} 天</em></span>
@@ -1110,7 +1111,7 @@ function renderNoticeList() {
         <button type="button" class="nta-btn" data-tagall title="一次设置所有标签的提醒">所有标签通知设置</button>
       </div>` : ''}
       ${n.kind === 'topic-cls' && n.act === 'classify' ? `<div class="notice-tag-acts notice-cls-acts">
-        <button type="button" class="nta-btn nta-main" data-topicadjust="${escapeHtml(n.id)}" data-topicwork="${escapeHtml(n.workId || '')}" title="觉得归得不准，从 33 个主题里自己挑，提交后站长审核">调整归类</button>
+        <button type="button" class="nta-btn nta-main" data-topicadjust="${escapeHtml(n.id)}" data-topicwork="${escapeHtml(n.workId || '')}" title="觉得归得不准，从 33 个专题里自己挑，提交后站长审核">调整归类</button>
         <button type="button" class="nta-btn" data-topicok="${escapeHtml(n.id)}" title="归类准确，确认后不再提醒">归得准</button>
       </div>` : ''}
     </div>`;
@@ -1173,7 +1174,7 @@ function renderNoticeList() {
       navigate('/settings?tagNotify=' + (btn.hasAttribute('data-tagall') ? 'all' : encodeURIComponent(btn.dataset.tagmute || '')));
     };
   });
-  // 作品归类通知：「归得准」一键确认（标已读、消红点）；「调整归类」打开 33 主题选择弹层
+  // 作品归类通知：「归得准」一键确认（标已读、消红点）；「调整归类」打开 33 专题选择弹层
   box.querySelectorAll('.notice-tag-acts .nta-btn[data-topicok]').forEach(btn => {
     btn.onclick = async e => {
       e.stopPropagation();
@@ -1261,8 +1262,8 @@ async function loadGuestNotices() {
 }
 
 // 回复管理员的精选 / 消息通知（双向会话：消息都挂在会话容器通知的 thread 上）
-// 作品归类自选弹层（2026-12-22）：作者觉得系统归类不准，从这里自己挑 1-3 个主题。
-// 2026-12-22 改审核制：作者提交只是「申请」，进站长后台待审队列，通过才写回作品主题。
+// 作品归类自选弹层（2026-12-22）：作者觉得系统归类不准，从这里自己挑 1-3 个专题。
+// 2026-12-22 改审核制：作者提交只是「申请」，进站长后台待审队列，通过才写回作品专题。
 // 弹层 DOM 用 JS 现造、不落 index.html/style.css——只挂通用 .modal-mask/.modal/.modal-head，
 // 其余走内联样式和主题变量，配色随站点 4 套主题自动切换。
 async function openTopicAssign(workId, noticeId) {
@@ -1275,7 +1276,7 @@ async function openTopicAssign(workId, noticeId) {
     mask.style.display = 'none';
     mask.innerHTML =
       '<div class="modal modal-claim" style="max-width:520px">' +
-        '<div class="modal-head"><h2>给作品选主题</h2><button class="close-btn" id="topicAssignClose" title="关闭">✕</button></div>' +
+        '<div class="modal-head"><h2>给作品选专题</h2><button class="close-btn" id="topicAssignClose" title="关闭">✕</button></div>' +
         '<div id="topicAssignBody" style="padding:16px 20px"></div>' +
       '</div>';
     document.body.appendChild(mask);
@@ -1283,7 +1284,7 @@ async function openTopicAssign(workId, noticeId) {
     bindMaskClose(mask, () => hideModal(mask));
   }
   const body = document.getElementById('topicAssignBody');
-  body.innerHTML = '<div style="color:var(--muted-foreground);font-size:13px">正在读取主题…</div>';
+  body.innerHTML = '<div style="color:var(--muted-foreground);font-size:13px">正在读取专题…</div>';
   showModal(mask);
 
   let data = null;
@@ -1310,15 +1311,15 @@ async function openTopicAssign(workId, noticeId) {
     body.innerHTML =
       '<p style="margin:0 0 12px;font-size:13px;line-height:1.6;color:var(--muted-foreground)">' +
         '《' + escapeHtml(data.title || '') + '》当前归在 ' + (current.length ? current.map(s => escapeHtml(((data.topics || []).find(t => t.slug === s) || {}).title || s)).join('、') : '未归类') +
-        '。挑一个更贴切的主题吧，最多 ' + MAX + ' 个；提交后由站长审核，通过即更新到主题墙。</p>' +
-      '<input class="tpc-search" type="search" placeholder="搜索主题" value="' + escapeHtml(search) + '" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;margin-bottom:12px">' +
+        '。挑一个更贴切的专题吧，最多 ' + MAX + ' 个；提交后由站长审核，通过即更新到专题墙。</p>' +
+      '<input class="tpc-search" type="search" placeholder="搜索专题" value="' + escapeHtml(search) + '" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;margin-bottom:12px">' +
       '<div style="display:flex;flex-wrap:wrap;gap:8px;max-height:280px;overflow:auto">' +
         (list.length ? list.map(t => {
           const on = picked.has(t.slug);
           const now = current.indexOf(t.slug) >= 0;
           return '<span class="tpc-chip" data-slug="' + escapeHtml(t.slug) + '" style="' + chipBase + ';' + (on ? selStyle : '') + '">' +
             escapeHtml(t.title) + (now ? ' · 当前' : '') + '</span>';
-        }).join('') : '<span style="color:var(--muted-foreground);font-size:13px">没有匹配的主题</span>') +
+        }).join('') : '<span style="color:var(--muted-foreground);font-size:13px">没有匹配的专题</span>') +
       '</div>' +
       '<div style="display:flex;align-items:center;gap:10px;margin-top:16px;padding-top:14px;border-top:1px solid var(--border)">' +
         '<span class="tpc-count" style="font-size:13px;color:var(--muted-foreground)">已选 ' + count + '/' + MAX + '</span>' +
@@ -1331,7 +1332,7 @@ async function openTopicAssign(workId, noticeId) {
       el.onclick = () => {
         const slug = el.dataset.slug;
         if (picked.has(slug)) picked.delete(slug);
-        else { if (picked.size >= MAX) { showToast('最多选 ' + MAX + ' 个主题', undefined, 'err'); return; } picked.add(slug); }
+        else { if (picked.size >= MAX) { showToast('最多选 ' + MAX + ' 个专题', undefined, 'err'); return; } picked.add(slug); }
         render();
       };
     });
@@ -2583,6 +2584,11 @@ function showBindModal(hintText) {
   setTimeout(() => { try { $('bindPhone').focus(); } catch { /* 弹窗已被关掉 */ } }, 80);
 }
 let phoneBindAfter = null;
+// 发布页前置核验入口（2026-12-23）：主动先验证，不挂「验完自动提交」回调，验完继续填表
+function openPhoneVerifyStandalone() {
+  phoneBindAfter = null;
+  showBindModal('按《网络安全法》等法规要求，发布作品前需核验真实身份：仅用于身份核验、加密保存，验证一次永久有效，通过后还有灯火奖励。验完继续填表即可。');
+}
 // 海外投稿确认弹窗（2026-12-17 站长定）：非大陆出口 IP 的未核验账号可以跳过手机号核验直接投稿，
 // 但不能静默放行——必须先在这个弹窗里点一次确认；确认后本次提交继续往下走，服务端会把这类作品
 // 并入 needReview 送智谱 AI 初审（见 /api/works 的 gateOverseas）。每次都弹（投稿是低频动作，
@@ -2667,6 +2673,7 @@ function setupPhoneVerify() {
       if (state.user) state.user.hasPhone = true;   // 内存立刻置位：后续发布动作不再弹窗
       smsStatus(true);
       hideModal($('phoneModal'));
+      ZMLazy.call('upload', 'refreshPubVerifyTip');   // 发布页前置核验条收起，别再提示已核验的人
       // 首次核验会带一笔灯火回来（服务端 awardPhoneBonus）；老账号已经领过就是 0
       const earned = Number(d.bonus || 0);
       showToast(earned ? `实名核验完成，+${earned} 盏灯火已到账` : '实名核验完成', undefined, 'ok');

@@ -573,31 +573,58 @@ function toggleLiked() {
   else loadLikedPage();
 }
 
-// /favs 页列表：服务端 fav=1 过滤，再按 state.favs 的收藏时间倒序重排（与原首页过滤同一口径）。
-// 卡片/列表行复用首页的 cardHtml / listHtml，收藏星、分享、屏蔽等交互由 bindCards 统一接管
+// /favs 页列表：服务端 fav=1 + order=fav 按收藏时间倒序分页（与 state.favs 顺序同源）。
+// 卡片/列表行复用首页的 cardHtml / listHtml，收藏星、分享、屏蔽等交互由 bindCards 统一接管。
+// 2026-12-23：原 pageSize=all 全量拉取改为 24 件/页 + 「加载更多」。
+const SOCIAL_LIST_PAGE = 24;
+const favPageState = { page: 1, hasMore: false, busy: false };
+function paintFavList(items, hasMore) {
+  const g = $('favGallery'), em = $('favEmpty');
+  if (!g) return;
+  g.innerHTML = items.map(w => isRowView()
+    ? listHtml(w, { collPick: true }) : cardHtml(w, { collPick: true })).join('');
+  syncViewClass(g);
+  bindCards(g);
+  em.style.display = items.length ? 'none' : 'block';
+  zmListMoreBtn(g, 'favListMore', '加载更多', async () => {
+    if (favPageState.busy || !favPageState.hasMore) return;
+    favPageState.busy = true;
+    const next = favPageState.page + 1;
+    try {
+      const d = await (await fetch('/api/works?fav=1&order=fav&sort=latest&page=' + next + '&pageSize=' + SOCIAL_LIST_PAGE, { cache: 'no-store' })).json();
+      const add = Array.isArray(d.items) ? d.items : [];
+      const seen = new Set(items.map(w => w.id));
+      const more = items.concat(add.filter(w => !seen.has(w.id)));
+      favPageState.page = next;
+      favPageState.hasMore = !!d.hasMore;
+      paintFavList(more, favPageState.hasMore);
+    } catch { showToast('加载失败，请检查网络或服务状态', undefined, 'err'); }
+    finally { favPageState.busy = false; }
+  }, !!hasMore);
+}
 async function loadFavPage() {
   const g = $('favGallery'), em = $('favEmpty');
   if (!g) return;
   g.innerHTML = dmLoadHtml('正在点亮橱窗…');
   g.classList.remove('list-mode', 'noimg-mode');
   em.style.display = 'none';
+  zmListMoreBtn(g, 'favListMore', '加载更多', null, false);
   try {
-    let items = [];
+    let items = [], hasMore = false;
     if (state.user) {
-      const all = await (await fetch('/api/works?fav=1&pageSize=all&sort=latest', { cache: 'no-store' })).json();
-      const map = new Map((all.items || []).map(w => [w.id, w]));
-      items = (state.favs || []).map(id => map.get(id)).filter(Boolean);
+      const d = await (await fetch('/api/works?fav=1&order=fav&sort=latest&page=1&pageSize=' + SOCIAL_LIST_PAGE, { cache: 'no-store' })).json();
+      items = Array.isArray(d.items) ? d.items : [];
+      hasMore = !!d.hasMore;
     }
-    g.innerHTML = items.map(w => isRowView()
-      ? listHtml(w, { collPick: true }) : cardHtml(w, { collPick: true })).join('');
-    syncViewClass(g);
-    bindCards(g);
-    em.style.display = items.length ? 'none' : 'block';
+    favPageState.page = 1;
+    favPageState.hasMore = hasMore;
+    paintFavList(items, hasMore);
     // 合集浮层的「已加入」态要读完整作品列表；只这张页用，别在初始化时全局拉
     if (state.user) myCollections(true).catch(() => {});
   } catch {
     g.innerHTML = '';
     em.style.display = 'block';
+    zmListMoreBtn(g, 'favListMore', '加载更多', null, false);
     showToast('加载失败，请检查网络或服务状态', undefined, 'err');
   }
 }
@@ -683,25 +710,52 @@ function bindFavPostsList() {
 }
 
 // /likes 页列表：服务端 liked=1 过滤 + 点赞时间倒序（like-dedup 按账号去重，like-log 供排序）
+// 2026-12-23：原 pageSize=all 全量拉取改为 24 件/页 + 「加载更多」
+const likePageState = { page: 1, hasMore: false, busy: false };
+function paintLikeList(items, hasMore) {
+  const g = $('likeGallery'), em = $('likeEmpty');
+  if (!g) return;
+  g.innerHTML = items.map(w => isRowView() ? listHtml(w) : cardHtml(w)).join('');
+  syncViewClass(g);
+  bindCards(g);
+  em.style.display = items.length ? 'none' : 'block';
+  zmListMoreBtn(g, 'likeListMore', '加载更多', async () => {
+    if (likePageState.busy || !likePageState.hasMore) return;
+    likePageState.busy = true;
+    const next = likePageState.page + 1;
+    try {
+      const d = await (await fetch('/api/works?liked=1&page=' + next + '&pageSize=' + SOCIAL_LIST_PAGE, { cache: 'no-store' })).json();
+      const add = Array.isArray(d.items) ? d.items : [];
+      const seen = new Set(items.map(w => w.id));
+      const more = items.concat(add.filter(w => !seen.has(w.id)));
+      likePageState.page = next;
+      likePageState.hasMore = !!d.hasMore;
+      paintLikeList(more, likePageState.hasMore);
+    } catch { showToast('加载失败，请检查网络或服务状态', undefined, 'err'); }
+    finally { likePageState.busy = false; }
+  }, !!hasMore);
+}
 async function loadLikedPage() {
   const g = $('likeGallery'), em = $('likeEmpty');
   if (!g) return;
   g.innerHTML = dmLoadHtml('正在点亮橱窗…');
   g.classList.remove('list-mode', 'noimg-mode');
   em.style.display = 'none';
+  zmListMoreBtn(g, 'likeListMore', '加载更多', null, false);
   try {
-    let items = [];
+    let items = [], hasMore = false;
     if (state.user) {
-      const data = await (await fetch('/api/works?liked=1&pageSize=all', { cache: 'no-store' })).json();
+      const data = await (await fetch('/api/works?liked=1&page=1&pageSize=' + SOCIAL_LIST_PAGE, { cache: 'no-store' })).json();
       items = data.items || [];
+      hasMore = !!data.hasMore;
     }
-    g.innerHTML = items.map(w => isRowView() ? listHtml(w) : cardHtml(w)).join('');
-    syncViewClass(g);
-    bindCards(g);
-    em.style.display = items.length ? 'none' : 'block';
+    likePageState.page = 1;
+    likePageState.hasMore = hasMore;
+    paintLikeList(items, hasMore);
   } catch {
     g.innerHTML = '';
     em.style.display = 'block';
+    zmListMoreBtn(g, 'likeListMore', '加载更多', null, false);
     showToast('加载失败，请检查网络或服务状态', undefined, 'err');
   }
 }
@@ -1042,6 +1096,15 @@ function openQuickSearch() {
   });
 }
 
+// AI 找工具快捷键 `（2026-12-23 站长加）：与 `/` 搜作品成对的全站单键。
+// 找找弹层已有 open 幂等闸，这里补两条让位：正在翻找/问答时不打断，其他弹窗（modalStack）开着时不叠层。
+function openFindBotByShortcut() {
+  if (findBotState.open) return;
+  if (typeof modalStack !== 'undefined' && modalStack.length) return;
+  ensureInteractiveSetups();   // 首次按键可能还没唤醒 setupHeader（找找弹层的关闭/发送绑定在那边）
+  openFindBot('');
+}
+
 function closeQuickSearch(restoreFocus = true) {
   if (!quickSearchOpen) return;
   const input = $('searchInput');
@@ -1085,12 +1148,26 @@ function setupQuickSearch() {
   }, true);
   document.addEventListener('keydown', e => {
     if (!quickSearchOpen) {
-      if (e.key !== '/' || e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
       const t = e.target;
-      // 输入框、编辑器、下拉框里的 `/` 是正常文字，不抢。
+      // 输入框、编辑器、下拉框里按的是正常文字，不抢。
       if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
-      e.preventDefault();
-      openQuickSearch();
+      // 2026-12-23 站长：AI 找工具也加单键快捷键 `（与 / 搜作品成对）。
+      // 认物理键 Backquote：中文输入法在中文标点态把 ` 拦成间隔号 / Process 时 e.key 不一定是 `，
+      // 有的输入法这时还会带 isComposing——所以 ` 的判断放在 isComposing 拦截之前，只认物理键就照常唤起；
+      // Shift+` 的 ~ 不算。弹层/其它弹窗开着时 openFindBotByShortcut 自己让位。
+      if (!e.shiftKey && (e.key === '`' || e.code === 'Backquote')) {
+        e.preventDefault();
+        openFindBotByShortcut();
+        return;
+      }
+      // 组合输入中（且不是上面的物理 ` 键）不抢键盘：/ 只认非组合态的纯按键。
+      if (e.isComposing || e.key === 'Process') return;
+      if (e.key === '/') {
+        e.preventDefault();
+        openQuickSearch();
+        return;
+      }
       return;
     }
     if (e.key === 'Escape') {
@@ -2201,24 +2278,63 @@ function setupHeader() {
   const homeAutoBtn = $('homeAutoMoreBtn');
   zmBindAutoMore(homeAutoBtn);
   const syncHomeAutoBtn = () => {
-    const lm = $('loadMore');
-    if (lm && homeAutoBtn) homeAutoBtn.style.display = lm.style.display === 'none' ? 'none' : '';
+    // 2026-12-23 修：只由「还有没有下一批」决定显隐。分批露出期间 loadMore 会临时收起，
+    // 不能连坐把开关藏掉，否则切到列表/无图模式后开关直接消失，看着像坏了。
+    // 数据还没回来（列表空）时先亮着，别在首屏预唤醒时先藏了它。
+    if (!homeAutoBtn) return;
+    const g = $('gallery');
+    const hasList = !!g && !!g.querySelector('.card, .work-row');
+    homeAutoBtn.style.display = (state.hasMore || !hasList) ? '' : 'none';
   };
   syncHomeAutoBtn();
   if (window.MutationObserver && $('loadMore')) {
     new MutationObserver(syncHomeAutoBtn).observe($('loadMore'), { attributes: true, attributeFilter: ['style'] });
   }
   let homeAutoMoreTick = 0;
-  window.addEventListener('scroll', () => {
+  let homeAutoMoreTimer = 0;
+  let homeAutoMoreRetryUntil = 0;
+  const scheduleHomeAutoMoreCheck = (delay = 0) => {
+    clearTimeout(homeAutoMoreTimer);
+    homeAutoMoreTimer = setTimeout(checkHomeAutoMore, delay);
+  };
+  // 不能只监听 scroll：滚到底时若正好有一次后台推荐刷新在飞，loadWanderIntoGallery
+  // 会被 wanderBusy 闸挡掉；刷新结束后浏览器未必再派发 scroll，开关就会「偶尔失效」。
+  // 因此被占用时短暂补查，请求结束后再按当前真实位置判断一次（仍须在底部才续页）。
+  function checkHomeAutoMore() {
     if (!zmAutoMoreOn() || zmPath() !== '/') return;
+    if (autoMoreBusy || !state.hasMore) return;
+    if (state.sort === 'wander' && !state.q && typeof wanderBusy !== 'undefined' && wanderBusy) {
+      homeAutoMoreRetryUntil = Date.now() + 15000;
+      scheduleHomeAutoMoreCheck(120);
+      return;
+    }
     const lm = $('loadMore');
-    if (!lm || lm.style.display === 'none' || stagedReveal || autoMoreBusy || !state.hasMore) return;
+    if (!lm) return;
+    if (stagedReveal && lm.style.display === 'none' && zmNearBottom(420)) {
+      try { stagedRevealTick(true); } catch { return; }
+    }
+    if (lm.style.display === 'none') return;
     const now = Date.now();
-    if (now - homeAutoMoreTick < 700) return;
-    if (!zmNearBottom(240)) return;
+    if (now - homeAutoMoreTick < 700 || !zmNearBottom(240)) return;
     homeAutoMoreTick = now;
+    homeAutoMoreRetryUntil = now + 15000;
     loadNextPage();
+  }
+  window.addEventListener('scroll', () => {
+    if (zmAutoMoreOn() && zmPath() === '/') checkHomeAutoMore();
   }, { passive: true });
+  window.addEventListener('resize', () => {
+    if (zmAutoMoreOn() && zmPath() === '/') scheduleHomeAutoMoreCheck();
+  }, { passive: true });
+  window.addEventListener('pageshow', () => {
+    if (zmAutoMoreOn() && zmPath() === '/') scheduleHomeAutoMoreCheck(300);
+  });
+
+  // 2026-12-23：在底部点开「下拉自动加载」开关时立即续页（用户已经滚到底，不必再滚一下才生效）
+  document.addEventListener('zm-auto-more-change', e => {
+    if (!e.detail || !e.detail.on || zmPath() !== '/') return;
+    scheduleHomeAutoMoreCheck();
+  });
 
   // 榜单五个下拉（形态/周期/排序/数量/分类）共用一套开合逻辑
   [['rankTypeBtn', 'rankTypeDD', 'rankTypePanel', 'type'],

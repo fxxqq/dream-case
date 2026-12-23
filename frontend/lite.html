@@ -3,6 +3,28 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<!-- 2026-12-22：客户端形态上报，口径与 app.js 一致（安卓 APP 落 dm_cli=app、PWA 落 dm_cli=pwa，浏览器清掉）。
+     2026-12-23 起 nginx 的 /pc 出口对全端手机统一走 /?full=1（不再种一年期 zm_view=pc；微信 / QQ / 手机浏览器 /
+     APP / PWA 进首页一律极简版）；「我的」页仍据此在 APP / PWA 里隐藏「装到桌面 / 下载 App」入口。 -->
+<script>
+(function () {
+  try {
+    var cap = window.Capacitor;
+    var isApp = !!(cap && ((typeof cap.isNativePlatform === 'function' && cap.isNativePlatform())
+      || (typeof cap.getPlatform === 'function' && cap.getPlatform() !== 'web')
+      || (cap.platform && cap.platform !== 'web')));
+    var standalone = (window.matchMedia && (window.matchMedia('(display-mode: standalone)').matches
+      || window.matchMedia('(display-mode: minimal-ui)').matches)) || window.navigator.standalone === true;
+    var has = document.cookie.indexOf('dm_cli=') !== -1;
+    var want = isApp ? 'app' : (standalone ? 'pwa' : '');
+    if (want && document.cookie.indexOf('dm_cli=' + want) === -1) {
+      document.cookie = 'dm_cli=' + want + '; path=/; max-age=31536000; SameSite=Lax';
+    } else if (!want && has) {
+      document.cookie = 'dm_cli=; path=/; max-age=0; SameSite=Lax';
+    }
+  } catch (e) {}
+})();
+</script>
 <meta name="theme-color" content="#5b5bd6" />
 <meta name="robots" content="noindex,nofollow" />
 <title>造梦橱窗 - 发现独立开发者的好作品</title>
@@ -32,6 +54,8 @@
   } catch (e) {}
 })();
 </script>
+<!-- 全站 Umami 功能点击自动埋点（2026-12-23）：与首页/独立页共用同一份口径 -->
+<script defer src="/umami-auto.js"></script>
 <!-- 广告埋点：与 SPA/独立页同一份，只借它的请求通道（page / req / fill / imp），页面自己控制 push 时机 -->
 <script src="/ad-stats.js"></script>
 <style>
@@ -72,7 +96,7 @@ a{color:var(--primary);text-decoration:none}
    保留 DOM 是为了不动登录态渲染，极简版首屏直接从搜索框开始。 */
 .topbar{display:none}
 /* 2026-12-21 站长反馈：电脑浏览器访问过 /lite 后再开首页也一直被跳来 /lite。
-   极简版给电脑环境一条「前往电脑版」提示条（点 /pc 种 cookie，之后首页不再被跳）；真手机不显示，不占地方。 */
+   极简版给电脑环境一条「前往电脑版」提示条（点 /pc 跳 /?full=1，只这一次看完整网页版，不种持久 cookie）；真手机不显示，不占地方。 */
 .pctip{display:flex;align-items:center;justify-content:space-between;gap:10px;max-width:520px;margin:10px auto 0;padding:9px 13px;border-radius:12px;background:#eeeefe;color:#3d3d8c;font-size:13px;line-height:1.45}
 .pctip[hidden]{display:none}
 .pctip a{flex:none;font-weight:700;color:var(--primary);white-space:nowrap}
@@ -111,14 +135,16 @@ a{color:var(--primary);text-decoration:none}
 .thumb.ph{display:flex;align-items:center;justify-content:center;color:#c2c7d6;font-size:24px}
 .cinfo{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center}
 .ctitle{font-size:15px;font-weight:700;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cmeta{font-size:12px;color:#a3a8b9;margin-top:5px;display:flex;align-items:center;gap:10px;min-width:0}
+.cmeta{font-size:12px;color:#a3a8b9;margin-top:5px;display:flex;align-items:center;gap:8px;min-width:0}
 .cmeta b{font-weight:600;color:#9298ab}
 /* 首页作品形态胶囊（2026-12-21 站长：极简版首页卡片没作品形态）——口径同 PC 列表行：
    types 数组为主兼容旧 type；≥3 个形态显示「多形态」（完整名单放 title），不占多余宽度 */
 .ctype{flex:none;display:inline-block;font-size:10px;line-height:1;font-weight:700;padding:3px 6px;border-radius:5px;background:rgba(91,91,214,.08);color:var(--primary);white-space:nowrap;letter-spacing:.01em}
 /* 作者名长时单行省略吃剩余宽度，浏览次数固定不被挤换行（同榜单/列表行口径） */
-.c-author{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.c-author{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .c-views{flex:none;white-space:nowrap}
+/* 分类排在首位，与形态/作者/浏览数同排；窄屏优先省略作者名 */
+.c-cat{flex:none;max-width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#9298ab}
 
 .list-tip{text-align:center;color:#a3a8b9;font-size:13px;padding:16px 0 4px}
 .empty{text-align:center;color:var(--muted);padding:54px 20px}
@@ -127,6 +153,9 @@ a{color:var(--primary);text-decoration:none}
 /* 随便看看（2026-12-20 复刻 PC）：共 N 件 · 还有 M 件没逛过 / 卡片「打开过」小标 / 清空已看重置 */
 .wcount{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:1px 2px 8px;font-size:12px;color:#a3a8b9}
 .wcount .wreset{flex:none;color:var(--primary);font-weight:600;font-size:12px;padding:3px 2px}
+/* 2026-12-23 站长定（与 PC 端 .list-head .wc-left-num 同口径）：只给「还有 N 件没逛过」里的数字上主题色，
+   「共 N 件」保持次级色；tabular-nums 防倒数时字宽跳动 */
+.wcount #wCountText .wc-left-num{color:var(--primary);font-weight:600;font-variant-numeric:tabular-nums}
 .cthumb{position:relative;width:60px;height:60px;flex:none;border-radius:10px;overflow:hidden;background:#eef0f6}
 .cthumb .thumb{width:100%;height:100%;border-radius:0}
 /* 打开过：压在缩略图下沿的整条小标签（2026-12-20 站长：别占标题行、名字少俩字，放图片下边） */
@@ -270,6 +299,9 @@ a{color:var(--primary);text-decoration:none}
 /* 2026-12-21 站长：发动态后发现页偶尔能横滑＝旧内核不认 overflow-wrap:anywhere，长链接/连续字符撑宽布局视口；
    和用户动态正文同款三重断词兜底（break-word + word-break + max-width），新内核不受影响。 */
 .f-moment{color:#191919;font-size:15.5px;line-height:1.56;overflow-wrap:anywhere;overflow-wrap:break-word;word-break:break-word;max-width:100%;white-space:pre-wrap;margin-top:1px}
+/* 2026-12-23：酒馆长帖在发现流截断后的「查看全文」入口 */
+.f-more-link{color:#576b95;font-size:14px;font-weight:600;margin-top:5px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.f-more-link:active{opacity:.6}
 .f-acts{display:inline-flex;align-items:center;gap:8px}
 .f-del{font-size:12.5px;color:#b2b2b2;padding:2px 6px;border-radius:4px}
 .f-del:active{background:#f3f3f3;color:#666}
@@ -285,6 +317,25 @@ a{color:var(--primary);text-decoration:none}
 .d-rel-i img,.d-rel-i .ph{width:132px;height:78px;object-fit:cover;border-radius:10px;background:#eef0f6;display:block}
 .d-rel-i .ph{display:flex;align-items:center;justify-content:center;color:#c2c7d6;font-size:30px}
 .d-rel-i span{display:block;font-size:12px;line-height:1.4;color:#33394b;margin-top:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 详情「打开」入口（2026-12-23 站长）：从简介最底下移到标题卡正下方；小程序作品直接亮小程序码，
+   网页 / App 给打开按钮，看完介绍不用回头找入口 */
+.d-open{padding:14px}
+.d-qr{display:flex;align-items:center;gap:14px}
+.d-qr-img{width:112px;height:112px;flex:none;border-radius:12px;border:1px solid var(--line);background:#fff;padding:4px;object-fit:contain;display:block;cursor:zoom-in}
+.d-qr-info{flex:1;min-width:0}
+.d-qr-info b{display:block;font-size:15px;font-weight:700;color:#22273a;margin-bottom:5px}
+.d-qr-info span{display:block;font-size:12.5px;line-height:1.55;color:#8a90a2}
+.d-qr-zoom{margin-top:9px;height:30px;padding:0 13px;border-radius:15px;border:1px solid #dcdcf2;background:#f5f5ff;color:var(--primary);font-size:12.5px;font-weight:600;-webkit-tap-highlight-color:transparent}
+.d-qr-zoom:active{background:#ececff}
+.d-open-btns{margin-top:12px;display:flex;flex-direction:column;gap:8px}
+.d-open-btn{display:flex;align-items:center;justify-content:center;gap:6px;height:46px;border-radius:13px;border:1px solid var(--line);background:#fff;color:#33394b;font-size:15px;font-weight:700;text-decoration:none;-webkit-tap-highlight-color:transparent}
+.d-open-btn:active{background:#f5f6fb;transform:scale(.99)}
+.d-open-btn.is-pri{background:var(--primary);border-color:var(--primary);color:#fff;box-shadow:0 8px 20px rgba(91,91,214,.26)}
+.d-open-btn.is-pri:active{background:var(--primary-d)}
+.d-open-note{font-size:13px;line-height:1.6;color:#8a90a2;text-align:center;padding:4px 2px}
+.pz-zoom.qr-zoom{flex-direction:column;gap:14px}
+.pz-zoom.qr-zoom img{max-width:78vw;max-height:68vh;background:#fff;border-radius:10px}
+.pz-zoom .pz-cap{color:#fff;font-size:13px;line-height:1.65;text-align:center;padding:0 18px}
 
 /* ===== 详情评论区（2026-12-20 站长：极简版也要能看评论、发评论、回复）=====
    只复用主站现成的公开接口（GET/POST /api/works/:id/comments、DELETE /api/comments/:id），
@@ -507,6 +558,10 @@ button.pc-stat:hover b{color:var(--primary)}
 .pc-data-foot{display:block;font-size:11.5px;color:var(--muted);margin-top:10px;padding-top:9px;border-top:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* 四宫格常用入口（2×2 铺满，不再留单格拉伸） */
 .pc-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:12px}
+/* 2026-12-22：安卓 APP / PWA 里隐藏「装到桌面 / 下载 App」后剩 3 格，改一行三列避免右下留空 */
+.pc-grid.is-3{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pc-grid.is-3 .pc-grid-i{min-width:0;padding:12px 6px 10px}
+.pc-grid.is-3 .pc-grid-i b{font-size:13px}
 .pc-grid-i{background:#fff;border:1px solid var(--line);border-radius:14px;padding:13px 10px 11px;
   box-shadow:var(--shadow);display:flex;flex-direction:column;align-items:center;gap:2px;
   color:var(--text);text-decoration:none;-webkit-tap-highlight-color:transparent;text-align:center}
@@ -530,7 +585,7 @@ button.pc-stat:hover b{color:var(--primary)}
 .pc-share-txt b{display:block;font-size:15px;font-weight:700;line-height:1.3}
 .pc-share-txt i{display:block;font-style:normal;font-size:11.5px;color:var(--muted);margin-top:2px;line-height:1.5}
 .pc-share .d-share-row{margin-top:12px}
-/* 2026-12-21：「我的」页底部电脑版出口（手机用户也能主动切回电脑版网页；/pc 种 cookie 后首页不再自动跳 /lite） */
+/* 2026-12-21：「我的」页底部电脑版出口（手机点 /pc 只这一次看完整网页版，/?full=1，不种持久 cookie；回首页/重开仍是极简版） */
 .pc-ver{display:flex;align-items:center;justify-content:center;gap:8px;margin:14px 0 4px;font-size:13px;color:var(--muted)}
 .pc-ver a{font-weight:700;color:var(--primary)}
 /* 提交作品弹层里的链接条 */
@@ -989,6 +1044,22 @@ html,body{touch-action:manipulation}
     }
     return v;
   }
+  // 2026-12-23：真人手势上报（机器人防误伤试运行白名单，不参与任何现有计数/计费）
+  (function () {
+    var engagedOnce = false;
+    function onEngage() {
+      if (engagedOnce) return;
+      engagedOnce = true;
+      ['pointerdown', 'touchstart', 'keydown', 'wheel', 'scroll'].forEach(function (ev) { window.removeEventListener(ev, onEngage, true); });
+      try {
+        fetch('/api/track', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true,
+          body: JSON.stringify({ path: location.pathname + location.search, action: 'engage', vid: visitorId() })
+        }).catch(function () {});
+      } catch (e) {}
+    }
+    ['pointerdown', 'touchstart', 'keydown', 'wheel', 'scroll'].forEach(function (ev) { window.addEventListener(ev, onEngage, { capture: true, passive: true }); });
+  })();
   var adsState = { scriptLoaded: false, pushed: false, io: null, ins: null };
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
@@ -1438,11 +1509,38 @@ html,body{touch-action:manipulation}
     var pQr = psLoadImg('/api/qr?text=' + encodeURIComponent(qrUrl) + '&size=480').then(function (im) { st.qrImg = im; });
     Promise.all([pCover, pQr]).then(function () { if (posterState === st) psRender(); });
   }
+  // 2026-12-22 站长：已经在安卓 APP 或 PWA 里就别再展示「装到桌面 / 下载 App」入口。
+  // 口径与 PC 版 zmInstalledClient() 一致：先认 dm_cli=app/pwa（头部脚本同步落好），再认原生桥 / display-mode 兜底。
+  function liteInstalledClient() {
+    try {
+      var m = document.cookie.match(/(?:^|;\s*)dm_cli=([^;]*)/);
+      if (m && (m[1] === 'app' || m[1] === 'pwa')) return true;
+    } catch (e) {}
+    try {
+      var cap = window.Capacitor;
+      if (cap && ((typeof cap.isNativePlatform === 'function' && cap.isNativePlatform())
+        || (typeof cap.getPlatform === 'function' && cap.getPlatform() !== 'web')
+        || (cap.platform && cap.platform !== 'web'))) return true;
+    } catch (e) {}
+    return !!(window.matchMedia && (window.matchMedia('(display-mode: standalone)').matches
+      || window.matchMedia('(display-mode: minimal-ui)').matches)) || window.navigator.standalone === true;
+  }
   // 设备分流（2026-12-19）：android / ios / pc，只按 UA，iPadOS 桌面模式靠触点数认出来
   function deviceKind() {
     var ua = navigator.userAgent || '';
     if (/Android/i.test(ua)) return 'android';
     if (/iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return 'ios';
+    return 'pc';
+  }
+  // 2026-12-22 站长「电脑访客是系统优先」：deviceKind() 只分手机/电脑，电脑再按 UA / platform
+  // 细分成 windows / macos（认不出返回 pc），给「电脑优先」排序按本机系统加权命中组。
+  function deviceOS() {
+    var k = deviceKind();
+    if (k !== 'pc') return k;
+    var ua = navigator.userAgent || '';
+    var plat = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '';
+    if (/Mac/i.test(plat) || /Mac OS X/i.test(ua)) return 'macos';
+    if (/Win/i.test(plat) || /Windows/i.test(ua)) return 'windows';
     return 'pc';
   }
   // 2026-12-21：桌面环境判断专门给「回电脑版」提示条用——看指针精度（hover+精细指针）而不是 UA：
@@ -1632,7 +1730,7 @@ html,body{touch-action:manipulation}
     app.innerHTML =
       '<div class="searchrow">' +
         '<div class="searchbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="q" type="search" placeholder="搜作品名 / 关键词" autocomplete="off" /></div>' +
-        '<div class="sortseg"><button data-sort="wander" class="' + (state.sort === 'wander' ? 'on' : '') + '">随便看看</button><button data-sort="mobile" class="' + (state.sort === 'mobile' ? 'on' : '') + '">手机优先</button><button data-sort="hot" class="' + (state.sort === 'hot' ? 'on' : '') + '">热门</button><button data-sort="new" class="' + (state.sort === 'new' ? 'on' : '') + '">最新</button></div>' +
+        '<div class="sortseg"><button data-sort="wander" class="' + (state.sort === 'wander' ? 'on' : '') + '">随便看看</button><button data-sort="mobile" class="' + (state.sort === 'mobile' ? 'on' : '') + '" title="' + (deviceKind() === 'pc' ? '按你电脑的系统优先推荐（Windows 访客优先 Windows 作品，Mac 访客优先 macOS 作品）' : '按你手机的系统优先推荐（iPhone 优先 iOS 作品，安卓优先 Android 作品）') + '">' + (deviceKind() === 'pc' ? '电脑优先' : '手机优先') + '</button><button data-sort="hot" class="' + (state.sort === 'hot' ? 'on' : '') + '">热门</button><button data-sort="new" class="' + (state.sort === 'new' ? 'on' : '') + '">最新</button></div>' +
         '<div class="catchips" id="catChips"></div>' +
       '</div><div id="listBox"><div class="list-tip">正在加载作品…</div></div>';
     var qi = document.getElementById('q');
@@ -1653,7 +1751,10 @@ html,body{touch-action:manipulation}
       });
     });
     renderCats();
-    fetchList(false);
+    // 2026-12-22 修：首屏就是首批，必须 reset=true 才会收 /api/discover 下发的自荐卡
+    // （state.promo 只在 reset 分支更新；原先传 false 导致随便看看第一格自荐位首屏永不出现，
+    //  只有手动切一次排序再切回来才出）。首次 state.list 为空，true 对列表无副作用。
+    fetchList(true);
   }
   function syncSortBtns() {
     Array.prototype.forEach.call(document.querySelectorAll('.sortseg button'), function (x) {
@@ -1699,7 +1800,8 @@ html,body{touch-action:manipulation}
     // 随便看看：走 /api/discover 按访客去重发牌；加载更多把屏上已有 id 带进去，服务端不再重发
     if (state.sort === 'wander' && !state.q && !state.cat) {
       // 2026-12-21：自荐卡按设备形态精准推（iPhone 看 iOS 作品 / 安卓看安卓作品），把本机形态送给服务端
-      var params = 'size=15&vid=' + encodeURIComponent(visitorId()) + '&mobileOS=' + encodeURIComponent(deviceKind());
+      // 2026-12-22：改送 deviceOS()（windows/macos 也带上），「随便看看」取卡按本机系统轻加权（×2 概率，不筛形态）
+      var params = 'size=15&vid=' + encodeURIComponent(visitorId()) + '&mobileOS=' + encodeURIComponent(deviceOS());
       if (!reset && state.list.length) {
         var exclude = state.list.slice(-200).map(function (w) { return w.id; }).join(',');
         if (exclude) params += '&exclude=' + encodeURIComponent(exclude);
@@ -1733,9 +1835,10 @@ html,body{touch-action:manipulation}
     }
     var q = state.q ? '&q=' + encodeURIComponent(state.q) : '';
     var cat = state.cat ? '&category=' + encodeURIComponent(state.cat) : '';
-    // 手机优先（2026-12-21 站长）：设备由 deviceKind() 判定后送服务端，服务端按端把对应 App 加权排前。
+    // 手机/电脑优先（2026-12-21 站长；2026-12-22 电脑访客改系统优先）：设备由 deviceOS() 判定后送服务端，
+    // 服务端按端把对应平台 App 加权排前（ios→iOS、android→Android、windows→Windows、macos→macOS）。
     var sort = state.sort === 'hot' ? '&sort=hot'
-      : (state.sort === 'mobile' ? '&sort=mobile&mobileOS=' + encodeURIComponent(deviceKind()) : '');
+      : (state.sort === 'mobile' ? '&sort=mobile&mobileOS=' + encodeURIComponent(deviceOS()) : '');
     api('/api/works?page=' + state.page + '&pageSize=15' + q + cat + sort).then(function (res) {
       state.loading = false;
       var items = res.ok && Array.isArray(res.data.items) ? res.data.items : [];
@@ -1748,11 +1851,12 @@ html,body{touch-action:manipulation}
   // 口径同主站：共 N 件 · 还有 M 件没逛过（「看过」＝卡片在屏内停稳 1.5 秒才上报，发出去不算）；
   // 「打开过」＝点开过详情页（服务端 revisit 来自 work-visits 按人账，跟「看过」分开）。
   function wanderCountText() {
-    return wUnseen > 0 ? ('共 ' + wTotal + ' 件 · 还有 ' + wUnseen + ' 件没逛过') : ('共 ' + wTotal + ' 件 · 已全部翻完');
+    // 2026-12-23：只给未逛过数字上主题色（两个数都是服务端 number，安全可拼 innerHTML）
+    return wUnseen > 0 ? ('共 ' + wTotal + ' 件 · 还有 <b class="wc-left-num">' + wUnseen + '</b> 件没逛过') : ('共 ' + wTotal + ' 件 · 已全部翻完');
   }
   function paintWCount() {
     var el = document.getElementById('wCountText');
-    if (el) el.textContent = wanderCountText();
+    if (el) el.innerHTML = wanderCountText();
   }
   function stopWanderTimers() {
     for (var k in wTimers) clearTimeout(wTimers[k]);
@@ -1910,7 +2014,7 @@ html,body{touch-action:manipulation}
       (ext ? ' data-ext="' + esc(ext) + '"' : '') + '>' +
       '<div class="cthumb">' + pic + '<span class="cchip cchip-promo">自荐</span></div>' +
       '<div class="cinfo"><div class="ctitle">' + esc(w.title || a.title || '') + '</div>' +
-      '<div class="cmeta">' + typeChip + '<span class="c-author">' + esc(w.authorName || a.authorName || w.author || '创作者') + '</span>' +
+      '<div class="cmeta">' + (w.category ? '<span class="c-cat" title="' + esc(w.category) + '">' + esc(w.category) + '</span>' : '') + typeChip + '<span class="c-author">' + esc(w.authorName || a.authorName || w.author || '创作者') + '</span>' +
       '<span class="c-views"><b>' + (w.views || 0) + '</b> 次浏览</span></div></div></div>';
   }
   function watchPromoAd() {
@@ -1976,7 +2080,7 @@ html,body{touch-action:manipulation}
         : '';
       return '<div class="card" data-id="' + esc(w.id) + '"><div class="cthumb">' + pic + (opened ? '<span class="cchip">打开过</span>' : '') + '</div>' +
         '<div class="cinfo"><div class="ctitle">' + esc(w.title) + '</div>' +
-        '<div class="cmeta">' + typeChip + '<span class="c-author">' + esc(w.authorName || w.author || '创作者') + '</span><span class="c-views"><b>' + (w.views || 0) + '</b> 次浏览</span></div></div></div>';
+        '<div class="cmeta">' + (w.category ? '<span class="c-cat" title="' + esc(w.category) + '">' + esc(w.category) + '</span>' : '') + typeChip + '<span class="c-author">' + esc(w.authorName || w.author || '创作者') + '</span><span class="c-views"><b>' + (w.views || 0) + '</b> 次浏览</span></div></div></div>';
     }).join('');
     if (isWander && !state.hasMore) html += wanderFootHtml();
     else if (state.hasMore) html += '<div class="list-tip" id="more">上拉加载更多</div>';
@@ -2324,6 +2428,58 @@ html,body{touch-action:manipulation}
       return '<div class="d-rel-i" data-id="' + esc(x.id) + '">' + pic + '<span>' + esc(x.title || '') + '</span></div>';
     }).join('');
   }
+  // 详情「打开」入口（2026-12-23 站长）：原来只有一颗「打开产品主页」坠在简介最底下，
+  // 纯小程序作品既没按钮也没码，看完介绍根本不知道去哪打开。现在挪到标题卡正下方：
+  // 小程序作品直接把作者上传的小程序码摆出来（长按识别 / 放大查看），其余按形态给打开按钮。
+  var LITE_OUT_LABEL = {
+    'Web': '打开网站', 'iOS': 'App Store 下载', 'Android': '下载 Android 版',
+    'macOS': '下载 Mac 版', 'Windows': '下载 Windows 版', 'Linux': '下载 Linux 版',
+    '小程序': '了解详情', '浏览器插件': '前往插件商店安装', '机器人': '体验机器人', 'API': '查看 API 文档'
+  };
+  function liteNormLink(u) { return String(u || '').trim().replace(/\/+$/, '').toLowerCase(); }
+  function detailOpenHtml(w) {
+    if (w.linkLocked) return '<div class="d-card d-open"><div class="d-open-note">平台上架审核中，暂时不能打开</div></div>';
+    if (w.lampLocked) {
+      var price = Number(w.lampPrice) || 0;
+      return '<div class="d-card d-open"><div class="d-open-note">用 ' + price + ' 盏灯火解锁后显示打开入口（网页链接 / 下载链接 / 小程序码）' +
+        (w.lampUnlocks ? ' · 已有 ' + w.lampUnlocks + ' 人解锁' : '') + '</div></div>';
+    }
+    var ts = (Array.isArray(w.types) && w.types.length) ? w.types : (w.type ? [w.type] : []);
+    var miniOnly = ts.length > 0 && ts.every(function (t) { return t === '小程序'; });
+    var hasMini = ts.indexOf('小程序') !== -1;
+    // 码只认作者上传的那张（小程序码 / 作者自传二维码）；系统自动短链码是给电脑屏扫的，
+    // 极简版在手机上，自己扫自己没意义，不占屏幕（与主站窄屏隐藏 .detail-qr.is-auto 同口径）
+    var qr = w.qrcode || '';
+    // 打开按钮：产品主页在前，其余按形态各一颗（同链接去重）；老数据没有分形态链接时退回 w.link
+    var entries = [], seen = {};
+    var siteUrl = String(w.site || '').trim();
+    if (siteUrl) { entries.push({ k: 'site', url: siteUrl, label: '打开产品主页' }); seen[liteNormLink(siteUrl)] = 1; }
+    ts.forEach(function (t) {
+      var u = String((w.links && w.links[t]) || '').trim();
+      if (!u || seen[liteNormLink(u)]) return;
+      seen[liteNormLink(u)] = 1;
+      entries.push({ k: t, url: u, label: LITE_OUT_LABEL[t] || ('打开 ' + t) });
+    });
+    var link = String(w.link || '').trim();
+    if (!entries.length && link) entries.push({ k: 'link', url: link, label: miniOnly ? '了解详情' : '打开产品主页' });
+    if (!qr && !entries.length) {
+      if (miniOnly) return '<div class="d-card d-open"><div class="d-open-note">作者还没上传小程序码，暂时打不开</div></div>';
+      return '';
+    }
+    var qrHtml = '';
+    if (qr) {
+      qrHtml = '<div class="d-qr">' +
+        '<img class="d-qr-img" id="dQrImg" src="' + esc(qr) + '" alt="' + (hasMini ? '小程序码' : '二维码') + '" />' +
+        '<div class="d-qr-info"><b>' + (hasMini ? '微信扫码打开小程序' : '微信扫码打开作品') + '</b>' +
+        '<span>' + (hasMini ? '长按小程序码直接识别，或点开放大后截图，用微信扫一扫' : '点开放大后截图，用微信扫一扫') + '</span>' +
+        '<button type="button" class="d-qr-zoom" id="dQrZoom">放大 / 长按识别</button></div></div>';
+    }
+    var btns = entries.map(function (e, i) {
+      return '<a class="d-open-btn' + (!qr && i === 0 ? ' is-pri' : '') + '" href="/out/' + encodeURIComponent(w.id) + '?k=' + encodeURIComponent(e.k) +
+        '" target="_blank" rel="ugc nofollow noopener">' + esc(e.label) + ' →</a>';
+    }).join('');
+    return '<div class="d-card d-open">' + qrHtml + (btns ? '<div class="d-open-btns">' + btns + '</div>' : '') + '</div>';
+  }
   function renderDetail(id) {
     app.innerHTML = '<div class="backbar" id="back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>返回</div><div class="list-tip">正在加载…</div>';
     document.getElementById('back').addEventListener('click', goBackFromDetail);
@@ -2381,9 +2537,9 @@ html,body{touch-action:manipulation}
       var pos = w.positioning ? '<div class="sec"><h2>一句话定位</h2><div class="pos">' + esc(w.positioning) + '</div></div>' : '';
       var main = w.introHtml ? '<div class="sec"><h2>主要功能</h2><div class="md">' + w.introHtml + '</div></div>' : (w.introText ? '<div class="sec"><h2>主要功能</h2><div class="md">' + esc(w.introText) + '</div></div>' : '');
       var steps = (w.steps && w.steps.length) ? '<div class="sec"><h2>怎么上手</h2><ol class="md steps">' + w.steps.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol></div>' : '';
-      var url = w.site || w.link || '';
-      var cta = url ? '<a class="cta" href="' + esc(url) + '" target="_blank" rel="noopener nofollow">打开产品主页 →</a>' : '';
-      var cmt = liteCommentSectionHtml();   // 评论区：看完简介/外链按钮后紧跟着看评论、写评论（2026-12-20）
+      // 打开入口（小程序码 / 打开按钮）放标题卡正下方，不再坠在简介末尾（2026-12-23 站长）
+      var openBlock = detailOpenHtml(w);
+      var cmt = liteCommentSectionHtml();   // 评论区：看完简介后紧跟着看评论、写评论（2026-12-20）
 
       // 相关作品 / 作者其他作品：都留在极简版详情，点进去还是 #/w/
       var relSec = '';
@@ -2395,9 +2551,33 @@ html,body{touch-action:manipulation}
       app.innerHTML =
         '<div class="backbar has-copy"><span class="backbar-l" id="back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>返回</span>' +
         '<button type="button" class="backbar-copy" id="dCopy" aria-label="复制作品链接">' + icShareCopy() + '复制链接</button></div>' +
-        gallery + head + pos + main + steps + cta + cmt + relSec +
+        gallery + head + openBlock + pos + main + steps + cmt + relSec +
         '<div class="ad-slot" id="adSlot"><div class="ad-hint">广告</div><ins class="lite-ad-ins" data-ad-client="' + ADS_CLIENT + '" data-ad-slot="' + ADS_SLOT_MOBILE + '" data-ad-format="auto"></ins></div>';
       document.getElementById('back').addEventListener('click', goBackFromDetail);
+      // 小程序码 / 二维码：点图或「放大 / 长按识别」放大，顺手记一次看码意图（同主站 scan_intent 口径）
+      var dQrImg = document.getElementById('dQrImg');
+      if (dQrImg) {
+        var dTs = (Array.isArray(w.types) && w.types.length) ? w.types : (w.type ? [w.type] : []);
+        var dMiniQr = dTs.indexOf('小程序') !== -1;
+        var openDqr = function () {
+          openQrZoom(dQrImg.src, dMiniQr ? '长按图片识别小程序码 · 或截图后用微信「扫一扫」从相册识别' : '长按图片识别二维码 · 或截图后用微信扫一扫');
+          try {
+            fetch('/api/track', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ path: '/w/' + encodeURIComponent(w.id), workId: w.id, action: 'scan_intent', type: dMiniQr ? '小程序' : '二维码' }),
+              keepalive: true
+            }).catch(function () {});
+          } catch (e) {}
+        };
+        dQrImg.addEventListener('click', openDqr);
+        // 码图挂了就整块收起，别留一个破图框
+        dQrImg.addEventListener('error', function () {
+          var box = dQrImg.parentNode;
+          if (box) box.style.display = 'none';
+        });
+        var dQrBtn = document.getElementById('dQrZoom');
+        if (dQrBtn) dQrBtn.addEventListener('click', openDqr);
+      }
       setupLiteComments(w);
       loadLiteComments(w.id);
       // 分享（2026-12-19；2026-12-20 改「复制链接 / 转发给朋友」）：地址走作品对外地址（slug 优先，与主站 workPath 同口径）
@@ -2460,6 +2640,7 @@ html,body{touch-action:manipulation}
           document.getElementById('dFavLb').textContent = now ? '已收藏' : '收藏';
           document.getElementById('dFavIco').textContent = now ? '★' : '☆';
           toast(now ? '已收藏，可在「我的收藏」里找到' : '已取消收藏');
+          if (typeof window.trackUmamiAction === 'function') window.trackUmamiAction('fav', { on: now ? '1' : '0' });
         });
       });
       Array.prototype.forEach.call(app.querySelectorAll('.d-rel-i'), function (el) {
@@ -2472,8 +2653,25 @@ html,body{touch-action:manipulation}
   // ---------- 酒馆帖详情（2026-12-19）：发现流「在酒馆发了帖」点进来，留在极简版内看全文 ----------
   // 正文：整体转义后再把话题 #xxx（仅标色、不跳）和《作品名》（按 workLinks 跳站内作品详情）包起来。
   function barPostTextHtml(text, workLinks) {
-    var html = esc(text || '').replace(/(^|[\s（(])#([^\s#（）()]{1,20})/g,
-      function (m, pre, tag) { return pre + '<span class="bp-tag">#' + tag + '</span>'; });
+    var s = String(text || ''), html = '', last = 0, m;
+    var segRe = /(https?:\/\/[^\s<>"'）)】\]]+)|\[\[b64:([A-Za-z0-9+/=]{4,400})\]\]/g;
+    var plain = function (str) {
+      return esc(str || '').replace(/(^|[\s（(])#([^\s#（）()]{1,20})/g,
+        function (mm, pre, tag) { return pre + '<span class="bp-tag">#' + tag + '</span>'; });
+    };
+    while ((m = segRe.exec(s))) {
+      html += plain(s.slice(last, m.index));
+      if (m[1]) {
+        var url = m[1].replace(/[.,;!?，。；！？、]+$/, '');
+        html += '<a class="bp-ext-link" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(url) + '</a>' + esc(m[1].slice(url.length));
+      } else if (m[2]) {
+        var b64 = m[2];
+        html += '<span class="bp-b64" data-b64="' + b64 + '" style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;color:var(--muted)">' + b64 + '</span>'
+          + '<button type="button" class="bp-decrypt" data-b64="' + b64 + '" title="点击解密查看" style="display:inline-block;margin-left:6px;padding:1px 8px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--primary);font-size:12px;line-height:1.6;cursor:pointer;vertical-align:middle">解密</button>';
+      }
+      last = m.index + m[0].length;
+    }
+    html += plain(s.slice(last));
     if (Array.isArray(workLinks) && workLinks.length) {
       workLinks.slice().sort(function (a, b) { return String(b.title || '').length - String(a.title || '').length; })
         .forEach(function (it) {
@@ -2485,6 +2683,33 @@ html,body{touch-action:manipulation}
         });
     }
     return html.replace(/\n/g, '<br>');
+  }
+  // 2026-12-23：[[b64:...]] 解密按钮（极简版内酒馆帖详情，document 级委托一次绑定）
+  if (!window.__zmLiteDecryptBound) {
+    window.__zmLiteDecryptBound = true;
+    document.addEventListener('click', function (e) {
+      var btn = e.target.closest && e.target.closest('.bp-decrypt');
+      if (!btn) return;
+      e.preventDefault(); e.stopPropagation();
+      if (btn.classList.contains('is-open')) {
+        var copied = btn.getAttribute('data-copied') || '';
+        var done = function () { toast('已复制'); };
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(copied).then(done).catch(function () {});
+        else { var ta = document.createElement('textarea'); ta.value = copied; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } catch (err) {} ta.remove(); }
+        return;
+      }
+      var b64 = btn.getAttribute('data-b64') || '', text = '';
+      try {
+        var bytes = Uint8Array.from(atob(b64), function (c) { return c.charCodeAt(0); });
+        text = new TextDecoder('utf-8').decode(bytes);
+      } catch (err) { /* 非法 base64 */ }
+      if (!text) { toast('解密失败'); return; }
+      var code = btn.parentNode && btn.parentNode.querySelector('.bp-b64');
+      if (code) { code.textContent = text; code.classList.add('is-open'); }
+      btn.textContent = '复制';
+      btn.setAttribute('data-copied', text);
+      btn.classList.add('is-open');
+    });
   }
   function renderBarPost(id) {
     app.innerHTML = '<div class="backbar" id="back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>返回</div><div class="list-tip">正在加载帖子…</div>';
@@ -2623,7 +2848,7 @@ html,body{touch-action:manipulation}
       var old = b.textContent;
       b.disabled = true; b.textContent = '签到中…';
       api('/api/me/checkin', { method: 'POST', body: '{}' }).then(function (res) {
-        if (res.ok && res.data.ok) { toast('签到成功 +' + (res.data.reward || 0) + ' 盏'); loadMe().then(renderMe); }
+        if (res.ok && res.data.ok) { toast('签到成功 +' + (res.data.reward || 0) + ' 盏'); if (typeof window.trackUmamiAction === 'function') window.trackUmamiAction('signin'); loadMe().then(renderMe); }
         else { toast((res.data && res.data.error) || '签到失败，稍后再试'); b.disabled = false; b.textContent = old; }
       });
     });
@@ -2670,7 +2895,13 @@ html,body{touch-action:manipulation}
         (it.verb ? '<span class="f-verb">' + esc(it.verb) + '</span>' : '') +
         (it.title ? '「' + esc(it.title) + '」' : '') + '</div>'
       : '';
-    var selfBody = it.body ? '<div class="f-moment">' + esc(it.body) + '</div>' : '';
+    // 2026-12-23：酒馆帖与极简版动态统一，正文过长时给「查看全文」直达 /bar/:id
+    // 2026-12-23 站长：正文走 barPostTextHtml，[[b64:...]] 与酒馆帖详情同口径渲染成「密文 + 解密按钮」（document 级委托已绑），
+    // 链接可点、#话题标色；换行由 barPostTextHtml 转成 <br>，f-moment 的 pre-wrap 下不会双倍换行。
+    var selfBody = it.body ? '<div class="f-moment">' + barPostTextHtml(it.body) + '</div>' : '';
+    if (it.body && /\…$/.test(it.body) && path.indexOf('/bar/') === 0) {
+      selfBody += '<div class="f-more-link" data-path="' + esc(path) + '">查看全文 ›</div>';
+    }
     var quote = (it.extra && !it.body && (!it.cover && !(it.imgs && it.imgs.length)))
       ? '<div class="f-quote">' + esc(it.extra) + '</div>' : '';
     var media = '';
@@ -2782,6 +3013,19 @@ html,body{touch-action:manipulation}
     var im = document.createElement('img');
     im.src = src; im.alt = '';
     d.appendChild(im);
+    d.addEventListener('click', function () { if (d.parentNode) d.parentNode.removeChild(d); });
+    document.body.appendChild(d);
+  }
+  // 小程序码 / 二维码放大（2026-12-23）：大图 + 底部提示，微信里长按可识别、别处可截图扫码
+  function openQrZoom(src, tip) {
+    var old = document.getElementById('qrZoom');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    var d = document.createElement('div');
+    d.className = 'pz-zoom qr-zoom'; d.id = 'qrZoom';
+    var im = document.createElement('img');
+    im.src = src; im.alt = '';
+    d.appendChild(im);
+    if (tip) { var p = document.createElement('p'); p.className = 'pz-cap'; p.textContent = tip; d.appendChild(p); }
     d.addEventListener('click', function () { if (d.parentNode) d.parentNode.removeChild(d); });
     document.body.appendChild(d);
   }
@@ -2929,12 +3173,15 @@ html,body{touch-action:manipulation}
     if (m && m.parentNode) m.parentNode.removeChild(m);
     if (feedMenuUnbind) { try { feedMenuUnbind(); } catch (e) {} feedMenuUnbind = null; }
   }
-  // ---------- 发现页五态筛选（2026-12-21 站长：顶部标签栏，五格统一 4 字）----------
-  // only 取值：'' 全部动态 / 'comment' 作品评论 / 'moment' 生活瞬间 / 'likefav' 喜欢收藏 / 'new' 上传作品。
+  // ---------- 发现页筛选（2026-12-21 站长：顶部标签栏，统一 4 字）----------
+  // only 取值：'' 全部动态 / 'comment' 作品评论 / 'life' 生活动态 / 'job' 招聘求职 / 'likefav' 喜欢收藏 / 'new' 上传作品。
+  // 2026-12-23 站长：去掉「动态·酒馆」合并名，「生活动态」「招聘求职」拆成两个 tab（服务端只=life / only=job）；
+  // 服务端仍兼容 only=moment（只筛 moment 类，等同「生活动态 + 招聘求职」）。
   var FEED_FILTERS = [
     { only: '', label: '全部动态', empty: '暂时还没有动态，过会儿再来看看' },
     { only: 'comment', label: '作品评论', empty: '暂时还没有作品评论，过会儿再来看看' },
-    { only: 'moment', label: '生活瞬间', empty: '暂时还没有生活瞬间，发一条试试' },
+    { only: 'life', label: '生活动态', empty: '暂时还没有生活动态，发一条试试' },
+    { only: 'job', label: '招聘求职', empty: '暂时还没有招聘求职信息' },
     { only: 'likefav', label: '喜欢收藏', empty: '暂时还没有喜欢和收藏的动态' },
     { only: 'new', label: '上传作品', empty: '暂时还没有新上传的作品' }
   ];
@@ -4476,7 +4723,7 @@ html,body{touch-action:manipulation}
       var dmSub = dmUnread ? dmUnread + ' 条未读私信' : (dmCount ? dmCount + ' 段对话' : '和站里的朋友一对一聊');
 
       // 每日签到卡：连续/累计 + 7 天循环奖励格（schedule/dayInCycle 都由接口给，含梦蝶加成）
-      var schedule = Array.isArray(c.schedule) && c.schedule.length ? c.schedule : [5, 5, 10, 10, 20, 20, 30];
+      var schedule = Array.isArray(c.schedule) && c.schedule.length ? c.schedule : [5, 10, 20, 25, 30, 5, 5];
       var done = !!c.done;
       var di = Math.max(1, Math.min(schedule.length, Number(c.dayInCycle) || 1));
       var signedN = done ? di : di - 1;
@@ -4524,17 +4771,20 @@ html,body{touch-action:manipulation}
           '<span class="pc-data-foot">' + dataFoot + '</span>' +
         '</button>';
 
-      // 2×2 常用入口（2026-12-20 站长：私信提到第一格、装到桌面挪到最后一格，去掉发现页设置——发现页顶部本来就有设置齿轮）
+      // 常用入口（2026-12-20 站长：私信提到第一格、装到桌面挪到最后一格，去掉发现页设置——发现页顶部本来就有设置齿轮）
       // 顺序：私信 / 我喜欢的 / 我的收藏 / 装到桌面(按设备分流)
+      // 2026-12-22 站长：已在安卓 APP / PWA 里时隐藏「装到桌面 / 下载 App」，只剩 3 格一行三列
       var dev = deviceKind();
       var installLabel = dev === 'android' ? '下载 App' : '装到桌面';
       var installSub = dev === 'android' ? '安卓安装包' : dev === 'ios' ? '添加到主屏幕' : '手机扫码装桌面';
+      var installCell = liteInstalledClient() ? '' :
+        '<button type="button" class="pc-grid-i" data-act="install"><span class="pc-grid-ico g-install">' + icMobile() + '</span><b>' + installLabel + '</b><i>' + installSub + '</i></button>';
       var grid =
-        '<div class="pc-grid">' +
+        '<div class="pc-grid' + (installCell ? '' : ' is-3') + '">' +
           '<button type="button" class="pc-grid-i" data-h="#/dm"><span class="pc-grid-ico g-dm">' + icChat() + '</span><b>私信</b><i>' + esc(dmSub) + '</i></button>' +
           '<button type="button" class="pc-grid-i" data-h="#/likes"><span class="pc-grid-ico g-like">' + icHeart() + '</span><b>我喜欢的</b><i>点过赞的作品</i></button>' +
           '<button type="button" class="pc-grid-i" data-h="#/favs"><span class="pc-grid-ico g-fav">' + icStar() + '</span><b>我的收藏</b><i>收着回头再看</i></button>' +
-          '<button type="button" class="pc-grid-i" data-act="install"><span class="pc-grid-ico g-install">' + icMobile() + '</span><b>' + installLabel + '</b><i>' + installSub + '</i></button>' +
+          installCell +
         '</div>';
 
       // 分享页面卡片（2026-12-20）：显式两个按钮，复制链接 / 转发给朋友
@@ -4547,7 +4797,7 @@ html,body{touch-action:manipulation}
         '</div>';
 
       app.innerHTML = '<div class="pc">' + hero + stats + signCard + submitBanner + dataCard + grid + shareCard +
-        '<div class="pc-ver"><a href="/pc">电脑版网页 ›</a><span>在电脑上打开，功能更全</span></div>' + '</div>';
+        '<div class="pc-ver"><a href="/pc">完整网页版 ›</a><span>功能更全，随时可切回极简版</span></div>' + '</div>';
 
       bindSign(app);
       // 分享页面（2026-12-20）：分享站点首页，手机端 Nginx 会自动进极简版；登录态自动带 /r/<id> 归因
@@ -4981,7 +5231,15 @@ html,body{touch-action:manipulation}
     var regTab = sheet.querySelector('.auth-tabs button[data-m="register"]');
     if (regTab) regTab.addEventListener('click', function () { closeSheet(); go('#/me'); });
   }
-  function closeSheet() { stopWxScan(); modalRoot.innerHTML = ''; }
+  // 2026-12-22：关弹层时输入框随 DOM 一起移除，iOS 微信可能不派 vv resize / focusout，
+  // 立刻清一次并在收键盘动画（约 300~600ms）后补两次校准，确保 tabbar 内联补偿不残留。
+  function closeSheet() {
+    stopWxScan();
+    modalRoot.innerHTML = '';
+    syncTabbarToViewport();
+    setTimeout(syncTabbarToViewport, 320);
+    setTimeout(syncTabbarToViewport, 720);
+  }
 
   // ---------- 提交作品（2026-12-20 站长）----------
   // 极简版不铺长表单：手机端弹层提示复制链接去电脑端提交；已在电脑上打开时额外给一个直开主站的入口。
@@ -5335,10 +5593,23 @@ html,body{touch-action:manipulation}
     var vv = window.visualViewport;
     if (!vv || !tabbar) return null;
     if (Math.abs((vv.scale || 1) - 1) > 0.01) return null;
+    // 2026-12-22 站长反馈：PC 大屏下极简版底部 tabbar 贴在左下角不居中。
+    // 根因：桌面浏览器 window.innerWidth 含竖向滚动条宽度（约 15~17px），而 vv.width 不含，
+    // dw 恒 >1 被误判成「页面被撑宽」→ 触发横向补偿，内联 left:0 + 覆盖 CSS margin:auto 居中。
+    // 基准改用 documentElement.clientWidth（同样不含滚动条），PC 上 dw=0 不触发补偿、也不再长挂看门狗。
+    var cw = document.documentElement.clientWidth || window.innerWidth;
+    var dh = Math.round(window.innerHeight - (vv.height + vv.offsetTop));   // >0 视觉底边更高（键盘）；<0 视觉底边更低（下方露内容）
+    // 2026-12-22 站长：改资料时底部 tabbar 又顶上来了（之前键盘顶 tabbar 也是同一根因）。
+    // 软键盘弹出时 vv 变矮、dh 就是整块键盘高度（通常 250~400px）；旧逻辑把它当成「布局错位」，
+    // 反手把 tabbar 钉到键盘上方（bottom: dh），再叠加看门狗，收键盘/关弹层稍慢一步就停在半空。
+    // 真错位（微信工具栏收起/展开、页面被撑宽）最多几十 px，绝不可能有整块键盘那么高；
+    // 所以 dh > 120 一律当「键盘态/键盘残留态」：清掉内联、完全交回 CSS bottom:0
+    // （iOS 上布局视口底边就是屏幕底，键盘时被键盘盖住、收起后自然露出来，不需要补偿）。
+    if (dh > 120) return null;
     return {
-      dh: Math.round(window.innerHeight - (vv.height + vv.offsetTop)),   // >0 视觉底边更高（键盘）；<0 视觉底边更低（下方露内容）
+      dh: dh,
       dl: Math.round(vv.offsetLeft),
-      dw: Math.round(window.innerWidth - vv.width),
+      dw: Math.round(cw - vv.width),
       vw: Math.round(vv.width)
     };
   }
@@ -5351,10 +5622,14 @@ html,body{touch-action:manipulation}
     // 内联样式触发无谓的样式重算（也可能打断 iOS 正在进行的 vv 过渡）。
     if (tabbar.style.bottom !== d.dh + 'px') tabbar.style.bottom = d.dh + 'px';
     if (Math.abs(d.dw) > 1 || d.dl) {
-      if (tabbar.style.left !== d.dl + 'px') tabbar.style.left = d.dl + 'px';
+      // 2026-12-22：横向补偿也按 520 容器在视觉视口内居中算左偏移（原来直接钉 dl=0 会在大屏贴左），
+      // 窄屏（vw<=520）时 tl===dl，与旧行为完全一致。
+      var tw = Math.min(520, d.vw);
+      var tl = d.dl + Math.round((d.vw - tw) / 2);
+      if (tabbar.style.left !== tl + 'px') tabbar.style.left = tl + 'px';
       if (tabbar.style.right !== 'auto') tabbar.style.right = 'auto';
-      if (tabbar.style.width !== d.vw + 'px') tabbar.style.width = d.vw + 'px';
-      if (tabbar.style.marginLeft !== '0') { tabbar.style.marginLeft = '0'; tabbar.style.marginRight = '0'; }   // 覆盖 CSS 的 margin:auto 居中，按视觉视口左边对齐
+      if (tabbar.style.width !== tw + 'px') tabbar.style.width = tw + 'px';
+      if (tabbar.style.marginLeft !== '0') { tabbar.style.marginLeft = '0'; tabbar.style.marginRight = '0'; }   // 覆盖 CSS 的 margin:auto，改由 tl 手动居中
     }
     return true;
   }

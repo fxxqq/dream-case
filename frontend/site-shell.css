@@ -64,6 +64,8 @@
 
 /* 登录区：与主站同款（未登录胶囊 / 登录后头像+昵称） */
 .sh-auth{flex:none;display:flex;align-items:center;gap:10px;margin-left:auto}
+/* 2026-12-22：手机端独立页「切回极简版」胶囊（PC 隐藏，见下方 640px 媒体查询） */
+.sh-lite-switch{display:none}
 .sh-login{
   border:1px solid rgba(91,91,214,.14);background:rgba(255,255,255,.72);color:var(--text,#1f2330);text-decoration:none;
   font-size:13.5px;padding:7px 15px;border-radius:999px;transition:.16s;white-space:nowrap;
@@ -124,6 +126,8 @@
   .sh-auth{margin-left:auto}
   .logo{font-size:16px}
   .logo-mark{width:23px;height:23px}
+  .sh-lite-switch{display:inline-flex;align-items:center;flex:none;margin-left:auto;text-decoration:none;font-size:12px;font-weight:700;color:var(--primary,#5b5bd6);padding:5px 9px;border-radius:999px;background:rgba(107,60,228,.08)}
+  .sh-lite-switch + .sh-auth{margin-left:0}
 }
 
 /* 2026-11-26 九改：独立页站头跟首页一起按参考图复刻（淡紫→淡青 + 白鲸方块 + 浅紫当前项）。

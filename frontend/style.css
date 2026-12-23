@@ -1028,11 +1028,11 @@ html.dm-quiet .rv { opacity: 1 !important; translate: none !important; transitio
   color: var(--muted); font-size: 13px; margin-bottom: 4px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.4; min-height: 1.4em;
 }
-.card-meta { display: flex; justify-content: space-between; color: var(--muted); font-size: 13px; }
+.card-meta { display: flex; justify-content: space-between; align-items: center; min-width: 0; color: var(--muted); font-size: 13px; }
 .card-cat { font-size: 12.5px; color: var(--primary); background: var(--tk96); padding: 2px 8px; border-radius: 999px; }
 /* 卡片关键词行（2026-11-26）：简介下面一行，最多两枚；窄卡（双列 178px）里单行不换行，
    每枚最多占一半宽，超长的按省略号收尾，两边不会顶到卡片边框 */
-.card-kw-row { display: flex; gap: 5px; margin: 0 0 6px; min-width: 0; overflow: hidden; }
+.card-kw-row { display: flex; flex-direction: row; flex-wrap: nowrap; gap: 5px; margin: 0 0 6px; min-width: 0; overflow: hidden; }
 .card-kw {
   font-size: 12px; line-height: 1.5; color: var(--muted);
   background: var(--tk96); border: 1px solid var(--tk94);
@@ -2670,7 +2670,7 @@ form input:focus, form select:focus, form textarea:focus { outline: 2px solid va
 .os-badge.open { color: #1a7f45; background: #e7f8ec; }
 .os-badge.closed { color: #5b6275; background: #eef0f6; }
 .os-badge.paid { color: #a2600a; background: #fff3df; }
-.card-tags { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.card-tags { display: inline-flex; flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 6px; flex-shrink: 0; white-space: nowrap; }
 .detail-cat .os-badge { font-size: 12px; padding: 3px 10px; }
 .detail-cat .os-badge.open { color: #1a7f45; background: #e7f8ec; }
 .detail-cat .os-badge.closed { color: #5b6275; background: #eef0f6; }
@@ -4967,9 +4967,12 @@ body.on-work #detailModal .modal.detail.is-mobile .gal-arrow { top: var(--gal-ar
 .rank-num.r3 { background: linear-gradient(135deg,#f3b07c,#cd7f32); }
 .rank-card .type-badge { top: 40px; }
 .fav-star.active { color: #f5a524; }
-.card-author { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
-/* 昵称太长时在卡片内截断成省略号，不能盖住/挤掉右侧的分类标签 */
-.card-author .author-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-author { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; }
+.card-author .ava-chip, .card-author .gh-medal, .card-author .cert-mini { flex-shrink: 0; }
+/* 昵称太长时在卡片内截断成省略号，不能盖住/挤掉右侧的分类标签。
+   2026-12-22：显式锁成单行块级 flex 项，避免长作者名在窄卡里被挤成竖排；
+   头像/勋章不收缩，剩余宽度全给昵称，避免标签较宽时昵称被压成 0 宽。 */
+.card-author .author-name { display: block; flex: 1 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* GitHub 优质原创作者勋章：卡片 / 列表空间小，只挂金色小奖章 */
 .gh-medal { display: inline-flex; align-items: center; vertical-align: -2px; font-style: normal; line-height: 1; }
 .gh-medal svg { display: block; width: 14px; height: 14px; }
@@ -10717,6 +10720,36 @@ button.install-mini b { display: block; margin-top: 2px; color: var(--primary); 
 .agree-line label { font-size: 13px; line-height: 1.65; color: #3a4152; cursor: pointer; margin: 0; }
 .agree-line label a { color: var(--primary); text-decoration: none; font-weight: 600; }
 .agree-line label a:hover { text-decoration: underline; }
+/* 发布页规范速查与核验前置（2026-12-23）：就地折叠，减少跳 /rules 与填完才核验 */
+.rules-peek { margin-top: 10px; border-top: 1px dashed var(--border); padding-top: 9px; }
+.rules-peek-toggle {
+  display: inline-flex; align-items: center; gap: 8px; padding: 0;
+  border: 0; background: transparent; color: var(--primary); font-size: 12px; cursor: pointer;
+}
+.rules-peek-toggle span { color: var(--muted); font-size: 12px; }
+.rules-peek-body {
+  margin-top: 8px; padding: 10px 12px; border: 1px solid var(--border);
+  border-radius: 8px; background: var(--tk98); font-size: 12px; line-height: 1.7; color: var(--text);
+}
+.rules-peek-body ul { margin: 0 0 8px; padding-left: 18px; }
+.rules-peek-body li { margin: 2px 0; }
+.rules-peek-body a { color: var(--primary); text-decoration: none; font-weight: 600; }
+.rules-peek-body a:hover { text-decoration: underline; }
+.rules-inline-btn {
+  padding: 0; border: 0; background: transparent; color: var(--primary);
+  font: inherit; font-weight: 600; cursor: pointer; text-decoration: none;
+}
+.rules-inline-btn:hover { text-decoration: underline; }
+.pub-verify-tip {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin-bottom: 10px; padding: 8px 10px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--tk98); font-size: 12px; color: var(--text);
+}
+.pub-verify-tip[hidden] { display: none; }
+.pub-verify-tip .pvt-btn {
+  flex: 0 0 auto; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--primary);
+  background: var(--primary); color: #fff; font-size: 12px; cursor: pointer;
+}
 
 /* ---------- 分享卡片弹窗 ---------- */
 .modal.share-modal { max-width: 560px; }
@@ -12224,7 +12257,7 @@ body.on-work #detailModal .detail-aside > .detail-safety {
    跟统计行挤一格会被省略号截断，单独占行完整显示；z-index 由 .promo-join 自带（盖过 .card-link） */
 .promo-join-line { margin-top: 4px; font-size: 11px; line-height: 1.5; }
 .promo-tip { font-size: 11px; color: var(--tk52); }
-.promo-author { font-size: 11px; color: #8b90a6; white-space: nowrap; }
+.promo-author { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: #8b90a6; white-space: nowrap; }
 .promo-go { flex: none; font-size: 12px; color: var(--primary); }
 /* 卡脚「我也想推荐自己的作品」入口：替掉「作者自荐 · 推荐位」说明字（后台投放的仍标「广告」）。
    走全站 data-join-promote 委托 → openRedeem() 跳 /promote；
@@ -19579,6 +19612,8 @@ body.on-work #detailModal .detail-rail {
 /* ---- 2026-12-02 随机位 + 档位挪位 ---- */
 /* 随机位胶囊：和热门角标同色系，末行小字点明「五个位一起轮展」 */
 .calc-pill-random { font-size: 10px !important; color: var(--primary) !important; }
+/* 2026-12-22 站长：极简版·随便看看第一格卡片上要写清「安卓 / iOS 按设备精准投放」（按设备形态匹配的准投位，与随机位同色系小字） */
+.calc-pill-target { font-size: 10px !important; color: var(--primary) !important; }
 /* 档位按钮挪到计费方式这一行后，跟在两枚方式 pill 后面，用分隔线拉开层次 */
 .calc-mode-row .redeem-packs { margin-left: 4px; padding-left: 16px; border-left: 1px solid var(--border); flex: 1 1 320px; }
 .calc-mode-row .redeem-pack { padding: 7px 12px; }
@@ -23387,6 +23422,14 @@ html #homeView .hero.hero-content-first .hero-stats[hidden] { display: none; }
     padding: 15px 14px 10px;
   }
 }
+/* 2026-12-22 站长截图：站点数据卡的「双端累计 ⓘ」口径浮层左半截被裁（「网页 今天 …」只剩「104 次…」）。
+   为什么：上面分组统一加的 overflow:hidden 把卡内浮层也一起裁了；而 .fs-pop 固定 336px 宽，比右栏 300px 列
+   还宽，placePop 按视口夹取后必然伸到卡片左边外面（这就是它本来想要的摆法），一裁就缺字。
+   只给这张卡恢复 overflow:visible：卡内没有别的要裁的溢出内容，浮层本身 pointer-events:none 不吃点击。
+   双写类名提一档优先级：css-split 拆 critical/rest 后两边顺序不保证，别让分组规则反过来盖掉这条。 */
+@media (min-width: 1024px) {
+  .hero-content-first ~ .home-main-layout .home-ops-card.home-ops-card { overflow: visible; }
+}
 
 /* 2026-12-16 站长再次指正：本周精选榜单内层那条圆角描边不是设计稿要求，是 12-14「整块白底薄边面板」补丁残留。
    上一轮只去了外层 .featured-section 的边框，漏了内层 .featured-row；这次把内层描边/白底/圆角一并去掉，
@@ -24280,6 +24323,10 @@ html #homeView .hero.hero-content-first > .hero-search-row { display: none !impo
   .fp-info > .fp-act .fp-go, .fp-info > .fp-act .tfol-btn { flex: 1 1 0; min-width: 0; }
 }
 .ft-count .tfol-btn { margin-left: 10px; vertical-align: middle; }
+/* 专题页排序条（2026-12-22 站长：所有 /topic/:slug 可按最热 / 最新排序；复用首页 .sort-toggle 保持四套主题一致） */
+.ft-sort { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+.ft-sort .st-btn .ico { width: 13px; height: 13px; }
+.ft-sort-tip { font-size: 12px; color: var(--muted); }
 /* 消息栏「专题」小标签（关注专题上新） */
 .nc-topicnew { background: var(--tk98); color: var(--primary); }
 /* /following 页「我关注的专题」区块 */
@@ -24626,4 +24673,76 @@ body.on-work #detailModal .detail-aside > .ad-slot-detail[data-ad-slot="detail"]
   .calc-plans { grid-template-columns: 1fr; }
   .geo-chip { flex: 1 1 calc(50% - 8px); min-width: 0; }
   .geo-chip.geo-chip-all { flex: 1 1 100%; }
+}
+
+/* 2026-12-23 首页标题右侧「独立作品 · 持续更新」胶囊按钮（按设计稿；点上新页看最近收录）。
+   全部走主题变量，四套浅色 + 深色主题自动跟随；flex 行包住 h1 与胶囊，同排左右分列不被 hero 多套 grid 覆盖。 */
+html #homeView .hero.hero-content-first > .hero-title-row {
+  grid-area: title; display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; min-width: 0; width: 100%;
+}
+.hero-content-first .hero-title-row h1 { margin: 0; min-width: 0; }
+.hero-content-first .hero-update-pill {
+  flex: none; display: inline-flex; align-items: center; white-space: nowrap;
+  padding: 5px 13px; border: 1px solid color-mix(in srgb, var(--tk84) 48%, transparent);
+  border-radius: 999px; background: color-mix(in srgb, var(--tk92) 56%, var(--tk98));
+  color: var(--primary-dark); font-size: 12px; font-weight: 700; line-height: 1.3;
+  letter-spacing: .01em; text-decoration: none;
+  transition: background .18s ease, border-color .18s ease;
+}
+.hero-content-first .hero-update-pill:hover {
+  background: color-mix(in srgb, var(--tk92) 82%, var(--tk98));
+  border-color: var(--tk84); text-decoration: none;
+}
+.hero-content-first .hero-update-pill:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+html[data-theme="dark"] .hero-content-first .hero-update-pill { color: var(--brand-strong); }
+/* ≥1024 右栏是 absolute 浮在 hero 上（z-index:6），标题行收进左列，胶囊才不会被右栏盖住 */
+@media (min-width: 1024px) {
+  html #homeView .hero.hero-content-first > .hero-title-row { max-width: calc(100% - 364px); }
+}
+@media (max-width: 720px) {
+  .hero-content-first .hero-title-row { gap: 8px; }
+  .hero-content-first .hero-title-row h1 { font-size: 19px !important; line-height: 1.35 !important; }
+  .hero-content-first .hero-update-pill { padding: 4px 9px; font-size: 10.5px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-content-first .hero-update-pill { transition: none; }
+}
+
+/* 2026-12-23 清空已看失败内联提示：限流/网络异常时保留弹窗说清原因，别静默关窗像没反应 */
+.wander-reset-err {
+  margin: -4px 0 12px; padding: 8px 11px; font-size: 12.5px; line-height: 1.5;
+  color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--danger) 28%, var(--border)); border-radius: 9px;
+}
+.wander-reset-err[hidden] { display: none; }
+
+/* 2026-12-23 站长反馈：列表头「共 N 件 · 还有 N 件没逛过」在首页浅紫底上太淡。
+   原 --muted (#6b7185) 对比度偏低；改为 80% 正文色 + 20% 次级色并略加字重，
+   四套浅色 + 深色主题均自动跟随，且不抢 15px/600 的「全部作品」标题。 */
+.list-head .list-count {
+  color: color-mix(in srgb, var(--text) 80%, var(--muted));
+  font-weight: 500;
+}
+
+/* 2026-12-23 站长定：只把「还有 N 件没逛过」里的那个数字上主题色（左边「共 N 件」保持正文色）。
+   理由：总件数是静态信息，未逛过数会随浏览递减、是行动数字，和右侧同为主色的「清空已看」
+   呼应又不抢；tabular-nums 防止倒数时字宽跳动。色走 --primary，29 套主题自动跟随。 */
+.list-head .list-count .wc-left-num {
+  color: var(--primary);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 2026-12-23 站长：AI 找工具补 ` 快捷键。键帽沿用 .hft-kbd 形制，但按钮是淡主色实底白字，
+   默认键帽的 --card 底/--muted 字及 hover 的 --primary 字在紫底上看不清，单独改成半透明白。 */
+.home-findtool .hft-btn.hft-ai .hft-kbd {
+  background: rgba(255, 255, 255, .16);
+  border-color: rgba(255, 255, 255, .5);
+  color: #fff;
+}
+.home-findtool .hft-btn.hft-ai:hover .hft-kbd {
+  background: rgba(255, 255, 255, .24);
+  border-color: #fff;
+  color: #fff;
 }

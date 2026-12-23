@@ -236,19 +236,70 @@ function barTextHtml(text, limit = 0, workLinks = null) {
   const cut = limit > 0 && raw.length > limit;
   const s = cut ? raw.slice(0, limit) : raw;
   const re = new RegExp(BAR_TAG_RE_SRC, 'g');
-  let html = '', last = 0, m, n = 0;
-  while ((m = re.exec(s))) {
-    if (n >= BAR_TAG_MAX) break;
-    n++;
-    const tag = m[1].trim();
-    html += escapeHtml(s.slice(last, m.index));
-    const on = feedState.tag && feedState.tag.toLowerCase() === tag.toLowerCase();
-    html += `<button type="button" class="br-tag${on ? ' is-on' : ''}" data-tag="${escapeHtml(tag)}"
-      title="${on ? '再看全部闲聊' : '看这个话题下的闲聊'}">#${escapeHtml(tag)}</button>`;
+  let html = '', n = 0;
+  // 2026-12-23：正文支持两类「带语义的段落」，先切出来，避免被话题解析误伤：
+  //   · http(s) 链接 → 直接可点新开（顺带修掉 URL 里 #/xxx 被当成 #话题 胶囊的问题）
+  //   · [[b64:BASE64]] → 显示密文 + 「解密」按钮，点击后前端 base64 解出明文并可复制
+  const segRe = /(https?:\/\/[^\s<>"'）)】\]]+)|\[\[b64:([A-Za-z0-9+/=]{4,400})\]\]/g;
+  const plain = str => {
+    let h = '', p = 0, t;
+    re.lastIndex = 0;
+    while ((t = re.exec(str))) {
+      if (n >= BAR_TAG_MAX) break;
+      n++;
+      const tag = t[1].trim();
+      h += escapeHtml(str.slice(p, t.index));
+      const on = feedState.tag && feedState.tag.toLowerCase() === tag.toLowerCase();
+      h += `<button type="button" class="br-tag${on ? ' is-on' : ''}" data-tag="${escapeHtml(tag)}"
+        title="${on ? '再看全部闲聊' : '看这个话题下的闲聊'}">#${escapeHtml(tag)}</button>`;
+      p = t.index + t[0].length;
+    }
+    return h + escapeHtml(str.slice(p));
+  };
+  let last = 0, m;
+  while ((m = segRe.exec(s))) {
+    html += plain(s.slice(last, m.index));
+    if (m[1]) {
+      const url = m[1].replace(/[.,;!?，。；！？、]+$/, '');
+      const tail = m[1].slice(url.length);
+      html += `<a class="br-ext-link" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" style="color:var(--primary);text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere">${escapeHtml(url)}</a>${escapeHtml(tail)}`;
+    } else if (m[2]) {
+      const b64 = m[2];
+      html += `<span class="br-b64" data-b64="${b64}" style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;color:var(--muted)">${b64}</span>`
+        + `<button type="button" class="br-decrypt" data-b64="${b64}" title="点击解密查看" style="display:inline-block;margin-left:6px;padding:1px 8px;border:1px solid var(--tk88);border-radius:999px;background:var(--tk96);color:var(--primary);font-size:12px;line-height:1.6;cursor:pointer;vertical-align:middle">解密</button>`;
+    }
     last = m.index + m[0].length;
   }
-  html += escapeHtml(s.slice(last));
+  html += plain(s.slice(last));
   if (cut) html += '…';
+  // 2026-12-23：[[b64:...]] 解密按钮（弹窗与 /bar/:id 独立页共用，document 级委托一次绑定）
+  if (!window.__zmBarDecryptBound) {
+    window.__zmBarDecryptBound = true;
+    document.addEventListener('click', e => {
+      const btn = e.target.closest && e.target.closest('.br-decrypt');
+      if (!btn) return;
+      e.preventDefault(); e.stopPropagation();
+      if (btn.classList.contains('is-open')) {
+        const text = btn.getAttribute('data-copied') || '';
+        const done = () => { if (typeof showToast === 'function') showToast('已复制', undefined, 'ok'); };
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done).catch(() => {});
+        else { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } catch (_) {} ta.remove(); }
+        return;
+      }
+      const b64 = btn.getAttribute('data-b64') || '';
+      let text = '';
+      try {
+        const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+        text = new TextDecoder('utf-8').decode(bytes);
+      } catch (_) { /* 非法 base64 */ }
+      if (!text) { if (typeof showToast === 'function') showToast('解密失败', undefined, 'err'); return; }
+      const code = btn.parentElement && btn.parentElement.querySelector('.br-b64');
+      if (code) { code.textContent = text; code.classList.add('is-open'); code.style.color = 'var(--text)'; }
+      btn.textContent = '复制';
+      btn.setAttribute('data-copied', text);
+      btn.classList.add('is-open');
+    });
+  }
   // 榜单播报帖（2026-12-08）：正文里的《作品名》换成可点链接，映射由服务端随帖子下发。
   // 标题按长度降序替换，短标题是长标题前缀时不会替出残串；只在转义后的文本上做，别碰标签属性。
   // 点击口径跟已有的作品卡一致：新开全图页，不在帖子里原地跳。
@@ -893,6 +944,7 @@ async function submitChat() {
         : (posted.length
           ? `发好了，主题「${d.topic || barTopic}」，归到话题 ${posted.map(t => '#' + t).join(' ')}`
           : `发好了，主题「${d.topic || barTopic}」`)) + bonusTip, undefined, 'ok');
+    trackAction('bar_post');
     ta.value = '';
     if (titleEl) titleEl.value = '';
     updateChatCount();
@@ -1004,6 +1056,7 @@ async function toggleBarFav(kind, id, btn) {
     // 2026-12-02：收藏后给一颗能点的「去看看」——过去只有一句提示文字，站长截图反馈找不到入口
     showToast(d.faved ? '已收藏，可在「我的收藏」里找到' : '已取消收藏', undefined, undefined,
       d.faved ? { label: '去看看 ›', onClick: () => navigate('/favs?tab=posts') } : undefined);
+    trackAction('post_fav', { on: d.faved ? '1' : '0' });
     // 取消收藏：两个收藏列表里的卡片都当场摘掉，别让取消的还挂着
     if (!d.faved) {
       if (favTab === 'posts') {
@@ -1047,6 +1100,7 @@ async function sendChatReply(id, input, btn) {
     if (row) row.post = d;
     // 回应奖励单价小（2 盏）不弹站内信，这里口头报一下到账；0 盏（额度用完/回自己）不念
     if (d.bonus > 0) showToast(`回应发出去了，+${d.bonus} 盏灯火到账`, undefined, 'ok');
+    trackAction('bar_reply');
     reRenderFeedRow(id);
     // 弹窗开着的就是这条：刷新回应区，聚焦回输入框接着聊
     if (chatModalId === id) {
@@ -2179,6 +2233,7 @@ async function submitWish(opts = {}) {
     if ($('wishBounty')) $('wishBounty').checked = false;
     barMediaClear();
     showToast('已发布，等创作者点「我来实现」', undefined, 'ok');
+    trackAction('bar_wish');
     loadFeed(true);
     loadBarBoard(true);   // 近7日口径跟着变（新想法 +1），别让它停在旧数字
   } catch (err) { showToast(err.message, undefined, 'err'); }
@@ -2540,6 +2595,7 @@ async function submitIdeaDiscussion() {
     loadIdeaDiscussions();
     loadFeed(true);   // 卡片上的讨论数也要跟着变
     showToast('已发布，谢谢帮这个想法说得更清楚', undefined, 'ok');
+    trackAction('bar_idea_discussion');
   } catch (err) { if (msg) msg.textContent = err.message; }
   finally { btn.disabled = false; }
 }

@@ -125,6 +125,7 @@ function bindSeoRail() {
         else localStorage.removeItem('liked:' + id);
       } catch { /* 隐私模式写不进就算了 */ }
       showToast(now ? '已点赞' : '已取消点赞', undefined, 'ok');
+      trackAction('like', { on: now ? '1' : '0' });
     } catch {
       showToast('网络异常，请稍后再试', undefined, 'err');
     } finally {
@@ -328,6 +329,7 @@ function updateNavActive() {
   //（11-26 曾按站头参考图让首页也点亮，实际看着像误选中，撤掉）
   // 2026-12-20：顶导新增「主题」（主题墙 + /topic/:slug 专题主页），只亮「主题」不再亮「发现」
   // 2026-12-21：主题墙地址 /find → /topics
+  // 2026-12-22：站长订正对外叫法统一为「专题」，顶导 .nav-topics 文案与 /topics、/topic/:slug 一致
   const onTopics = zmPath() === '/topics' || zmPath().startsWith('/topic/');
   const onDiscover = zmPath() === '/discover';
   const onCreators = zmPath() === '/creators';
@@ -344,7 +346,7 @@ function updateNavActive() {
     : p === '/me' || p === '/my-works' || p === '/following' || p.startsWith('/list/') ? 'me'
     : onRank ? 'rank'
     : (p === '/' || p.startsWith('/w/') || p.startsWith('/u/')) ? 'home'
-    : (onDiscover || onTopics || onGuide || onMini || onColumn || onCreators) ? ''   // 发现/主题/指南/小程序专栏/精选专栏/造梦者书架不占底栏 Tab，全部不亮
+    : (onDiscover || onTopics || onGuide || onMini || onColumn || onCreators) ? ''   // 发现/专题/指南/小程序专栏/精选专栏/造梦者书架不占底栏 Tab，全部不亮
     : 'home';
   document.querySelectorAll('.tab-item').forEach(t =>
     t.classList.toggle('active', t.dataset.tab === tabKey));
@@ -386,6 +388,31 @@ function updateNavActive() {
 // 以及后台勾了「企业认证」的产品（已同步成作品库里的普通作品）。这里只做集中查看：
 // 它们平时就跟普通作品一起进榜单、搜索和随便逛逛，认证作者本人也仍在作者榜里（名字后面多一枚蓝V）。
 let crList = [], crPage = 1, crMode = 'uv', crQuery = '';
+// 2026-12-23：服务端真分页（原一次拉 658 行 272KB，前端 12/页假分页）
+let crTotal = 0, crHighlights = { works: 0, uv: 0 }, crLoadedPages = new Set(), crSrvSeq = 0;
+const CR_SRV_PAGE = 36;               // 服务端一次 36 条＝3 个前端页，翻到未加载页再按需拉
+function crPagerTotal() {
+  return (crMode === 'uv' || crMode === 'top') && !crQuery.trim() ? crTotal : crList.length;
+}
+async function crFetchServerPage(page, q) {
+  const seq = ++crSrvSeq;
+  const qn = String(q || '').trim();
+  const qs = '/api/creators?period=' + encodeURIComponent(crPeriod)
+    + (qn ? '&q=' + encodeURIComponent(qn) + '&pageSize=all'
+      : '&page=' + page + '&pageSize=' + CR_SRV_PAGE + (crMode === 'top' ? '&by=top' : ''));
+  const r = await fetch(qs, { credentials: 'same-origin', headers: { Accept: 'application/json' }, cache: 'no-store' });
+  const d = await r.json();
+  if (seq !== crSrvSeq) return null;
+  const add = Array.isArray(d && d.creators) ? d.creators : [];
+  // 搜关键词时服务端已按 q 过滤全量；无关键词时按页增量追加，避免重复拉
+  if (qn || page === 1) { crList = []; crLoadedPages.clear(); }
+  const seen = new Set(crList.map(x => x.name || x.id));
+  for (const x of add) { const k = x.name || x.id; if (!seen.has(k)) { seen.add(k); crList.push(x); } }
+  if (!qn) crLoadedPages.add(page);
+  crTotal = Number(d && d.total) || crList.length;
+  if (!qn) crHighlights = { works: Number(d && d.works) || 0, uv: Number(d && d.uv) || 0 };
+  return d;
+}
 // 2026-12-08 书架时间周期：all / month / week，只作用于「总访客 / 单件最佳」两个榜
 let crPeriod = 'all';
 let crStarList = [], crStarAt = '';   // GitHub Star 榜作品池 + 快照时间
@@ -604,7 +631,7 @@ function crDrawPage() {
       : crMode === 'cert'
         ? '还没有企业认证产品。<a href="/publish?kind=enterprise" data-nav>提交你的产品 →</a>'
         : '书架还在整理中，稍后再来看看') + '</div>';
-  crRenderPager(list.length);
+  crRenderPager(crPagerTotal());
   try { if (window.Icons && Icons.hydrate) Icons.hydrate(grid); } catch { /* 图标脚本没加载就裸文字 */ }
 }
 // 2026-11-22 四改：概览行合并后不再重复报数（总人数在左边概览里），
@@ -625,7 +652,8 @@ function crTallyText(n) {
 function crRepaint() {
   const list = crCurrentList();
   crPage = 1;
-  $('crTally').textContent = crTallyText(list.length);
+  const total = crPagerTotal();
+  $('crTally').textContent = crTallyText(total);
   $('crGrid').classList.toggle('is-cert', crMode === 'cert');
   crDrawPage();
 }
@@ -640,12 +668,8 @@ function crScrollToGrid() {
 // 回来只重画榜单区，不动 tab / 搜索框。
 async function crReloadBoard() {
   try {
-    const r = await fetch('/api/creators?period=' + encodeURIComponent(crPeriod) +
-      (crQuery.trim() ? '&q=' + encodeURIComponent(crQuery.trim()) : ''), {
-      credentials: 'same-origin', headers: { Accept: 'application/json' }, cache: 'no-store'
-    });
-    const d = await r.json();
-    crList = Array.isArray(d && d.creators) ? d.creators : [];
+    await crFetchServerPage(1, crQuery.trim());
+    crPage = 1;
     crRenderHighlights();
     crRepaint();
   } catch {
@@ -696,11 +720,13 @@ function crRenderNewWorks(items) {
 function crRenderHighlights() {
   const box = $('crHighlights');
   if (!box) return;
-  const works = crList.reduce((n, r) => n + (Number(r.works) || 0), 0);
-  const uv = crList.reduce((n, r) => n + (Number(r.uv) || 0), 0);
+  // 2026-12-23：全榜数字取服务端汇总，翻页/按需加载不影响概览口径
+  const fullBoard = (crMode === 'uv' || crMode === 'top') && !crQuery.trim() && crTotal > 0;
+  const works = fullBoard ? crHighlights.works : crList.reduce((n, r) => n + (Number(r.works) || 0), 0);
+  const uv = fullBoard ? crHighlights.uv : crList.reduce((n, r) => n + (Number(r.uv) || 0), 0);
   const cert = new Set(crCertList.map(t => t.subject).filter(Boolean)).size;
   const cells = [
-    ['位创作者', crList.length],
+    ['位创作者', fullBoard ? crTotal : crList.length],
     ['件作品', works],
     ['总访客', fmtStatNum(uv)]
   ];
@@ -724,16 +750,14 @@ async function loadCreators() {
   try {
     // 已登录就顺手拉「我关注的」：卡片按钮初始态要靠它画（关注关系只有服务端知道）
     const jobs = [
-      fetch('/api/creators?period=' + encodeURIComponent(crPeriod), { credentials: 'same-origin', headers: { Accept: 'application/json' } }),
+      crFetchServerPage(1, '').catch(() => null),
       fetch('/api/github-stars', { credentials: 'same-origin', headers: { Accept: 'application/json' } }).catch(() => null),
       fetch('/api/cert-products', { credentials: 'same-origin', headers: { Accept: 'application/json' } }).catch(() => null),
       // 右栏「刚刚上架」：只多拿一小批，前端按 createdAt 取前 5；接口挂了就当没有这块，别拖垮整个书架
       fetch('/api/works?sort=latest&pageSize=12', { credentials: 'same-origin', cache: 'no-store' }).catch(() => null)
     ];
     if (state.user) jobs.push(fetch('/api/me/following', { credentials: 'same-origin', cache: 'no-store' }));
-    const [res, starRes, certRes, newRes, foll] = await Promise.all(jobs);
-    const d = await res.json();
-    crList = Array.isArray(d.creators) ? d.creators : [];
+    const [d, starRes, certRes, newRes, foll] = await Promise.all(jobs);
     if (starRes && starRes.ok) {
       const sd = await starRes.json().catch(() => null);
       crStarList = Array.isArray(sd && sd.items) ? sd.items : [];
@@ -766,7 +790,19 @@ document.addEventListener('click', async e => {
   const pageBtn = e.target.closest('[data-cr-page]');
   if (pageBtn && !pageBtn.disabled) {
     const n = Number(pageBtn.dataset.crPage);
-    if (Number.isFinite(n) && n >= 1 && n !== crPage) { crPage = n; crDrawPage(); crScrollToGrid(); }
+    if (Number.isFinite(n) && n >= 1 && n !== crPage) {
+      // 服务端分页：翻到还没加载过的批次时，按页序把中间缺的批次连续补齐
+      // （保证 crList 连续，直接点末页不会出现「只追加最后一小批、前面断层」）
+      const srvPage = Math.ceil(n * CR_PAGE / CR_SRV_PAGE);
+      if ((crMode === 'uv' || crMode === 'top') && !crQuery.trim()) {
+        for (let p = 1; p <= srvPage; p++) {
+          if (crLoadedPages.has(p)) continue;
+          try { await crFetchServerPage(p, ''); }
+          catch { showToast('榜单加载失败，再试一次', undefined, 'err'); return; }
+        }
+      }
+      crPage = n; crDrawPage(); crScrollToGrid();
+    }
     return;
   }
   // 2026-12-08 时间周期：只切周期，不重置搜索词，留在第 1 页看新窗口的榜
@@ -798,6 +834,11 @@ document.addEventListener('click', async e => {
     const cs = $('crSearch');
     if (cs) cs.placeholder = crMode === 'star' ? '找一件开源作品…'
       : crMode === 'cert' ? '找一个企业产品…' : '找一位创作者…';
+    // 普通创作者榜按当前维度（总访客 / 单件最佳）从服务端重新分页取第一页
+    if (crMode === 'uv' || crMode === 'top') {
+      crList = []; crLoadedPages.clear(); crTotal = 0;
+      try { await crFetchServerPage(1, ''); } catch { /* 失败走空态 */ }
+    }
     crRepaint();
     return;
   }
@@ -836,13 +877,9 @@ document.addEventListener('input', e => {
   // 2026-12-12：普通创作者先本地秒搜；站长等特殊账号由服务端按昵称/登录名补查。
   crSearchTimer = setTimeout(async () => {
     try {
-      const r = await fetch('/api/creators?period=' + encodeURIComponent(crPeriod) +
-        (crQuery.trim() ? '&q=' + encodeURIComponent(crQuery.trim()) : ''), {
-        credentials: 'same-origin', headers: { Accept: 'application/json' }, cache: 'no-store'
-      });
-      if (seq !== crSearchSeq) return;
-      const d = await r.json();
-      crList = Array.isArray(d && d.creators) ? d.creators : [];
+      const d = await crFetchServerPage(1, crQuery.trim());
+      if (seq !== crSearchSeq || !d) return;
+      crPage = 1;
       crRepaint();
     } catch { /* 搜索请求失败时保留本地结果，不清空已输入的关键词 */ }
   }, 200);
@@ -1223,7 +1260,6 @@ let discPcBootZoneCounts = null; // 服务端首屏直出的专区计数：完�
 let discPcBootCatCounts = null;  // 分类计数同理，首屏直出就有
 let discPcPool = null;       // 会话内作品池：首屏先接 24 件，筛选或加载更多时再补全
 let discPcPoolReady = false; // 完整池是否已到齐；失败时保留首屏内容并允许下次重试
-let discPcFullLoad = null;   // 后台补全请求，避免同一会话重复发起（2026-12-22 起筛选不再走它，仅留兜底）
 // 2026-12-22：筛选/加载更多改走 /api/discover/query 服务端分页，不再为筛一次拉 4.5MB 全量池。
 // 计数仍用首屏直出的 discPcBootZoneCounts / discPcBootCatCounts（本来就是全站准确数）。
 let discPcSrvMode = false;   // 当前列表是否来自服务端分页
@@ -1340,37 +1376,9 @@ async function discPcEnsureData() {
   await Promise.all([pCats, pPool]);
 }
 
-function discPcLoadFull() {
-  if (discPcPoolReady) return Promise.resolve(true);
-  if (discPcFullLoad) return discPcFullLoad;
-  discPcFullLoad = (async () => {
-    try {
-      const d = await (await fetch('/api/works?pageSize=all&disc=1', { cache: 'no-store' })).json();
-      const items = Array.isArray(d.items) ? d.items : [];
-      if (!items.length) return false;
-      discPcPool = items;
-      discPcTotal = Number(d.total) || items.length;
-      discPcPoolReady = true;
-      if (zmPath() === '/discover') {
-        discPcRenderZones();
-        discPcRenderCats();
-        discPcRenderList();
-        syncDiscPcScrollHints();
-      }
-      return true;
-    } catch {
-      showToast('更多作品没加载出来，稍后再试', undefined, 'err');
-      if (zmPath() === '/discover') discPcRenderList();
-      return false;
-    } finally {
-      discPcFullLoad = null;
-    }
-  })();
-  return discPcFullLoad;
-}
-
 // 2026-12-22：按当前筛选条件向服务端分页取数（48 件/页，约 0.3s / 76KB），
-// 取代原来「先拉全站 4.5MB 再在浏览器里筛」的 discPcLoadFull()；顺序/哨兵/排序口径与服务端一致。
+// 取代原来「先拉全站 4.5MB 再在浏览器里筛」；顺序/哨兵/排序口径与服务端一致。
+// 2026-12-23：旧全量兜底 discPcLoadFull() 已无调用，一并删除。
 let discPcAppendBusy = false;   // 仅「追加下一页」防重入；筛选重拉靠 discPcSrvSeq 认最后一次
 async function discPcQuery(append = false) {
   if (append && discPcAppendBusy) return;
@@ -2216,8 +2224,10 @@ function openRecentModal() {
     clearBtn.style.display = '';
     (async () => {
       try {
-        const all = await (await fetch('/api/works?pageSize=all&sort=latest', { cache: 'no-store' })).json();
-        const map = new Map((all.items || []).map(w => [w.id, w]));
+        // 2026-12-23：只按本地记录的 20 个 id 批量取卡片，不再拉全站 4.6MB
+        const ids = records.map(x => x.id).filter(Boolean);
+        const d = await (await fetch('/api/works?ids=' + encodeURIComponent(ids.join(',')) + '&brief=1', { cache: 'no-store' })).json();
+        const map = new Map((d.items || []).map(w => [w.id, w]));
         const items = records.map(x => ({ ...x, w: map.get(x.id) })).filter(x => x.w);   // 下架的自动消失
         paint(items);
       } catch {
@@ -2421,9 +2431,10 @@ function renderMePage() {
       return;
     }
     try {
-      const all = await (await fetch('/api/works?fav=1&pageSize=all&sort=latest', { cache: 'no-store' })).json();
-      const map = new Map((all.items || []).map(w => [w.id, w]));
-      const items = (state.favs || []).map(id => map.get(id)).filter(Boolean);
+      // 2026-12-23：预览只要 3 条 + 总数，服务端按收藏顺序分页返回，不再拉全量
+      const d = await (await fetch('/api/works?fav=1&order=fav&pageSize=3&sort=latest', { cache: 'no-store' })).json();
+      const items = Array.isArray(d.items) ? d.items : [];
+      const total = Number(d.total) || items.length;
       if (!items.length) { favListBox.innerHTML = '<div class="me-fav-empty">收藏的作品暂时看不到了</div>'; return; }
       favListBox.innerHTML =
         items.slice(0, 3).map(w => `
@@ -2432,7 +2443,7 @@ function renderMePage() {
             <span class="me-fav-title">${escapeHtml(w.title)}</span>
             <i>›</i>
           </a>`).join('') +
-        (items.length > 3 ? `<button type="button" class="me-fav-more" id="meFavMore">查看全部 ${items.length} 件 <i>›</i></button>` : '');
+        (total > 3 ? `<button type="button" class="me-fav-more" id="meFavMore">查看全部 ${total} 件 <i>›</i></button>` : '');
       const more = $('meFavMore'); if (more) more.onclick = goFavs;
     } catch {
       favListBox.innerHTML = '<div class="me-fav-empty">收藏列表加载失败，稍后再试</div>';
@@ -3000,7 +3011,27 @@ let lastWorkTrack = { id: '', at: 0 };
 // 来源页 + 落地页只在「本次打开的第一屏」报一次：document.referrer 在整个 SPA 生命周期里
 // 都是落地那一刻的值，站内跳转再报的话，首页/详情页会被全部算成来路和落地页。
 let entryPending = true;
+// 2026-12-23：真人交互信号（只服务「机器人防误伤试运行」白名单，不进任何现有计数/计费/队列）。
+// 首屏后第一次 pointerdown/touchstart/keydown/wheel/scroll 报一次 action:'engage'，
+// 服务端把它当作「有真实手势的访客」，之后就不再被怀疑是挂机机器（最坏也只是 dry-run 里少标）。
+let engageBound = false;
+function armEngageBeacon() {
+  if (engageBound) return;
+  engageBound = true;
+  const fire = () => {
+    ['pointerdown', 'touchstart', 'keydown', 'wheel', 'scroll'].forEach(ev => window.removeEventListener(ev, fire, true));
+    try {
+      fetch('/api/track', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true,
+        body: JSON.stringify({ path: location.pathname + location.search, action: 'engage', vid: visitorId() })
+      }).catch(() => {});
+    } catch (e) { /* 统计失败不影响页面 */ }
+  };
+  ['pointerdown', 'touchstart', 'keydown', 'wheel', 'scroll'].forEach(ev =>
+    window.addEventListener(ev, fire, { capture: true, passive: true }));
+}
 function trackPageView() {
+  armEngageBeacon();
   const p = location.pathname + location.search;
   const now = Date.now();
   if (p === lastTrack.path && now - lastTrack.at < 1500) return; // 同路径 1.5s 内不重复计
@@ -3638,10 +3669,10 @@ function route() {
     restoreScroll();
     return;
   }
-  // 主题墙（/topics，2026-12-21 从 /find 改名）：SPA 路由用新地址；旧 /find 由服务端 301 过来
+  // 专题墙（/topics，2026-12-21 从 /find 改名）：SPA 路由用新地址；旧 /find 由服务端 301 过来
   if (path === '/topics') {
     showView('findView');
-    setTitle('主题');
+    setTitle('专题');
     renderFindPage();
     updateNavActive();
     restoreScroll();
@@ -3835,7 +3866,8 @@ function route() {
 // 一行一个专题，露 4 件作品，点进 /topic/:slug。数据 /api/work-topics 只回已上线作品。
 // 早先那套「发现刊」（期号/换一期/场景轮值/今日橱窗）整块下掉——刷新换主题像暗箱操作，
 // 站长改主意：发现页就突出专题，头部不再随机。
-const fpState = { data: null, loading: null, slug: '', topic: null };
+const fpState = { data: null, loading: null, slug: '', sort: 'hot', topic: null, page: 1, hasMore: false, moreBusy: false };
+const FT_PAGE = 36;   // 2026-12-23：专题详情服务端分页，每页 36 件
 
 function fpImg(u, width) {
   return typeof imgUrl === 'function' ? imgUrl(u, width) : String(u || '');
@@ -3926,16 +3958,88 @@ async function renderFindPage() {
 }
 
 // ---------- 专题主页（/topic/:slug）----------
-function ftEnsureData(slug) {
-  if (fpState.slug === slug && fpState.topic) return Promise.resolve(fpState.topic);
-  return fetch('/api/work-topics/' + encodeURIComponent(slug), { cache: 'no-store' })
-    .then(r => r.ok ? r.json() : null)
-    .then(d => {
-      if (!d || !d.ok) return null;
-      fpState.slug = slug; fpState.topic = d.topic; fpState.others = d.others || [];
-      return d.topic;
-    })
-    .catch(() => null);
+// 2026-12-22 站长：所有专题页支持「最热 / 最新」排序，默认最热；排序写进 URL ?sort= 便于分享与刷新。
+function ftSortOf() {
+  try {
+    return new URLSearchParams(location.search).get('sort') === 'new' ? 'new' : 'hot';
+  } catch (e) { return 'hot'; }
+}
+// 2026-12-23：专题详情服务端分页（36 件/页），append=true 时追加下一页到已加载列表
+async function ftEnsureData(slug, sort, append = false) {
+  const s = sort === 'new' ? 'new' : 'hot';
+  if (!append && fpState.slug === slug && fpState.sort === s && fpState.topic) return fpState.topic;
+  const page = append ? (fpState.page || 1) + 1 : 1;
+  try {
+    const r = await fetch('/api/work-topics/' + encodeURIComponent(slug) + '?sort=' + s + '&page=' + page + '&pageSize=' + FT_PAGE, { cache: 'no-store' });
+    const d = r.ok ? await r.json() : null;
+    if (!d || !d.ok) return append ? fpState.topic : null;
+    if (append && fpState.topic && fpState.slug === slug && fpState.sort === s) {
+      const seen = new Set(fpState.topic.works.map(w => w.id));
+      fpState.topic.works = fpState.topic.works.concat(d.topic.works.filter(w => !seen.has(w.id)));
+    } else {
+      fpState.topic = d.topic;
+      fpState.slug = slug; fpState.sort = s; fpState.others = d.others || [];
+    }
+    fpState.page = page;
+    fpState.hasMore = !!d.topic.hasMore;
+    return fpState.topic;
+  } catch { return append ? fpState.topic : null; }
+}
+function ftSortBarHtml(sort) {
+  const isNew = sort === 'new';
+  return `<div class="ft-sort" role="group" aria-label="专题作品排序">
+    <div class="sort-toggle">
+      <button type="button" class="st-btn${isNew ? '' : ' active'}" data-topic-sort="hot" aria-pressed="${isNew ? 'false' : 'true'}"><i class="ico" data-ico="flame"></i><span>最热</span></button>
+      <button type="button" class="st-btn${isNew ? ' active' : ''}" data-topic-sort="new" aria-pressed="${isNew ? 'true' : 'false'}"><i class="ico" data-ico="latest"></i><span>最新</span></button>
+    </div>
+    <span class="ft-sort-tip">${isNew ? '按上架时间从新到旧' : '按点赞、收藏、讨论与访问综合排'}</span>
+  </div>`;
+}
+function ftPaintWorks(t) {
+  const grid = $('ftGrid');
+  if (!grid) return;
+  const works = (t && t.works) || [];
+  grid.innerHTML = works.length ? works.map(w => cardHtml(w, {})).join('')
+    : '<div class="fp-empty">这个专题暂时还没有作品</div>';
+  zmListMoreBtn(grid, 'ftMoreBtn', '加载更多', async () => {
+    if (fpState.moreBusy || !fpState.hasMore) return;
+    fpState.moreBusy = true;
+    const btn = $('ftMoreBtn'); if (btn) btn.textContent = '正在加载…';
+    const slug = fpState.slug;
+    try {
+      const cur = await ftEnsureData(slug, fpState.sort, true);
+      fpState.moreBusy = false;
+      if (cur && zmPath() === '/topic/' + slug) ftPaintWorks(cur);
+    } catch {
+      fpState.moreBusy = false;
+      if (btn) btn.textContent = '加载更多';
+    }
+  }, !!fpState.hasMore);
+}
+// 切排序只更新排序条 + 作品网格，不重跑 ftTrackHit（同一次进专题只算一次进入）。
+async function ftSwitchSort(sort) {
+  const s = sort === 'new' ? 'new' : 'hot';
+  const slug = zmPath().startsWith('/topic/') ? decodeURIComponent(zmPath().slice('/topic/'.length)) : '';
+  if (!slug || (fpState.sort === s && fpState.topic && fpState.slug === slug)) return;
+  try {
+    const u = new URL(location.href);
+    if (s === 'hot') u.searchParams.delete('sort'); else u.searchParams.set('sort', s);
+    history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+  } catch (e) { /* 不支持 URL 时只切界面 */ }
+  const bar = document.querySelector('.ft-sort');
+  if (bar) bar.outerHTML = ftSortBarHtml(s);
+  const head = $('ftHead');
+  if (head) { try { if (window.Icons && Icons.hydrate) Icons.hydrate(head); } catch (e) { /* 图标脚本没加载就裸文字 */ } }
+  const grid = $('ftGrid');
+  if (grid) grid.innerHTML = '<div class="fp-loading">正在按' + (s === 'new' ? '最新' : '最热') + '整理作品…</div>';
+  zmListMoreBtn(grid, 'ftMoreBtn', '加载更多', null, false);
+  const t = await ftEnsureData(slug, s);
+  if (zmPath() !== '/topic/' + slug || fpState.sort !== s) return;
+  if (!t) {
+    if (grid) grid.innerHTML = '<div class="fp-empty">切换排序失败，刷新再试一次</div>';
+    return;
+  }
+  ftPaintWorks(t);
 }
 
 // 进专题打点（2026-12-20）：每落到一次 /topic/:slug 记 1 次（人数由服务端按访客键去重）。
@@ -3956,28 +4060,30 @@ async function renderTopicPage(slug) {
   const others = $('ftOthers');
   if (!grid || !head) return;
   ftTrackHit(slug);
+  const sort = ftSortOf();
   head.innerHTML = '<div class="fp-loading">正在打开专题…</div>';
+  zmListMoreBtn(grid, 'ftMoreBtn', '加载更多', null, false);
   if (others) others.innerHTML = '';
-  const t = await ftEnsureData(slug);
+  const t = await ftEnsureData(slug, sort);
   if (zmPath() !== '/topic/' + slug) return;
   if (!t) {
-    head.innerHTML = '<a class="ft-back" href="/topics" data-nav>← 回到主题</a><div class="fp-empty">这个专题不存在或还没有上线作品</div>';
+    head.innerHTML = '<a class="ft-back" href="/topics" data-nav>← 回到专题</a><div class="fp-empty">这个专题不存在或还没有上线作品</div>';
     grid.innerHTML = '';
     return;
   }
   const tags = (t.tags || []).slice(0, 6).map(x => `<span class="fp-tag">#${escapeHtml(x)}</span>`).join('');
   const heatTip = `近 30 天 ${Number(t.uv) || 0} 人进过 · ${Number(t.pv) || 0} 次进入（热度 = 人数 + 次数÷4）`;
   head.innerHTML = `
-    <a class="ft-back" href="/topics" data-nav>← 回到主题</a>
+    <a class="ft-back" href="/topics" data-nav>← 回到专题</a>
     <span class="fp-en">TOPIC · 专题 ${String(t.no || 0).padStart(2, '0')}</span>
     <h1 class="ft-title">${escapeHtml(t.title)}</h1>
     ${t.subtitle ? `<p class="ft-sub">${escapeHtml(t.subtitle)}</p>` : ''}
     ${t.summary ? `<p class="ft-sum">${escapeHtml(t.summary)}</p>` : ''}
     ${tags ? `<div class="fp-tags">${tags}</div>` : ''}
-    <div class="ft-count">这一专题共 ${Number(t.count) || 0} 件<span class="fp-heat" title="${escapeHtml(heatTip)}">热度 ${Number(t.heat) || 0}</span>${tfolBtnHtml(t.slug, !!t.following, t.followers)}</div>`;
-  const works = t.works || [];
-  grid.innerHTML = works.length ? works.map(w => cardHtml(w, {})).join('')
-    : '<div class="fp-empty">这个专题暂时还没有作品</div>';
+    <div class="ft-count">这一专题共 ${Number(t.count) || 0} 件<span class="fp-heat" title="${escapeHtml(heatTip)}">热度 ${Number(t.heat) || 0}</span>${tfolBtnHtml(t.slug, !!t.following, t.followers)}</div>
+    ${ftSortBarHtml(sort)}`;
+  try { if (window.Icons && Icons.hydrate) Icons.hydrate(head); } catch (e) { /* 图标脚本没加载就裸文字 */ }
+  ftPaintWorks(t);
   if (others && (fpState.others || []).length) {
     others.innerHTML = '<div class="ft-others-h">换个专题逛</div><div class="ft-others-list">'
       + fpState.others.map(x => `<a href="/topic/${encodeURIComponent(x.slug)}" data-nav><span>${String(x.no || 0).padStart(2, '0')}</span>${escapeHtml(x.title)}<em class="ft-oheat">热度 ${Number(x.heat) || 0}</em></a>`).join('')
@@ -4055,6 +4161,17 @@ async function toggleTopicFollow(slug, btn) {
   });
 })();
 
+// 专题页「最热 / 最新」排序按钮（2026-12-22）：document 委托，排序条重绘后仍生效。
+(function bindTopicSort() {
+  document.addEventListener('click', e => {
+    const b = e.target instanceof Element ? e.target.closest('[data-topic-sort]') : null;
+    if (!b || b.dataset.busy === '1') return;
+    e.preventDefault();
+    b.dataset.busy = '1';
+    ftSwitchSort(b.dataset.topicSort).finally(() => { delete b.dataset.busy; });
+  });
+})();
+
 (function bindFindTopic() {
   const root = $('fpRoot');
   if (root) {
@@ -4073,11 +4190,12 @@ async function toggleTopicFollow(slug, btn) {
 // ---------- 2026-12-17 新增三页共用：全量公开作品池 ----------
 // 对比页（搜作品加入）、上新页（按上架时间倒序）、年度盘点页（统计）都用同一份 /api/works 全量池；
 // 共用缓存避免在三个页之间来回切时重复拉几 MB 数据；失败不缓存，下次进页还能重试。
+// 2026-12-23：加 brief=1 瘦身（去掉详情正文/英文全文/截图数组等重字段），全量响应体积约减半。
 const ZM_PUB_POOL = { data: null, loading: null };
 function zmFetchPublicPool() {
   if (ZM_PUB_POOL.data) return Promise.resolve(ZM_PUB_POOL.data);
   if (ZM_PUB_POOL.loading) return ZM_PUB_POOL.loading;
-  ZM_PUB_POOL.loading = fetch('/api/works?pageSize=all', { cache: 'no-store' })
+  ZM_PUB_POOL.loading = fetch('/api/works?pageSize=all&brief=1', { cache: 'no-store' })
     .then(r => r.json())
     .then(d => {
       const items = Array.isArray(d.items) ? d.items : [];

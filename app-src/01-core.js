@@ -76,7 +76,17 @@ const ZMLazy = (function () {
 // 搜索与注册投稿这类行为转成漏斗得靠 Umami；bot 闸后脚本异步注入，没加载就安静跳过。
 function trackUmami(name, data) {
   try {
-    if (window.umami && typeof window.umami.track === 'function') window.umami.track(name, data || {});
+    // /umami-auto.js 提供带「脚本未就绪缓冲」的统一通道，保证首屏点击不漏
+    if (typeof window.__zmUmamiTrack === 'function') window.__zmUmamiTrack(name, data);
+    else if (window.umami && typeof window.umami.track === 'function') window.umami.track(name, data || {});
+  } catch (e) { /* 统计失败不影响页面 */ }
+}
+
+// 业务成功事件（action_done）：由 /umami-auto.js 提供统一实现，脚本未就绪时安静跳过。
+// 与全局点击委托的 ui_* 事件互补：ui_* 看「用户点了什么」，action_done 看「真的成了没有」。
+function trackAction(action, extra) {
+  try {
+    if (typeof window.trackUmamiAction === 'function') window.trackUmamiAction(action, extra);
   } catch (e) { /* 统计失败不影响页面 */ }
 }
 
@@ -261,6 +271,16 @@ function barPostActive() { return document.body.classList.contains('on-bar-post'
     }
     // 浏览器里打开 → 之前装的 APP / PWA 标记要清掉，否则卸载后还会一直被算成 APP / PWA
     else if (has) document.cookie = 'dm_cli=; path=/; max-age=0; SameSite=Lax';
+    // 2026-12-23 站长：全端手机（微信 / QQ / 手机浏览器 / 安卓 APP / iOS PWA）统一口径——
+    // nginx 已不再认一年期 zm_view=pc，手机进 / 一律自动进极简版，点完整网页版只这一次 /?full=1。
+    // 这里兜底清掉旧版本残留的 pc cookie；只有手机在首页且不是显式 ?full=1 才当场回极简版，
+    // 深链（/w/xxx 等）不打断，桌面端不动。
+    if (/(?:^|;\s*)zm_view=pc(?:;|$)/.test(document.cookie)) {
+      document.cookie = 'zm_view=lite; path=/; max-age=31536000; SameSite=Lax';
+      const _mUa = /Mobile|Android|iPhone|iPod|HarmonyOS|MIUI|Windows Phone|IEMobile|Opera Mini|BlackBerry/i.test(navigator.userAgent || '');
+      if (_mUa && (location.pathname === '/' || location.pathname === '/index.html')
+        && !/(?:^|[?&])full=1(?:&|$)/.test(location.search)) location.replace('/lite');
+    }
   } catch { /* 拿不到就退回按 UA 判断，不影响页面 */ }
 })();
 
@@ -386,12 +406,8 @@ let splashDone = false;
   if (img) img.onerror = () => { img.hidden = true; };  // 外链图挂了就露底下的 CSS 天灯，不显示破图
   document.body.appendChild(el);
 
-  // 先让新层画出来，再撤静态屏：两层都是整屏，中间不留一帧空白。
-  requestAnimationFrame(() => requestAnimationFrame(() => {
-    if (!boot) return;
-    boot.classList.add('is-leaving');
-    setTimeout(() => boot.remove(), 500);
-  }));
+  // 动态屏与静态屏视觉一致，动态层已进 DOM 后立刻撤静态层；不再多盖 500ms 过渡。
+  if (boot) boot.remove();
 
   const phases = ['正在点亮灯火', '整理你的橱窗', '唤醒提灯人', '马上就好'];
   const tip = el.querySelector('.app-splash-tip');
@@ -413,9 +429,12 @@ let splashDone = false;
     ['pointerdown', 'keydown', 'wheel', 'touchmove'].forEach(ev => window.removeEventListener(ev, dismiss, true));
     clearInterval(tick);
     el.classList.add('is-leaving');
-    setTimeout(() => el.remove(), reduce ? 0 : 600);
+    setTimeout(() => el.remove(), reduce ? 0 : 450);
   };
-  const autoTimer = setTimeout(dismiss, reduce ? 400 : 1500);
+  // 2026-12-23 站长反馈「前面的 loading 有点长」：实测首访冷缓存下启动屏要盖约 3~4 秒
+  // （等 app.js 下载执行 + 固定 1.5s + 0.6s 淡出）。固定停留从 1.5s 压到 0.5s、
+  // 淡出移除 600→450ms（与 CSS .45s 对齐），总时长省约 1.15s；真实内容等待改由页内点灯动画承接。
+  const autoTimer = setTimeout(dismiss, reduce ? 250 : 500);
   ['pointerdown', 'keydown', 'wheel', 'touchmove'].forEach(ev => window.addEventListener(ev, dismiss, { capture: true, passive: true }));
 })();
 
@@ -590,6 +609,8 @@ function zmSetAutoMore(on) {
     btn.setAttribute('aria-pressed', next ? 'true' : 'false');
     btn.textContent = (btn.dataset.label || '下拉自动加载') + '：' + (next ? '开' : '关');
   });
+  // 2026-12-23：打开开关时通知列表（已在底部就地续页，不用用户再滚一下才动）
+  try { document.dispatchEvent(new CustomEvent('zm-auto-more-change', { detail: { on: next } })); } catch {}
 }
 function zmBindAutoMore(btn) {
   if (!btn) return;
@@ -1072,6 +1093,7 @@ function showPublishPage() {
   const t = $('modalTitle');
   if (t) t.textContent = '发布产品';
   setPublishPageMode(requestedPublishMode(), false);
+  ZMLazy.call('upload', 'refreshPubVerifyTip');
 }
 function leavePublishPage() {
   if (!document.body.classList.contains('publish-page-mode')) return;
@@ -1626,6 +1648,7 @@ async function toggleFav(id) {
       const fg = $('favGallery'), fe = $('favEmpty');
       if (fg && !fg.children.length && fe) fe.style.display = 'block';
     }
+    trackAction('fav', { on: added ? '1' : '0' });
     return added;
   } catch (err) {
     // 失败回滚，避免界面和服务端不一致
@@ -2096,4 +2119,23 @@ function trackCompare(t, ids) {
     if (navigator.sendBeacon) navigator.sendBeacon('/api/compare/track', new Blob([body], { type: 'application/json' }));
     else fetch('/api/compare/track', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: body }).catch(() => {});
   } catch (e) { /* 埋点失败不影响浏览 */ }
+}
+
+// ---------- 2026-12-23：列表分页「加载更多」按钮（服务端分页统一入口）----------
+// 复用站点 .btn-ghost 样式，插在列表容器后面；visible=false 时隐藏，不占位。
+function zmListMoreBtn(gallery, id, label, onClick, visible) {
+  if (!gallery) return null;
+  let btn = document.getElementById(id);
+  if (!btn || btn.parentNode !== gallery.parentNode) {
+    btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = id;
+    btn.className = 'btn-ghost';
+    btn.style.margin = '18px auto 0';
+    gallery.insertAdjacentElement('afterend', btn);
+  }
+  btn.textContent = label || '加载更多';
+  btn.onclick = onClick;
+  btn.style.display = visible ? '' : 'none';
+  return btn;
 }

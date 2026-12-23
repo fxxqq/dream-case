@@ -1420,6 +1420,7 @@ let wanderPage = 0;
 let wanderRandSize = 0;                      // 随机翻翻全程共用的一屏张数（换 size 会让按页发牌漏项）
 let wanderNonce = '';
 let wanderBusy = false;
+let wanderResetting = false;                 // 「清空已看」请求在途，防连点白烧限流配额（2026-12-23）
 let wanderLastAt = 0;
 let wanderObserver = null;
 let wanderVisible = new Set();                 // 当前落在视口中间 60% 带的卡（2026-12-06）
@@ -1444,9 +1445,18 @@ function paintWanderCount() {
   if (wanderMode !== 'pool') return;
   const wc = $('workCount');
   if (!wc) return;
-  wc.textContent = wanderUnseen > 0
-    ? `共 ${wanderTotal} 件 · 还有 ${wanderUnseen} 件没逛过`
-    : `共 ${wanderTotal} 件 · 已全部翻完`;
+  if (wanderUnseen > 0) {
+    // 2026-12-23 站长定：只给未逛过的数字上主题色（.wc-left-num），「共 N 件」保持正文色。
+    // 用 DOM 节点拼（数字都是服务端算出的整数），不拼 innerHTML。
+    wc.textContent = `共 ${wanderTotal} 件 · 还有 `;
+    const num = document.createElement('b');
+    num.className = 'wc-left-num';
+    num.textContent = String(wanderUnseen);
+    wc.appendChild(num);
+    wc.appendChild(document.createTextNode(' 件没逛过'));
+  } else {
+    wc.textContent = `共 ${wanderTotal} 件 · 已全部翻完`;
+  }
 }
 const wanderRevisitIds = new Set();            // 服务端标过「重温」的 id：本就在已看名单，不该递减 left
 // 尾部整行对齐的寄存队列（2026-12-11）：坑位卡是「额外插入」的，一批 40 件在 5 列下本来正好 8 行，
@@ -1580,6 +1590,7 @@ function wanderResetSeen() {
                 <small>当作没打开过，标记全部消失；之后再点开才算又打开过</small>
               </button>
             </div>
+            <p class="wander-reset-err" id="wanderResetErr" role="alert" hidden></p>
             <div class="claim-acts">
               <button type="button" class="claim-skip" id="wanderResetCancel">先不清</button>
             </div>
@@ -1593,12 +1604,23 @@ function wanderResetSeen() {
     $('wanderResetPool').onclick = () => doWanderReset(false);
     $('wanderResetAll').onclick = () => doWanderReset(true);
   }
+  const err = $('wanderResetErr');
+  if (err) { err.textContent = ''; err.hidden = true; }
   showModal(mask);
 }
 
 async function doWanderReset(clearMarks) {
+  if (wanderResetting) return;               // 在途连点不重复烧限流配额（2026-12-23）
+  wanderResetting = true;
   const mask = $('wanderResetMask');
   if (mask) hideModal(mask);
+  // 失败时把弹窗留着并就地写明原因：以前只弹 2.4 秒 toast 就关窗，看完点重置很容易以为「没反应」
+  const fail = msg => {
+    const err = $('wanderResetErr');
+    if (err) { err.textContent = msg; err.hidden = false; }
+    if (mask) showModal(mask);
+    showToast(msg, 4500, 'err');
+  };
   try {
     const r = await fetch('/api/discover/reset', {
       method: 'POST',
@@ -1607,32 +1629,34 @@ async function doWanderReset(clearMarks) {
     });
     const d = await r.json().catch(() => null);
     if (!d || !d.ok) {
-      // 2026-12-17：重置接口限流 6 次/小时/IP，反复点会把配额耗尽；以前一律只提示「没清成，稍后再试」，
-      // 看着像按钮坏了。限流单独说清原因，免得站长以为「选了没反应」。
-      const msg = d && d.code === 'rate' ? '清得太频繁了，过一小时再试'
+      // 重置接口限流 20 次/小时/IP（共享出口也会撞），说清次数和原因，别让人以为按钮坏了
+      const msg = d && d.code === 'rate' ? '清得太频繁了，1 小时内最多重置 20 次，请稍后再试'
         : ((d && d.error) || '没清成，稍后再试');
-      return showToast(msg, undefined, 'err');
+      return fail(msg);
     }
     const what = d.cleared ? `已清空 ${d.cleared} 件，重新给你挑` : '已清空，重新给你挑';
-    showToast(clearMarks ? what + '（打开过标记也清了）' : what + '（打开过标记保留）');
+    showToast(clearMarks ? what + '（打开过标记也清了）' : what + '（打开过标记保留）', 3600);
     wanderSeenLocal.clear();   // 服务端已看名单也清了，本地减过的记录一起清（2026-12-17）
-    if (state.sort === 'wander') {
-      wanderClearState();
-      wanderMode = 'pool'; wanderPage = 0;
-      wanderWantTop = true;   // 入口在列表底部：重取完把视口带回第一屏，别让人自己拐回去
-      wanderRefetchAfterReset();
-    }
-  } catch { showToast('网络异常，稍后再试', undefined, 'err'); }
+    wanderClearState();
+    wanderMode = 'pool'; wanderPage = 0;
+    state.sort = 'wander'; state.q = ''; syncSortToggle();   // 即使从别的排序点进来也能看到重推结果
+    // 计数先就地刷新：服务端已确认清空，哪怕随后重取被卡住，用户也立刻看得到生效
+    wanderUnseen = wanderTotal; paintWanderCount();
+    wanderWantTop = true;   // 入口在列表底部：重取完把视口带回第一屏，别让人自己拐回去
+    wanderRefetchAfterReset();
+  } catch { fail('网络异常，稍后再试'); }
+  finally { wanderResetting = false; }
 }
 
 // 2026-12-17 站长反馈：点「只重置推荐」后左侧「还有 N 件没逛过」没变化。
 // 重置接口当时其实已经成功（线上账：清空后 239ms 就发了新一批 36 张），但以前这里直接调
 // loadWanderIntoGallery(true)，它开头 `if (wanderBusy) return` 会静默丢掉——比如切标签页回来
 // 的静默刷新还没回来，服务器清了、页面既不重取也不改计数，看着就像没生效。
-// 改法：正在加载就等它收尾再重取（最多等 3 秒兜底），保证重置后一定拿到新计数。
+// 改法：正在加载就等它收尾再重取（最多等 3 秒兜底）；超时强制解锁，绝不让清空后停在旧列表。
 function wanderRefetchAfterReset(tries = 0) {
   if (wanderBusy && tries < 50) { setTimeout(() => wanderRefetchAfterReset(tries + 1), 60); return; }
-  if (!wanderBusy) loadWanderIntoGallery(true);
+  if (wanderBusy) wanderBusy = false;
+  loadWanderIntoGallery(true);
 }
 
 // 池模式翻完的页内出口：没看过的全在屏上了，给一条「从头再翻」（= 清空已看重推，
@@ -1648,6 +1672,17 @@ function mountWanderPoolFoot() {
     </div>`);
   const btn = $('wanderPoolAgain');
   if (btn) btn.onclick = wanderResetSeen;
+}
+
+// 「最新 / 最热 / 搜索」翻到最后一页时给一句明确收尾，别只把「加载更多」悄悄藏掉，
+// 让人分不清是到底了还是自动加载没触发。必须在 stagedReveal 完成后挂，免得被当成作品格分批露出。
+function mountListEndFoot() {
+  const g = $('gallery');
+  if (!g || g.querySelector('.list-end-foot')) return;
+  const hasWorks = Array.from(g.children).some(el => el.nodeType === 1
+    && !el.classList.contains('ad-cell') && !el.classList.contains('wander-foot'));
+  if (!hasWorks) return;
+  g.insertAdjacentHTML('beforeend', '<div class="wander-foot list-end-foot"><span class="wander-foot-hint">没有更多作品了</span></div>');
 }
 
 // 从随便逛逛切回最新（点筛选/搜索/收藏时调用——随便逛逛不认识这些筛选，硬套会货不对板）
@@ -1841,6 +1876,7 @@ function watchAdCellFill(g) {
 // .dm-deferred 隐藏：藏起来的卡不进视口、不会记曝光，放开后自然被观测到。
 // startIndex = 本批插入前 gallery 已有的子节点数：加载更多时前几批已露的行不动，只藏新批。
 let stagedReveal = null;   // { g, cells, cols, shown, onDone }
+let stagedFillAt = 0;      // 最近一次「页面已到底、补齐本批」的时间戳（供下拉自动加载衔接）
 function stageReveal(g, startIndex, cols, onDone) {
   // 广告格（.ad-cell）不算一格：它横跨两列，混进 cells 会让「每行几格」的露出进度错位，
   // 也万万不能被加 .dm-deferred——藏起来 AdSense 就量不到尺寸了
@@ -1876,13 +1912,20 @@ function stagedRevealTick(fill = false) {
   if (!fill && Date.now() < s.readyAt) return;   // 插卡/跳位的滚动不算「用户下拉」
   const rect = s.g.getBoundingClientRect();
   const vh = window.innerHeight || 800;
+  // 2026-12-23 修：右栏「本周精选」是绝对定位，可能比左栏高 3000px+ 把整页撑高；
+  // 列表/无图模式下左栏只露 3 行就滚完了右栏，gallery 早已滚出视口上方，
+  // 只按 gallery 底部判断就永远不放行剩余行，「加载更多」和「下拉自动加载」一起卡死。
+  // 页面已经滚到底时（用户无处可滚）直接补齐本批，亮出「加载更多」。
+  const atPageBottom = (document.documentElement.scrollHeight - (window.scrollY + vh)) <= 420;
+  if (atPageBottom) fill = true;
   if (!fill && rect.bottom > vh + Math.min(420, vh * 0.5)) return;   // 还早，等用户往下滚
-  const next = s.cells.slice(s.shown, s.shown + s.cols);
+  const next = atPageBottom ? s.cells.slice(s.shown) : s.cells.slice(s.shown, s.shown + s.cols);
   if (!next.length) return;
   next.forEach(el => el.classList.remove('dm-deferred'));
   s.shown += next.length;
   if (s.shown >= s.cells.length) {
     stagedReveal = null;
+    if (atPageBottom) stagedFillAt = Date.now();
     s.onDone();
   } else if (fill && document.documentElement.scrollHeight <= vh + 4) {
     requestAnimationFrame(() => stagedRevealTick(true));   // 还是滚不动，继续补
@@ -1937,6 +1980,22 @@ async function loadWanderIntoGallery(reset = true, force = true) {
       const onScreen = Array.from($('gallery').querySelectorAll(WANDER_CARD_SEL), el => el.dataset.id)
         .filter(Boolean).slice(-200);
       if (onScreen.length) q.set('exclude', onScreen.join(','));
+    }
+    // 2026-12-22 站长「电脑也系统优先」：把访客系统告诉服务端，只在随便逛逛取卡里做概率轻加权（×2），
+    // 不是只推 Windows / macOS，也不影响 Web / App / 小程序等形态照常曝光。
+    if (!q.has('mobileOS')) {
+      let _os = 'pc';
+      try {
+        const ua0 = navigator.userAgent || '';
+        if (/Android/i.test(ua0)) _os = 'android';
+        else if (/iPhone|iPad|iPod/i.test(ua0) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) _os = 'ios';
+        else {
+          const pl = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '';
+          if (/Mac/i.test(pl) || /Mac OS X/i.test(ua0)) _os = 'macos';
+          else if (/Win/i.test(pl) || /Windows/i.test(ua0)) _os = 'windows';
+        }
+      } catch (e) {}
+      q.set('mobileOS', _os);
     }
     const res = await fetch('/api/discover?' + q.toString(), { cache: 'no-store' });
     if (res.status === 404) {
@@ -2786,6 +2845,7 @@ async function loadHomeCollections() {
 // 后台改了精选/置顶/审核/删除 → 前台静默同步（不整页重载、不打断浏览）
 // 同浏览器多标签：BroadcastChannel + localStorage 双通道即时通知；其他设备：切回标签页/聚焦时拉一次
 (function setupSilentSync() {
+  let firstPageshow = true;
   const refresh = () => {
     // 只刷新精选区（数据没变连 DOM 都不动）＋详情弹窗里的精选标签，
     // 不重载页面、不打断浏览，滚动位置和轮播位置都保留。
@@ -2808,7 +2868,13 @@ async function loadHomeCollections() {
   window.addEventListener('storage', e => { if (e.key === 'dm_works_changed') refresh(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
   window.addEventListener('focus', refresh);
-  window.addEventListener('pageshow', refresh);
+  window.addEventListener('pageshow', e => {
+    // 首次 pageshow 紧跟 init，init 已拉过同一批首页数据；旧逻辑又重拉精选/活动/合集，
+    // 既多花 50KB，也在首屏列表渲染时抢连接与主线程。bfcache 恢复仍必须刷新。
+    if (firstPageshow && !e.persisted) { firstPageshow = false; return; }
+    firstPageshow = false;
+    refresh();
+  });
 })();
 
 // ---------- 列表刷新中的加载态（2026-11-10）----------
@@ -2961,10 +3027,13 @@ function worksCacheSet(key, data) {
 function warmWorksSorts() {
   if (worksWarmDone || typeof fetch !== 'function') return;
   worksWarmDone = true;
+  let warmStarted = false;
   const run = () => {
+    if (warmStarted) return;
+    warmStarted = true;
     const base = new URLSearchParams({
       sort: 'hot', type: state.type, category: state.category,
-      page: '1', pageSize: String(pageSizeOf())
+      page: '1', pageSize: String(pageSizeOf()), brief: '1'
     });
     if (state.q) base.set('q', state.q);
     if (state.scene !== '全部') base.set('scene', state.scene);
@@ -2985,8 +3054,12 @@ function warmWorksSorts() {
       }).catch(() => { /* 预热失败无感，用户点开时走正常请求 */ });
     }
   };
-  if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 2500 });
-  else setTimeout(run, 1200);
+  // 2026-12-23：首屏刚渲染完立刻空闲预热，仍会与图片解码/布局争主线程和连接。
+  // 至少等 1.5s 让首屏稳定；用户提前点排序时照常走实时请求，不依赖预热。
+  setTimeout(() => {
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 1200 });
+    else run();
+  }, 1500);
 }
 
 async function loadWorks(reset = true) {
@@ -3123,6 +3196,7 @@ async function loadWorks(reset = true) {
     // 一批 10 行先露 3 行，滚到 10 行齐了才亮「加载更多」
     stageReveal(gallery, stageFrom, galleryCols(), () => {
       $('loadMore').style.display = state.hasMore ? 'inline-block' : 'none';
+      if (!state.hasMore) mountListEndFoot();
     });
     if (reset) easeGalleryShrink(ghBefore);   // 只露 3 行后列表矮了一截：缩上来变成缓动（与随便逛逛同口径）
   } catch {

@@ -3,6 +3,9 @@ async function init() {
   window.addEventListener('pointerdown', wakeInteractive, { capture: true, once: true, passive: true });
   window.addEventListener('keydown', wakeInteractive, { capture: true, once: true });
   window.addEventListener('click', wakeInteractive, { capture: true, once: true });
+  // 2026-12-23：上一轮已打开「下拉自动加载」的用户刷新后直接滚也要自动续页；
+  // 首页的 scroll 监听挂在 setupHeader（首次交互才唤醒）里，这里替他们提前唤醒。
+  if (zmAutoMoreOn() && zmPath() === '/') wakeInteractive();
   // 站头「中 / EN」切换（2026-12-03）：文案由 i18n.js 就地翻译，推荐顺序由各数据入口按语言重排。
   // 这里只负责让已经画好的列表重新走一遍——精选有签名缓存、发现页有会话缓存，不清就得刷新页面才生效。
   window.addEventListener('zmlangchange', () => {

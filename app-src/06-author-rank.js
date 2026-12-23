@@ -205,9 +205,10 @@ async function setHideWorks(on, btn) {
 // 12-03 起日志是公开的独立 tab：访客看「作品 / 日志」，本人看「作品 / 收藏 / 喜欢 / 日志」。
 // 收藏、点赞、灯火、推荐记录仍是私事，访客不露入口也不露内容。
 // 2026-12-02：收藏 tab 拆成「作品网格 + 帖子行卡」两块，帖子单独缓存一份，切走再回来不重拉
-const authorTabState = { tab: 'works', works: [], favs: null, favPosts: null, posts: null, ref: '', likes: null, myTags: null, req: 0, loading: false, owner: false, visitorWorksHtml: null, visitorBlockedAll: false, visitorName: '' };
+const authorTabState = { tab: 'works', works: [], favs: null, favPosts: null, posts: null, ref: '', likes: null, myTags: null, req: 0, loading: false, owner: false, visitorWorksHtml: null, visitorBlockedAll: false, visitorName: '', listHasMore: { favs: false, likes: false }, listPage: { favs: 1, likes: 1 } };
 // 「点亮」是灯火时代的词（12-04 灯火退出计分），点赞就说点赞，别再混一个第三种说法
 const AU_TAB_LOAD = { favs: '正在加载收藏…', likes: '正在加载点赞…' };
+const AU_LIST_PAGE = 24;   // 2026-12-23：收藏/点赞服务端分页，每页 24 件
 
 // 功能入口（编辑主页 / 四个图标）只有本人有；tab 两方都显示，只是私人的那几个对访客隐藏。
 // ---------- 嵌入我的网站（2026-12-08，仅本人，「我的名片」tab 里）----------
@@ -466,35 +467,41 @@ async function renderAuthorTab(tab) {
     return;
   }
   const key = tab === 'favs' ? 'favs' : 'likes';
-  if (authorTabState[key]) { paintAuthorList(authorTabState[key], tab); return; }
+  if (authorTabState[key]) { paintAuthorList(authorTabState[key], tab, authorTabState.listHasMore[key]); return; }
   box.innerHTML = dmLoadHtml(AU_TAB_LOAD[tab] || '正在加载…');
   try {
-    const items = await fetchAuthorList(tab);
+    authorTabState.listPage[key] = 1;
+    const r = await fetchAuthorList(tab, 1);
     if (token !== authorTabState.req) return;
-    authorTabState[key] = items;
-    paintAuthorList(items, tab);
+    authorTabState[key] = r.items;
+    authorTabState.listHasMore[key] = r.hasMore;
+    paintAuthorList(r.items, tab, r.hasMore);
   } catch {
     if (token !== authorTabState.req) return;
+    zmListMoreBtn(box, 'auListMore', '加载更多', null, false);
     box.innerHTML = `<div class="empty" style="grid-column:1/-1"><p>${tab === 'favs' ? '收藏' : '点赞'}列表加载失败，稍后再试</p></div>`;
   }
 }
 
-// 收藏 / 点赞列表：都走 /api/works 的现成参数（与 /favs、/likes 两个独立页同一套接口）
-async function fetchAuthorList(tab) {
-  if (tab === 'favs') {
-    const d = await (await fetch('/api/works?fav=1&pageSize=all&sort=latest', { cache: 'no-store' })).json();
-    const map = new Map((d.items || []).map(w => [w.id, w]));
-    // state.favs 是「我刚收藏的顺序」，接口结果只用来查详情——收藏页要保持这个顺序
-    return (state.favs || []).map(id => map.get(id)).filter(Boolean);
-  }
-  const d = await (await fetch('/api/works?liked=1&pageSize=all&sort=latest', { cache: 'no-store' })).json();
-  return Array.isArray(d.items) ? d.items : [];
+// 收藏 / 点赞列表：走 /api/works 服务端分页（与 /favs、/likes 两个独立页同一套接口）。
+// 2026-12-23：原 pageSize=all 全量拉取已去掉；order=fav 让收藏按 user.favs 顺序分页。
+async function fetchAuthorList(tab, page) {
+  const p = Math.max(1, parseInt(page) || 1);
+  const qs = tab === 'favs'
+    ? 'fav=1&order=fav&sort=latest'
+    : 'liked=1&sort=latest';
+  const d = await (await fetch('/api/works?' + qs + '&page=' + p + '&pageSize=' + AU_LIST_PAGE, { cache: 'no-store' })).json();
+  const items = Array.isArray(d.items) ? d.items : [];
+  return { items, hasMore: !!d.hasMore, total: Number(d.total) || items.length };
 }
 
-function paintAuthorList(items, tab) {
+function paintAuthorList(items, tab, hasMore) {
   const box = $('authorGallery');
   if (!box) return;
+  const key = tab === 'favs' ? 'favs' : 'likes';
+  const more = !!hasMore;
   if (!items.length) {
+    zmListMoreBtn(box, 'auListMore', '加载更多', null, false);
     box.innerHTML = tab === 'favs'
       ? `<div class="empty" style="grid-column:1/-1"><p>还没有收藏的作品——遇到喜欢的点卡片右上角 ★，收藏跟着账号走，换设备也在</p>
           <p class="au-empty-act"><button type="button" class="btn-primary" id="auEmptyGo">去逛逛</button></p></div>`
@@ -507,6 +514,21 @@ function paintAuthorList(items, tab) {
   // 喜欢 tab：角上的收藏星换成点赞心形按钮（这里是唯一的赞入口，取消点赞后就地移出列表）
   box.innerHTML = items.map(w => cardHtml(w, tab === 'likes' ? { likeBtn: true } : {})).join('');
   bindCards(box);
+  zmListMoreBtn(box, 'auListMore', '加载更多', async () => {
+    if (authorTabState.listBusy || !authorTabState.listHasMore[key]) return;
+    authorTabState.listBusy = true;
+    const next = authorTabState.listPage[key] + 1;
+    try {
+      const r = await fetchAuthorList(tab, next);
+      const seen = new Set((authorTabState[key] || []).map(w => w.id));
+      const fresh = r.items.filter(w => !seen.has(w.id));
+      authorTabState[key] = (authorTabState[key] || []).concat(fresh);
+      authorTabState.listPage[key] = next;
+      authorTabState.listHasMore[key] = r.hasMore;
+      if (authorTabState.tab === tab) paintAuthorList(authorTabState[key], tab, r.hasMore);
+    } catch { showToast('加载失败，稍后再试', undefined, 'err'); }
+    finally { authorTabState.listBusy = false; }
+  }, more);
 }
 
 // 个人主页「收藏」tab 的帖子半栏（2026-12-02）：作品网格照旧由 paintAuthorList 画，
@@ -2453,7 +2475,8 @@ function rankRowHtml(w, i) {
   const live = w.peakLive && rankH5.period === 'peak' && !w.isNewEntry ? '<span class="rk-new rk-live" title="高光窗口最近还在刷新，分数持续更新中">冲榜中</span>' : '';
   // 总榜新作加成：服务端只给系数 >1 的作品带 newBoost，前端挂角标提醒「排序占了便宜，分数没涨」
   const boost = w.newBoost ? '<span class="rk-new" title="上架 14 天内的新作加成：首 7 天 ×1.3、8–14 天 ×1.15，只影响总榜排序，不改变分数">新作加成</span>' : '';
-  // 日榜实时第一名 = 今日领先；2026-12-09 站长反馈角标统一排在标题后，标题左边缘不再被挤动
+  // 日榜中具备昨日之星冠军资格的实时第一名 = 今日领先（2026-12-22 起不再强绑真实第一名）；
+  // 2026-12-09 站长反馈角标统一排在标题后，标题左边缘不再被挤动
   const star = w.isStar && rankH5.period === 'day' ? '<span class="rk-star-tag">今日领先</span>' : '';
   const feat = w.featured ? '<span class="rk-tag">精选</span>' : '';
   // 高光榜副行：区间 + 天数分两行（窄屏 10px 下「高光 2026-10-28~11-03 · 7 天」会把标题挤没）
@@ -2696,7 +2719,7 @@ const BY_LEGEND = {
 // SHORT/HINT/byLegend 三处口径跟着一起改，别再留「本周热榜」的旧叫法。
 const PERIOD_SHORT = { day: '日榜', weekhot: '7日飙升榜', monthhot: '30日飙升榜', week: '近7日榜', month: '近30日榜', all: '总榜', peak: '高光榜' };
 const PERIOD_HINT = {
-  day: '日榜 · 全站作品按当日新增数据排名，不限上架日；连续夺冠 3 天后休赛 7 个自然日，第 8 天恢复资格，次日 0 点结算出「昨日之星」',
+  day: '日榜 · 全站作品按当日新增数据真实排名，不限上架日、不因冠军休赛剔除作品；连续夺冠 3 天后休赛 7 个自然日只影响「昨日之星」冠军资格，第 8 天恢复资格，次日 0 点结算出「昨日之星」',
   weekhot: '7日飙升榜 · 全站作品按近 7 天新增数据排名（含跳转），不限上架日，老作品也能上榜',
   monthhot: '30日飙升榜 · 全站作品按近 30 天新增数据排名（含跳转），不限上架日；样本比 7 日大 4 倍，噪声更小',
   week: '近7日榜 · 只收近 7 天上架的作品，按日均分排，不足 3 天按 3 天算',
@@ -2707,7 +2730,7 @@ const PERIOD_HINT = {
 // 图例一句话说明跟着「排序 + 周期」走（weekhot 分支仅剩旧链接会用到）
 function byLegend(by, period) {
   if (period === 'day') {
-    if (by === 'hot') return '每日之星分 = 当天获赞×2 + 收藏×3 + 评论×3 + 跳转人数×0.1 + 当天访客×1（超 40 人部分按 0.4 折算）+ 回访加分；全站公开作品按当日新增分排名（不限上架日），同一件作品连续夺冠 3 天后休赛 7 个自然日、第 8 天起恢复冠军资格，次日 0 点结算出「昨日之星」';
+    if (by === 'hot') return '每日之星分 = 当天获赞×2 + 收藏×3 + 评论×3 + 跳转人数×0.1 + 当天访客×1（超 40 人部分按 0.4 折算）+ 回访加分；全站公开作品按当日新增分真实排名（不限上架日，休赛作品照常占位），连续夺冠 3 天后休赛 7 个自然日、第 8 天起恢复资格只约束「昨日之星」冠军评选，次日 0 点结算出「昨日之星」';
     if (by === 'likes') return '日榜按当天新增获赞排序（点赞时间戳自 2026-11-07 起记录，之前的赞不计）';
     if (by === 'favs') return '日榜按当天新增收藏排序';
     if (by === 'pv' || by === 'uv') return '日榜按当天的访问次数 / 访客人数排序，访客按人去重';

@@ -94,18 +94,29 @@ GET https://zm94.com/api/publish-meta
 |---|---|---|
 | `wname` | string，宽度 ≤20 | 作品名（汉字/全角算 2 个宽度）。与 title 保持一致，单独存档用于卡片精确分两行 |
 | `wtag` | string ≤100 | 一句话介绍，与 title 后半段一致 |
-| `prompt` | string ≤3000 | 详细介绍。支持轻量 Markdown（加粗 / 列表 / 行内代码 / 链接），**不支持 HTML**，外链图片不渲染。讲清楚：这是什么、能干什么、亮点在哪、怎么上手 |
+| `prompt` | string ≤3000 | 详细介绍。支持轻量 Markdown（加粗 / 列表 / 行内代码 / 链接），**不支持 HTML**，外链图片不渲染。讲清楚：这是什么、能干什么、亮点在哪、怎么上手。有 GitHub README 的优先按 README 原文整理（见下方资料采集优先级） |
+| `introEn` | string ≤3000 | 英文版详细介绍，口径同 `prompt`。README / 官网有英文版就照录（2026-12-23） |
+| `titleEn` | string ≤100 | 英文版标题（作品名 + 一句话介绍），跟 `introEn` 配套 |
+| `summaryEn` | string ≤200 | 英文版一句话摘要，跟 `introEn` 配套 |
 | `imageUrls` | string[] ≤9 | 宣传图（公网 URL 数组）。没传单独封面时，第一张宣传图会自动当封面 |
 | `keywords` | string[] ≤6 | 搜索关键词，3–6 个最好，别堆无关热词 |
 | `links` | object | 多平台链接，如 `{"iOS": "https://apps.apple.com/...", "Android": "https://..."}`——key 必须是所选形态名（小程序除外，它用二维码） |
 | `openSource` | boolean | 开源就填 `true` 并**同时**给 `repo`（GitHub / GitLab / Gitee 仓库地址），否则 400 |
 
+### 资料采集优先级：有 GitHub README 的，先读 README（2026-12-23）
+
+作品有公开代码仓库（GitHub / GitLab / Gitee——作者给的仓库地址、官网上的仓库链接、`links` 里的 GitHub 地址、`openSource` 对应的 `repo` 都算）时，**README 是第一来源，优先于官网和第三方介绍**：先拉仓库默认分支的 README（`https://raw.githubusercontent.com/<owner>/<repo>/HEAD/README.md`，没有就依次试 `README.md` / `readme.md` / `README.zh-CN.md` / `README.en.md` / `README_CN.md`），官网、应用商店、聚合站只作补充。README 里有而官网没写的功能、参数、截图，照样收。
+
+- **图文顺序不要乱**：照 README 原文的章节、段落、图片出现顺序整理——先出现的先说，不跳段、不重排、不把后文的图提到前文。`imageUrls` 也按 README 里图片出现的先后顺序收（封面放第一张，其余跟着走），做到「哪段文字配哪张图」跟原文对得上。README 的文字→图→文字交替结构，按同样顺序写进 `prompt` / `introEn`（在对应位置用一行「（见图：xxx）」或直接衔接下文，别把图都堆到末尾）。README 里的徽章 / badge / 纯装饰图不收；HTML 表格、折叠块压成普通列表或短段落（`prompt` 只支持轻量 Markdown）。
+- **中英文都有就都录**：README 同时有中英文（双语 README、`README.zh-CN.md` + `README.en.md`、或正文中英两段）时，中文进 `prompt`，英文进 `introEn`，并同步填 `titleEn` / `summaryEn`；`keywords` 可中英混搭（≤6 个）。只有英文 README：`introEn` 照录英文原文，`prompt` 用仓库里查得到出处的中文介绍，没有就放英文原文（别自己机翻）；只有中文 README：`introEn` / `titleEn` / `summaryEn` 留空。
+- README 里署名、License、赞助商、Star 徽章不抄进简介，正文末尾也别加「详见 GitHub / 官网」这类尾巴（第八节口径不变）。
+
 ### 资料采集口径：尽可能多地从官网找简介和图片（2026-12-08）
 
-作者只给一个产品链接时，**别只抄一句 meta description、只传一张封面就交差**。官网是第一来源：首页、关于页、功能页、定价页、FAQ、README、App Store 描述都翻一遍；第三方聚合站 / 日报 / 导航站只作兜底。
+作者只给一个产品链接时，**别只抄一句 meta description、只传一张封面就交差**。有仓库先按上面的 README 优先级来；没有仓库时官网是第一来源：首页、关于页、功能页、定价页、FAQ、App Store 描述都翻一遍；第三方聚合站 / 日报 / 导航站只作兜底。
 
-- **简介尽量写满**：`prompt` 目标写满（≤3000），按「是什么 / 能干什么 / 亮点 / 适用人群 / 怎么上手」组织成轻量 Markdown；写进去的功能、数据、栏目名都要能在官网找到出处。官网有英文版再补 `introEn` / `titleEn` / `summaryEn`（没有就留空，别自己翻译硬填）；官网有据可查就填 `positioning` / `problem` / `audience` / `diff` / `steps` 五件套和 3–6 个 `keywords`。
-- **图片尽量多收**：别只拿一张 `og:image`。从官网首页、功能页、截图区、logo / favicon、App Store 截图、GitHub README 图里尽量多收，`imageUrls` 上限 9 张，按「封面 + 功能截图 + 界面图」搭配；官网没提供产品截图时，可以截官网真实页面当界面图。
+- **简介尽量写满**：`prompt` 目标写满（≤3000），按「是什么 / 能干什么 / 亮点 / 适用人群 / 怎么上手」组织成轻量 Markdown；写进去的功能、数据、栏目名都要能在官网或 README 找到出处。官网 / README 有英文版再补 `introEn` / `titleEn` / `summaryEn`（没有就留空，别自己翻译硬填）；有据可查就填 `positioning` / `problem` / `audience` / `diff` / `steps` 五件套和 3–6 个 `keywords`。
+- **图片尽量多收**：别只拿一张 `og:image`。从 GitHub README 图、官网首页、功能页、截图区、logo / favicon、App Store 截图里尽量多收，`imageUrls` 上限 9 张，按「封面 + 功能截图 + 界面图」搭配，**顺序跟 README / 页面里出现的顺序一致，别打乱**；官网没提供产品截图时，可以截官网真实页面当界面图。
 - **作品图标（favicon）先单独抓**：首页「即将上架」那排只认这个字段，没有就跳过，绝不拿封面截图顶替。优先级：①官网页面里的 `<link rel="icon">` / `apple-touch-icon`，或站点根路径 `/favicon.ico`；②官网拿不到时用 `https://icon.horse/icon/<域名>` 取该站图标；③App Store 链接（`apps.apple.com/<国家>/app/…/id数字`）用 `https://itunes.apple.com/lookup?id=<id>&country=<国家>` 返回的 `artworkUrl512`，只给 `artworkUrl100` 时把 URL 中的 `100x100bb` 换成 `512x512bb`。图标要正方形、短边至少 16px，统一缩成 256×256 PNG；抓不到就如实告诉作者，别编 URL。
 - **图标怎么带进去**：方式 A（JSON）目前不收 `favicon` 字段；要带图标就走方式 B multipart，把图标放在 `favicon` 文件字段，或让作者在网页投稿表单点「抓取图标」。网页图标区支持 Ctrl+V 直接粘贴图片，鼠标停在预览图或让它获得焦点时按 Ctrl+C 可把图标复制进系统剪贴板。
 - **抓不到就如实说**：页面打不开、找不到图就告诉作者，别编图片 URL、别编功能。多抓不等于脑补，第八节「不替作者编造产品功能」仍然优先。
@@ -188,7 +199,7 @@ curl -X POST https://zm94.com/api/works \
 - 只收 `http(s)` 公网图片直链（jpg / png / gif / webp，≤10MB）；**网页地址、需要登录的链接、HTML 页面都不行**
 - 图床重定向最多跟 3 跳；内网 / 本机地址会被拒
 - 建议用稳定图床（GitHub raw、对象存储、作者自己的站点静态资源），带有效期签名且很快过期的临时 URL 不行
-- **尽量多给几张，不要只给一张**：`imageUrls` 上限 9 张，按「封面 + 功能截图 + 界面图」搭配；官网首页、功能页、截图区、logo / favicon、App Store 截图、GitHub README 图都可以收（见第四节资料采集口径）。官网没现成截图时，截官网真实页面当界面图也算数；抓不到就如实告诉作者，别编 URL。
+- **尽量多给几张，不要只给一张**：`imageUrls` 上限 9 张，按「封面 + 功能截图 + 界面图」搭配；有 GitHub README 时按 README 图片出现顺序优先收，再看官网首页、功能页、截图区、logo / favicon、App Store 截图（见第四节资料采集优先级与采集口径）。官网没现成截图时，截官网真实页面当界面图也算数；抓不到就如实告诉作者，别编 URL。
 
 ---
 
@@ -264,7 +275,7 @@ curl -X POST https://zm94.com/api/works \
 ### 解析纪律
 
 1. **只从作者的材料里提取，不编造**。原文没有的功能、数据、荣誉不许补。
-2. **材料不够就去官网多找**：作者只给一个链接时，翻官网首页 / 关于页 / 功能页 / FAQ / README / 应用商店描述，尽量把 `prompt` 写满并多收几张图（见第四节资料采集口径）。聚合站只作兜底；找不到的如实说，别用脑补补齐。
+2. **材料不够就去官网多找**：作者只给一个链接时，有 GitHub 仓库先读 README（优先于官网，口径见第四节「资料采集优先级」），再翻官网首页 / 关于页 / 功能页 / FAQ / 应用商店描述，尽量把 `prompt` 写满并多收几张图（图按原文出现顺序）。聚合站只作兜底；找不到的如实说，别用脑补补齐。README 有中英文版就中英文都录（`prompt` + `introEn` / `titleEn` / `summaryEn`）。
 3. 提取完把摘要给作者过目（第六节通用原则），点头才发。
 4. **缺必填项就问作者，一次问齐**：封面图、Web 缺 `link`、小程序缺 `qrcodeUrl`、是否同意《作品规范》、**发布时机（立即 / 定时，定时要明确日期时间）**——别挤牙膏式地一轮问一个。
 5. 作者给的是文章链接时，可以拉取正文来解析；但解析出的图片仍必须是公网图片直链，网页地址、需要登录的链接都不行（见第五节图片代抓规则）。

@@ -2923,7 +2923,7 @@ const AD_SLOTS = [
   // 极简版·随便看看第一格（2026-12-21 站长）：极简版首页「随便看看」第一张卡，
   // 只收 iOS / Android 形态作品，按访问设备形态精准推——iPhone 访客看到 iOS 作品、安卓访客看到安卓作品，
   // 方便大家下载 App。与 PC 端 discover-first 是两条独立投放线，各自下单/扣费/统计。
-  { key: 'lite-first', name: '极简版·随便看看第一格', where: '极简版首页「随便看看」第一张卡（按设备推 iOS / Android App）', size: '卡位 · 用作品封面' },
+  { key: 'lite-first', name: '极简版·随便看看第一格', where: '极简版首页「随便看看」第一张卡（安卓 / iOS 按设备精准投放，小程序两端通用）', size: '卡位 · 用作品封面' },
   // 一盏（2026-12-03）：发现页第二排随机一格的原生作品卡。与第一格自荐位完全独立，
   // 同页可并存——自荐卡照占第一排，一盏按网格实际列数随机落在第二排某一格。
   { key: 'discover-lamp', name: '一盏·发现第二排', where: '发现页作品网格第二排随机一格', size: '卡位 · 用作品封面' },
@@ -3117,20 +3117,21 @@ const REDEEM_SLOTS = [
     note: '同时最多 5 条在投，每次进页面随机展示一条、浏览期间不切换；投放期限可选 1-14 天，到期没投完按原价退回'
   },
   // 极简版·随便看看第一格（2026-12-21 站长）：极简版首页「随便看看」第一张卡，4 盏/次曝光（对齐小程序首页第一格黄金位）。
-  // 只收 iOS / Android 形态作品——这个位就是给手机用户下载 App 用的，Web / 桌面件投进来给谁看都不对。
-  // 下发时按访问设备形态精准匹配：iPhone 访客只看到 iOS 作品的自荐卡、安卓访客只看到安卓作品的自荐卡；
-  // 电脑访问（deviceKind=pc）两端都算，跟「手机优先」排序同一口径。上架前先过形态闸（下单校验 + 面板过滤）。
+  // 只收移动可用形态作品（2026-12-22 站长：小程序也能投，保存图片扫码很方便）——iOS / Android / 小程序；
+  // Web / 桌面件投进来给手机访客看没落点，仍不收。
+  // 下发时按访问设备形态精准匹配：iPhone 访客优先 iOS 作品、安卓访客优先安卓作品，小程序两端通用（两类都算命中）；
+  // 电脑访问两端 + 小程序都算。上架前先过形态闸（下单校验 + 面板过滤）。
   // 一次一条、浏览期间不切换、5 条在投、1-14 天自选，与 discover-first 同口径，两条线独立。
   {
-    key: 'lite-first', name: '极简版·随便看看第一格', where: '极简版首页「随便看看」第一张卡（按设备推 iOS / Android App）',
+    key: 'lite-first', name: '极简版·随便看看第一格', where: '极简版首页「随便看看」第一张卡（安卓 / iOS 按设备精准投放，小程序两端通用）',
     showViews: 1, showPoints: 4, clickPoints: 120, extClickPoints: 240,
     showPacks: [20, 50, 100], clickPacks: [10, 20, 50], showMax: 500, clickMax: 100,
     exclusive: false, maxActive: 5, maxQueued: 5,
     daysPick: true, maxDays: 14,
     onePerView: true,
-    allowedTypes: ['iOS', 'Android'],   // 只收这两种形态的作品；下单校验 + 投放面板都读它
-    deviceTargeted: true,                // 下发按设备形态精准匹配（iOS 机看 iOS 作品 / 安卓机看安卓作品）
-    note: '作品卡出现在极简版首页「随便看看」第一张卡 · 只收 iOS / Android 形态的 App 作品，iPhone 访客看到 iOS 作品、安卓访客看到安卓作品，方便大家下载 · 同时最多 5 条在投，每次进页面随机展示一条、浏览期间不切换 · 投放期限 1-14 天，到期没投完按原价退回'
+    allowedTypes: ['iOS', 'Android', '小程序'],   // 只收这三种形态的作品；下单校验 + 投放面板都读它
+    deviceTargeted: true,                // 下发按设备形态精准匹配（iOS 机看 iOS 作品 / 安卓机看安卓作品 / 小程序两端通用）
+    note: '作品卡出现在极简版首页「随便看看」第一张卡 · 只收 iOS / Android / 小程序 形态的作品，安卓 / iOS 按设备精准投放：安卓手机访客看到 Android 作品、iPhone / iPad 访客看到 iOS 作品，小程序两端都展示（保存图片扫码打开很方便） · 同时最多 5 条在投，每次进页面随机展示一条、浏览期间不切换 · 投放期限 1-14 天，到期没投完按原价退回'
   },
   // 一盏（2026-12-03 站长定，全量开放）：发现页第二排随机一格。与「发现·第一格」自荐位并存，
   // 各自独立下单/扣费/统计；第一格有自荐卡时，一盏仍按网格实际列数落在第二排，不挤第一排。
@@ -3867,10 +3868,30 @@ function ghErrorRedirect(res, code) {
 function goErrorRedirect(res, code) {
   res.redirect('/' + '?auth_error=' + encodeURIComponent(code));
 }
+// GitHub 域名在机房解析出多个 IP，其中常有 1~2 个连不上（2026-12-23 实测 github.com 三个 A 记录：
+// 一个必超时、一个 2/3 超时、只有 20.247.166.64 稳定），单次 fetch 偶发「fetch failed / timeout」
+// 就会让用户授权回来直接登录失败。改成每次 3s 超时、最多 3 次重试——每次都重新解析 DNS，
+// 换到可用 IP 就通；4xx 是业务结果（如 code 无效）不重试，5xx 偶发才重试。
 async function ghFetchJson(url, opts) {
-  const r = await fetch(url, { ...opts, signal: AbortSignal.timeout(12000) });
-  const d = await r.json().catch(() => ({}));
-  return { ok: r.ok, status: r.status, data: d };
+  const ATTEMPTS = 3, PER_TRY_MS = 3000;
+  let lastErr;
+  for (let i = 1; i <= ATTEMPTS; i++) {
+    let r;
+    try {
+      r = await fetch(url, { ...opts, signal: AbortSignal.timeout(PER_TRY_MS) });
+    } catch (e) {
+      lastErr = e;
+      if (i < ATTEMPTS) { await new Promise(res => setTimeout(res, 250)); continue; }
+      throw new Error(`${e.message}（重试 ${ATTEMPTS} 次仍失败）`);
+    }
+    if (r.status >= 500 && i < ATTEMPTS) {
+      await new Promise(res => setTimeout(res, 250));
+      continue;
+    }
+    const d = await r.json().catch(() => ({}));
+    return { ok: r.ok, status: r.status, data: d };
+  }
+  throw lastErr || new Error('GitHub 请求失败');
 }
 async function ghExchangeToken(code, redirectUri) {
   const r = await ghFetchJson(GH_CONF.oauthBase + '/login/oauth/access_token', {
@@ -4548,6 +4569,197 @@ function visitStats() {
     miniUvRaw: miniUvRaw.size, miniUvTodayRaw: Object.keys(todayMini.uv || {}).length,
     runDays,
     launchDate: SITE_LAUNCH
+  };
+}
+
+// ---------- 机器人防误伤试运行（2026-12-23，dry-run，只观察不改数）----------
+// 背景：12-21 起凌晨出现批量代理池/无头浏览器刷量，UV/PV/广告曝光被抬高，但现行口径太松。
+// 试运行原则（站长 12-23 确认）：
+//   1) 绝不拦访问、绝不改任何现有数字/统计/广告/榜单：这里只往 data/bot-guard.json 记原始会话，
+//      对照结果只走后台接口，前台和现有接口一个字段都不动；
+//   2) 白名单优先：登录账号、有真实交互手势（前端首次 pointerdown/touchstart/keydown/wheel/scroll
+//      上报 action:'engage'）、移动端访客，一律不算机器（防误伤）；
+//   3) 「机器」必须同时满足：非登录 + 零交互 + 桌面 UA + 网络层出现代理池形态
+//      （同一 /24 或 /16 当天聚集大量零交互单页访客 / 同 IP 多 vid 轮换 / 已知 WARP 段）；
+//   4) 只有网络层形态 + 零交互同时命中才标记，标记只是「疑似」，是否启用等 7 天抽样复核确认 0 误伤。
+const BOT_GUARD_RETENTION_DAYS = 14;
+const BOT_GUARD_POOL24_MIN = 6;    // 同一 /24 当天 ≥6 个「未登录+零交互+桌面」访客
+const BOT_GUARD_POOL16_MIN = 30;   // 同一 /16 当天 ≥30 个同类访客
+const BOT_GUARD_IPFAN_MIN = 3;     // 同一 IP 当天 ≥3 个不同 vid 且都单页零交互
+const BOT_GUARD_MAX_SESSIONS = 20000;   // 单日保护上限，防极端流量打爆内存
+let botGuard = readJSON('bot-guard.json', null);
+if (!botGuard || typeof botGuard !== 'object' || !botGuard.days) botGuard = { v: 1, days: {} };
+let botGuardTimer = null;
+function scheduleBotGuardSave() {
+  if (botGuardTimer) return;
+  botGuardTimer = setTimeout(() => {
+    botGuardTimer = null;
+    try {
+      const ks = Object.keys(botGuard.days).sort();
+      while (ks.length > BOT_GUARD_RETENTION_DAYS) delete botGuard.days[ks.shift()];
+      writeJSONAsync('bot-guard.json', botGuard);
+    } catch (e) { /* 试运行统计失败不影响主流程 */ }
+  }, 4000);
+}
+function botGuardDay(dk) {
+  const key = dk || dateKey();
+  const day = botGuard.days[key] || (botGuard.days[key] = { s: {}, hb: {}, pe: {} });
+  if (!day.s) day.s = {};
+  if (!day.hb) day.hb = {};
+  if (!day.pe) day.pe = {};
+  return day;
+}
+function bgRefHost(ref) {
+  const s = String(ref || '').trim();
+  if (!s) return '';
+  try {
+    const h = new URL(s).hostname.toLowerCase();
+    if (!h) return '';
+    return /(^|\.)zm94\.com$/.test(h) ? 'inner' : h.slice(0, 60);
+  } catch (e) { return ''; }
+}
+// 记录一次站点 PV 会话（只在 /api/track 通过现有 UA/爬虫闸、真正计入 trackVisit 的同一条件下调用，
+// 这样 raw 才能和 visits.json 的原始 uv/pv 对得上）
+function botGuardRecord(req, opts) {
+  try {
+    if (!opts || opts.platform === 'mini') return;   // 小程序单独桶，不混进本站 dry-run
+    const day = botGuardDay();
+    const user = currentUser(req);
+    const ip = clientIp(req);
+    const vid = opts.vid || '';
+    const key = user ? 'u:' + user.id : (vid ? 'v:' + vid : 'ip:' + ip);
+    if (!day.s[key] && Object.keys(day.s).length >= BOT_GUARD_MAX_SESSIONS) return;
+    const ua = String(req.headers['user-agent'] || '');
+    const p = String(opts.path || '/').slice(0, 120);
+    const now = Date.now();
+    let s = day.s[key];
+    if (!s) {
+      s = day.s[key] = {
+        ip: ip,
+        m: /Mobile|Android|iPhone|iPad|iPod|MicroMessenger/i.test(ua) ? 1 : 0,
+        u: user ? 1 : 0,
+        pv: 0,
+        p: p,
+        r: bgRefHost(opts.ref),
+        e: day.pe[key] ? 1 : 0,
+        ua: ua.slice(0, 120),
+        t: now,
+        l: now
+      };
+    }
+    s.pv = (s.pv || 0) + 1;
+    s.l = now;
+    if (p !== s.p && s.p.length < 140 && s.p.indexOf(p) < 0) s.p += ' | ' + p;
+    scheduleBotGuardSave();
+  } catch (e) { /* 试运行失败不影响真人访问 */ }
+}
+// 前端首次真实交互（手势）上报：把该访客当天列为「有交互」白名单，永不标机器
+function botGuardEngage(req, body) {
+  try {
+    const day = botGuardDay();
+    const user = currentUser(req);
+    const vid = /^[A-Za-z0-9_-]{8,40}$/.test(String((body && body.vid) || '')) ? String(body.vid) : '';
+    const key = user ? 'u:' + user.id : (vid ? 'v:' + vid : '');
+    if (!key) return;
+    if (day.s[key]) day.s[key].e = 1;
+    else if (Object.keys(day.pe).length < BOT_GUARD_MAX_SESSIONS) day.pe[key] = 1;
+    scheduleBotGuardSave();
+  } catch (e) { /* 忽略 */ }
+}
+// 匿名心跳单独记 IP 次数：心跳本身不进 UV，但能反映「纯挂机 IP」（只在用户未登录时调用）
+function botGuardBeat(req) {
+  try {
+    const day = botGuardDay();
+    const ip = clientIp(req);
+    if (!day.hb[ip] && Object.keys(day.hb).length >= BOT_GUARD_MAX_SESSIONS) return;
+    day.hb[ip] = (day.hb[ip] || 0) + 1;
+    scheduleBotGuardSave();
+  } catch (e) { /* 忽略 */ }
+}
+function bgNetKey(ip, bits) {
+  const s = String(ip || '');
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(s)) {
+    const a = s.split('.');
+    return bits === 24 ? a[0] + '.' + a[1] + '.' + a[2] : a[0] + '.' + a[1];
+  }
+  if (s.indexOf(':') >= 0) {
+    const h = s.toLowerCase().split(':').filter(Boolean);
+    return 'v6:' + h.slice(0, bits === 24 ? 3 : 2).join(':');
+  }
+  return '';
+}
+function bgKnownProxy(ip) { return /^104\.(28|29)\./.test(String(ip || '')); }   // Cloudflare WARP 常见出口段
+// 对照汇总：只读计算，不改任何东西。raw = 当天会话原样；filtered = 去掉「疑似机器」后的数
+function botGuardSummary(dayKeyArg) {
+  const dk = /^\d{4}-\d{2}-\d{2}$/.test(String(dayKeyArg || '')) ? String(dayKeyArg) : dateKey();
+  const day = botGuard.days[dk] || { s: {}, hb: {}, pe: {} };
+  const s = day.s || {};
+  const keys = Object.keys(s);
+  const n24 = {}, n16 = {}, byIp = {}, allIps = {};
+  let rawPv = 0, engN = 0, loginN = 0, mobileN = 0;
+  keys.forEach(k => {
+    const x = s[k] || {};
+    rawPv += x.pv || 0;
+    if (x.e) engN++;
+    if (x.u) loginN++;
+    if (x.m) mobileN++;
+    const ip = x.ip || '';
+    if (ip) allIps[ip] = 1;
+    // 只有「未登录 + 零交互 + 桌面」的会话才参与代理池聚集判定（白名单不进分母）
+    if (x.u || x.e || x.m) return;
+    const a24 = bgNetKey(ip, 24), a16 = bgNetKey(ip, 16);
+    const b = n24[a24] || (n24[a24] = { n: 0, pv: 0 });
+    b.n++; b.pv += x.pv || 0;
+    const c = n16[a16] || (n16[a16] = { n: 0, pv: 0 });
+    c.n++; c.pv += x.pv || 0;
+    const di = byIp[ip] || (byIp[ip] = { n: 0, pv: 0 });
+    di.n++; di.pv += x.pv || 0;
+  });
+  const reasonCount = {}, flagged = [];
+  let botUv = 0, botPv = 0;
+  keys.forEach(k => {
+    const x = s[k] || {};
+    if (x.u || x.e || x.m) return;    // 白名单：登录 / 有交互 / 移动端
+    const ip = x.ip || '';
+    const c24 = n24[bgNetKey(ip, 24)] || { n: 0, pv: 0 };
+    const c16 = n16[bgNetKey(ip, 16)] || { n: 0, pv: 0 };
+    const di = byIp[ip] || { n: 0, pv: 0 };
+    const rs = [];
+    if (c24.n >= BOT_GUARD_POOL24_MIN && c24.pv <= c24.n * 2) rs.push('pool24');
+    if (c16.n >= BOT_GUARD_POOL16_MIN && c16.pv <= c16.n * 2) rs.push('pool16');
+    if (di.n >= BOT_GUARD_IPFAN_MIN && di.pv <= di.n * 2) rs.push('ipfan');
+    if (bgKnownProxy(ip)) rs.push('knownproxy');
+    // 缺交互标记但同网段有少量交互的，光靠池子不足以判（宁可放过）；这里只保留硬信号叠加
+    if (!rs.length) return;
+    if ((x.pv || 0) > 2) return;        // 试运行只标「看一眼就走」的疑似，多页仍放白观察
+    botUv++; botPv += x.pv || 0;
+    rs.forEach(r => { reasonCount[r] = (reasonCount[r] || 0) + 1; });
+    flagged.push({ id: k, ip: ip, pv: x.pv || 0, p: x.p || '', r: x.r || '', ua: x.ua || '', rs: rs });
+  });
+  flagged.sort((a, b) => (b.pv - a.pv) || (a.ip < b.ip ? -1 : 1));
+  const hb = day.hb || {};
+  const hbIps = Object.keys(hb);
+  let hbTotal = 0;
+  hbIps.forEach(ip => { hbTotal += hb[ip] || 0; });
+  const hbOnly = hbIps.filter(ip => !allIps[ip]);
+  const topNets = Object.entries(n24)
+    .map(([k, v]) => ({ net: k, n: v.n, pv: v.pv, avg: +(v.pv / Math.max(1, v.n)).toFixed(2) }))
+    .filter(x => x.n >= 2)
+    .sort((a, b) => b.n - a.n)
+    .slice(0, 12);
+  return {
+    date: dk,
+    mode: 'dry-run（只观察，不改现有任何统计数字）',
+    raw: { uv: keys.length, pv: rawPv },
+    filtered: { uv: keys.length - botUv, pv: rawPv - botPv },
+    suspected: { uv: botUv, pv: botPv, uvShare: keys.length ? +(botUv / keys.length).toFixed(3) : 0 },
+    reasons: reasonCount,
+    engaged: engN,
+    loggedIn: loginN,
+    mobile: mobileN,
+    heartbeat: { total: hbTotal, ips: hbIps.length, onlyIps: hbOnly.length, onlySample: hbOnly.slice(0, 20) },
+    topNets: topNets,
+    flagged: flagged
   };
 }
 
@@ -5798,6 +6010,25 @@ const TAG_FOLLOW_BOOST = 4;
 const PIT_BOOST_CPA = 3;      // 注册有佣金：CPA / mixed
 const PIT_BOOST_PROMO = 2;    // 在投作品：有 live 投放单（非 mini 专属位）
 const PIT_BOOST_CPS = 1;      // 下单才有佣金：纯 CPS（只露坑位，不额外加权）
+// 系统优先加权（2026-12-22 站长：「包括随便看看里面，电脑也应该做成系统优先的，但系统优先不是让你
+// 直接推荐 Windows / macOS 系统的，也不能影响 Web、App、小程序等其他产品」）：
+//   随便逛逛取卡时，命中访客系统的作品只是概率 ×SYSTEM_OS_BOOST（权重翻倍，约多占 9~10 个百分点），
+//   不是整组前置、更不排除其它形态，非命中作品权重不变照常出现；
+//   电脑端「系统优先」排序（sort=mobile）用同比例的轻混排：每 SYSTEM_OS_SLOT_EVERY 张最多插 1 张。
+const SYSTEM_OS_BOOST = 2;
+const SYSTEM_OS_SLOT_EVERY = 5;
+// 访客系统 → 命中作品形态：ios/android 沿用手机端；windows/macos/linux 各认各的；
+// pc（认不出系统）→ 桌面三端都算命中；没送 / 其它值 → null（不加权，老行为）。
+function osPriorityTypesOf(want) {
+  const v = String(want || '');
+  if (v === 'ios') return ['iOS'];
+  if (v === 'android') return ['Android'];
+  if (v === 'windows') return ['Windows'];
+  if (v === 'macos') return ['macOS'];
+  if (v === 'linux') return ['Linux'];
+  if (v === 'pc') return ['Windows', 'macOS', 'Linux'];
+  return null;
+}
 
 // 当前「在投作品」→ adId 映射：给取卡加权判在投、给前端坑位卡挂计费埋点。
 // 口径与 activeAds() 一致：source=redeem、没下线、额度/期限没到、非 mini 专属位、有 workId。
@@ -6173,7 +6404,7 @@ function strSeed32(str) {
 //   质量：逛逛内平滑 CTR = (点击+1)/(曝光+6)，过了基线才加一点点；按比率不按绝对数，
 //         曝光大的作品 CTR 会被自然稀释，不会因为历史积累一直霸位。
 // 概率下限仍钳在 0.1；三个系数都是乘上去的，没有画像、没手动加权时 weight=1，退化成纯洗牌。
-function discoverWeightOf(w, k, taste, followKeys, promoIds) {
+function discoverWeightOf(w, k, taste, followKeys, promoIds, osTypes) {
   const lv = expoManualLv(w.id);
   let weight = Math.max(0.1, 1 + k * lv);
   // 关注标签（2026-12-09）：登录用户关注过的标签，作品关键词命中任意一个就乘加成。
@@ -6189,6 +6420,12 @@ function discoverWeightOf(w, k, taste, followKeys, promoIds) {
     : (w.commissionType === 'CPA' || w.commissionType === 'mixed') ? PIT_BOOST_CPA
     : (w.commissionType === 'CPS') ? PIT_BOOST_CPS : 1;
   weight *= pitBoost;
+  // 系统优先（2026-12-22）：访客系统命中的作品乘 SYSTEM_OS_BOOST，只提概率不改其它形态权重；
+  // Web / App / 小程序等照样有权重、照常被抽到，不会变成整屏只推 Windows / macOS。
+  if (osTypes && osTypes.length) {
+    const wt = typesOf(w);
+    if (osTypes.some(t => wt.includes(t))) weight *= SYSTEM_OS_BOOST;
+  }
   if (!taste) return weight;
   const rec = expoData.works[w.id];
   const s = rec && Array.isArray(rec.s) ? rec.s.length : 0;
@@ -6218,10 +6455,10 @@ function discoverWeightOf(w, k, taste, followKeys, promoIds) {
 }
 // 全池抽样（2026-11-15 起）：Efraimidis–Spirakis，key = rand^(1/w)，key 大者胜，无放回一次出 take 张。
 // taste 为 null 时权重只来自手动加权（或纯洗牌）；有画像时叠兴趣/质量两个小系数。
-function discoverManualSample(list, take, k, taste, followKeys, promoIds) {
+function discoverManualSample(list, take, k, taste, followKeys, promoIds, osTypes) {
   return list
     .map(w => {
-      const weight = discoverWeightOf(w, k, taste, followKeys, promoIds);
+      const weight = discoverWeightOf(w, k, taste, followKeys, promoIds, osTypes);
       return { w, key: Math.pow(Math.random() + 1e-12, 1 / weight) };
     })
     .sort((a, b) => b.key - a.key)
@@ -6353,9 +6590,11 @@ function discoverPick(req, key, size, exclude) {
   // 在投作品映射（2026-12-11）：取卡判在投加权 + 返回给前端坑位卡挂计费埋点用。
   // 一次取卡算一次，多个候选作品共用，不逐件遍历 ads。
   const promoIds = livePromoByWork(Date.now());
+  // 系统优先（2026-12-22）：只在「随便看看」取卡概率里轻加权（×SYSTEM_OS_BOOST），不筛掉任何形态。
+  const osTypes = osPriorityTypesOf(req.query.mobileOS);
   const take = Math.max(0, size - recRows.length);
   const out = recRows.concat(poolOpen.length && take
-    ? discoverManualSample(poolOpen, Math.min(take, poolOpen.length), k, taste, followKeys, promoIds)
+    ? discoverManualSample(poolOpen, Math.min(take, poolOpen.length), k, taste, followKeys, promoIds, osTypes)
     : []);
   const revisit = [];
 
@@ -7236,8 +7475,10 @@ async function ipGeoOf(ip) {
 // 按曝光投放可选「投给哪个地区的访客」：6 个热门城市 / 6 个热门省份 / 海外（海外及港澳台汇总 + 5 个国家），默认不选 = 全部访客。
 // 规则：定点每次曝光多收 1 盏灯火（GEO_TARGET_EXTRA）；只支持按曝光的位（fixedPack 固定位、点击包都不吃定点）；
 // 访客归属沿用站内同一套离线 ip2region（ipPlaceOf 同源），只在请求内存里判一次、不落 IP、不发外网请求。
-// 近 30 天访客数来自 Umami 会话表（可识别到城市/省份的部分，非全量；数据截至 2026-12-22），
-// 只做展示参考——数字写死在常量里，要更新改这里一处即可（改完/重启前先核对 Umami 近 30 天 distinct_id）。
+// 近 30 天「访问次数」来自 Umami 会话表（可识别到城市/省份的部分，非全量；数据截至 2026-12-22），
+// 口径是访问次数（Umami 一个 distinct_id 即一次会话，同一访客多次访问重复计），不是去重人数；
+// 字段名 visitors / totalVisitors 是历史叫法，值都是次数，前端展示统一写「次访问」。
+// 只做展示参考——数字写死在常量里，要更新改这里一处即可（改完/重启前先核对 Umami 近 30 天会话数 / distinct_id）。
 // 城市/省份取「近 30 天 distinct_id」Top6（省份剔除直辖市，直辖市单列在城市）；海外汇总含港澳台，
 // 具体国家取前 5（US/JP/SG/KR/FR，按 distinct_id），港澳台不算国家不单列；country 必须与 ip2region 返回的国家名一致。
 const GEO_TARGET_EXTRA = 1;
@@ -10356,6 +10597,19 @@ function publicWork(w, user) {
   // 后台列表走独立的 admin 接口拿原始字段，不受这里影响。
   delete p.linkOverseas;
   delete p.imageEn;
+  return p;
+}
+
+// 2026-12-23：列表/卡片/统计场景的字段瘦身出口（/api/works?brief=1）。
+// 全站作品池（对比页 / 上新页 / 年度盘点）只需卡片与统计字段，不需要详情正文 Markdown、
+// 英文全文、截图数组、二维码细节等重字段；单件约 3.9KB → 2.0KB，全量响应体积减半。
+// 卡片 cardHtml、对比表 CMPG_ROWS、年度统计所需字段全部保留，排序与过滤口径不变。
+const WORK_BRIEF_DROP = [
+  'intro', 'introEn', 'summaryEn', 'positioning', 'problem', 'audience', 'diff', 'steps',
+  'images', 'updateLog', 'progressLog', 'qrTargets', 'qrSrc', 'qrReal', 'qrDetailCode', 'featLine'
+];
+function workBrief(p) {
+  for (const k of WORK_BRIEF_DROP) delete p[k];
   return p;
 }
 
@@ -15745,6 +15999,8 @@ app.post('/api/track', (req, res) => {
   }
   // 动作埋点（点访问 / 点下载 / 看小程序码）：只记动作，不再重复计浏览
   const action = String(body.action || '');
+  // 2026-12-23：真实手势信号（机器人防误伤试运行白名单），只记 bot-guard.json，不进任何现有口径
+  if (action === 'engage') { botGuardEngage(req, body); return res.json({ ok: true }); }
   // 首页「随便逛逛」：曝光（批量 ids）与详情点击。按「人」去重，口径见 docs/discover-spec-v1.md。
   // 模块展示没开（阶段 1）也照常记录：先攒数据，阶段 2 开权重时才有 CTR 可算。
   if (action === 'expo') return res.json(recordExpo(req, body));
@@ -15789,7 +16045,10 @@ app.post('/api/track', (req, res) => {
   // 两关都过才进站点统计，页脚「今日 / 累计」的数字就是真实访问口径。
   // 叠加已有的防刷：单接口 900 次/小时限频、单访客单日 PV 计 50 次封顶、排除名单事后扣除。
   const uaOk = /Mozilla|Chrome|Safari|Firefox|Edg|MicroMessenger/i.test(String(req.headers['user-agent'] || ''));
-  if (body.site !== false && uaOk && deviceOf(req, false) !== 'bot') trackVisit(req, opts);
+  if (body.site !== false && uaOk && deviceOf(req, false) !== 'bot') {
+    trackVisit(req, opts);
+    botGuardRecord(req, opts);   // dry-run 对照账：和 trackVisit 同一道门，raw 才能对上
+  }
   // 作品详情页额外记一份作品维度 PV / UV
   if (wid) trackWorkVisit(req, wid, opts);
   res.json({ ok: true });
@@ -16655,7 +16914,8 @@ const BAR_TAG_STOP = '\\s#，。！？、；：·「」『』（）【】《》,
 const BAR_TAG_RE_SRC = '#([^' + BAR_TAG_STOP + ']{1,20})(?=[' + BAR_TAG_STOP + ']|$)';
 function barTagsOf(text) {
   const out = [];
-  const s = String(text || '');
+  // 2026-12-23：URL 里的 # 锚点（如 jobs.mihoyo.com/#/position/9992）不是话题，先剔除再扫
+  const s = String(text || '').replace(/https?:\/\/[^\s<>"'）)】\]]+/g, ' ');
   if (s.indexOf('#') < 0) return out;
   const re = new RegExp(BAR_TAG_RE_SRC, 'g');
   let m;
@@ -16731,6 +16991,14 @@ function recordBarPostView(id) {
 }
 function barPostViewsOf(id) { return Number(barPostViews[String(id || '')]) || 0; }
 function barPostById(id) { return barPosts.find(p => p.id === id) || null; }
+// 2026-12-23 站长：极简版发现页把「生活动态」与「招聘求职」拆成两个 tab，需要区分招聘帖。
+// 判定：显式字段 cat==='job'，或标题以「招聘 / 求职 / 招人 / 内推」开头（站长手工录入的招聘帖均用「招聘｜…」格式）。
+// 不改存量数据，读时判定；新录招聘帖建议直接带 cat:'job' 更稳。
+function barPostIsJob(p) {
+  if (!p) return false;
+  if (p.cat === 'job') return true;
+  return /^[\s【\[]*(招聘|求职|招人|内推)/.test(String(p.title || '').trim());
+}
 // 老数据/手改数据里 likes、replies 可能是缺字段的，统一在取用时兜底，别到处写 Array.isArray
 function barPostLikes(p) { return Array.isArray(p.likes) ? p.likes : (p.likes = []); }
 function barPostReplies(p) { return Array.isArray(p.replies) ? p.replies : (p.replies = []); }
@@ -16759,6 +17027,15 @@ function seoBarLongPosts() {
 // 标题按长度降序替换：短标题是长标题前缀时，先替短的会留下替不动的残串。
 function barPostTextHtml(text, links) {
   let html = seo.esc(text);
+  // 2026-12-23：正文 [[b64:BASE64]] 加密联系方式 → 密文 + 解密按钮（SPA 接手后绑定真实解密）
+  html = html.replace(/\[\[b64:([A-Za-z0-9+/=]{4,400})\]\]/g, (_, b64) =>
+    '<span class="br-b64" data-b64="' + b64 + '">' + b64 + '</span><button type="button" class="br-decrypt" data-b64="' + b64 + '">解密</button>');
+  // 2026-12-23：正文 http(s) 链接可点（与前端 barTextHtml 同口径，URL 里的 # 不再被当话题）
+  html = html.replace(/(https?:\/\/[^\s<>"'）)】\]]+)/g, (_, url) => {
+    const clean = url.replace(/[.,;!?，。；！？、]+$/, '');
+    const tail = url.slice(clean.length);
+    return '<a class="br-ext-link" href="' + clean + '" target="_blank" rel="noopener noreferrer">' + clean + '</a>' + tail;
+  });
   if (!Array.isArray(links) || !links.length) return html;
   for (const it of links.slice().sort((a, b) => b.title.length - a.title.length)) {
     const key = '《' + seo.esc(it.title) + '》';
@@ -16808,7 +17085,11 @@ function publicBarPost(p, req, user) {
     // 前端按这份表把《》渲染成站内作品链接；普通闲聊没有 rankArticle，自然是空数组。
     workLinks: barPostWorkLinks(p, req),
     // 图文帖：图片跟正文一起存，读的时候按当前文件裁剪，老帖自然是空数组
-    images: normalizeBarImages(p.images),
+    // 2026-12-23 数据打通：极简版「发动态」最多 9 张，沿用 9 张上限，不按酒馆 4 张截断
+    images: normalizeBarImages(p.images, p.liteMoment ? 9 : BAR_POST_IMG_MAX),
+    // 来源标记：极简版发的无标题生活记录，酒馆列表/详情据此显示「动态」角标
+    liteMoment: !!p.liteMoment,
+    place: p.place || '',
     // 主题（发帖时选的四档之一或自建）：卡片角标直接读它，不再让前端去猜
     topic: p.topic || '',
     // 话题由正文现解析（见 barTagsOf），主题也并进来一起下发
@@ -17061,8 +17342,9 @@ function barReviewHitsOf(text) {
 // 图片本身在 /api/uploads/intro 上传时已过类型 / 大小 / 内容安全闸，这里只防
 // 「伪造 URL / 外链 / 路径穿越」和一次塞几十张——正文的审核口径保持不变。
 const BAR_POST_IMG_MAX = 4;
-function normalizeBarImages(raw) {
+function normalizeBarImages(raw, max) {
   if (!Array.isArray(raw)) return [];
+  const cap = Math.max(1, Number(max) || BAR_POST_IMG_MAX);
   const out = [];
   for (const item of raw) {
     const u = String(item || '').trim();
@@ -17071,7 +17353,7 @@ function normalizeBarImages(raw) {
     if (name.includes('..')) continue;
     try { if (!fs.statSync(path.join(UPLOAD_DIR, name)).isFile()) continue; } catch { continue; }
     if (!out.includes(u)) out.push(u);
-    if (out.length >= BAR_POST_IMG_MAX) break;
+    if (out.length >= cap) break;
   }
   return out;
 }
@@ -19966,17 +20248,19 @@ function grantArrive(user, req) {
 }
 
 // ---------- 每日签到 ----------
-// 连续签到：5,5,10,10,20,20,30（一轮 7 天共 100 盏，第 8 天重新算第 1 天）
+// 连续签到：5,10,20,25,30,5,5（一轮 7 天共 100 盏，第 8 天重新算第 1 天）
 // 两个口径，别混：
 //   ① 签到 = 免费那一条账，纯手动点一下，不看广告、不花钱，周期固定 7 天（一周一次全勤）。
 //   ② 看广告 = 小程序激励视频，另一条账（AD_REWARD_*），每天最多 3 次，与签到周期互不影响。
 // 2026-11-11 走了两版：先是 3 天一轮 30/30/40（把 7 天全勤骨架吃掉了，已废），
-// 后改 7 天 30 打底（周 260 通胀太猛）；站长最终定 5,5,10,10,20,20,30——
-// 曲线翻倍往上爬 + 第 7 天全勤 30 收尾，一周 100 盏，和邀请一个真人同量级。
+// 后改 7 天 30 打底（周 260 通胀太猛）；曾定 5,5,10,10,20,20,30（周三/周五那几天偏低）。
+// 2026-12-23 站长改档：大家工作日上班更方便签到，把大头挪到前 5 天——
+// 第 3 天 20、第 5 天 30（峰值），前 5 天 5/10/20/25/30 共 90 盏，第 6/7 天各 5 盏收尾，
+// 一周仍 100 盏，和邀请一个真人同量级。注意按「连签第几天」循环，不绑定自然周几。
 // 账本走 share.json，签到记录写进「分享明细」。
-const CHECKIN_REWARDS = [5, 5, 10, 10, 20, 20, 30];
+const CHECKIN_REWARDS = [5, 10, 20, 25, 30, 5, 5];
 const CHECKIN_CYCLE = CHECKIN_REWARDS.length;
-const CHECKIN_TOP = CHECKIN_REWARDS[CHECKIN_CYCLE - 1];   // 一轮的大奖（最后一天）
+const CHECKIN_TOP = Math.max(...CHECKIN_REWARDS);   // 一轮的大奖（第 5 天 30 盏）
 
 // 梦蝶加成（2026-11-25）：领到梦蝶（含 3 天试用）的账号，手动签到与看广告补签都按 1.6 倍发。
 // 判定跟星星罐同一套「mascotUsableOf」——服务端只认账号里领没领/试没试，
@@ -19984,7 +20268,7 @@ const CHECKIN_TOP = CHECKIN_REWARDS[CHECKIN_CYCLE - 1];   // 一轮的大奖（�
 // 站长不因管理员身份白拿：展示与实际都走同一本账，要试效果就自己领一个。
 //
 // 【倍率是站长定的，档位表保持干净】
-//   签到档位 5/10/20/30 全是 5 的倍数，×1.6 得 8/16/32/48 全整数，一周满勤 160 盏；
+//   签到档位 5/10/20/25/30 全是 5 的倍数，×1.6 得 8/16/32/40/48 全整数，一周满勤 160 盏；
 //   ×1.1 会得 5.5/11/22/33，与站内「单价必须整数盏」的口径冲突，还得单定舍入规则。
 //   倍率改动史：×2 → 1.2 → 1.6（11-25，都是站长拍板）。
 //   回本：500 盏买断，×1.6 下满勤 100→160 盏/周（每周多 60 盏），约 8 周回本；
@@ -20013,7 +20297,7 @@ function cycleDayOf(streak) { return ((Math.max(1, streak) - 1) % CHECKIN_CYCLE)
 // 奖励按「被补那天在连签序列里的第几天」发（与正常签到同一张表），账本 kind='makeup'，
 // 与签到分开可审计；ck.total / ck.days 照样加，签到累计榜口径不变。
 //
-// 2026-11-29 站长要把「过去的第 7 天」也补回来（第 7 天是大奖 30 盏，漏了最心疼）：
+// 2026-11-29 站长要把「过去的大奖那天」也补回来（当时第 7 天 30 盏，现为第 5 天 30 盏，漏了最心疼）：
 // 历史空洞的探测窗口 7 → 14 天，但额度窗口仍是 7 天 3 次。两个窗口必须分开——
 // 直接把 MAKEUP_WINDOW 改成 14 会让额度变成「14 天 3 次」，比原来更紧，
 // 最近补过 3 次的人反而补不了老洞了，跟放宽的本意正好相反。
@@ -22689,16 +22973,30 @@ function pruneTopicStats() {
   }
 }
 // 单个专题展开成卡片数据，只回已上线且当前可见的作品；workIds 顺序即推荐顺序。
-function topicWorks(slug, req) {
+// 2026-12-22 站长：所有专题页支持「最热 / 最新」排序。默认最热走全站 score() 口径
+// （与首页最热一致：点赞×2 + 收藏×3 + 评论×3 + 访问 + 外链点击×0.1），
+// 原先仅按 views 排会让互动多但访问少的作品沉底；new 只认 createdAt，编辑不改名次。
+function topicWorks(slug, req, sort, opts) {
   const t = topicsData().topics.find(x => x.slug === slug);
   if (!t) return null;
   const byId = new Map(publicWorks(req).map(w => [w.id, w]));
   const user = currentUser(req);
-  const works = worksForTopic(t, byId).map(w => discoverCardWork(w, user));
+  let list = worksForTopic(t, byId);
+  if (sort === 'new') list.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+  else list.sort((a, b) => score(b) - score(a) || (b.views || 0) - (a.views || 0));
+  // 2026-12-23：专题详情分页（原 ai-assistant 182 件 434KB 一次全下发）。
+  // count 仍是全量件数，works 为当页；pageSize=all 兼容老调用。
+  const o = opts || {};
+  const page = Math.max(1, parseInt(o.page) || 1);
+  const pageSize = o.all ? Number.MAX_SAFE_INTEGER : Math.min(96, Math.max(1, parseInt(o.pageSize) || 36));
+  const count = list.length;
+  const works = list.slice((page - 1) * pageSize, page * pageSize).map(w => discoverCardWork(w, user));
   const h = topicHeatOf(slug);
   return { slug: t.slug, no: t.no, title: t.title, subtitle: t.subtitle, summary: t.summary,
-    tags: t.tags || [], count: works.length, works, heat: h.heat, uv: h.uv, pv: h.pv,
-    followers: topicFollowerCount(slug), following: !!(user && isTopicFollowing(user.id, slug)) };
+    tags: t.tags || [], count, works, page, pageSize, hasMore: page * pageSize < count,
+    heat: h.heat, uv: h.uv, pv: h.pv,
+    followers: topicFollowerCount(slug), following: !!(user && isTopicFollowing(user.id, slug)),
+    sort: sort === 'new' ? 'new' : 'hot' };
 }
 // 专题的作品来源：优先按作品上的 topicSlugs（AI 自动分类）现算；
 // 存量还没重分完的作品，用 topics.json 里的静态 workIds 兜底，两者合并去重。
@@ -22992,8 +23290,11 @@ app.get('/api/me/topic-follows', (req, res) => {
   res.json({ ok: true, items, max: TOPIC_FOLLOW_MAX });
 });
 // 单个专题（专题主页）：全部作品卡。其它专题按热度降序给前 6 个。
+// 2026-12-22：?sort=hot|new 切专题作品排序，缺省 hot（老链接行为不变）。
 app.get('/api/work-topics/:slug', (req, res) => {
-  const t = topicWorks(req.params.slug, req);
+  const t = topicWorks(req.params.slug, req, req.query.sort === 'new' ? 'new' : 'hot', {
+    page: req.query.page, pageSize: req.query.pageSize, all: req.query.pageSize === 'all'
+  });
   if (!t) return res.status(404).json({ ok: false, code: 'not-found' });
   const others = topicsData().topics.filter(x => x.slug !== t.slug)
     .map(x => ({ slug: x.slug, no: x.no, title: x.title, subtitle: x.subtitle, heat: topicHeatOf(x.slug).heat }))
@@ -23097,6 +23398,15 @@ app.get('/api/works', (req, res) => {
 
   const user = currentUser(req);
   let list = publicWorks(req);
+  // 2026-12-23：按指定 id 批量取卡片（「最近看过」弹窗等），按给定顺序、最多 60 个；
+  // 替代前端过去为了映射 20 个本地 id 而拉全站 4.6MB 全量池。
+  const idsRaw = String(req.query.ids || '').trim();
+  let wantIds = [];
+  if (idsRaw) {
+    wantIds = [...new Set(idsRaw.split(',').map(s => s.trim()).filter(Boolean))].slice(0, 60);
+    const byId = new Map(list.map(w => [w.id, w]));
+    list = wantIds.map(id => byId.get(id)).filter(Boolean);
+  }
   // 替代品对照不跟筛选走：搜产品名时给的是「同类自制工具」全景，下面各筛选项只管普通结果列表。
   const allVisible = list;
   // 发现页专用口径（2026-11-18）：带 disc=1 时摘掉站长标了「发现页不展示」的件
@@ -23207,6 +23517,18 @@ app.get('/api/works', (req, res) => {
   // 老赞（2026-11-07 前 like-log 上线前点的）没有时间戳，稳定排在有时间的后面
   if (likeTimeOrder) list.sort((a, b) => (likeTimeOrder[b.id] || 0) - (likeTimeOrder[a.id] || 0));
 
+  // 2026-12-23：order=fav 按账号收藏顺序（user.favs 倒序＝最近收藏在前）排，
+  // 与前端 state.favs 的展示顺序同源；收藏列表/预览可直接服务端分页，不再拉全量。
+  if (req.query.fav === '1' && String(req.query.order || '') === 'fav' && user && Array.isArray(user.favs)) {
+    const favOrder = new Map(user.favs.map((id, i) => [id, i]));
+    list.sort((a, b) => (favOrder.has(a.id) ? favOrder.get(a.id) : 1e9) - (favOrder.has(b.id) ? favOrder.get(b.id) : 1e9));
+  }
+  // ids 批量查询保持调用方给定的顺序（如「最近看过」的浏览时间倒序）
+  if (idsRaw) {
+    const idOrder = new Map(wantIds.map((id, i) => [id, i]));
+    list.sort((a, b) => (idOrder.has(a.id) ? idOrder.get(a.id) : 1e9) - (idOrder.has(b.id) ? idOrder.get(b.id) : 1e9));
+  }
+
   // 首页「最新」的屏蔽降权：只在「无任何筛选的全量最新列表」生效。
   // 搜索（按相关度）、分类/形态/时间/开源筛选、我的收藏、作者主页（走 /api/authors）一律不受影响——
   // 尤其不能波及作者主页，那是把作品在作者自己家门口往后排，解释不通。
@@ -23215,21 +23537,22 @@ app.get('/api/works', (req, res) => {
     && (!req.query.scene || req.query.scene === '全部');
   if (blockEligible) list = applyBlockShift(list, blockShiftMap(list.map(w => w.id)));
 
-  // 手机优先（2026-12-21 站长）：sort=mobile 且访客是手机时，把对应平台的 App 提到前面。
-  // · 设备由前端 deviceKind() 判定后用 mobileOS 参数送来（服务端拿不到触屏点数，纯 UA 会把
-  //   iPadOS 桌面模式 / Mac 误判）：ios→iOS、android→Android、pc→两端都算「手机 App」。
-  // · 加权方式＝稳定分区：命中平台的一组在前，其余原样跟在后面（仍是「最新 + 置顶 + 屏蔽降权」）。
-  // · 命中组内部按天洗牌（2026-12-21 站长「ios / 安卓分别随机才公平」，同展示位每天轮换口径）：
-  //   种子＝本地日期 + 端标识，同一天所有访客同一副牌、翻页稳定不重复；跨天换牌让老作品也有露头位。
-  //   两端各用独立 salt，iOS 与 Android 当天洗出的顺序不同；不用 Math.random 是免得翻页撞车/漏件。
+  // 手机优先（2026-12-21 站长）：sort=mobile 把访客本机对应平台的 App 提到前面。
+  // · 设备由前端判后用 mobileOS 参数送来（服务端拿不到触屏点数，纯 UA 会把
+  //   iPadOS 桌面模式 / Mac 误判）：ios→iOS、android→Android。
+  // · 2026-12-22 站长：「电脑访客是系统优先」——PC 访客不再把 iOS / Android 手机 App 顶前面，
+  //   改按本机系统优先：windows→Windows、macos→macOS、linux→Linux；未识别 / 老前端送 pc →
+  //   桌面三端（Windows / macOS / Linux）都算命中。
+  // · 手机端沿用 12-21 口径：命中平台的一组在前、其余原样跟在后面（仍是「最新 + 置顶 + 屏蔽降权」），
+  //   组内按天确定性洗牌（iOS 与 Android 各自 salt、同一天同一副牌、翻页不重复）。
+  // · 电脑端（2026-12-22 站长纠偏）：系统优先 ≠ 整屏只推 Windows / macOS，也不能挤掉 Web / App / 小程序。
+  //   改成「轻混排」：原顺序照常走，每 SYSTEM_OS_SLOT_EVERY 张最多插 1 张命中本机系统的作品
+  //   （约 2 成上下，同随机加权 ×2 的量级），命中组用完了就全是原顺序；桌面作品永远不整组置顶。
   // · 搜索（ranked/q）不参与：搜索按相关度排，不能被平台分区打乱；只认纯 sort=mobile 的无筛选流。
   // · 只作用于列表数据，不改返回结构；主站 /api/works 不传 sort=mobile 时行为与从前逐字节一致。
   if (sort === 'mobile' && !ranked && !q) {
     const want = String(req.query.mobileOS || '');
-    let hitOS = null;
-    if (want === 'ios') hitOS = ['iOS'];
-    else if (want === 'android') hitOS = ['Android'];
-    else if (want === 'pc') hitOS = ['iOS', 'Android'];   // 电脑上看「手机优先」＝两端 App 都优先
+    const hitOS = osPriorityTypesOf(want);
     if (hitOS) {
       const hit = [], rest = [];
       for (const w of list) (hitOS.some(os => typesOf(w).includes(os)) ? hit : rest).push(w);
@@ -23241,14 +23564,31 @@ app.get('/api/works', (req, res) => {
         const j = Math.floor(rng() * (i + 1));
         const t = hit[i]; hit[i] = hit[j]; hit[j] = t;
       }
-      list = hit.concat(rest);
+      if (want === 'ios' || want === 'android') {
+        list = hit.concat(rest);
+      } else if (hit.length) {
+        const merged = [];
+        let hi = 0, ri = 0;
+        while (ri < rest.length || hi < hit.length) {
+          if (ri < rest.length) {
+            merged.push(rest[ri++]);
+            if (merged.length % SYSTEM_OS_SLOT_EVERY === SYSTEM_OS_SLOT_EVERY - 1 && hi < hit.length) merged.push(hit[hi++]);
+          } else {
+            merged.push(hit[hi++]);
+          }
+        }
+        list = merged;
+      }
     }
   }
 
   const total = list.length;
   // 记一次搜索（只在第一页记：翻页、重试、预取都不算新的搜索意图）
   if (q && page === 1) logSearch(req, q, total);
-  const items = list.slice((page - 1) * pageSize, page * pageSize).map(w => publicWork(w, user));
+  // brief=1：卡片/列表/统计场景瘦身（去掉详情正文与截图数组等重字段），口径与排序不变
+  const brief = req.query.brief === '1';
+  const items = list.slice((page - 1) * pageSize, page * pageSize)
+    .map(w => brief ? workBrief(publicWork(w, user)) : publicWork(w, user));
   // suggest：「你是不是想搜」。
   //   ① 纯字母查询、全靠拼音才命中（jz → 记账）—— 要求这批结果里没有一条靠原文命中，
   //      否则搜 ai 命中「AI 写作助手」也会弹提示，纯噪音；
@@ -23571,28 +23911,35 @@ function discoverCardWork(w, user) {
 
 // 极简版·随便看看第一格自荐卡（2026-12-21 站长）：按设备形态精准下发一条 lite-first 在投广告。
 // · 只从「极简版·随便看看第一格」的在投单里取（activeAds 已过额度/到期/目标作品可见三道闸）；
-// · 作品形态按访问设备匹配：ios→只出 iOS 作品、android→只出安卓作品、pc/未送→两端都算，
+// · 作品形态按访问设备匹配：ios→优先 iOS 作品、android→优先安卓作品、pc/未送→两端都算，
 //   与 /api/works?sort=mobile 的 mobileOS 口径一致（设备由前端 deviceKind() 判定后送来）；
+//   没有匹配形态的在投单时回退展示其它形态的 lite-first 在投单（2026-12-22，见下方说明）；
 // · 一次一条、多条在投随机挑一条（onePerView 口径，浏览期间前端不切换）；
 // · 走 publicAd 下发作品快照，前端按原生作品卡渲染、挂 data-ad 供曝光计费；
 // · 与逛逛发牌池完全独立：不进 list、不计 total/unseen、不写 delivered，只是第一格多一张卡。
 function liteFirstPromoFor(req) {
   const want = String(req.query.mobileOS || '');
   let hitOS = null;
-  if (want === 'ios') hitOS = ['iOS'];
-  else if (want === 'android') hitOS = ['Android'];
-  else hitOS = ['iOS', 'Android'];   // pc / 未送：两端都算，跟「手机优先」排序同口径
+  // 2026-12-22 站长：小程序也能投 lite-first（保存图片扫码很方便）——小程序两端通用，iOS / 安卓访客都算命中；
+  // windows / macos / pc 等电脑访客走 else：两端 App + 小程序都算命中。
+  if (want === 'ios') hitOS = ['iOS', '小程序'];
+  else if (want === 'android') hitOS = ['Android', '小程序'];
+  else hitOS = ['iOS', 'Android', '小程序'];   // pc / 未送：两端 + 小程序都算
   try {
     const pool = activeAds().filter(a =>
       a.slot === 'lite-first' && !adViewCapReached(a, req) && a.workId
       && (!adGeoOf(a) || geoAudienceMatch(adGeoOf(a), req._visitorArea))   // 定点投放：只给匹配地区的访客
-    ).filter(a => {
-      const w = works.find(x => x.id === a.workId);
-      return w && hitOS.some(os => typesOf(w).includes(os));
-    });
+    ).map(a => ({ ad: a, w: works.find(x => x.id === a.workId) }))
+      .filter(x => x.w);
     if (!pool.length) return null;
+    // 2026-12-22 兜底：后台代投可以给小程序等其它形态下 lite-first 单（销售侧 allowedTypes
+    // 仍只收 iOS/Android），但下发侧若严格滤掉非 App 形态，就会出现「推广页显示有人在投、
+    // 极简版随便看看第一格却永远空着」。优先按设备精准推 App，没有匹配形态单时回退展示其余
+    // 在投单；有 App 单时仍按 iPhone→iOS / 安卓→Android 精准匹配，不动计费与销售口径。
+    const matched = pool.filter(x => hitOS.some(os => typesOf(x.w).includes(os)));
+    const candidates = matched.length ? matched : pool;
     // 自荐卡一次一条，多条在投随机挑一条（与首页第一格同口径；不翻页、顺序稳定无所谓）
-    const ad = pool[Math.floor(Math.random() * pool.length)];
+    const ad = candidates[Math.floor(Math.random() * candidates.length)].ad;
     return publicAd(ad);
   } catch (e) {
     return null;   // 自荐卡是锦上添花，算失败不能把逛逛接口带崩
@@ -23653,7 +24000,9 @@ app.get('/api/discover', (req, res) => {
 // 清了会把作品的被看人数冲掉，榜单口径也不能动（/api/track 与本接口零交集）。
 app.post('/api/discover/reset', (req, res) => {
   if (!DISCOVER_ENABLED || expoData.cfg.on !== true) return res.status(404).json({ ok: false, code: 'off' });
-  if (!rateLimit('discover-reset:' + ipKeyOf(req), 6, 3600000)) return res.status(429).json({ ok: false, code: 'rate' });
+  // 2026-12-23：原 6 次/小时/IP 在共享出口（公司/校园/CGNAT）下反复点几下就撞限流，像「点了没反应」；
+  // 放宽到 20 次/小时/IP，配合前端失败保留弹窗说明原因，既挡脚本滥用又不误伤正常清空。
+  if (!rateLimit('discover-reset:' + ipKeyOf(req), 20, 3600000)) return res.status(429).json({ ok: false, code: 'rate' });
   const key = expoPersonKey(req, req.body);
   if (!key) return res.status(400).json({ ok: false, code: 'no-person' });
   const ur = expoData.users[key];
@@ -23722,7 +24071,7 @@ function jarViewOf(rec) {
 
 app.post('/api/mascot/beat', (req, res) => {
   const user = currentUser(req);
-  if (!user) return res.json({ ok: true, jar: null });   // 游客空跑，前端不弹任何东西
+  if (!user) { botGuardBeat(req); return res.json({ ok: true, jar: null }); }   // 游客空跑，前端不弹任何东西
   if (!rateLimit('mascot-beat:' + user.id, 8, 60000)) return res.status(429).json({ ok: false, code: 'rate' });
   const rec = shareRecOf(user.id);
   const today = dateKey();
@@ -23996,7 +24345,7 @@ function topicClsNoticeOf(w, titleOf) {
     key: 'topic-cls:' + w.id,
     act: 'classify',
     title: '你的《' + wt + '》归到「' + names[0] + '」了',
-    text: '系统按内容把它放进了主题墙的「' + names.join('、') + '」，逛这个主题的人更容易发现它。归得准就点「归得准」；觉得不对就点「调整归类」，33 个主题自己挑、最多选 3 个，提交后站长审核通过即更新。',
+    text: '系统按内容把它放进了专题墙的「' + names.join('、') + '」，逛这个专题的人更容易发现它。归得准就点「归得准」；觉得不对就点「调整归类」，33 个专题自己挑、最多选 3 个，提交后站长审核通过即更新。',
     workId: w.id,
     workTitle: wt
   };
@@ -25805,9 +26154,9 @@ setInterval(() => {
 function embedBadgeEligibility(user) {
   const out = [];
   const mine = w => w && isVisible(w) && !listExcluded(w.id) && w.anonymous !== true && !w.crypto && w.userId && w.userId === user.id;
-  // 今日第一：优先今天实时领先，没有就退到最近 7 天已归档冠军
+  // 今日第一：优先今天实时领先（按昨日之星冠军资格，冷却作品不算），没有就退到最近 7 天已归档冠军
   let daily = null;
-  const live = dailyRankRows(bjDay(), 'hot')[0];
+  const live = dayStarChampionRow(bjDay());
   if (live && mine(live.w) && live.s > 0) {
     daily = { workId: live.w.id, title: live.w.title || '', rank: 1, day: bjDay() };
   } else {
@@ -26169,6 +26518,8 @@ app.get('/api/rank', (req, res) => {
   const period = ['day', 'week', 'month', 'all', 'weekhot', 'monthhot', 'peak'].includes(req.query.period) ? req.query.period : 'week';
   const by = Object.prototype.hasOwnProperty.call(RANK_BY, req.query.by) ? req.query.by : 'hot';
   const limit = Math.min(200, parseInt(req.query.limit) || 10);
+  // 2026-12-23：榜单游标分页（原无 offset，只能从头取；默认 0 与老调用完全一致）
+  const offset = Math.min(500, Math.max(0, parseInt(req.query.offset) || 0));
   // 形态筛选（可选）：与首页 /api/works 同一口径，按 typesOf 命中才算
   const type = (req.query.type || '').trim();
   // 分类筛选（可选）：作品分类是多选（categories 1-3 个），命中任意一个就算；
@@ -26195,9 +26546,11 @@ app.get('/api/rank', (req, res) => {
   const hasBlockList = !!(user && ((Array.isArray(user.blocked) && user.blocked.length)
     || (Array.isArray(user.blockedUsers) && user.blockedUsers.length)));
   const cacheKey = (!user || (brief && !hasBlockList))
-    ? [period, by, limit, type, cat, brief ? 1 : 0, String(req.query.date || ''), isEnReq(req) ? 'en' : 'zh'].join('|')
+    ? [period, by, limit, offset, type, cat, brief ? 1 : 0, String(req.query.date || ''), isEnReq(req) ? 'en' : 'zh'].join('|')
     : '';
   const sendRank = list => {
+    res.set('X-Rank-Offset', String(offset));
+    res.set('X-Rank-Limit', String(limit));
     const out = brief ? list.map(rankBrief) : list;
     if (!cacheKey) return res.json(out);
     const body = JSON.stringify(out);
@@ -26208,22 +26561,25 @@ app.get('/api/rank', (req, res) => {
     const cached = rankCacheGet(cacheKey);
     if (cached) return res.type('json').send(cached);
   }
-  // 日榜：固定按当天新增数据排名，可带 ?date=YYYY-MM-DD 看历史归档（媒体引用用），默认今天。
+  // 日榜：固定按当天新增数据排名（真实数据，冷却作品照常占位），可带 ?date=YYYY-MM-DD 看历史归档（媒体引用用），默认今天。
+  // 2026-12-22 站长：「今日领先」= 今日可结算为昨日之星的作品，与冠军资格同口径，不再强绑真实第一名。
   if (isDay) {
     const want = String(req.query.date || '');
     const day = /^\d{4}-\d{2}-\d{2}$/.test(want) && want <= bjDay() ? want : bjDay();
-    const list = dailyRankRows(day, by)
+    const raw = dailyRankRows(day, by);
+    const champRow = dayStarChampionRow(day, raw);
+    const list = raw
       // 2026-12-14 英文面：日榜独立于 publicWorks 池，这里单独按英文作品过滤
       .filter(r => !isEnReq(req) || isEnWork(r.w))
       .filter(r => !type || type === '全部' || typesOf(r.w).includes(type))
       .filter(r => !cat || catsOf(r.w).includes(cat))
-      .slice(0, limit)
+      .slice(offset, offset + limit)
       .map((r, i) => ({
-        ...(brief ? rankBriefBase(r.w) : publicWork(r.w, user)), rank: i + 1, day,
+        ...(brief ? rankBriefBase(r.w) : publicWork(r.w, user)), rank: offset + i + 1, day,
         hotScore: r.s, likes: r.likes, favs: r.favs, cmts: r.cmts, uv: r.uv, pv: r.pv,
         // 2026-12-13 站长定：计分榜行上直接显示「跳转 N 人」（2026-12-17 起分数里按 ×0.1 计，当天按人去重）
         outClickUv: r.clicks,
-        isStar: i === 0 && r.s > 0,
+        isStar: champRow ? r.w.id === champRow.w.id : (offset + i === 0) && r.s > 0,
         isNew: dateKey(new Date(r.w.createdAt)) === today
       }));
     return sendRank(list);
@@ -26334,14 +26690,14 @@ app.get('/api/rank', (req, res) => {
     ? outClickAgg(hotWinDays)
     : (period === 'week' || period === 'month') ? outClickTotals() : null;
   const clickUvOf = clickUvMap ? (w => clickUvMap[w.id] || 0) : null;
-  const list = sorted.slice(0, limit)
+  const list = sorted.slice(offset, offset + limit)
     .map((w, i) => {
       const best = isPeak ? bestOf(w) : null;
       const m = workPvUv(w.id, days);
       const base = brief ? rankBriefBase(w) : publicWork(w, user);
       if (isPeak) {
         return {
-          ...base, rank: i + 1,
+          ...base, rank: offset + i + 1,
           pv: best.pv, uv: best.uvN,
           hotScore: best.score, likes: best.likes, favs: best.favs, tipsTippers: best.tippers,
           peakFrom: best.from, peakTo: best.to, peakDays: best.days,
@@ -26351,7 +26707,7 @@ app.get('/api/rank', (req, res) => {
         };
       }
       return {
-        ...base, rank: i + 1, pv: m.pv, uv: m.uv,
+        ...base, rank: offset + i + 1, pv: m.pv, uv: m.uv,
         ...(period === 'all'
           ? { outClicks: (clickTotalsAll && clickTotalsAll[w.id]) || 0 }
           : (clickUvOf ? { outClickUv: clickUvOf(w) } : {})),
@@ -26439,9 +26795,9 @@ app.get('/api/today', (req, res) => {
     Object.keys((d && d.uv) || {}).forEach(x => weekUv.add(x));
   });
   const excl = visitExcludeSet();
-  // 今日实时领先（全站当日新增分第一名）+ 近 7 天归档冠军（第一条 = 昨日之星）。
+  // 今日实时领先（全站当日新增分里具备昨日之星冠军资格的第一名）+ 近 7 天归档冠军（第一条 = 昨日之星）。
   const starDay = bjDay();
-  const liveTop = dailyRankRows(starDay, 'hot')[0];
+  const liveTop = dayStarChampionRow(starDay);
   const starTop = liveTop && liveTop.s > 0 ? liveTop : null;
   const starOf = (id, score) => {
     const w = works.find(x => x.id === id);
@@ -26480,14 +26836,15 @@ app.get('/api/day-stars', (req, res) => {
       const w = works.find(x => x.id === arc.championId);
       // 后来被下架/隐藏的冠军不再外显（档案页同口径），避免出现点进去 404 的卡片
       if (!w || !isVisible(w) || w.crypto) return null;
-      const top = (Array.isArray(arc.list) && arc.list[0]) || {};
+      // 2026-12-22：list 存真实日榜名次，冠军指标按 championId 回查，别误取冷却中的真实第一名
+      const top = dayStarEligibleList(arc, day).find(x => x.id === arc.championId) || {};
       return {
         day, id: w.id, title: w.title || '', author: w.author || '',
         // 2026-12-11 站长：昨日之星卡片有作品图标就露图标，没有才回落作品截图（首页卡片也读这个接口）
         thumb: w.favicon || w.thumb || w.image || '',
         score: Math.round(arc.championScore || 0), total: arc.total || 0,
         likes: top.likes || 0, favs: top.favs || 0, cmts: top.cmts || 0, uv: top.uv || 0,
-        runners: dayStarRunnersOf(arc)
+        runners: dayStarRunnersOf(arc, day)
       };
     }).filter(Boolean);
   res.json({ days: rows });
@@ -27438,7 +27795,7 @@ function raDayBoards(month, topN) {
       id: arc.championId, title: raShortTitle(cw.titleName || cw.title || ''),
       author: String(displayNameOf(cw.author) || cw.author || ''), prompt: String(cw.prompt || '')
     };
-    for (const rn of dayStarRunnersOf(arc)) {
+    for (const rn of dayStarRunnersOf(arc, day)) {
       podiumTimes[rn.id] = (podiumTimes[rn.id] || 0) + 1;
       rankTimes[rn.id + '-' + rn.rank] = (rankTimes[rn.id + '-' + rn.rank] || 0) + 1;
       if (!meta[rn.id]) {
@@ -28656,7 +29013,8 @@ setInterval(() => { try { rankSnapshotToday(); } catch (e) { console.warn('[rank
 // 次日 0 点由跨天检查结算；当天榜可随时实时看，但冠军以归档那一刻为准。
 const DAY_STAR_TOP = 100;
 // 2026-12-21 站长：同一件作品连续夺冠 3 天后休赛 7 个自然日，第 8 天起恢复冠军资格。
-// 只限制日榜冠军池，不改分数公式、不删历史归档；老作品仍可在总榜/飙升榜正常出现。
+// 2026-12-22 站长修正：日榜是真实数据，冷却作品照常按真实分数占名次、不剔除；
+// 冷却只作用于「昨日之星」冠军评选（及同口径的冠军亚季军/今日领先），不改分数公式、不删历史归档。
 const DAY_STAR_COOLDOWN_STREAK = 3;
 const DAY_STAR_COOLDOWN_DAYS = 7;
 const DAY_STAR_CANDIDATES = '2026-10-30';   // 站点开张日：补档只往前补到这天，别把空日子全扫一遍
@@ -28727,6 +29085,7 @@ function archivedDailyRankRows(day, arc, by) {
 // 连续夺冠休赛名单：最近 7 天内出现「三连冠收尾」的作品，休赛到第 7 天结束。
 // 例如 12-18～12-20 三连冠，则 12-21～12-27 休赛，12-28 恢复资格（第 8 天回归）。
 // 不能只看昨天的冠军，否则休赛期间别人夺冠后会提前把三连冠作品放回池子。
+// 2026-12-22 站长：这份名单只约束「昨日之星」冠军资格，日榜名次照真实数据全量显示。
 function dayStarCooldownIds(day) {
   const ids = new Set();
   const from = dayShift(day, -DAY_STAR_COOLDOWN_DAYS);
@@ -28740,16 +29099,35 @@ function dayStarCooldownIds(day) {
   }
   return ids;
 }
+// 「昨日之星」评选资格池：从真实排名的行/归档名单里剔除当天冷却中的作品。
+// 传 day 才过滤冷却；历史归档当天冷却名单稳定，不会因后来的规则二次改写旧冠军。
+function dayStarEligibleRows(rows, day) {
+  const cooling = dayStarCooldownIds(day);
+  return rows.filter(r => r && r.w && !cooling.has(r.w.id) && r.s > 0);
+}
+function dayStarEligibleList(arc, day) {
+  const list = arc && Array.isArray(arc.list) ? arc.list : [];
+  if (!day) return list.filter(r => r && r.id);
+  const cooling = dayStarCooldownIds(day);
+  return list.filter(r => r && r.id && !cooling.has(r.id));
+}
+// 当天有望结算为「昨日之星」的作品（冠军资格过滤后按真实综合分取第一），与 archiveDayStar 同口径。
+// 按 s 重排一笔：/api/rank?by=likes 传进来的行不是综合分序，别被排序维度带偏。
+function dayStarChampionRow(day, rows) {
+  const list = dayStarEligibleRows(rows || dailyRankRows(day, 'hot'), day);
+  return list.sort((a, b) => b.s - a.s || b.uv - a.uv || String(a.w.id).localeCompare(String(b.w.id)))[0] || null;
+}
 // 当天榜单行：w + 当日各项明细 + 综合分。by 只改排序不改分数，和其余榜单同口径。
 function dailyRankRows(day, by) {
-  // 已归档日子以定稿名单为准；今天/尚待归档的日子才应用冠军冷却。
+  // 已归档日子以定稿名单为准；今天/尚待归档的日子现算。
+  // 2026-12-22 站长：日榜是真实数据，冷却作品照常按真实分数排名，不在这个函数里剔；
+  // 冷却只影响 archiveDayStar / 今日领先的冠军资格。
   const arc = day < bjDay() ? dayStarRowsOf(day) : null;
   if (arc && Array.isArray(arc.list)) return archivedDailyRankRows(day, arc, by);
   const agg = dayAggOf(day);
   // 候选 = 全站所有公开作品（不限上架日）；当日零新增的（s=0）不上榜，否则一屏全是 0 分噪音
   // 2026-12-16 列表排除名单（listExcluded）：日榜/昨日之星/榜单计数都从这份行里出，这里一并剔掉
-  const cooling = dayStarCooldownIds(day);
-  const rows = works.filter(w => w && isVisible(w) && !w.crypto && !listExcluded(w.id) && !cooling.has(w.id))
+  const rows = works.filter(w => w && isVisible(w) && !w.crypto && !listExcluded(w.id))
     .map(w => {
       const v = agg.visits[w.id] || { pv: 0, uv: 0, revisitCap: 0 };
       const cmts = Math.max(0, (agg.cmts[w.id] || 0) - (agg.selfCmts[w.id] || 0));
@@ -28764,9 +29142,11 @@ function dailyRankRows(day, by) {
   rows.sort((a, b) => b[key] - a[key] || b.s - a.s || b.uv - a.uv || String(a.w.id).localeCompare(String(b.w.id)));
   return rows.filter(r => r.s > 0);   // 只排当日有新增数据的，零分噪音不上榜
 }
-// 归档：保存前 100 名与当日冠军；老快照的 list（累计名次）保留，不互相覆盖。
+// 归档：list 保存真实前 100 名（日榜名次），championId 只在有冠军资格的作品里选；
+// 老快照的 list（累计名次）保留，不互相覆盖。
 function archiveDayStar(day) {
   const rows = dailyRankRows(day, 'hot');
+  const champ = dayStarChampionRow(day, rows);
   const rec = rankSnapshots.days[day] || (rankSnapshots.days[day] = {});
   if (!rec.at) rec.at = new Date().toISOString();
   if (!Array.isArray(rec.list)) rec.list = [];
@@ -28775,8 +29155,8 @@ function archiveDayStar(day) {
     cooldownDays: DAY_STAR_COOLDOWN_DAYS,
     cooldownAfterStreak: DAY_STAR_COOLDOWN_STREAK,
     // 0 分不封星：当天没有真实互动就留空，别拿并列 0 分的作品硬凑一个「今日之星」
-    championId: rows.length && rows[0].s > 0 ? rows[0].w.id : '',
-    championScore: rows.length && rows[0].s > 0 ? rows[0].s : 0,
+    championId: champ ? champ.w.id : '',
+    championScore: champ ? champ.s : 0,
     total: rows.length,
     list: rows.slice(0, DAY_STAR_TOP).map((r, i) => ({
       id: r.w.id, r: i + 1, s: r.s, likes: r.likes, favs: r.favs, cmts: r.cmts, uv: r.uv
@@ -28788,13 +29168,13 @@ function dayStarRowsOf(day) {
   const rec = rankSnapshots.days[day];
   return rec && rec.daily ? rec.daily : null;
 }
-// 同日第 2、3 名：归档时已按名次存了前 100，档案页和首页卡片共用这一份口径。
-// 下架/隐藏的按冠军同口径跳过；rank 跟着存档走，不因为中间一位下架就把季军改叫亚军。
-function dayStarRunnersOf(arc) {
+// 昨日之星同场的亚、季军：从有冠军资格的名单里排除当日冠军后取前 2。
+// 2026-12-22：list 现在是真实日榜名次（可能含冷却中的真实第一名），所以这里要按资格池取，
+// 不能再用 arc.list[1]/[2]；下架/隐藏的按冠军同口径跳过。
+function dayStarRunnersOf(arc, day) {
   if (!arc || !Array.isArray(arc.list)) return [];
-  return [1, 2].map((i, k) => {
-    const r = arc.list[i];
-    if (!r || !r.id) return null;
+  const eligible = dayStarEligibleList(arc, day).filter(r => r.id !== arc.championId);
+  return eligible.slice(0, 2).map((r, k) => {
     const w = works.find(x => x.id === r.id);
     if (!w || !isVisible(w) || w.crypto || listExcluded(w.id)) return null;
     return { id: w.id, title: w.title || '', score: Math.round(r.s || 0), rank: k + 2 };
@@ -28837,13 +29217,14 @@ function weekChampions(dayInWeek) {
     const arc = dayStarRowsOf(d);
     let row, w;
     if (arc && arc.championId && arc.list && arc.list.length) {
-      row = arc.list[0];
+      // 2026-12-22：list 存真实名次，周冠军候选要取当日「昨日之星」冠军那一行，不是真实第一名
+      row = arc.list.find(x => x.id === arc.championId) || arc.list[0];
       w = works.find(x => x.id === row.id);
     } else if (arc) {
       continue;   // 归档确认那天没有真实互动，不硬凑周榜候选
     } else {
-      // 今天还没归档：用实时日榜的临时冠军，跨天归档后自然换成定稿值
-      const live = dailyRankRows(d, 'hot')[0];
+      // 今天还没归档：用实时日榜里具备昨日之星资格的临时冠军，跨天归档后自然换成定稿值
+      const live = dayStarChampionRow(d);
       if (!live) continue;
       row = { id: live.w.id, s: live.s, likes: live.likes, favs: live.favs, cmts: live.cmts, uv: live.uv };
       w = live.w;
@@ -31753,7 +32134,7 @@ app.post('/api/admin/topic-cls/review', requireAdmin, (req, res) => {
     addNotice(it.userId, {
       kind: 'topic-cls', key: 'topic-cls-done:' + w.id + ':' + slugs.slice().sort().join(','),
       title: '《' + wt + '》的归类调整已通过',
-      text: '已按你的选择调整到「' + names.join('、') + '」，主题墙稍后即可看到。',
+      text: '已按你的选择调整到「' + names.join('、') + '」，专题墙稍后即可看到。',
       workId: w.id, workTitle: wt
     });
     return res.json({ ok: true, status: 'approved', slugs, names });
@@ -32496,21 +32877,96 @@ app.get('/api/activity', (req, res) => {
   res.json({ items: uniq.slice(0, 10) });
 });
 
-// ================= 极简版「发动态」：用户自己发的朋友圈式生活记录（2026-12-20） =================
-// 站长：发现页要能自己发一条消息 / 生活记录（文字 + 最多 9 张图），和作品动态混在同一条时间流里。
-//   · 单独存 data/moments.json，不混进酒馆帖（酒馆有标题 / 主题 / 灯火奖励那套规则，生活记录不该被套上）
-//   · 登录 + 发布闸（手机核验，同酒馆发帖）+ 敏感词 / 微信内容安全 / AI 初审三道文字闸；
-//     图片在上传那一刻就过微信图片闸（与作品简介插图同一道）
-//   · 文字最多 500 字（可换行），图片最多 9 张；每人每天最多发 20 条；只能删自己的
+// ================= 极简版「发动态」⇄ 造梦酒馆：统一为一份数据（2026-12-23） =================
+// 站长定稿：极简版发布与酒馆「统一为一份数据」——两端共用同一条帖子、点赞与评论，发一条两端可见。
+//   · 唯一事实源 = data/bar-posts.json，不再写 moments.json；极简版发的无标题生活记录打 liteMoment:true
+//   · 酒馆帖在极简版发现流展示正文 + 配图 + 标题（若有），长文点「查看全部」进 /bar/:id
+//   · 发现流统一 fid = 'm:' + barPostId；/api/lite/feed/:fid/like 与 /comments 直接读写 p.likes / p.replies
+//   · 保留极简版原有口径：不套酒馆灯火奖励(noBarBonus)、最多 500 字 / 9 图 / 每天 20 条；
+//     登录 + 发布闸（手机核验）+ 敏感词 / 微信内容安全 / AI 初审三道文字闸，图片上传时过微信图片闸
+//   · 老 moments.json / feed-likes.json / feed-comments.json 启动时一次性迁入并改名 .bak-unified-20261223
 const MOMENT_TEXT_MAX = 500;
 const MOMENT_IMG_MAX = 9;
 const MOMENT_DAILY_MAX = 20;
 const MOMENT_KEEP_MAX = 5000;
-let moments = readJSON('moments.json', []);
-if (!Array.isArray(moments)) moments = [];
-function saveMoments() {
-  if (moments.length > MOMENT_KEEP_MAX) moments.length = MOMENT_KEEP_MAX;
-  writeJSON('moments.json', moments);
+const MOMENT_FEED_BODY_MAX = 600;   // 发现流内联正文上限，长文进 /bar/:id 看全文
+const FEED_CMT_TEXT_MAX = 300;
+const FEED_LIKE_KEEP_MAX = 20000;
+const FEED_CMT_KEEP_MAX = 10000;
+let feedLikes = readJSON('feed-likes.json', []);
+let feedComments = readJSON('feed-comments.json', []);
+if (!Array.isArray(feedLikes)) feedLikes = [];
+if (!Array.isArray(feedComments)) feedComments = [];
+function saveFeedLikes() { writeJSON('feed-likes.json', feedLikes); }
+function saveFeedComments() { writeJSON('feed-comments.json', feedComments); }
+
+// 旧数据一次性合并进 bar-posts.json；fid 沿用 'm:' + 原 id，老赞/老评论不丢
+function migrateMomentsToBarPosts() {
+  let legacy = [];
+  try {
+    const p = path.join(DATA_DIR, 'moments.json');
+    if (fs.existsSync(p)) {
+      const arr = JSON.parse(fs.readFileSync(p, 'utf-8'));
+      if (Array.isArray(arr)) legacy = arr;
+    }
+  } catch (e) { console.error('[migrateMoments] 读取旧瞬间失败', e && e.message); }
+  let changed = false;
+  for (const m of legacy) {
+    if (!m || !m.id) continue;
+    if (barPosts.some(p => p && p.id === m.id)) continue;
+    const fid = 'm:' + m.id;
+    const likes = [];
+    for (const l of feedLikes) if (l && l.fid === fid && l.uid && !likes.includes(l.uid)) likes.push(l.uid);
+    const replies = [];
+    for (const c of feedComments) {
+      if (!c || c.fid !== fid) continue;
+      replies.push({
+        id: c.id, userId: c.uid || '', author: c.username || '', text: c.text || '',
+        hidden: false, at: new Date(c.createdAt || Date.now()).toISOString(),
+        replyToId: c.replyToId || null, place: c.place || ''
+      });
+    }
+    const at = m.createdAt || new Date().toISOString();
+    barPosts.unshift({
+      id: m.id, userId: m.userId || '', author: m.author || '', title: '',
+      text: String(m.text || ''), images: normalizeBarImages(m.images, 9),
+      liteMoment: true, place: m.place || '', topic: '', workId: '',
+      likes, replies, hidden: !!m.hidden, createdAt: at, updatedAt: at, noBarBonus: true
+    });
+    changed = true;
+  }
+  if (changed) {
+    saveBarPosts();
+    console.log('[migrateMoments] 已把 ' + legacy.length + ' 条旧瞬间并入 bar-posts.json');
+  }
+  // 归档旧文件，避免重启后重复迁移或再被别处读回
+  for (const fn of ['moments.json', 'feed-likes.json', 'feed-comments.json']) {
+    try {
+      const src = path.join(DATA_DIR, fn);
+      const dst = path.join(DATA_DIR, fn + '.bak-unified-20261223');
+      if (fs.existsSync(src) && !fs.existsSync(dst)) fs.renameSync(src, dst);
+    } catch (e) { console.error('[migrateMoments] 归档 ' + fn + ' 失败', e && e.message); }
+  }
+}
+migrateMomentsToBarPosts();
+
+// 发现流 ↔ 酒馆帖的统一 fid 映射：'m:' + post.id
+function feedBarPostOf(fid) {
+  const s = String(fid || '');
+  return s.indexOf('m:') === 0 ? barPostById(s.slice(2)) : null;
+}
+function barReplyFeedShape(r, fid, user) {
+  const account = userByName(r.author);
+  const uid = r.userId || (account ? account.id : '') || '';
+  return {
+    id: r.id, fid, uid, username: r.author || '',
+    displayName: displayNameOf(r.author || '匿名'),
+    avatar: account ? avatarUrlOf(account) : '',
+    text: r.text || '', createdAt: Date.parse(r.at || 0) || 0,
+    replyToId: r.replyToId || null, replyToName: '',
+    place: r.place || '',
+    mine: !!(user && user.username === r.author)
+  };
 }
 // 2026-12-22 站长：瞬间带「来自 XX」城市标签。只取 ip2region 的城市级短名，不存 IP、不查外网，
 // 更不做 GPS 定位（精确坐标属个人敏感信息，存了就要承担告知/保护义务）。查不到（内网/IPv6/缺库）返回空串，前端就不显示。
@@ -32587,60 +33043,67 @@ app.post('/api/lite/moments', async (req, res) => {
   const now = new Date().toISOString();
   // 2026-12-22：发布瞬间时按出口 IP 记下城市级归属地（离线库，无外网/GPS），只存短标签不存 IP。
   const place = momentPlaceLabel(((await ipPlaceOf(clientIp(req))) || {}).place);
-  const m = {
-    id: 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-    userId: user.id, author: user.username, text, images,
-    place, hidden: false, createdAt: now
+  // 2026-12-23 数据打通：直接落成一条酒馆帖（bar-posts.json），两端共用同一条数据；
+  // 极简版生活记录不打标题、不领酒馆灯火奖励（noBarBonus），但同样过导流词人工复核闸。
+  const reviewHits = barReviewHitsOf(text);
+  const p = {
+    id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+    userId: user.id, author: user.username, title: '', text, images,
+    liteMoment: true, place, topic: '', workId: '',
+    likes: [], replies: [], hidden: reviewHits.length > 0,
+    createdAt: now, updatedAt: now, noBarBonus: true
   };
-  moments.unshift(m);
-  saveMoments();
-  res.status(201).json({ ok: true, id: m.id, createdAt: now });
+  if (reviewHits.length) p.barReview = { hits: reviewHits, at: now };
+  barPosts.unshift(p);
+  saveBarPosts();
+  res.status(201).json({ ok: true, id: p.id, barId: p.id, createdAt: now });
 });
-// 删自己的动态（管理员也能删）
+// 删自己的动态（管理员也能删）：数据已与酒馆统一，同步删掉这条酒馆帖并回收可能领过的奖励
 app.delete('/api/lite/moments/:id', (req, res) => {
   const user = requireUser(req, res);
   if (!user) return;
   if (!rateLimit('momentdel:' + user.id, 40, 3600e3)) return res.status(429).json({ error: '操作太频繁，稍后再试' });
-  const i = moments.findIndex(m => m && m.id === String(req.params.id || ''));
-  if (i === -1) return res.status(404).json({ error: '这条动态已经不在了' });
-  if (moments[i].userId !== user.id && !isAdmin(req)) return res.status(403).json({ error: '只能删自己的动态' });
-  moments.splice(i, 1);
-  saveMoments();
-  // 2026-12-21：删动态连带清掉它的赞和评论（fid = 'm:' + mid），免得留下永远搜不到的孤儿数据
-  const dFid = 'm:' + String(req.params.id || '');
+  const id = String(req.params.id || '');
+  const p = barPostById(id);
+  if (!p) return res.status(404).json({ error: '这条动态已经不在了' });
+  if (p.userId !== user.id && !isAdmin(req)) return res.status(403).json({ error: '只能删自己的动态' });
+  if (p.barBonus && !p.barBonusRecalled) {
+    p.barBonusRecalled = true;
+    recallBarBonus(p.userId, p.barBonus, 'barpost-recall', p.id, '你发的那条帖子');
+  }
+  barPosts = barPosts.filter(x => x.id !== p.id);
+  saveBarPosts();
+  // 清掉可能残留的旧互动台账（fid = 'm:' + id），免得留下孤儿数据
+  const dFid = 'm:' + id;
   feedLikes = feedLikes.filter(l => l && l.fid !== dFid);
   feedComments = feedComments.filter(c => c && c.fid !== dFid);
   saveFeedLikes(); saveFeedComments();
   res.json({ ok: true });
 });
 
-// ---- 发现流动态点赞 + 评论（2026-12-21 站长：发现页所有动态都要能像朋友圈一样赞/评论）----
+// ---- 发现流动态点赞 + 评论（2026-12-21 起；2026-12-23 与酒馆统一）----
 // 独立于作品 like-log / comments.json：动态不是作品，混进去会串作品评论计数与榜单评分。
-// 每条动态一个稳定 fid（服务端算，见 /api/lite/feed 下发），赞/评论按 fid 存；行为类动态实时聚合、
-// 无落盘实体，靠 fid 格式校验，孤儿数据不进任何汇总、无害。点赞/评论都要登录（朋友圈实名互动），
-// 评论过敏感词 + 微信内容安全 + AI 初审三道闸。
-const FEED_CMT_TEXT_MAX = 300;
-const FEED_LIKE_KEEP_MAX = 20000;
-const FEED_CMT_KEEP_MAX = 10000;
-let feedLikes = readJSON('feed-likes.json', []);       // [{fid, uid, t}]
-let feedComments = readJSON('feed-comments.json', []); // [{id, fid, uid, username, text, createdAt, replyToId}]
-if (!Array.isArray(feedLikes)) feedLikes = [];
-if (!Array.isArray(feedComments)) feedComments = [];
-function saveFeedLikes() { writeJSON('feed-likes.json', feedLikes); }
-function saveFeedComments() { writeJSON('feed-comments.json', feedComments); }
-function feedLikeCount(fid) { let n = 0; for (const l of feedLikes) if (l && l.fid === fid) n++; return n; }
-function feedCommentCount(fid) { let n = 0; for (const c of feedComments) if (c && c.fid === fid) n++; return n; }
-function momentFind(mid) { return moments.find(m => m && m.id === String(mid || '')); }
+// 2026-12-23 统一后：'m:' + barPostId 的赞/评论直接读写 bar-posts.json 里的 p.likes / p.replies，
+// 与酒馆碰杯/回应是同一份数据；其余行为类动态仍按 fid 存 feed-likes / feed-comments（无落盘实体）。
+// 点赞/评论都要登录（朋友圈实名互动），评论过敏感词 + 微信内容安全 + AI 初审三道闸。
+function feedLikeCount(fid) {
+  const bp = feedBarPostOf(fid);
+  return bp ? barPostLikes(bp).length : feedLikes.filter(l => l && l.fid === fid).length;
+}
+function feedCommentCount(fid) {
+  const bp = feedBarPostOf(fid);
+  return bp ? barPostReplies(bp).filter(r => !r.hidden).length : feedComments.filter(c => c && c.fid === fid).length;
+}
 function feedFidValid(fid) {
   fid = String(fid || '');
   if (!/^[a-z]:[^\/\\\s#?&%]{1,140}$/.test(fid)) return false;
-  if (fid.indexOf('m:') === 0) { const m = momentFind(fid.slice(2)); return !!(m && !m.hidden); }
+  if (fid.indexOf('m:') === 0) { const p = feedBarPostOf(fid); return !!(p && !p.hidden); }
   return true;   // 行为类动态实时聚合、无落盘实体，靠格式校验；孤儿数据不进任何汇总，无害
 }
-function feedOwnerOf(fid) {           // 评论通知用：目前只对自建动态（moment）能定位到作者
+function feedOwnerOf(fid) {           // 评论通知用：统一后所有自建动态都能定位到作者
   if (fid.indexOf('m:') !== 0) return null;
-  const m = momentFind(fid.slice(2));
-  return m ? (m.userId || null) : null;
+  const p = feedBarPostOf(fid);
+  return p ? (p.userId || null) : null;
 }
 function shapeFeedComment(c, user) {
   const account = userByName(c.username);
@@ -32661,8 +33124,21 @@ function shapeFeedComment(c, user) {
     mine: !!(user && user.username === c.username)
   };
 }
+// 酒馆帖的碰杯者显示名（发现流内联点赞行用）
+function barPostFeedLikeNames(p) {
+  return barPostLikes(p).map(k => {
+    const s = String(k || '');
+    if (s.indexOf('u:') === 0) {
+      const u = users.find(x => x && x.id === s.slice(2));
+      return (u ? boardDisplayNameOf(u) : '') || '有人';
+    }
+    if (s.indexOf('seed:') === 0) return displayNameOf(s.slice(5)) || '有人';
+    return displayNameOf(s) || '有人';
+  });
+}
 
 // 点赞 / 取消（登录实名，一人一条，来回切净额守恒）
+// 2026-12-23：'m:' + barPostId 直接读写 p.likes，与酒馆碰杯同一份数据
 app.post('/api/lite/feed/:fid/like', (req, res) => {
   const user = requireUser(req, res);
   if (!user) return;
@@ -32670,6 +33146,18 @@ app.post('/api/lite/feed/:fid/like', (req, res) => {
   if (!feedFidValid(fid)) return res.status(404).json({ error: '这条动态已经不在了' });
   if (!rateLimit('feedlike:' + user.id, 60, 60000)) return res.status(429).json({ error: '操作太频繁，稍后再点' });
   const on = !(req.body && req.body.on === false);
+  const bp = feedBarPostOf(fid);
+  if (bp) {
+    const likes = barPostLikes(bp);
+    const key = ideaWantKey(req, user);
+    const i = likes.indexOf(key);
+    const wasOn = i >= 0;
+    if (on === wasOn) return res.json({ likes: likes.length, liked: wasOn, deduped: true });
+    if (on) likes.push(key);
+    else if (i >= 0) likes.splice(i, 1);
+    saveBarPosts();
+    return res.json({ likes: likes.length, liked: on });
+  }
   const i = feedLikes.findIndex(l => l && l.fid === fid && l.uid === user.id);
   const wasOn = i !== -1;
   if (on === wasOn) return res.json({ likes: feedLikeCount(fid), liked: wasOn, deduped: true });
@@ -32680,17 +33168,20 @@ app.post('/api/lite/feed/:fid/like', (req, res) => {
   res.json({ likes: feedLikeCount(fid), liked: on });
 });
 
-// 评论列表（公开可读）
+// 评论列表（公开可读）：酒馆帖读 p.replies，其余读 feed-comments.json
 app.get('/api/lite/feed/:fid/comments', (req, res) => {
   const fid = String(req.params.fid || '');
   if (!feedFidValid(fid)) return res.status(404).json({ error: '这条动态已经不在了' });
   const user = currentUser(req);
-  const list = feedComments.filter(c => c && c.fid === fid).sort((a, b) => a.createdAt - b.createdAt);
+  const bp = feedBarPostOf(fid);
+  const list = bp
+    ? barPostReplies(bp).filter(r => !r.hidden).sort((a, b) => Date.parse(a.at || 0) - Date.parse(b.at || 0))
+    : feedComments.filter(c => c && c.fid === fid).sort((a, b) => a.createdAt - b.createdAt);
   res.set('Cache-Control', 'no-store');
-  res.json(list.map(c => shapeFeedComment(c, user)));
+  res.json(list.map(c => bp ? barReplyFeedShape(c, fid, user) : shapeFeedComment(c, user)));
 });
 
-// 发表评论（登录 + 三道闸 + 通知作者）
+// 发表评论（登录 + 三道闸 + 通知作者）：酒馆帖写进 p.replies，酒馆详情页立即可见
 app.post('/api/lite/feed/:fid/comments', async (req, res) => {
   // 2026-12-22 备案合规：动态评论同作品评论，属交互式发布，须实名登录（共用 publishGate）。
   if (!publishGate(req, res)) return;
@@ -32708,13 +33199,46 @@ app.post('/api/lite/feed/:fid/comments', async (req, res) => {
   if (wxCheck.pass === false) return res.status(400).json({ error: '评论未通过平台内容安全检测，请修改后重试' });
   const ai = await aiReviewGate('动态评论：' + text);
   if (ai.pass === false) return res.status(400).json({ error: '评论疑似违规' + (ai.reason ? '：' + ai.reason : '') + '，请修改后重试' });
+  const bp = feedBarPostOf(fid);
   let replyToId = null;
   if (body.replyToId) {
-    const t = feedComments.find(c => c.id === String(body.replyToId) && c.fid === fid);
+    const t = bp
+      ? barPostReplies(bp).find(x => x.id === String(body.replyToId))
+      : feedComments.find(c => c.id === String(body.replyToId) && c.fid === fid);
     replyToId = t ? t.id : null;
   }
   // 2026-12-22：评论也按出口 IP 记下城市级短标签（同瞬间：离线库、只存短标签不存 IP）
   const place = momentPlaceLabel(((await ipPlaceOf(clientIp(req))) || {}).place);
+  if (bp) {
+    const replies = barPostReplies(bp);
+    if (replies.length >= 100) return res.status(400).json({ error: '这条回复太多了，换个地方聊吧' });
+    const hits = barReviewHitsOf(text);
+    const r = {
+      id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      userId: user.id, author: user.username, text, hidden: hits.length > 0,
+      barReview: hits.length ? { hits, at: new Date().toISOString() } : undefined,
+      at: new Date().toISOString(), replyToId, place
+    };
+    replies.push(r);
+    bp.updatedAt = r.at;
+    saveBarPosts();
+    if (!hits.length) {
+      // 通知作者（同酒馆回应的合并口径；自己回自己不通知）
+      try {
+        const hour = Math.floor(Date.now() / 3600e3);
+        const brief = text.length > 60 ? text.slice(0, 60) + '…' : text;
+        if (bp.userId && bp.userId !== user.id) {
+          addNotice(bp.userId, {
+            kind: 'bar-reply', key: `bar-reply:${bp.id}:${hour}`,
+            title: '有人回应了你的闲聊',
+            text: displayNameOf(user.username) + '：' + brief,
+            link: '/bar?p=' + encodeURIComponent(bp.id)
+          });
+        }
+      } catch (e) { /* 通知失败不影响评论成功 */ }
+    }
+    return res.status(201).json(barReplyFeedShape(r, fid, user));
+  }
   const c = {
     id: 'fc' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
     fid, uid: user.id, username: user.username, text, createdAt: Date.now(), replyToId, place
@@ -32738,23 +33262,36 @@ app.post('/api/lite/feed/:fid/comments', async (req, res) => {
   res.status(201).json(shapeFeedComment(c, user));
 });
 
-// 删自己的评论（管理员也能删）
+// 删自己的评论（管理员也能删）：酒馆帖回应一并支持
 app.delete('/api/lite/feed-comments/:cid', (req, res) => {
   const user = requireUser(req, res);
   if (!user) return;
-  const i = feedComments.findIndex(c => c && c.id === String(req.params.cid || ''));
-  if (i === -1) return res.status(404).json({ error: '这条评论已经不在了' });
-  if (feedComments[i].uid !== user.id && !isAdmin(req)) return res.status(403).json({ error: '只能删自己的评论' });
-  feedComments.splice(i, 1);
-  saveFeedComments();
-  res.json({ ok: true });
+  const cid = String(req.params.cid || '');
+  const i = feedComments.findIndex(c => c && c.id === cid);
+  if (i !== -1) {
+    if (feedComments[i].uid !== user.id && !isAdmin(req)) return res.status(403).json({ error: '只能删自己的评论' });
+    feedComments.splice(i, 1);
+    saveFeedComments();
+    return res.json({ ok: true });
+  }
+  for (const p of barPosts) {
+    if (!p || !Array.isArray(p.replies)) continue;
+    const ri = p.replies.findIndex(r => r && r.id === cid);
+    if (ri === -1) continue;
+    if (p.replies[ri].userId !== user.id && !isAdmin(req)) return res.status(403).json({ error: '只能删自己的评论' });
+    p.replies.splice(ri, 1);
+    saveBarPosts();
+    return res.json({ ok: true });
+  }
+  return res.status(404).json({ error: '这条评论已经不在了' });
 });
 
-// 极简版「发现」朋友圈式动态流（2026-12-19）：把最近发生的事聚成一条带「谁」的时间线，
-// 覆盖 新上架 / 点赞 / 收藏 / 访问作品 / 酒馆新帖 / 周榜·月榜·昨日之星更新 / 用户自己发的动态 七类，按时间倒序混排。
+// 极简版「发现」朋友圈式动态流（2026-12-19；2026-12-23 与酒馆统一数据源）：
+// 把最近发生的事聚成一条带「谁」的时间线，覆盖 新上架 / 点赞 / 收藏 / 访问作品 /
+// 酒馆帖与极简版动态 / 作品评论 / 周榜·月榜·昨日之星更新 / 未登录访客聚合，按时间倒序混排。
 // 与 /api/activity 同源但口径不同：那版刻意匿名（vid 含 IP），这版站长要「谁」——只认能落到
 // 注册用户的实名键（u:userId），ip:/v:/d: 一律不冒充真人；本就不带署名的宁可少一条也不瞎编名字。
-// 行为类读现成台账不写数据；用户动态读 data/moments.json（2026-12-20 起）。
+// 2026-12-23：酒馆帖与极简版动态统一读 data/bar-posts.json，正文/配图/碰杯/回应两端完全同源。
 app.get('/api/lite/feed', (req, res) => {
   const now = Date.now();
   const items = [];                          // 不设 60 天回溯上限：发现流要能一直往下翻旧动态
@@ -32901,15 +33438,33 @@ app.get('/api/lite/feed', (req, res) => {
       '访问了作品', w.title || '未命名作品', coverOf(w), '/w/' + encodeURIComponent(w.id), '', 'u:' + uid);
   }
 
-  // 5) 酒馆新帖：author 本就是公开昵称；正文首句当标题，比一律「发了新帖」有信息量。
+  // 5) 酒馆帖 & 极简版动态：2026-12-23 统一为一份数据（bar-posts.json），同一条两端可见。
+  //    · 发现流按朋友圈样式完整展示正文 + 配图；有标题时标题可点进 /bar/:id，正文过长截断
+  //    · fid 固定 'm:' + p.id（feedFidOf 优先取 it.mid），赞/评论与酒馆碰杯/回应同源
+  //    · p.author 存账号名，详情走 displayNameOf 转昵称，发现流同步转换避免两处名字不一致
   for (const p of barPosts) {
     if (!p || p.hidden) continue;
-    const firstLine = clip(String(p.title || p.text || '').split('#')[0] || '一条新动态', 30);
-    // 2026-12-19 站长：发现流里的人名要和帖子详情一致。p.author 存的是账号名（wx... 这种），
-    // 详情走 displayNameOf 转昵称，这里不转会出现「发现里叫 wxDFDgM7ji1g、点进去叫昵称」。
-    push('post', Date.parse(p.createdAt || 0),
-      { name: displayNameOf(p.author || '') || '有人', avatar: avatarOf(p.userId), uid: (p.userId && userById.get(p.userId)) ? p.userId : '' },
-      '在酒馆发了帖', firstLine, '', '/bar/' + encodeURIComponent(p.id));
+    const uid = p.userId || '';
+    const u = uid && userById.get(uid);
+    const showPlace = !(u && u.feedShowPlace === false);
+    const rawText = String(p.text || '');
+    let body = rawText;
+    if (rawText.length > MOMENT_FEED_BODY_MAX) {
+      body = rawText.slice(0, MOMENT_FEED_BODY_MAX);
+      // 2026-12-23：截断点落在 [[b64:...]] 中间时去掉残片，别在卡片上留半个加密标记（完整内容点「查看全文」进详情）
+      body = body.replace(/\[\[(?:b64:)?[A-Za-z0-9+/=]*$/, '');
+      body += '…';
+    }
+    const title = String(p.title || '').trim();
+    push('moment', Date.parse(p.createdAt || 0),
+      { name: displayNameOf(p.author || '') || '有人', avatar: avatarOf(uid), uid: u ? uid : '' },
+      '', title, '', '/bar/' + encodeURIComponent(p.id), '', '',
+      {
+        mid: p.id, muid: uid, barId: p.id, liteMoment: !!p.liteMoment,
+        job: barPostIsJob(p),   // 2026-12-23：招聘求职角标 / only=job 筛选用
+        body, imgs: normalizeBarImages(p.images, 9), place: showPlace ? (p.place || '') : '',
+        barTopic: p.topic || ''
+      });
   }
 
   // 6) 作品评论：署名口径跟作品详情页评论区（shapeComment）一致：
@@ -32994,9 +33549,12 @@ app.get('/api/lite/feed', (req, res) => {
   for (const d of starDays) {
     const arc = rankSnapshots.days[d].daily;
     if (!arc || !arc.championId) continue;
-    const list = (Array.isArray(arc.list) && arc.list.length)
-      ? arc.list.filter(r => { const rw = workById.get(r.id); return rw && isVisible(rw); })
-      : [{ id: arc.championId, r: 1, s: arc.championScore }];
+    // 2026-12-22：arc.list 现在是真实日榜名次；「昨日之星」动态卡按冠军资格池取前 5 并重编号
+    const list = dayStarEligibleList(arc, d)
+      .filter(r => { const rw = workById.get(r.id); return rw && isVisible(rw); })
+      .slice(0, 5)
+      .map((r, i) => ({ ...r, r: i + 1 }));
+    if (!list.length) continue;
     // 2026-12-20 站长：同一张卡上别再叫「日榜」，跟 PC 端统一叫「昨日之星」（不然像两个概念）
     rankCard('rank-daystar', '昨日之星', Date.parse(arc.at || (d + 'T00:00:00+08:00')),
       d.slice(5).replace('-', '.') + ' · 昨日之星', list);
@@ -33059,20 +33617,7 @@ app.get('/api/lite/feed', (req, res) => {
   emitAnon(anonViewGroups, 'guest-visit', '今天来看过', '当天来看过');
   emitAnon(anonLikeGroups, 'guest-like', '今天点了赞', '当天点了赞');
 
-  // 9) 用户自己发的动态（2026-12-20 站长：发现页也能像朋友圈一样发生活记录）。
-  //    这是内容不是行为：署名照旧走实名（同上架 / 酒馆发帖口径，不受「发现页显示名字」开关影响）。
-  //    body 是正文、imgs 是配图（最多 9 张）、mid 是动态 id（前端据此删除自己的动态）。
-  for (const m of moments) {
-    if (!m || m.hidden) continue;
-    const uid = m.userId || '';
-    const u = uid && userById.get(uid);
-    // 2026-12-22：IP 归属地开关在读取侧生效——作者关掉后，之前存的 place 也不下发，新老瞬间都隐藏。
-    const showPlace = !(u && u.feedShowPlace === false);
-    push('moment', Date.parse(m.createdAt || 0),
-      { name: u ? boardDisplayNameOf(u) : (displayNameOf(m.author || '') || '有人'), avatar: avatarOf(uid), uid: u ? u.id : '' },
-      '', '', '', '', '', '',
-      { mid: m.id, muid: uid, body: String(m.text || ''), imgs: Array.isArray(m.images) ? m.images.slice(0, MOMENT_IMG_MAX) : [], place: showPlace ? (m.place || '') : '' });
-  }
+  // 9) 用户动态已在第 5 段与酒馆帖合流（2026-12-23 统一数据源），不再单独读取 moments.json。
 
   // 排序 + 各类限量 + 同一目标只留一条：一天上架 20 件时全是「刚上架」会失去层次，
   // 榜单更新卡本身稀有，给足额度；作品类各留少量，凑出朋友圈那种「谁都在忙点什么」的层次。
@@ -33106,7 +33651,10 @@ app.get('/api/lite/feed', (req, res) => {
     'new': ['new']
   };
   const feedOnlyKinds = FEED_ONLY_KINDS[only];
-  const feedList = feedOnlyKinds ? uniq.filter(it => feedOnlyKinds.indexOf(it.kind) >= 0) : uniq;
+  let feedList = feedOnlyKinds ? uniq.filter(it => feedOnlyKinds.indexOf(it.kind) >= 0) : uniq;
+  // 2026-12-23：发现页「生活动态」「招聘求职」两个 tab——都在 moment 里按 it.job 细分（非招聘=生活动态，招聘=招聘求职）
+  if (only === 'life') feedList = uniq.filter(it => it.kind === 'moment' && !it.job);
+  else if (only === 'job') feedList = uniq.filter(it => it.kind === 'moment' && it.job);
   // 游标分页：前端首次取一屏、触底再按 offset 拉下一批。limit 封顶 30 防一次拉爆。
   const offset = Math.max(0, parseInt(req.query.offset, 10) || 0);
   const limit = Math.min(30, Math.max(1, parseInt(req.query.limit, 10) || 10));
@@ -33116,9 +33664,10 @@ app.get('/api/lite/feed', (req, res) => {
   // 避免每条动态再发 N+1 个请求；完整评论仍走 /api/lite/feed/:fid/comments。
   for (const it of page) {
     it.fid = feedFidOf(it);
+    const bp = feedBarPostOf(it.fid);   // 2026-12-23：酒馆帖的赞/评论直接读 p.likes / p.replies
     it.likes = feedLikeCount(it.fid);
     it.comments = feedCommentCount(it.fid);
-    it.liked = !!feedUser && myLikedFids.has(it.fid);
+    it.liked = !!feedUser && (bp ? barPostLikes(bp).includes(ideaWantKey(req, feedUser)) : myLikedFids.has(it.fid));
     // 2026-12-21 站长：发现页「···」菜单加「收藏作品」——作品类动态带作品 id + 当前用户收藏态，
     // 菜单据此显示「收藏 / 已收藏」并调 /api/works/:id/fav。workId 从 /w/<id> 路径反查；
     // 酒馆帖(/bar/)、生活瞬间(无 path)没有对应作品，不带 workId，菜单里就不显示收藏。已下架作品也不给。
@@ -33136,16 +33685,19 @@ app.get('/api/lite/feed', (req, res) => {
         }
       }
     }
-    const likers = feedLikes.filter(l => l && l.fid === it.fid);
-    it.likeNames = likers.map(l => {
+    it.likeNames = bp ? barPostFeedLikeNames(bp) : feedLikes.filter(l => l && l.fid === it.fid).map(l => {
       const u = l.uid && userById.get(l.uid);
       return (u ? boardDisplayNameOf(u) : displayNameOf(l.uid || '')) || '有人';
     });
-    it.previewComments = feedComments
-      .filter(c => c && c.fid === it.fid)
-      .sort((a, b) => a.createdAt - b.createdAt)
-      .slice(-3)
-      .map(c => shapeFeedComment(c, feedUser));
+    it.previewComments = bp
+      ? barPostReplies(bp).filter(r => !r.hidden)
+          .sort((a, b) => Date.parse(a.at || 0) - Date.parse(b.at || 0))
+          .slice(-3).map(r => barReplyFeedShape(r, it.fid, feedUser))
+      : feedComments
+          .filter(c => c && c.fid === it.fid)
+          .sort((a, b) => a.createdAt - b.createdAt)
+          .slice(-3)
+          .map(c => shapeFeedComment(c, feedUser));
   }
   // 下发了按用户区分的 liked，登录用户必须 no-store，否则公共缓存会把 A 的已赞态串给 B（游客仍 public）
   res.set('Cache-Control', feedUser ? 'private, no-store' : 'public, max-age=60');
@@ -34434,6 +34986,14 @@ app.post('/api/behavior/clear', (req, res) => {
 });
 
 // ================= 管理端 =================
+
+// 机器人防误伤试运行对照（只读，后台鉴权）：/api/admin/bot-guard?date=YYYY-MM-DD（默认今天）
+// list=0 只看汇总不带明细。不改任何现有统计/展示，逐天抽样核对误伤用。
+app.get('/api/admin/bot-guard', requireAdmin, (req, res) => {
+  const out = botGuardSummary(String(req.query.date || ''));
+  if (req.query.list === '0') out.flagged = out.flagged.length;
+  res.json(out);
+});
 
 app.get('/api/admin/stats', requireAdmin, (req, res) => {
   // 注册用户：累计 / 今日新增 / 近 7 天新增（按本地日期算）。
@@ -38857,7 +39417,22 @@ function creatorBoardData(period = 'all', query = '') {
 app.get('/api/creators', (req, res) => {
   const period = Object.prototype.hasOwnProperty.call(CREATOR_PERIOD_DAYS, req.query.period) ? req.query.period : 'all';
   const rows = creatorBoardData(period, req.query.q);
-  res.json({ total: rows.length, period, creators: rows });
+  // 2026-12-23：by=top（单件作品访客榜）在服务端按 topUv 降序，与前端 crSorted() 同口径，
+  // 保证分页切片就是全榜该维度名次，而不是「总访客前 36 里再重排」。
+  if (req.query.by === 'top') rows.sort((a, b) => (b.topUv || 0) - (a.topUv || 0) || (b.uv || 0) - (a.uv || 0));
+  // 2026-12-23：服务端真分页（原全量 658 行 272KB，前端 12/页假分页）。
+  // 默认一次 36 条（3 页卡片），翻到未加载页时前端再按需拉；pageSize=all 兼容老调用。
+  const rawSize = String(req.query.pageSize || '');
+  const page = Math.max(1, parseInt(req.query.page) || 1);
+  const pageSize = rawSize === 'all' ? Number.MAX_SAFE_INTEGER : Math.min(60, Math.max(1, parseInt(rawSize) || 36));
+  const total = rows.length;
+  // 概览高亮区（位创作者 / 件作品 / 总访客）按全榜汇总下发，翻页不改数字
+  const works = rows.reduce((n, r) => n + (Number(r.works) || 0), 0);
+  const uv = rows.reduce((n, r) => n + (Number(r.uv) || 0), 0);
+  res.json({
+    total, period, page, pageSize, hasMore: page * pageSize < total, works, uv,
+    creators: rows.slice((page - 1) * pageSize, page * pageSize)
+  });
 });
 
 // 造梦者书架「企业认证」tab（公开）：两类企业主体产品合并展示，都是作品库里的普通作品——
@@ -42224,7 +42799,7 @@ function injectSiteShell(html, kind) {
   // 中英文切换（2026-12-03）：所有独立页共用同一套文案词典与「中 / EN」胶囊。
   // 版本号按文件 mtime 走，改 i18n.js 后浏览器自动换 URL，不用用户手动清缓存。
   // /global 页会自己跳过初始化（它本来就是全英文页，有自己的回程入口）。
-  html = html.replace('</body>', '<script src="/site-shell.js"></script>\n<script src="/i18n.js?v=' + assetVer('i18n.js') + '"></script>\n</body>');
+  html = html.replace('</body>', '<script src="/site-shell.js"></script>\n<script src="/i18n.js?v=' + assetVer('i18n.js') + '"></script>\n<script defer src="/umami-auto.js"></script>\n</body>');
   html = injectBaiduHm(html);
   html = injectA7s(html);   // A7s 统计：独立页（含期刊订阅确认页）统一注入，幂等不会重复
   // 全站置顶横幅（2026-12-07）：独立页也挂同一条，位置在站头之上，和 SPA 页口径一致。
@@ -43870,8 +44445,9 @@ app.get('/stars', (req, res) => {
       // 下架/隐藏/涉币的不外显，跟 /api/day-stars 同口径，别让档案页挂一张点进去 404 的卡
       if (!raw || !isVisible(raw) || raw.crypto) return null;
       const w = publicWork(raw, null);
-      const top = (Array.isArray(arc.list) && arc.list[0]) || {};
-      const runners = dayStarRunnersOf(arc);   // 与首页卡片同一套亚季军口径
+      // 2026-12-22：list 存真实日榜名次，冠军指标按 championId 回查，别误取冷却中的真实第一名
+      const top = dayStarEligibleList(arc, day).find(x => x.id === arc.championId) || {};
+      const runners = dayStarRunnersOf(arc, day);   // 与首页卡片同一套亚季军口径
       return {
         // 2026-12-11 站长：档案页头图/往期封面同样先认 favicon，缺图标才用作品图
         day, id: w.id, title: w.title || '', thumb: w.favicon || w.thumb || w.image || '',
@@ -44388,7 +44964,7 @@ app.get('/stars', (req, res) => {
       <h1 class="st-h1">每日之星</h1>
       <p class="st-sub">每天，全站所有作品按<b>当天的新增数据</b>同场竞技（获赞 ×2 ＋ 收藏 ×3 ＋ 评论 ×3 ＋ 跳转人数 ×0.1 ＋ 访客 ×1（超 40 人部分按 0.4 折算）＋ 回访加分，灯火不计分），0 点结算出一位冠军——这就是「昨日之星」。下面是开站以来的完整日历：每格直接写当天的冠、亚、季军和各自拿到该名次的次数，点对应名次看各自作品。</p>
       ${heroHtml}
-      <p class="st-note">计分只算当天新增：同一件作品可以在不同日子多次夺冠（角标 ×N 就是第几次）；2026-12-21 起同一件作品连续夺冠 3 天后休赛 7 个自然日、第 8 天恢复冠军资格（防霸榜，口径同榜单规则）；访客按人头去重、作者本人和站内测试访问不计；后来下架或隐藏的作品不再出现在档案里。想看今天的实时战况，去<a href="/rank?period=day">榜单页的日榜 ›</a></p>
+      <p class="st-note">计分只算当天新增：同一件作品可以在不同日子多次夺冠（角标 ×N 就是第几次）；2026-12-21 起同一件作品连续夺冠 3 天后休赛 7 个自然日、第 8 天恢复冠军资格（只约束「昨日之星」冠军评选，日榜照真实分数排名、不剔除作品；防霸榜，口径同榜单规则）；访客按人头去重、作者本人和站内测试访问不计；后来下架或隐藏的作品不再出现在档案里。想看今天的实时战况，去<a href="/rank?period=day">榜单页的日榜 ›</a></p>
     </div>
     ${sideCol}
   </div>
@@ -45425,13 +46001,13 @@ app.get('/api/discover/query', (req, res) => {
   res.json({ items, total, page, pageSize, hasMore: page * pageSize < total });
 });
 
-// 主题墙（/topics，2026-12-21 从 /find 改名）：SPA 自己渲染，服务端只出壳；暂不收录（noindex）
-// 专题主页（/topic/:slug，2026-12-20）：主题墙点进来的落地页，SPA 自己渲染，服务端只出壳（不参与收录）。
+// 专题墙（/topics，2026-12-21 从 /find 改名；12-22 对外用词统一为「专题」）：SPA 自己渲染，服务端只出壳；暂不收录（noindex）
+// 专题主页（/topic/:slug，2026-12-20）：专题墙点进来的落地页，SPA 自己渲染，服务端只出壳（不参与收录）。
 app.get('/topic/:slug', (req, res) => {
   const base = seo.baseUrl(req);
   const headHtml = seo.head({
     title: `专题 - ${seo.SITE_NAME}`,
-    description: '按主题逛造梦橱窗收录的独立开发作品。',
+    description: '按专题逛造梦橱窗收录的独立开发作品，可按最热 / 最新排序。',
     canonical: base + '/topics',
     noindex: true
   });
@@ -45441,8 +46017,8 @@ app.get('/topic/:slug', (req, res) => {
 app.get('/topics', (req, res) => {
   const base = seo.baseUrl(req);
   const headHtml = seo.head({
-    title: `主题 - ${seo.SITE_NAME}`,
-    description: '按主题逛作品：每个专题是一批挑过的独立开发作品，专题按热度排序，点进去看完整清单。',
+    title: `专题 - ${seo.SITE_NAME}`,
+    description: '按专题逛作品：每个专题是一批挑过的独立开发作品，专题按热度排序，点进去看完整清单。',
     canonical: base + '/topics',
     noindex: true
   });
@@ -46068,9 +46644,15 @@ app.get('/mini', (req, res) => {
 // 推荐（独立页面）：登录后用灯火给作品换推荐位。noindex：纯功能页，搜索引擎不用收录
 app.get('/promote', (req, res) => {
   const base = seo.baseUrl(req);
+  // 2026-12-22 /en/promote：英文面 head 也给英文（原来只改 canonical，标签页/分享标题还是中文）
+  const isEn = !!req.isEnPath;
   const headHtml = seo.head({
-    title: `作品推荐位 - 用灯火兑换的自荐位，榜单页与酒馆一次展示 - ${seo.SITE_NAME}`,
-    description: '在造梦橱窗用灯火给自己的作品换个推荐位：首页第一格、榜单页顶部、小程序推荐位等，按「被看到 / 被点开」计费，没投完的随时按原价退回。',
+    title: isEn
+      ? `Promote your work - featured spots with lanterns - ${seo.SITE_NAME_EN}`
+      : `作品推荐位 - 用灯火兑换的自荐位，榜单页与酒馆一次展示 - ${seo.SITE_NAME}`,
+    description: isEn
+      ? 'Trade lanterns for a featured spot on Dream Showcase: first slot on the homepage, top of the ranking page, Mini Program spots and more. Pay per view or click, and unused lanterns are refunded at the original price.'
+      : '在造梦橱窗用灯火给自己的作品换个推荐位：首页第一格、榜单页顶部、小程序推荐位等，按「被看到 / 被点开」计费，没投完的随时按原价退回。',
     canonical: base + '/promote',
     noindex: true,
     type: 'website'
@@ -47674,7 +48256,7 @@ app.get('/howto', (req, res) => {
     <li><span class="rank-no">3</span><div class="rank-main"><div class="rank-title">填表：形态、分类、宣传图</div><p class="seo-guide-tip">作品形态可多选；应用分类最多 3 个、第一个是主分类；产品主页选填；宣传图最多 9 张，展示在详情页。介绍下面有块「让它被搜到、被 AI 引用」（选填）：用五个短句说清它是什么 / 解决什么 / 适合谁 / 上手几步 / 和同类比，详情页会多一张「一眼看懂」速览卡，搜索摘要和 AI 回答优先摘这一段。</p></div></li>
     <li><span class="rank-no">4</span><div class="rank-main"><div class="rank-title">两个加分标注</div><p class="seo-guide-tip">标注开源并填源码地址，系统送 50 盏灯火（一件作品一次）；仓库在 GitHub 的，star 涨了以后在个人菜单 /「我的」页点「更新 star 奖励」，按 1:1 换灯火（掉星不扣、回升不重发）；未绑定 GitHub 的 100 star 以内当场到账、超过 100 由站长核定，绑定 GitHub 且仓库在自己名下的单次放宽到 500 star、再多也要站长看一眼；Gitee 等其他托管站读不到 star，由站长人工核对；收费情况如实标注，避免用户预期错位。</p></div></li>
     <li><span class="rank-no">5</span><div class="rank-main"><div class="rank-title">提交之后</div><p class="seo-guide-tip">注册并完成手机号核验后提交即上线；被 AI 内容审核拦下的会转人工复核。被下架的作品会收到站内消息说明原因，修改后重新提交、审核通过即恢复。</p></div></li>
-    <li><span class="rank-no">6</span><div class="rank-main"><div class="rank-title">上线后，这样让更多人看见</div><p class="seo-guide-tip">分享卡片一键生成带二维码的分享图；外宣包按 9 个平台生成现成投稿文案；推荐用灯火换个推荐位（曝光包按位置 1-4 灯火/次、点击包按 30-120 灯火/次，以投放面板实时价为准，撤下按剩余退回）；上传作品首件 +200（上线即到 100 盏、余款 24 小时到账）、之后每件 +50（48 小时到账）、每日签到 5→5→10→10→20→20→30 七天一轮（第 7 天全勤共 100 盏，断签从头算）、微信小程序看激励视频每次 +30 盏（每天 3 次，与签到互不影响）、好友访问 +1、好友注册 +100、开源 +50、开源作品的 GitHub star 同步后按 1:1 换灯火；每周榜单与「本周精选」会收录数据好的作品。</p></div></li>
+    <li><span class="rank-no">6</span><div class="rank-main"><div class="rank-title">上线后，这样让更多人看见</div><p class="seo-guide-tip">分享卡片一键生成带二维码的分享图；外宣包按 9 个平台生成现成投稿文案；推荐用灯火换个推荐位（曝光包按位置 1-4 灯火/次、点击包按 30-120 灯火/次，以投放面板实时价为准，撤下按剩余退回）；上传作品首件 +200（上线即到 100 盏、余款 24 小时到账）、之后每件 +50（48 小时到账）、每日签到 5→10→20→25→30→5→5 七天一轮（前 5 天拿大头、第 5 天最多 30 盏，全勤共 100 盏，断签从头算）、微信小程序看激励视频每次 +30 盏（每天 3 次，与签到互不影响）、好友访问 +1、好友注册 +100、开源 +50、开源作品的 GitHub star 同步后按 1:1 换灯火；每周榜单与「本周精选」会收录数据好的作品。</p></div></li>
   </ol>
   <p class="seo-more"><a class="btn-ghost" href="/">← 返回首页提交作品</a></p>
 </div>`;
@@ -48336,7 +48918,7 @@ app.get('/rules', (req, res) => {
     </section>
 
     <p class="rules-foot">规范会随平台规则调整，重要变更在站内通知。最近更新：2026-11-22。</p>
-    <p class="seo-more"><a class="btn-ghost" href="/">← 返回首页</a> <a class="btn-ghost" href="/howto">投稿指南 →</a></p>
+    <p class="seo-more"><a class="btn-ghost" href="/publish">继续发布产品 →</a> <a class="btn-ghost" href="/">← 返回首页</a> <a class="btn-ghost" href="/howto">投稿指南 →</a></p>
   </div>
 </div>`;
   sendHtml(res, shell(headHtml, block)); // 全量渲染：规范页是长期入口，真人也要能直接打开

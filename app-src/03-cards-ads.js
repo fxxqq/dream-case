@@ -622,6 +622,7 @@ function bindCardNode(el) {
           else localStorage.removeItem('liked:' + id);
         } catch { /* 隐私模式写不进就算了 */ }
         showToast(now ? '已点赞' : '已取消点赞', undefined, 'ok');
+        trackAction('like', { on: now ? '1' : '0' });
         // 赞态变了：清掉这件作品的预取缓存，否则接下来打开详情会显示旧的 liked
         if (typeof invalidateWorkData === 'function') invalidateWorkData(id);
         // 作者主页「喜欢」tab：取消点赞后就地移出列表（喜欢 tab 里的心形按钮是唯一的赞入口）

@@ -1434,10 +1434,73 @@ function setupUploadForm() {
     });
   }
 
-  // 投稿承诺两套文案：新投稿完整承诺（服务端记 agreeAt），编辑轻量重申（服务端记 agreeAtEdited）
-  const AGREE_LABEL_NEW = '我已阅读并同意 <a href="/rules" target="_blank" rel="noopener">《作品规范》</a>，不放置个人微信、公众号、收款码、外链下载码等违规入口；确认这是本人创作或已获作者授权代发，截图与文字不侵犯他人著作权；同一款产品请只投一件作品，功能更新请编辑原作品';
-  const AGREE_LABEL_EDIT = '继续遵守 <a href="/rules" target="_blank" rel="noopener">《作品规范》</a>，本次修改后的内容由我负责';
+  // 投稿承诺两套文案：新投稿完整承诺（服务端记 agreeAt），编辑轻量重申（服务端记 agreeAtEdited）。
+  // 2026-12-23：规范速查就地折叠 + 核验提示前置，减少 /publish → /rules 跳出和填完才被核验打断。
+  // 承诺里的《作品规范》只就地展开速查，不改变 agreeAt 勾选留痕；速查内保留完整规范的新标签入口。
+  const RULES_PEEK_HTML = '<div class="rules-peek" id="rulesPeek">'
+    + '<button type="button" class="rules-peek-toggle" id="rulesPeekToggle" aria-expanded="false" aria-controls="rulesPeekBody">投稿前 30 秒自查 <span>展开常见规范</span></button>'
+    + '<div class="rules-peek-body" id="rulesPeekBody" hidden>'
+    + '<ul>'
+    + '<li><b>只传本人创作</b>，或已获作者授权代发并在简介写明原作者；同一款产品只投一件。</li>'
+    + '<li><b>截图只截公开内容</b>，不截付费、会员专享或需登录界面；1–2 张讲清就够，最多 9 张。</li>'
+    + '<li><b>入口只放</b>产品主页、仓库链接和小程序码；<b>不放</b>个人微信、公众号、收款码、外链下载码。</li>'
+    + '<li>作品必须署名，不能用「匿名」；代理 IP、翻墙类工具不收录。</li>'
+    + '</ul>'
+    + '<a href="/rules" target="_blank" rel="noopener">看完整《作品规范》 →</a>'
+    + '</div></div>';
+  const AGREE_RULES_LINK = '<button type="button" class="rules-inline-btn" data-rules-peek>《作品规范》</button>';
+  const AGREE_LABEL_NEW = '我已阅读并同意 ' + AGREE_RULES_LINK + '，不放置个人微信、公众号、收款码、外链下载码等违规入口；确认这是本人创作或已获作者授权代发，截图与文字不侵犯他人著作权；同一款产品请只投一件作品，功能更新请编辑原作品';
+  const AGREE_LABEL_EDIT = '继续遵守 ' + AGREE_RULES_LINK + '，本次修改后的内容由我负责';
+  function setupPublishAssist() {
+    const box = document.querySelector('.agree-box');
+    if (!box || box.dataset.assistReady) return;
+    box.dataset.assistReady = '1';
+    const tip = document.createElement('div');
+    tip.className = 'pub-verify-tip';
+    tip.id = 'pubVerifyTip';
+    tip.hidden = true;
+    box.insertBefore(tip, box.firstElementChild);
+    const peekWrap = document.createElement('div');
+    peekWrap.innerHTML = RULES_PEEK_HTML;
+    const peek = peekWrap.firstElementChild;
+    box.appendChild(peek);
+    const toggle = peek.querySelector('#rulesPeekToggle');
+    const body = peek.querySelector('#rulesPeekBody');
+    const setPeek = open => {
+      body.hidden = !open;
+      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      const hint = toggle.querySelector('span');
+      if (hint) hint.textContent = open ? '收起' : '展开常见规范';
+      peek.classList.toggle('open', open);
+    };
+    toggle.onclick = () => setPeek(body.hidden);
+    box.addEventListener('click', e => {
+      const btn = e.target.closest && e.target.closest('[data-rules-peek]');
+      if (!btn || !box.contains(btn)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setPeek(body.hidden);
+      peek.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    });
+    window.refreshPubVerifyTip = async () => {
+      const el = $('pubVerifyTip');
+      if (!el) return;
+      if (!document.body.classList.contains('publish-page-mode') || !state.user) { el.hidden = true; return; }
+      let st;
+      try { st = await smsStatus(true); }
+      catch { el.hidden = true; return; }
+      const need = st.needPhone !== undefined ? st.needPhone : st.needPhoneOnPublish;
+      const overseasSkip = !!(st.overseas && st.worksNeedPhone === false);
+      if (!need || st.bound || overseasSkip) { el.hidden = true; return; }
+      el.hidden = false;
+      el.innerHTML = '<span class="pvt-text">按法规要求，发布前需核验一次手机号（加密保存、永久有效）。可以现在先验证，填表不会中断。</span>'
+        + '<button type="button" class="pvt-btn">立即核验</button>';
+      const btn = el.querySelector('.pvt-btn');
+      if (btn) btn.onclick = () => openPhoneVerifyStandalone();
+    };
+  }
   function setAgreeMode(mode) {
+    setupPublishAssist();
     const label = document.querySelector('label[for="agreeRules"]');
     if (label) label.innerHTML = mode === 'edit' ? AGREE_LABEL_EDIT : AGREE_LABEL_NEW;
     // 新投稿必须手动勾选（agreeAt 是合规凭据，预勾选会废掉证据效力）；编辑默认勾上，作者可自行取消
@@ -4061,6 +4124,7 @@ function setupDetailActions() {
       else localStorage.removeItem('liked:' + w.id);
     } catch { /* 隐私模式写不进就算了 */ }
     showToast(now ? '已点赞' : '已取消点赞', undefined, 'ok');
+    trackAction('like', { on: now ? '1' : '0' });
   };
 
   // 详情弹窗里的收藏按钮（需登录，与卡片 ★ 和顶部「收藏」列表同源）
@@ -4275,6 +4339,7 @@ function setupDetailActions() {
         refreshPointsUI(d.points);
         updateTipBalance();
         showToast(`已送出 ${d.amount} 盏灯火，作者会收到站内消息`, undefined, 'ok');
+        trackAction('tip', { target: 'author' });
         hideModal($('tipPanel'));
         tipAuthorTarget = null;
         tipSelAmount = 0;
@@ -4297,6 +4362,7 @@ function setupDetailActions() {
       showToast(d.anonymousWork
         ? `已送出 ${d.amount} 盏灯火，记在这件作品上`
         : `已送出 ${d.amount} 盏灯火，作者会收到站内消息`, undefined, 'ok');
+      trackAction('tip', { target: 'work' });
       hideModal($('tipPanel'));
       tipSelAmount = 0;
     } catch (err) {

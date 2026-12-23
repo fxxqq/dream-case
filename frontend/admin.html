@@ -1774,7 +1774,7 @@
               <button class="tab active" data-tab="all">作品列表</button>
               <button class="tab" data-tab="offline">已下架</button>
               <button class="tab" data-tab="pending">待审核</button>
-              <button class="tab" data-tab="topiccls" title="作者自己提交的主题归类调整：通过才写回作品主题，驳回保持原归类">归类待审</button>
+              <button class="tab" data-tab="topiccls" title="作者自己提交的专题归类调整：通过才写回作品专题，驳回保持原归类">归类待审</button>
               <button class="tab" data-tab="worksurface" title="每件作品每天在各浏览位置的曝光与点击">产品位置统计</button>
               <button class="tab" data-tab="scheduled" title="设了定时发布、到点前不公开的作品">发布设置</button>
               <button class="tab" data-tab="blockrec">产品屏蔽记录</button>
@@ -14118,7 +14118,7 @@
     const numFromCell = el => parseInt(String((el || {}).textContent || '').replace(/[,\s]/g, ''), 10);
     const PL_COLS = [
       { key: 'points', label: '余额', tip: '当前还剩的灯火' },
-      { key: 'checkin', label: '签到', tip: '累计签到拿到的灯火 · 小字是累计签到天数（7 天一轮：5/5/10/10/20/20/30）' },
+      { key: 'checkin', label: '签到', tip: '累计签到拿到的灯火 · 小字是累计签到天数（7 天一轮：5/10/20/25/30/5/5）' },
       { key: 'wxbind', label: '绑微信', tip: '老账号绑定微信的一次性奖励（+300 盏）· 小字是领取日期' },
       { key: 'ghBind', label: '绑GitHub', tip: '是否绑定了 GitHub · 小字是 GitHub 用户名。老账号首次绑定一次性 +200 盏（2026-11-16 起）——小字后面带「+200」的表示这笔已经领过' },
       { key: 'pwa', label: 'PWA', tip: '添加到桌面后用图标打开的一次性奖励（+200 盏）· 小字是领取日期' },
@@ -14172,7 +14172,7 @@
         <div class="rd-note">
           五个数字都取<strong>台账</strong>，不拿逐笔流水求和（流水只留最近 60 笔，老用户会被算少）：
           <b>余额</b> = share.json 里的当前灯火 ·
-          <b>签到</b> = 累计签到拿到的灯火（7 天一轮 5/5/10/10/20/20/30，断签从第 1 天重数）·
+          <b>签到</b> = 累计签到拿到的灯火（7 天一轮 5/10/20/25/30/5/5，断签从第 1 天重数）·
           <b>绑微信</b> = 老账号绑微信的一次性奖励 +300，小字是领取日期 ·
           <b>绑GitHub</b> = 只记绑定状态（✓ + GitHub 用户名），绑定本身目前不发灯火 ·
           <b>PWA</b> = 添加到桌面后用图标打开的一次性奖励 +200，小字是领取日期 ·
