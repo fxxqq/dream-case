@@ -3,6 +3,21 @@ function setupUploadForm() {
   const newCatInput = $('newCategoryInput');
   const MAX_GALLERY = 9;          // 服务端宣传图上限（详情页除封面外最多 9 张）
   const MAX_GALLERY_ITEMS = 10;   // 上传列表总容量：第 1 张自动当封面 + 9 张宣传图
+  // 2026-12-23 站长反馈「没验证手机提示不明显」：当前登录账号在发布前缺手机号核验时置 true，
+  // 顶部核验提示卡 + 底部操作条状态同时提示，避免「必填都齐了，可以发布」误导用户点了才知道要核验。
+  let pubNeedVerify = false;
+  // 编辑老作品时记下原始介绍：提交校验只在「这次改过介绍」时才卡 80 字，老薄页改个链接不会被卡死。
+  let editOrigPrompt = '';
+  // 作品介绍有效字数：去掉 Markdown 标记后的纯文本长度，与服务端 md.plain / seo.isThinWork 的 80 字门槛同一口径。
+  const introPlainLen = s => {
+    const raw = String(s || '');
+    let t = raw;
+    try {
+      if (window.MiniMd && typeof window.MiniMd.plain === 'function') t = window.MiniMd.plain(raw);
+      else t = raw.replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[#*`>_~]/g, '');
+    } catch { /* 退回原文计数 */ }
+    return t.replace(/\s+/g, '').length;
+  };
 
   // ---- 英文版折叠块（2026-12-03 /en）----
   // 站长口径：checkbox 默认不选，勾了才展开英文标题/摘要/介绍三栏；选填，
@@ -1459,7 +1474,11 @@ function setupUploadForm() {
     tip.className = 'pub-verify-tip';
     tip.id = 'pubVerifyTip';
     tip.hidden = true;
-    box.insertBefore(tip, box.firstElementChild);
+    // 2026-12-23 站长反馈「没验证手机提示不明显」：原来埋在承诺勾选上方的浅灰小条太不显眼，
+    // 挪到主栏最顶部（进度条之前）做醒目的琥珀色提示卡；弹窗态没有 .upload-main 时退回承诺区。
+    const tipHost = box.closest('.upload-main') || document.querySelector('#uploadModal .upload-main');
+    if (tipHost) tipHost.insertBefore(tip, tipHost.firstElementChild);
+    else box.insertBefore(tip, box.firstElementChild);
     const peekWrap = document.createElement('div');
     peekWrap.innerHTML = RULES_PEEK_HTML;
     const peek = peekWrap.firstElementChild;
@@ -1485,16 +1504,25 @@ function setupUploadForm() {
     window.refreshPubVerifyTip = async () => {
       const el = $('pubVerifyTip');
       if (!el) return;
-      if (!document.body.classList.contains('publish-page-mode') || !state.user) { el.hidden = true; return; }
+      const setNeed = v => {
+        if (pubNeedVerify === v) return;
+        pubNeedVerify = v;
+        document.body.classList.toggle('pub-need-verify', v);
+        try { refreshPubProgress(); } catch { /* 进度条还没初始化 */ }
+      };
+      if (!document.body.classList.contains('publish-page-mode') || !state.user) { el.hidden = true; setNeed(false); return; }
       let st;
       try { st = await smsStatus(true); }
-      catch { el.hidden = true; return; }
+      catch { el.hidden = true; setNeed(false); return; }
       const need = st.needPhone !== undefined ? st.needPhone : st.needPhoneOnPublish;
       const overseasSkip = !!(st.overseas && st.worksNeedPhone === false);
-      if (!need || st.bound || overseasSkip) { el.hidden = true; return; }
+      if (!need || st.bound || overseasSkip) { el.hidden = true; setNeed(false); return; }
       el.hidden = false;
-      el.innerHTML = '<span class="pvt-text">按法规要求，发布前需核验一次手机号（加密保存、永久有效）。可以现在先验证，填表不会中断。</span>'
-        + '<button type="button" class="pvt-btn">立即核验</button>';
+      setNeed(true);
+      el.innerHTML = '<span class="pvt-ico" aria-hidden="true">!</span>'
+        + '<span class="pvt-main"><b class="pvt-title">发布前还需完成手机号核验</b>'
+        + '<span class="pvt-text">按法规要求，发布作品前需核验一次手机号（仅用于身份核验、加密保存，验证一次永久有效）。可以现在先验证，填表不会中断。</span></span>'
+        + '<button type="button" class="pvt-btn">立即核验手机号</button>';
       const btn = el.querySelector('.pvt-btn');
       if (btn) btn.onclick = () => openPhoneVerifyStandalone();
     };
@@ -1518,6 +1546,7 @@ function setupUploadForm() {
   function resetUploadForm() {
     setAgreeMode('new');
     editId = null;
+    editOrigPrompt = '';
     repoBaseline = '';
     // 草稿状态整体归零：换弹窗内容时不能把上一份草稿的图和 id 带过去
     draftId = null;
@@ -2110,6 +2139,7 @@ function setupUploadForm() {
     setSelectedTypes(typesOf(w));
     fillWorkTitle(w);
     form.prompt.value = w.intro || '';
+    editOrigPrompt = String(w.intro || '');
     // 英文版内容回填（2026-12-03 /en）：作者存过英文就展开勾上，没存保持默认收起
     fillEnFields(w);
     setQuickLookValues(w);   // 「一眼看懂」回填（老作品多半是空的，空着就保持收起）
@@ -2382,7 +2412,10 @@ function setupUploadForm() {
         ta.value = (cur ? cur + '\n\n' : '') + aiIntroDraft;
       }
       ta.dispatchEvent(new Event('input', { bubbles: true }));   // 让字数/预览跟着刷新
-      showToast(mode === 'replace' ? '已替换原文，改完再提交' : '草稿已追加在下面，改完再提交', undefined, 'ok');
+      const curLen = introPlainLen(ta.value);
+      const head = mode === 'replace' ? '已替换原文' : '草稿已追加在下面';
+      if (curLen < 80) showToast(`${head}，现在 ${curLen} 字，还差 ${80 - curLen} 字（可再点「AI 润色」或手动补两句）`, 5000);
+      else showToast(`${head}，改完再提交`, undefined, 'ok');
       ta.focus();
       try { ta.setSelectionRange(ta.value.length, ta.value.length); } catch { /* ignore */ }
     };
@@ -2391,6 +2424,64 @@ function setupUploadForm() {
     $('closeAiIntroPick').onclick = () => hideModal(aiIntroPickEl);
     aiIntroPickEl.onclick = e => { if (e.target === aiIntroPickEl) hideModal(aiIntroPickEl); };
   }
+
+  // 作品介绍「AI 润色」（2026-12-24）：作者已有草稿时用，保留原意、扩写到 80 字以上。
+  // 和「AI 帮写」共用 /api/ai/intro（带 draft 服务端就走润色，还会顺手读一眼作品网址核对事实）；
+  // 结果同样进「替换 / 追加」选择框，不直接覆盖原文，作者自己决定怎么用。
+  const aiPolishBtn = document.getElementById('aiPolishBtn');
+  if (aiPolishBtn) aiPolishBtn.onclick = async () => {
+    const formEl = document.getElementById('uploadForm');
+    if (!formEl) return;
+    const ta = formEl.querySelector('textarea[name="prompt"]');
+    if (!ta) return;
+    const draft = ta.value.trim();
+    if (draft.length < 10) {
+      showToast('先在「作品介绍」里写两句（做什么、给谁用），AI 才好帮你润色；还没写就点「AI 帮写」', undefined, 'err');
+      ta.focus();
+      return;
+    }
+    const nameEl = formEl.querySelector('[name="wname"]');
+    const tagEl = formEl.querySelector('[name="wtag"]');
+    const nt = ((nameEl && nameEl.value) || '').trim();
+    const tt = ((tagEl && tagEl.value) || '').trim();
+    const title = nt + (tt ? ' ' + tt : '');
+    if (title.length < 2) {
+      showToast('先填作品名字，AI 才知道写什么', undefined, 'err');
+      if (nameEl) nameEl.focus();
+      return;
+    }
+    const picked = sel => Array.from(document.querySelectorAll(sel + ' input:checked')).map(i => i.value).filter(Boolean);
+    const webEl = formEl.querySelector('input[data-ltype="Web"]');
+    const siteEl = formEl.querySelector('[name="site"]');
+    const linkVal = ((webEl && webEl.value) || (siteEl && siteEl.value) || '').trim();
+    const label = aiPolishBtn.innerHTML;
+    aiPolishBtn.disabled = true;
+    aiPolishBtn.textContent = '润色中…';
+    try {
+      const r = await fetch('/api/ai/intro', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title,
+          categories: picked('#catPicker'),
+          types: picked('#typePicker'),
+          link: linkVal,
+          draft
+        })
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { showToast(d.error || '润色失败，先手动改改吧', undefined, 'err'); return; }
+      aiIntroDraft = d.text || '';
+      const pv = $('aiIntroPreview');
+      if (pv) pv.textContent = aiIntroDraft;
+      showModal($('aiIntroPickModal'));
+    } catch {
+      showToast('网络异常，先手动改改吧', undefined, 'err');
+    } finally {
+      aiPolishBtn.disabled = false;
+      aiPolishBtn.innerHTML = label;
+    }
+  };
 
   // 「一句话定位」的 AI 写一句：从作者自己的作品介绍里提炼（服务端只做概括，不加事实）。
   // 两条体验底线：
@@ -2931,9 +3022,14 @@ function setupUploadForm() {
       });
       if (pubBarStatus) {
         const left = pubItems.length - done;
-        pubBarStatus.innerHTML = left === 0
-          ? '<b class="pub-bar-ok">✓ 必填都齐了，可以发布</b>'
-          : `<i class="pub-bar-dot">${left}</i>还差 ${left} 项必填`;
+        if (left === 0 && pubNeedVerify) {
+          // 必填都齐了但手机号还没核验：别再说「可以发布」，否则用户点了才被拦，体验像出错
+          pubBarStatus.innerHTML = '<i class="pub-bar-dot is-warn">!</i><b class="pub-bar-warn">还差一步：先完成手机号核验</b>';
+        } else {
+          pubBarStatus.innerHTML = left === 0
+            ? '<b class="pub-bar-ok">✓ 必填都齐了，可以发布</b>'
+            : `<i class="pub-bar-dot">${left}</i>还差 ${left} 项必填`;
+        }
       }
     };
     const pubForm = $('uploadForm');
@@ -3375,6 +3471,17 @@ function setupUploadForm() {
         return;
       }
     } else {
+      // 作品介绍至少 80 字（2026-12-24）：低于 80 字的「薄页」不进收录、读者也看不明白。
+      // 新投稿一律要求；编辑老作品只在「这次动过介绍」时才卡，免得老薄页改个链接都存不了。
+      const introVal = String(form.prompt.value || '');
+      const introLen = introPlainLen(introVal);
+      if (introLen < 80 && !(editId && introVal.trim() === editOrigPrompt.trim())) {
+        showToast(`作品介绍至少 80 字（现在 ${introLen} 字）：写清做什么、给谁用、怎么体验；写不够就点下面「AI 润色」`, 5000, 'err');
+        form.prompt.focus();
+        const mdBox = $('mdEditor');
+        if (mdBox) mdBox.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        return;
+      }
       if (LINK_REQUIRED_TYPES.some(t => curTypes.indexOf(t) !== -1)) {
         const webInput = form.querySelector('input[data-ltype="Web"]');
         if (!webInput || !webInput.value.trim()) {
@@ -3958,7 +4065,7 @@ function detailFromName() {
   // 没有来源（/w/ 直链落地）时 leaveDetailNav 兜底回首页，文案就不能写「上一页」
   if (!path) return '首页';
   const names = {
-    '/': '首页', '/rank': '榜单', '/discover': '发现', '/bar': '造梦酒馆',
+    '/': '首页', '/rank': '榜单', '/find': '逛逛', '/discover': '逛逛', '/bar': '造梦酒馆',
     '/creators': '创作者', '/mini': '小程序', '/column': '精选专栏', '/chronicle': '造梦编年史',
     '/favs': '我的收藏', '/likes': '我的点赞', '/following': '我的关注', '/tags': '标签广场', '/me': '我的',
     '/guide': '外宣指南', '/tasks': '任务', '/settings': '设置'
@@ -4053,7 +4160,6 @@ function setupDetailActions() {
   // 点大图全屏看：刚滑完翻图手势的那一下不算点击
   $('detailImg').onclick = () => {
     if (Date.now() - detailSwipeAt < 600) return;
-    if (Date.now() - detailLiveAt < 600) return; // 实况图长按松手后补发的 click，不打开全屏（2026-12-21）
     openImgFull();
   };
 
@@ -4088,18 +4194,6 @@ function setupDetailActions() {
   // 抢先说一句（2026-12-03）：五个快捷句已并入 #commentKind，和类型胶囊同组。
   // 点击处理挪到 07-detail.js 的 setupCommentKindTabs()：那里还要同步 data-kind，
   // 两处分开绑会出现「句干填了但类型没切」的半状态。此处只留说明，不再单独绑事件。
-
-  // 众人小法官：折叠条展开 + 两个众判按钮。推广投票只在这里一处（2026-12-03 撤掉门口重复的二选一入口）。
-  const juryBox = $('detailJury');
-  if (juryBox) {
-    $('juryOpen').onclick = () => openJuryBox();
-    juryBox.addEventListener('click', async e => {
-      const btn = e.target.closest('.jury-btn');
-      const w = state.currentWork;
-      if (!btn || !w || btn.disabled) return;
-      await submitJuryVote(btn.dataset.jury);
-    });
-  }
 
   $('detailLike').onclick = async () => {
     const w = state.currentWork;
@@ -4149,6 +4243,9 @@ function setupDetailActions() {
   // 卡片扇面「送灯火」时面板挂的作品：不走详情弹窗，state.currentWork 可能就是空的或上一件，
   // 所以发送 / 出小程序码都以这个为准（详情弹窗进来的就是 state.currentWork 本身）
   let tipWorkTarget = null;
+  // 2026-12-25 幂等号：同一次打赏（同一目标+同一档位）失败重试共用一个 reqId，服务端据此不重复扣灯火
+  let tipReqId = '';
+  let tipReqFp = '';
 
   // 小程序看广告代送黄条文案：作品模式落「这件作品」，作者直送模式落「TA 的作品」。
   // 直送面板没有挂作品，出码时现挑这位作者最热的一件——广告代送本来就是「为作品点灯」，
@@ -4327,12 +4424,19 @@ function setupDetailActions() {
     if (!tipSelAmount) return;
     const btn = $('tipSend');
     btn.disabled = true;
+    // 同一次送灯火（目标+档位不变）重试沿用同一个 reqId；成功或换档位后重新生成
+    const tipTgt = tipAuthorTarget ? ('a:' + tipAuthorTarget) : ('w:' + ((tipWorkTarget || state.currentWork || {}).id || ''));
+    const tipFp = tipTgt + '|' + tipSelAmount;
+    if (!tipReqId || tipReqFp !== tipFp) {
+      tipReqId = 'tip-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+      tipReqFp = tipFp;
+    }
     try {
       // 作者页直送：送给人，不挂作品；面板由 openAuthorTipPanel 打开
       if (tipAuthorTarget) {
         const res = await fetch(`/api/authors/${encodeURIComponent(tipAuthorTarget)}/tip`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ amount: tipSelAmount })
+          body: JSON.stringify({ amount: tipSelAmount, reqId: tipReqId })
         });
         const d = await res.json();
         if (!res.ok) throw new Error(d.error || '送灯火失败');
@@ -4343,13 +4447,14 @@ function setupDetailActions() {
         hideModal($('tipPanel'));
         tipAuthorTarget = null;
         tipSelAmount = 0;
+        tipReqId = ''; tipReqFp = '';
         return;
       }
       const w = tipWorkTarget || state.currentWork;
       if (!w) return;
       const res = await fetch(`/api/works/${w.id}/tip`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount: tipSelAmount })
+        body: JSON.stringify({ amount: tipSelAmount, reqId: tipReqId })
       });
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || '送灯火失败');
@@ -4365,6 +4470,7 @@ function setupDetailActions() {
       trackAction('tip', { target: 'work' });
       hideModal($('tipPanel'));
       tipSelAmount = 0;
+      tipReqId = ''; tipReqFp = '';
     } catch (err) {
       showToast(err.message, undefined, 'err');
       btn.disabled = false;   // 余额不足等可重试错误：保留档位选择
@@ -4910,6 +5016,63 @@ function setupDetailActions() {
     hideModal(detailModal);
     showToast('作品已删除', undefined, 'ok');
     route();
+  };
+
+  // 站长视角「点亮一天」（2026-12-23）：未点亮 → POST 免费挂到首页「梦友推荐」24 小时（站长代投）；
+  // 已点亮 / 排队中再点一下 → DELETE 撤下。成功后只改当前作品的 adminSpotlight 并重画按钮，不整页重开。
+  const detailSpotBtn = $('detailSpotBtn');
+  if (detailSpotBtn) detailSpotBtn.onclick = async () => {
+    const w = state.currentWork;
+    if (!w || w.adminEdit !== true || w.owned) return;
+    if (detailSpotBtn.dataset.busy === '1') return;
+    const cancelling = !!(w.adminSpotlight && w.adminSpotlight.comp);
+    detailSpotBtn.dataset.busy = '1';
+    detailSpotBtn.disabled = true;
+    try {
+      const res = await fetch('/api/works/' + encodeURIComponent(w.id) + '/spotlight', {
+        method: cancelling ? 'DELETE' : 'POST'
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) { showToast(d.error || '操作失败，请稍后再试', undefined, 'err'); return; }
+      w.adminSpotlight = d.spotlight || null;
+      if (cancelling) showToast('已撤下「梦友推荐」点亮', undefined, 'ok');
+      else if (d.queued) showToast(`梦友推荐五席已满，已加入排队（第 ${d.queuePos || 1} 位），空出后点亮 24 小时`, undefined, 'ok');
+      else showToast('已点亮：首页「梦友推荐」展示 24 小时', undefined, 'ok');
+    } catch { showToast('网络异常，请稍后再试', undefined, 'err'); } finally {
+      delete detailSpotBtn.dataset.busy;
+      paintDetailSpotBtn(w);
+    }
+  };
+
+  // 站长视角「复制认领链接」（2026-12-24）：未归属作品一键复制 /w/<id>?c=<暗号> 发给作者；
+  // 没设暗号时服务端现场生成一次性暗号（≤10 位、全局不撞号）并落盘，再返回完整链接。
+  const detailClaimLinkBtn = $('detailClaimLinkBtn');
+  if (detailClaimLinkBtn) detailClaimLinkBtn.onclick = async () => {
+    const w = state.currentWork;
+    if (!w || w.adminEdit !== true || w.claimed) return;
+    if (detailClaimLinkBtn.dataset.busy === '1') return;
+    detailClaimLinkBtn.dataset.busy = '1';
+    detailClaimLinkBtn.disabled = true;
+    try {
+      const res = await fetch('/api/works/' + encodeURIComponent(w.id) + '/claim-link', { method: 'POST' });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok || !d.ok || !d.code) return showToast(d.error || '生成认领链接失败', undefined, 'err');
+      const link = location.origin + (d.url || ('/w/' + encodeURIComponent(w.id) + '?c=' + encodeURIComponent(d.code)));
+      let copied = false;
+      try { await navigator.clipboard.writeText(link); copied = true; } catch { /* 老浏览器 / 无权限走兜底 */ }
+      if (!copied) {
+        const ta = document.createElement('textarea');
+        ta.value = link; document.body.appendChild(ta); ta.select();
+        try { copied = document.execCommand('copy'); } catch (_) {}
+        ta.remove();
+      }
+      w.claimCodeOn = true;
+      if (copied) showToast((d.created ? '已生成暗号并复制认领链接' : '认领链接已复制') + '，发给作者打开即可一键认领', undefined, 'ok');
+      else prompt('自动复制没成功，请手动复制这条认领链接：', link);
+    } catch { showToast('网络异常，请稍后再试', undefined, 'err'); } finally {
+      delete detailClaimLinkBtn.dataset.busy;
+      detailClaimLinkBtn.disabled = false;
+    }
   };
 
   $('reportForm').addEventListener('submit', async e => {

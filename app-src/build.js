@@ -56,7 +56,12 @@ if (!files[files.length - 1].startsWith('12-')) fail('最后一个模块必须�
 // 08/09/10 三块的顶层只有函数/常量声明、没有立即执行语句（扫描脚本 scan-module-top 验过），
 // 所以可以后置加载而不打乱初始化顺序；调用侧靠 ZMLazy 的 need/on 兜住。
 // 拆出去以后主包少约 710KB 源码（gzip 约 -120KB），首屏只解析真正要用的模块。
-const SPLIT = { '08-upload.js': 'upload', '09-bar.js': 'bar', '10-grow.js': 'grow' };
+// 2026-12-23：07-detail.js 也拆成 detail 分包（首页首屏用不到详情弹窗那套，点卡片才要）。
+//   它与 08/09/10 略有不同：顶层有一条 document 点击委托（#insightAsk 小住客），分包脚本加载时
+//   执行即可（只绑监听、不依赖主包初始化顺序）；跨模块引用靠主包 01-core.js 里的同名占位门面
+//   （openWork / closeEmojiFloat / invalidateWorkData / observeWorkCards / openWorkSlugModal /
+//   paintAiTakeBox）和 ZMLazy.on('detail', …) 兜住，共享状态 auHomeReturn 声明在主包。
+const SPLIT = { '07-detail.js': 'detail', '08-upload.js': 'upload', '09-bar.js': 'bar', '10-grow.js': 'grow' };
 
 const splitFiles = files.filter(f => SPLIT[f]);
 const mainFiles = files.filter(f => !SPLIT[f]);

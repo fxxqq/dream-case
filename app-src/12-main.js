@@ -17,7 +17,8 @@ async function init() {
     discPcPool = null;
     discPcPoolReady = false;
     discPcFullLoad = null;
-    if (zmPath() === '/discover') {
+    Object.keys(discShelfCache).forEach(k => { delete discShelfCache[k]; });   // 逛逛页货架：换语言重取（英文模式排序不同）
+    if (zmIsFindPath()) {
       if (typeof discPcEnsureData === 'function') discPcEnsureData().then(() => {
         if (typeof discPcRenderList === 'function') discPcRenderList();
       }).catch(() => {});
@@ -87,11 +88,13 @@ async function init() {
     loadLd246Ai();        // 站外灵感：链滴 AI 精选（未配 Token 时接口返回 enabled:false，函数直接退出）
     loadFooterStats();    // 页脚站点 PV/UV + 提交作品引导
   };
-  if (workFirst) runSoon(loadSiteChrome); else loadSiteChrome();
+  // 2026-12-23 首屏提速：页脚友链（SSR 已直出）/ 链滴灵感 / 页脚统计都不在首屏，一律等 load + 空闲再拉，
+  // 把首屏连接先留给 /api/discover、/api/featured 与卡片缩略图。
+  runSoon(loadSiteChrome);
   setupFooterBadgeTracking(); // 三枚固定徽章（含 12-08 补的 Product Hunt）的曝光/点击上报
   // 外宣指南平台清单：分包到了顺手预取，详情页点「外宣包」时不用等；详情页首屏也后置
-  if (workFirst) runSoon(() => ZMLazy.on('grow', 'loadPlatforms'));
-  else ZMLazy.on('grow', 'loadPlatforms');
+  // 外宣指南平台清单：/api/platforms 与首屏无关（实测要 0.7s+），等 load + 空闲再预取；详情页点「外宣包」时再兜 ZMLazy.need
+  runSoon(() => ZMLazy.on('grow', 'loadPlatforms'));
   // 支持 /?q=关键词 直接进入搜索结果（与站点搜索结构化数据一致）
   const q = (new URLSearchParams(location.search).get('q') || '').trim();
   if (q) {
@@ -114,7 +117,9 @@ async function init() {
   route();
   setupQuickSearch();   // `/` 从首帧起可用，不必等第一次点击唤醒其它交互
   // 2026-12-04 首页右栏「酒馆最热」：容器是静态 HTML，画好就拉（pageshow 首次触发会再调一次，有并发标志合并）
-  if (zmPath() === '/') { loadHomeBarHot(); loadHomeStar(); loadSiteStats(); loadHomeLive(); loadHomeCollections(); loadHomeDailyTopics(); }   // 首页右栏与数据条：容器是静态 HTML，画好就拉（并发标志合并）
+  // 2026-12-23 首屏提速：右栏六路请求原来和 route() 里首屏列表请求同一刻发出，实测 2.4s 时同屏并发 19 个接口，
+  // 把 /api/discover 挤到后面。错开 300ms：先让首屏列表请求出门，右栏容器是静态 HTML、稍后填充无感。
+  if (zmPath() === '/') setTimeout(() => { loadHomeStar(); loadSiteStats(); loadHomeLive(); loadHomeCollections(); loadHomeDailyTopics(); }, 300);   // 首页右栏与数据条：容器是静态 HTML，画好就拉（并发标志合并）
   // 登录态回来了，补画依赖用户的部分；直进详情页且身份跟快照不一致时按真实登录态刷新一次按钮
   await meReady;
   // 2026-12-02：直接打开 /promote 时 route() 可能跑在 /api/me 之前（没有本机快照），
@@ -157,10 +162,10 @@ async function init() {
   }
   // 分类/形态选项补齐后重绘榜单筛选栏（H5 重绘 tab 栏，PC 只补形态下拉的数字）
   if (zmPath() === '/rank') { if (isH5View()) renderRankFilterBarH5(); else renderRankTypePanel(); }
-  setupEmojiFloatDismiss(); // 闲聊回应框的表情浮层：点外面/滚动时收起（全局只绑一次）
+  ZMLazy.on('detail', 'setupEmojiFloatDismiss'); // 闲聊回应框的表情浮层：点外面/滚动时收起（全局只绑一次；函数在 detail 分包）
   fbRefreshDot();  // 反馈悬浮球：有站长回复没看就亮个小红点（异步，不挡首屏）
   setupInstall();
-  setupWorkPrefetch();  // 作品详情 JSON 预取：load + 空闲后启动，首屏零抢占
+  ZMLazy.on('detail', 'setupWorkPrefetch');  // 作品详情 JSON 预取：load + 空闲后启动，首屏零抢占（函数在 detail 分包）
   afterLoadAuth();  // GitHub 授权回来的提示 + 补上登录前点的「投稿」
   if (new URLSearchParams(location.search).get('feedback') === '1') ensureInteractiveSetups();
   openAuthFromQuery();  // /?login=1 从独立页（勋章页等）跳回来：直接弹登录框
@@ -550,38 +555,12 @@ async function loadFooterStats() {
       // 浮层挂在 .footer-meta 里、数据行之后（定位锚点是 .footer-meta，见 style.css）
       el.insertAdjacentHTML('afterend', fsPopHtml);
     }
-    // 2026-12-11 首页右栏「站点数据」卡片：复用同一份 /api/site-stats，不另发请求。
-    // 只有首页有 #homeOpsCard 容器，其他页面此 querySelector 返回 null，自动跳过。
-    const ops = $('homeOpsCard');
-    if (ops) {
-      // 2026-12-11 站长：首页右栏已有同口径「站点数据」卡，页脚那行重复数据撤掉（桌面 ≥641px）；
-      // 手机端右栏整块隐藏，页脚数据行保留，否则手机首页反而看不到运营数据。
-      document.body.classList.add('has-ops-card');
-      const setB = (id, v) => { const n = $(id); if (n) n.textContent = fmt(v); };
-      setB('opsRunDays', s.runDays);
-      const lv = $('opsLaunch'), lw = $('opsLaunchWrap');
-      if (lv) lv.textContent = s.launchDate || '';
-      if (lw) lw.style.display = s.launchDate ? '' : 'none';
-      setB('opsTotalUv', s.totalUv);
-      setB('opsPvToday', s.pvToday); setB('opsUvToday', s.uvToday);
-      setB('opsPv', s.pv); setB('opsUv', s.uv);
-      setB('opsMiniPvToday', s.miniPvToday); setB('opsMiniUvToday', s.miniUvToday);
-      setB('opsMiniPv', s.miniPv); setB('opsMiniUv', s.miniUv);
-      // 2026-12-14 站长：把页脚那个说明口径/防爬虫过滤的 ⓘ 找回来。
-      //   12-11 卡片上线后桌面端页脚数据行整行隐藏（body.has-ops-card），ⓘ 跟着一起消失；
-      //   这里在「双端累计」标签后补同一个 ⓘ，浮层文案复用上面 fsPopHtml（同一份 /api/site-stats 口径数据）。
-      if (!ops.querySelector('.fs-pop')) {
-        const tl = ops.querySelector('.ops-total-label');
-        if (tl && !tl.querySelector('.fs-info')) tl.insertAdjacentHTML('beforeend', fsInfoHtml);
-        ops.insertAdjacentHTML('beforeend', fsPopHtml);
-      }
-      ops.hidden = false;
-    }
+    // 2026-12-23 站长定：右栏「站点数据」卡片下掉，站点数据入口收回页脚数据行（就在页面底部）——
+    // 这里不再挂 body.has-ops-card，桌面端页脚那行数据与 ⓘ 自动恢复显示，口径仍走同一份 /api/site-stats。
     el.style.display = '';
   } catch {
     // 统计拉不到也不能把编年史入口一起弄丢（它现在只挂在这一行上）
     el.innerHTML = `<a class="fs-item fs-link" href="/chronicle">造梦编年史 ↗</a>`;
-    { const ops = $('homeOpsCard'); if (ops) ops.hidden = true; }   // 统计拉不到就把右栏卡片收起，别留破折号
     el.style.display = '';
   }
 }
@@ -1618,6 +1597,22 @@ function setupCompare() {
 }
 
 init();
-// 2026-12-12 拆包：首屏画完、页面 load 后再闲时预取三块分包（见 ZMLazy.warm）。
+// 2026-12-12 拆包：首屏画完、页面 load 后再闲时预取分包（见 ZMLazy.warm）。
 // 放在 init 之后而不是之前，是为了让首屏那波请求和解析先占满管道。
-ZMLazy.warm(['bar', 'upload', 'grow']);
+// 2026-12-23：详情弹窗也拆成 detail 分包；它排在最前——点任意一张卡都要用到，
+// 体积最小（约 20KB gz），先到先得；酒馆/投稿/成长三块仍按原节奏跟在后面。
+// 2026-12-23 二轮瘦身：酒馆/投稿/成长三个分包合计 ~110KB gz，DOMContentLoaded+0.8s 就开拉会和
+// 首屏图片/样式抢带宽（4G 下拖慢 LCP）。改成「首次交互（滚动/按键/点击）或 6 秒后」才预热：
+// 正常用户滚一下或停留几秒后包就位，不点也不至于一直等；detail 仍按原节奏先预取。
+ZMLazy.warm(['detail']);
+(function preloadRestPacks() {
+  var done = false;
+  function go() {
+    if (done) return; done = true;
+    ZMLazy.warm(['bar', 'upload', 'grow']);
+  }
+  ['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(function (e) {
+    window.addEventListener(e, go, { once: true, passive: true });
+  });
+  setTimeout(go, 6000);
+})();

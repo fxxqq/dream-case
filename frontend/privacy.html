@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <meta name="robots" content="index,follow,max-snippet:-1" />
 <title>隐私政策 - 造梦橱窗</title>
-<meta name="description" content="造梦橱窗如何收集、使用和保护你的信息：账号资料、浏览器本地存储、自建访问统计、第三方广告、外链跳转与侵权处理。最后更新于 2026 年 12 月 2 日。" />
+<meta name="description" content="造梦橱窗如何收集、使用和保护你的信息：账号资料、浏览器本地存储、自建访问统计、第三方广告、支付服务、外链跳转与侵权处理。最后更新于 2026 年 12 月 25 日。" />
 <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 <link rel="canonical" href="https://zm94.com/privacy" />
 <!--
@@ -54,6 +54,25 @@ strong{font-weight:600;color:var(--text)}
   .head h1{font-size:22px}
   section{padding:16px}
 }
+/* 站级页脚（2026-12-25）：由服务端从 site-shell.html 注入，结构和主站一致，这里补这套类名的样式 */
+.site-footer{background:var(--card);border-top:1px solid var(--border);margin-top:auto}
+.ft-inner{max-width:1260px;margin:0 auto;padding:34px 20px 22px}
+.ft-grid{display:grid;grid-template-columns:1.2fr 2.4fr;gap:32px}
+.ft-name{font-size:15px;font-weight:600}
+.ft-desc{display:block;font-size:12px;color:var(--muted);margin-top:6px;line-height:1.7}
+.ft-oss{display:flex;gap:6px;font-size:12px;color:var(--muted);margin-top:12px;line-height:1.7}
+.ft-oss a{color:var(--primary);text-decoration:none}
+.ft-links{display:grid;grid-template-columns:repeat(3,1fr);gap:16px 12px}
+.ft-group{display:flex;flex-direction:column;gap:8px}
+.ft-label{font-size:12px;color:var(--text);font-weight:500;margin-bottom:2px}
+.ft-group a{font-size:12px;color:var(--muted);text-decoration:none}
+.ft-group a:hover{color:var(--primary);text-decoration:none}
+.ft-base{border-top:1px solid var(--border);margin-top:26px;padding-top:16px;display:flex;gap:16px;font-size:12px;color:#9aa0b3}
+.ft-base a{color:#9aa0b3;text-decoration:none}
+@media(max-width:640px){
+  .ft-grid{grid-template-columns:1fr;gap:22px}
+  .ft-links{grid-template-columns:repeat(2,1fr)}
+}
 </style>
 </head>
 <body>
@@ -61,7 +80,7 @@ strong{font-weight:600;color:var(--text)}
 <main class="wrap">
   <div class="head">
     <h1>隐私政策</h1>
-    <div class="meta">最后更新：2026 年 12 月 2 日 · 生效范围：造梦橱窗网站（zm94.com）</div>
+    <div class="meta">最后更新：2026 年 12 月 25 日 · 生效范围：造梦橱窗网站（zm94.com）</div>
   </div>
 
   <div class="lead">
@@ -100,6 +119,7 @@ strong{font-weight:600;color:var(--text)}
     <ul>
       <li><strong>Google AdSense：</strong>本站通过 Google AdSense 展示广告。Google 可能使用 Cookie 或类似技术来投放和衡量广告；相关数据的收集与使用受 <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google 隐私政策</a> 约束。你也可以到 <a href="https://adssettings.google.com/" target="_blank" rel="noopener noreferrer">Google 广告设置</a> 管理个性化广告。</li>
       <li><strong>外链跳转：</strong>点击作品的「打开网站」「源码仓库」会先经过本站的中转地址，再跳到第三方站点。这些出站链接带 nofollow，点击后你即离开本站，目标站点的隐私政策由各自运营方负责。</li>
+      <li><strong>支付服务：</strong>购买灯火包时，境内支付由支付宝处理，境外银行卡支付由 Waffo 处理。我们不会接触或保存你的完整银行卡号与支付密码，仅接收订单号、金额、支付状态等完成充值所必需的结果信息；支付信息的处理同时受相应支付机构的隐私政策约束。</li>
       <li><strong>服务器与网络服务：</strong>站点部署在阿里云，依赖其基础设施提供存储与网络服务；登录与短信验证使用相应的第三方服务，仅在完成对应功能所需的范围内传递信息。</li>
     </ul>
   </section>
@@ -127,7 +147,8 @@ strong{font-weight:600;color:var(--text)}
   <!-- 谷歌广告位（2026-12-10）：政策正文末尾，由 sendStandalone 注入 -->
   <!--ADSENSE-->
 
-  <div class="foot">© 2026 造梦橱窗 · <a href="/about">关于本站</a> · <a href="/rules">作品规范</a></div>
+  <div class="foot">© 2026 造梦橱窗 · <a href="/terms">服务条款</a> · <a href="/pricing">定价</a> · <a href="/about">关于本站</a> · <a href="/rules">作品规范</a></div>
 </main>
+<!--SITE_FOOTER-->
 </body>
 </html>

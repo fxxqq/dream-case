@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="index,follow,max-snippet:-1" />
+<title>服务条款 - 造梦橱窗</title>
+<meta name="description" content="造梦橱窗（zm94.com）的服务条款：账号注册与安全、作品投稿与展示、用户内容规范、知识产权、灯火与付费服务、第三方链接、免责声明、违规处理与争议解决。最后更新于 2026 年 12 月 25 日。" />
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<link rel="canonical" href="https://zm94.com/terms" />
+<!--
+  服务条款页（/terms，2026-12-25）
+  - 独立静态页，不接 app.js / SPA 路由；服务端 app.get('/terms') 走 sendStandalone 回本文件。
+  - 站头 / 站脚由服务端从 site-shell.html 注入（正文前后各留一个占位注释），本页不手写。
+  - 为什么要写：Waffo 国际收款 KYB 审核要求全站页脚有独立且内容完整的《隐私政策》与《服务条款》，
+    两页须与隐私政策配套，把账号、投稿、内容规范、灯火与付费、免责与争议解决一次说清。
+  - 口径必须跟真实实现一致：微信/手机号/邮箱登录、手机号核验、投稿审核、灯火为站内积分不可提现、
+    灯火包走支付宝（境内）与 Waffo（境外银行卡）、外链经 /out 中转、侵权走 /appeal 申诉。
+  - 进 sitemap、可索引：给访客、合作方与审核方看的协议文本。
+-->
+<style>
+:root{
+  --bg:#f7f7fb; --card:#fff; --text:#1f2330; --muted:#6f768c;
+  --primary:#5b5bd6; --border:#e6e8f0; --soft:#f4f3ff;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scrollbar-gutter:stable}
+body{
+  font-family:"PingFang SC","Microsoft YaHei",-apple-system,sans-serif;
+  background:var(--bg); color:var(--text); line-height:1.75;
+  -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:820px;margin:0 auto;padding:30px 20px 70px}
+.head{padding:4px 0 22px;border-bottom:1px solid var(--border);margin-bottom:24px}
+.head h1{font-size:26px;font-weight:650;letter-spacing:.3px}
+.head .meta{font-size:13px;color:var(--muted);margin-top:6px}
+.lead{
+  background:var(--soft);border:1px solid var(--border);border-radius:12px;
+  padding:16px 18px;font-size:15px;margin-bottom:26px;
+}
+section{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:20px 22px;margin-bottom:14px}
+section h2{font-size:18px;font-weight:600;margin-bottom:10px;color:var(--primary)}
+section p,section li{font-size:14.5px;color:#3b4050}
+section p{margin:8px 0}
+section ul{margin:8px 0 4px;padding-left:22px}
+section li{margin:5px 0}
+a{color:var(--primary);text-decoration:none}
+a:hover{text-decoration:underline}
+strong{font-weight:600;color:var(--text)}
+.note{font-size:13px;color:var(--muted);border-left:3px solid var(--border);padding-left:12px;margin-top:12px}
+.foot{font-size:13px;color:var(--muted);margin-top:24px;text-align:center}
+@media(max-width:640px){
+  .wrap{padding:20px 14px 50px}
+  .head h1{font-size:22px}
+  section{padding:16px}
+}
+/* 站级页脚（2026-12-25）：由服务端从 site-shell.html 注入，结构和主站一致，这里补这套类名的样式 */
+.site-footer{background:var(--card);border-top:1px solid var(--border);margin-top:auto}
+.ft-inner{max-width:1260px;margin:0 auto;padding:34px 20px 22px}
+.ft-grid{display:grid;grid-template-columns:1.2fr 2.4fr;gap:32px}
+.ft-name{font-size:15px;font-weight:600}
+.ft-desc{display:block;font-size:12px;color:var(--muted);margin-top:6px;line-height:1.7}
+.ft-oss{display:flex;gap:6px;font-size:12px;color:var(--muted);margin-top:12px;line-height:1.7}
+.ft-oss a{color:var(--primary);text-decoration:none}
+.ft-links{display:grid;grid-template-columns:repeat(3,1fr);gap:16px 12px}
+.ft-group{display:flex;flex-direction:column;gap:8px}
+.ft-label{font-size:12px;color:var(--text);font-weight:500;margin-bottom:2px}
+.ft-group a{font-size:12px;color:var(--muted);text-decoration:none}
+.ft-group a:hover{color:var(--primary);text-decoration:none}
+.ft-base{border-top:1px solid var(--border);margin-top:26px;padding-top:16px;display:flex;gap:16px;font-size:12px;color:#9aa0b3}
+.ft-base a{color:#9aa0b3;text-decoration:none}
+@media(max-width:640px){
+  .ft-grid{grid-template-columns:1fr;gap:22px}
+  .ft-links{grid-template-columns:repeat(2,1fr)}
+}
+</style>
+</head>
+<body>
+<!--SITE_HEADER-->
+<main class="wrap">
+  <div class="head">
+    <h1>服务条款</h1>
+    <div class="meta">最后更新：2026 年 12 月 25 日 · 生效范围：造梦橱窗网站（zm94.com）及其 App、小程序、极简版</div>
+  </div>
+
+  <div class="lead">
+    造梦橱窗是一个收录独立开发者与创作者自制作品（网站、小程序、App、智能体、桌面软件、游戏、插件等）的公开发现站点。
+    使用本站即表示你已阅读并同意本服务条款与 <a href="/privacy">隐私政策</a>。请重点留意投稿规范、内容规范与灯火付费相关条款。
+  </div>
+
+  <section>
+    <h2>一、协议范围与接受</h2>
+    <ul>
+      <li>本条款是你与造梦橱窗（域名 zm94.com，以下简称「本站」或「站方」）之间就使用本站各项服务所达成的约定。</li>
+      <li>你访问、浏览、注册、投稿、评论、发动态、兑换灯火或购买灯火包，即视为接受本条款；如不同意，请停止使用本站。</li>
+      <li>你应具备与使用本站服务相适应的民事行为能力；未满 18 周岁的，应在监护人同意与指导下使用本站及进行任何付费。</li>
+      <li>本站是作品信息展示与发现平台，不是作品本身的开发者或运营方；第三方作品的运行、收费与售后由作者负责。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>二、账号注册与安全</h2>
+    <ul>
+      <li>本站支持微信、手机号或邮箱注册登录；按实名制管理要求，部分功能（如发布动态与评论）需要完成手机号核验。</li>
+      <li>你应使用真实、合法的身份信息注册，不得冒用他人身份、出借或买卖账号。账号下的全部行为由你本人负责。</li>
+      <li>请妥善保管账号与验证码。发现账号异常、被盗用或疑似被冒用，可通过 <a href="/appeal">账号申诉</a> 或 <a href="/?feedback=1">意见建议</a> 联系站长。</li>
+      <li>本站有权对恶意注册、批量注册、盗用他人账号等情形采取限制或停用措施。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>三、服务内容</h2>
+    <ul>
+      <li>本站提供作品收录、展示、检索、分类、合集、榜单、发现流、创作者主页、造梦酒馆（动态与评论）、星梦期刊、勋章与签到等站内服务。</li>
+      <li>投稿作品可能经过自动初审与人工复核；通过审核仅表示内容符合本站展示要求，不构成站方对作品质量、安全性、合法性或真实性的担保。</li>
+      <li>本站可根据运营需要调整、更新、暂停或终止部分功能，并会尽量提前在站内说明。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>四、作品投稿与内容规范</h2>
+    <p>你在本站提交的作品（含标题、简介、截图、链接、图标、分类、标签等）应真实、合法，且你拥有相应权利：</p>
+    <ul>
+      <li><strong>权利保证：</strong>投稿作品须为你本人或你所在团队/公司原创，或已获得作者明确授权；不得盗用、抄袭、搬运他人作品。</li>
+      <li><strong>禁止内容：</strong>不得提交违法违规内容，包括但不限于色情低俗、赌博、毒品、暴力恐怖、诈骗传销、侵犯他人隐私或知识产权的内容。</li>
+      <li><strong>不收录类别：</strong>本站不收录虚拟卡、手机代充、换汇、贷款、理财、虚拟货币/USDT 交易等金融违规或高风险项目，以及纯粹引流、空壳、无法打开的站点。</li>
+      <li><strong>禁止作弊：</strong>不得刷赞、刷收藏、刷评论、刷访客、恶意互点或利用脚本、漏洞干扰榜单、排名与统计规则。</li>
+      <li><strong>企业投稿：</strong>公司或团队可走企业投稿通道，按指引提交主体信息申请企业认证；认证通过的作品会展示企业认证标识。</li>
+      <li>作品上架后，你可以按站内流程修改资料或申请下架；站方也保留对不符合规范的投稿不予收录、要求修改或先行下架的权利。</li>
+    </ul>
+    <p class="note">作品介绍请勿包含手机号、住址、身份证件等个人敏感信息。作品被收录不等同于本站为其背书，详见 <a href="/rules">作品规范</a>。</p>
+  </section>
+
+  <section>
+    <h2>五、评论、动态与互动规范</h2>
+    <ul>
+      <li>你在评论区、造梦酒馆、意见反馈等区域发布的内容应文明、真实，不得发布广告引流、辱骂骚扰、人肉搜索、虚假信息、拉踩攻击或其他令人不适的内容。</li>
+      <li>本站对用户发布的内容拥有管理权，可对违规内容进行隐藏、折叠、删除，并视情节对账号进行警告、限制发言或停用。</li>
+      <li>公开内容会与你的昵称、头像关联展示；匿名投稿经审核后公开，署名可保持匿名，但站方仍保留审慎的管理权利。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>六、知识产权</h2>
+    <ul>
+      <li>你投稿的作品及其著作权（含图片、文案、代码等）归你或原权利人所有。</li>
+      <li>为了展示与推广你的作品，你投稿即授予本站一项全球范围、非独占、免费、可转授权的许可，用于在站内展示、生成分享卡片与封面、站内检索与推荐、以及在本站社交账号与推广渠道中介绍该作品。</li>
+      <li>本站的页面设计、标识、文案、站内数据与程序代码（站内已开源部分按开源协议执行）归站方或相应权利人所有，未经许可不得复制、镜像、抓取或用于商业用途。</li>
+      <li>如你认为站内内容侵犯了你的合法权益，请通过 <a href="/appeal">申诉通道</a> 提交权属证明与具体链接；站方核实后将按「通知—处理」原则先行下架或断开链接，必要时通知投稿方并允许其反通知。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>七、灯火与付费服务</h2>
+    <ul>
+      <li><strong>灯火：</strong>灯火是站内的积分凭证，可通过签到、投稿奖励、分享邀请等免费方式获得，用于点亮作品、兑换站内展示位、给作品送灯火等站内虚拟功能。</li>
+      <li>灯火不可提现、不可转让、不可兑换法定货币，不计付利息，不构成法定货币、虚拟货币或任何金融产品；站方有权对异常获取的灯火进行核减或收回。</li>
+      <li><strong>灯火包：</strong>你可以通过页面展示的支付渠道（境内支付宝、境外 Waffo 银行卡支付）购买灯火包，各套餐的具体价格、计费周期与包含权益详见 <a href="/pricing">定价</a> 页，数量与到账说明以支付页面展示为准。</li>
+      <li>灯火包属于虚拟商品，支付成功并充值到账后即时消耗或持有，除法律法规另有规定外不支持退款；如出现重复扣款、已扣款未到账等支付异常，可通过 <a href="/?feedback=1">意见建议</a> 联系站长，经核实后按原支付渠道退回或补发。</li>
+      <li>站方可能推出限时活动、折扣或赠送；活动内容、价格如有调整，以调整后的页面展示为准，已完成的订单不受影响。</li>
+      <li>未成年人进行任何充值须事先取得监护人同意；监护人发现未成年人未经同意充值的，可联系站方协商处理。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>八、第三方链接与外链服务</h2>
+    <ul>
+      <li>作品详情中的「打开网站」「源码仓库」等链接会先经过本站的中转地址再跳转到第三方站点；跳转后你即离开本站，第三方站点的内容、服务、收费与隐私政策由该站点运营方负责。</li>
+      <li>本站不对第三方作品的可用性、安全性、合法性作保证。下载、安装或付费使用任何第三方作品前，请自行判断并阅读其条款。</li>
+      <li>本站页面可能包含广告或推广链接（如 Google AdSense、返利合作链接），相关内容由相应广告主或服务商提供，站方会按可识别的方式标注。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>九、免责声明与责任限制</h2>
+    <ul>
+      <li>本站服务按「现状」与「现有」基础提供。因不可抗力、网络故障、黑客攻击、第三方服务（云服务、支付渠道、微信等）异常或政府行为导致的服务中断、数据延迟，本站将在合理范围内协助处理，但不承担由此产生的间接损失。</li>
+      <li>你在使用本站过程中因轻信第三方信息、访问外链或使用第三方作品造成的损失，由你与相应第三方自行解决；本站有过错的，依法承担相应责任。</li>
+      <li>在法律允许的最大范围内，本站对你承担的赔偿责任以你在争议发生前 12 个月内因使用本站付费服务而实际支付的金额为上限。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>十、违规处理与申诉</h2>
+    <ul>
+      <li>如你违反本条款或相关法律法规，站方视情节轻重采取以下一项或多项措施：提醒整改、内容下架、限制投稿或发言、冻结灯火相关功能、暂停或终止账号使用。</li>
+      <li>你对处理结果有异议的，可通过 <a href="/appeal">账号申诉</a> 提交说明与证明材料，站方会尽快核实并答复。</li>
+      <li>你发现站内存在侵权、违规或错误信息，欢迎通过页面上的反馈入口或 <a href="/?feedback=1">意见建议</a> 告诉我们。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>十一、条款变更与终止</h2>
+    <ul>
+      <li>本站可能根据功能调整或法规要求更新本条款，更新后会在本页修改顶部的「最后更新」日期，重大变化会在站内公告。</li>
+      <li>更新后你继续使用本站服务，即视为接受更新后的条款；如不接受，请停止使用。</li>
+      <li>你可以随时停止使用本站服务，或通过申诉与反馈渠道申请删除账号资料。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>十二、适用法律与争议解决</h2>
+    <ul>
+      <li>本条款的订立、生效、履行与解释适用中华人民共和国法律（不含冲突法规范）。</li>
+      <li>因本条款或使用本站服务发生的争议，双方应先友好协商；协商不成的，可向本站运营者住所地有管辖权的人民法院提起诉讼。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>十三、联系我们</h2>
+    <p>对本条款有任何疑问，或需要反馈问题、投诉侵权、咨询合作，可通过以下方式联系：</p>
+    <ul>
+      <li>意见建议 / 合作洽谈：<a href="/?feedback=1">站内反馈入口</a></li>
+      <li>账号申诉与侵权处理：<a href="/appeal">申诉通道</a></li>
+      <li>广告与投放合作：<a href="/ads">投放合作</a></li>
+    </ul>
+  </section>
+
+  <!-- 谷歌广告位（2026-12-25）：政策正文末尾，由 sendStandalone 注入 -->
+  <!--ADSENSE-->
+
+  <div class="foot">© 2026 造梦橱窗 · <a href="/privacy">隐私政策</a> · <a href="/pricing">定价</a> · <a href="/about">关于本站</a> · <a href="/rules">作品规范</a></div>
+</main>
+<!--SITE_FOOTER-->
+</body>
+</html>

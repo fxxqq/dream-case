@@ -181,6 +181,10 @@
     flush: flush
   };
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
-  else boot();
+  // 2026-12-23 首屏提速：原来 DOMContentLoaded 就 boot→onNav 60ms 后 scanAll 上报，和首屏列表接口 / 卡片图抢连接
+  // （实测 1.2s 的 /api/adsense/track 就在首屏期）。晚到 load 之后 1.5s 再起步；统计口径不变，
+  // scanAll 会补扫已填充/已进视口的位，fill/imp 不会漏记。
+  var bootDelay = function () { setTimeout(boot, 1500); };
+  if (document.readyState === 'complete') bootDelay();
+  else window.addEventListener('load', bootDelay, { once: true });
 })();

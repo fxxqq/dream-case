@@ -1,5 +1,10 @@
 let miniLoadedAt = 0;
 
+// 英文面判断（2026-12-24）：收货页/推荐页等由 JS 直接出双语文案时用；与 01-core / i18n 同一口径。
+function growEnUi() {
+  return /^\/en(\/|$)/.test(location.pathname) || !!(window.ZMI18n && window.ZMI18n.isEn && window.ZMI18n.isEn());
+}
+
 function miniCardHtml(w) {
   const qr = w.qrcode || '';
   const title = escapeHtml(w.title);
@@ -496,6 +501,10 @@ const REDEEM_STATUS = {
 // plan = exposure | fixed；geo = 定点地区 key（空串 = 不限地区，全部访客），只在「按曝光 · 曝光包」下生效。
 let redeemSel = { workId: '', mode: 'view', views: 0, clicks: 0, slot: '', ext: false, link: '', days: 0, plan: 'exposure', geo: [] };
 let redeemData = null;
+// 2026-12-25 幂等号：同一笔下单（作品+位置+数量+期限+外链+地区+替换 都没变）失败重试沿用同一个 reqId，
+// 服务端按 reqId 回放上次结果——修 12-22 那类「服务端已扣灯火，前端却报失败，用户再点又扣一次」
+let redeemReqId = '';
+let redeemReqFp = '';
 // 现金直购：/api/xpay/goods 的结果，放开范围内账号拿到 enabled:true
 let xpayData = null;
 // 支付宝网页支付：/api/alipay/goods 的结果，只用来决定灯火包区要不要露入口（服务端未配好时整块不出现）
@@ -637,13 +646,25 @@ function promoAdviceOf(w) {
   const fit = workFormFit(w);
   if (!fit) return '';
   const label = escapeHtml(fit.types.join(' / '));
+  const en = growEnUi();
   if (fit.family === 'mini') {
+    if (en) {
+      return `<b>${label}</b> is a mobile product: its audience is almost entirely on phones. <b>Mobile (Mini Program) placements are the better bet</b> — visitors land straight on the work detail page: Mini Programs open with a scan, and Apps can be installed by copying the download link into a mobile browser.
+      Web placements are available too, but desktop visitors are the majority there, so mobile products often get clicks from people who cannot use them.`;
+    }
     return `<b>${label}</b> 是手机上用的产品：看的人基本都在手机里。<b>建议优先投手机端（小程序）的位置</b>——访客点开就是作品详情页：小程序扫一扫直达，App 复制下载链接到手机浏览器就能装。
       网页端的位置也能投，只是那里电脑访客更多，手机产品投过去，点进来的人多半用不上。`;
   }
   if (fit.family === 'web') {
+    if (en) {
+      return `<b>${label}</b> is mostly used on desktop: <b>web placements are the better bet</b> — that is where it truly belongs.
+      Mobile placements are available too, but Mini Program visitors mostly browse casually and tend to bounce off desktop products after a glance.`;
+    }
     return `<b>${label}</b> 主要在电脑上用：<b>建议优先投网页端的位置</b>，那里是它真正的使用场景。
       手机端的位置也能投，只是小程序里的访客多数是随手刷，落到桌面产品上容易看一眼就走。`;
+  }
+  if (en) {
+    return `<b>${label}</b> works on both phones and desktops: <b>either side works</b> — pick Mini Program placements to reach mobile users directly, or web placements to cover desktop visitors.`;
   }
   return `<b>${label}</b> 手机、电脑都能用：<b>两端都可以投</b>——想让手机用户直接打开就先投小程序端，想覆盖电脑访客就投网页端。`;
 }
@@ -676,10 +697,16 @@ function packDayOf(s, idx = 0) {
   const arr = Array.isArray(s && s.packDays) ? s.packDays : [];
   return Number(arr[idx]) || (s && s.defaultDays) || 30;
 }
-// 包段位一句话价目：用于位置卡和算价卡摘要，如「1500 盏 / 7 天 · 6000 盏 / 30 天」。
+// 包段位档位一句话：「1500 盏 = 1500 次曝光，7 天有效」。
+// 2026-12-24 站长：原来写「1500 盏 / 7 天」被读成「7 天租金 1500 盏」；
+// 必须把「买的是曝光次数、天数只是有效期上限」写在同一句里。
+function packTierText(s, v, i) {
+  const views = Math.round(v / ((s && s.showViews) || 1) * ((s && s.showPoints) || 1));
+  return `${v} 盏 = ${views} 次曝光，${packDayOf(s, i)} 天有效`;
+}
 function packTiersText(s) {
   const packs = (s && s.showPacks) || [];
-  return packs.map((v, i) => `${v} 盏 / ${packDayOf(s, i)} 天`).join(' · ');
+  return packs.map((v, i) => packTierText(s, v, i)).join(' · ');
 }
 function discBadgeHtml(disc) {
   return disc ? `<span class="zm-disc">${escapeHtml(disc.label)}</span>` : '';
@@ -852,6 +879,8 @@ function redeemFootHtml() {
   const myQueuedHere = mine.some(r => r.slot === cfg.key && r.status === 'queued');
   const myActiveHere = mine.some(r => r.slot === cfg.key && r.status === 'active');
   const blocked = !noSlot && (cfg.exclusive || cfg.capacity > 1) && (myQueuedHere || myActiveHere);
+  // 2026-12-24：梦友推荐（多席）里已有自己的单 → 可直接替换（旧单撤下，新单顶上）
+  const canReplace = blocked && !noSlot && cfg.capacity > 1;
   const occupied = !noSlot && (!!cfg.exclusive || cfg.capacity > 1) && !!cfg.occupied && !cfg.occupiedMine;
   // 审核期的位置：按钮照常可点（点了给一句人话），但不置灰、不下单
   const soon = !noSlot && slotIsPending(cfg);
@@ -864,11 +893,11 @@ function redeemFootHtml() {
   const feeNote = noSlot
     ? '还没选投放位置：在上面「投放位置」里点一张卡，这里才会显示这一位的计费口径和花费明细。'
     : (wallet
-    ? `按曝光从余额扣费：每 1 次有效曝光扣 ${wUnit} 盏（同一访客 24 小时内不重复计费）· 同时展示 ${cfg.capacity || 5} 席，满了排队（最多 ${cfg.queueMax || 5} 人）· 每次最多展示 24 小时，到点直接结束 · 下单不预扣，撤下 / 到期不退款 · 余额不足 ${wUnit} 盏自动下线。`
+    ? `按有效曝光从余额扣：每次 ${wUnit} 盏（同一访客 24 小时内只计一次），最多展示 24 小时，余额不足 ${wUnit} 盏自动下线。`
     : cfg.flat
     ? `点亮一天：花 ${cfg.flatPrice || 0} 盏把作品点亮 24 小时，出现在首页「梦友推荐」区域 · 期间被看多少次都不再扣费 · 到期自动下架、灯火不退（买的是时间不是次数）· 每人同时最多点亮 1 件。`
     : cfg.fixedPack
-    ? `${footDisc ? `${footDisc.label}优惠：原价 ${footDisc.orig} 盏，现在 ${views} 盏 / ${footDays} 天；` : ''}一档一价：${footDays} 天内最多 ${views} 次有效曝光，按次扣费；同一访客 24 小时内不重复计算，到期没投完按原价退回。`
+    ? `${footDisc ? `${footDisc.label}优惠：原价 ${footDisc.orig} 盏，现在 ${views} 盏 = ${Math.round(views / (cfg.showViews || 1) * (cfg.showPoints || 1))} 次曝光、${footDays} 天有效；` : ''}一档一价：${footDays} 天内最多 ${Math.round(views / (cfg.showViews || 1) * (cfg.showPoints || 1))} 次有效曝光，按次扣费；同一访客 24 小时内不重复计算，到期没投完按原价退回。`
     : (redeemMode() === 'view'
       ? `按曝光计费：每 ${cfg.showViews || 1} 次有效曝光 ${cfg.showPoints || 1} 灯火，同一访客 24 小时内不重复计算。`
       : `按点击计费：${redeemSel.ext && !cfg.internalOnly ? '外链' : '站内'} ${effClickUnit()} 盏/次，只有真被点开才扣。`));
@@ -880,18 +909,18 @@ function redeemFootHtml() {
   return `
       <div class="calc-est">${wallet ? '计费方式' : '预计花费'}</div>
       <div class="calc-price">${wallet ? `<b>${wUnit}</b><span>盏 / 次曝光</span>` : `<b>${price}</b><span>灯火</span>`}</div>
-      <div class="calc-balance${enough ? '' : ' is-low'}">${wallet ? `当前余额 <b>${bal}</b> 灯火 · 每次有效曝光扣 ${wUnit} 盏，扣完自动下线` : `投放后余额 <b>${left}</b> 灯火${enough ? '' : ` · 还差 ${price - bal} 盏`}`}</div>
+      <div class="calc-balance${enough ? '' : ' is-low'}">${wallet ? `当前余额 <b>${bal}</b> 灯火 · 每次有效曝光扣 ${wUnit} 盏` : `投放后余额 <b>${left}</b> 灯火${enough ? '' : ` · 还差 ${price - bal} 盏`}`}</div>
       <p class="calc-fee">${feeNoteFull}</p>
-      <button type="button" class="btn-primary calc-go${soon ? ' is-soon' : ''}" id="redeemGo"${noSlot || noWork || (!soon && (!enough || blocked)) ? ' disabled' : ''}>
+      <button type="button" class="btn-primary calc-go${soon ? ' is-soon' : ''}" id="redeemGo"${noSlot || noWork || (!soon && (!enough || (blocked && !canReplace))) ? ' disabled' : ''}>
         ${noSlot ? '先选投放位置'
           : soon ? `${cfg.pendingLabel || '内测中'} · 暂未开放`
           : noWork ? '先提交作品'
-          : blocked ? (wallet ? '你已有作品在展示 / 排队' : '该位置你已在投 / 排队')
+          : blocked ? (canReplace ? '替换为这件' : (wallet ? '你已有作品在展示 / 排队' : '该位置你已在投 / 排队'))
           : !enough ? (wallet ? `余额不足 ${wUnit} 盏` : `还差 ${price - bal} 灯火`)
-          : occupied ? (wallet ? '排队（不扣灯火）' : `排队预约 · 花 ${price} 灯火`) : (wallet ? '开始点亮' : '开始投放')}
+          : occupied ? (wallet ? '开始点亮' : `排队预约 · 花 ${price} 灯火`) : (wallet ? '开始点亮' : '开始投放')}
       </button>
       <div class="calc-go-sub">${noSlot ? '选好位置后这里显示次数与天数'
-        : wallet ? '按曝光扣费 · 最多展示 24 小时 · 满员排队'
+        : wallet ? '按曝光扣费 · 最多展示 24 小时'
         : cfg.flat ? '点亮一天 · 期间不限曝光 · 到期自动下架'
         : `${clicks > 0 ? `${clicks} 次点击 · ${redeemSel.ext ? '外链' : '站内'}` : `${views} 次曝光`} · 投 ${redeemSel.days} 天${cfg.geoExtra ? ` · 定点 ${escapeHtml(curGeoLabel())}` : ''}`}</div>`;
 }
@@ -926,11 +955,21 @@ function lampPackSectionHtml() {
   const lamps = ((xpayData && xpayData.goods) || []).filter(g => g && g.kind === 'lamp')
     .slice().sort((a, b) => (Number(a.priceFen) || 0) - (Number(b.priceFen) || 0));
   if (!lamps.length) return '';
+  // 2026-12-24 英文面（站长定）：灯火小铺整块按语言出文案；英文时国际卡 tab 排第一并默认选中。
+  const enUi = /^\/en(\/|$)/.test(location.pathname) || !!(window.ZMI18n && window.ZMI18n.isEn && window.ZMI18n.isEn());
+  // 英文包名与 Waffo 付款页（waffo-pay.js EN_PACK）保持同一套叫法
+  const EN_PACK_NAME = { starter: 'Trial Pack', standard: 'Standard Pack', premium: 'Pro Pack', exclusive: 'Ultimate Pack' };
+  const EN_PACK_DESC = {
+    starter: '100 lanterns for ¥1 — try it out first',
+    standard: '1,000 lanterns for ¥6 — enough for a full promotion run',
+    premium: '10,000 lanterns for ¥30 — go full power',
+    exclusive: '50,000 lanterns for ¥100 — the top-tier stock-up'
+  };
   // 「标准包 · 1000 灯火」里后半截不许从中间断：断成「1000 灯 / 火」很难看，
   // 数字连同「灯火」两个字绑在一块，整体换行只发生在「·」后面。
   const nameHtml = (n) => {
     const s = escapeHtml(String(n || ''));
-    const m = s.match(/^(.*?)(\d[\d,]*\s*灯火)$/);
+    const m = s.match(enUi ? /^(.*?)(\d[\d,]*\s*lanterns)$/ : /^(.*?)(\d[\d,]*\s*灯火)$/);
     return m ? `${m[1]}<b class="lp-num">${m[2]}</b>` : s;
   };
   // 服务端 desc 已带「X 元 N 盏灯火」，卡片再重复一遍很啰嗦；只剥这个前缀，别动文案。
@@ -939,57 +978,127 @@ function lampPackSectionHtml() {
   const units = lamps.map(g => (Number(g.lamps) > 0 ? (Number(g.priceFen) || 0) / Number(g.lamps) : 0));
   const baseUnit = units.length ? units[0] : 0;
   const minUnit = Math.min.apply(null, units.filter(n => n > 0).concat([Infinity]));
-  const badgeById = { starter: '先试试', standard: '刚好够', premium: '多囤点', exclusive: '一次备足' };
+  const badgeById = enUi
+    ? { starter: 'Try it', standard: 'Just right', premium: 'Stock up', exclusive: 'Best value' }
+    : { starter: '先试试', standard: '刚好够', premium: '多囤点', exclusive: '一次备足' };
   const aliOn = !!(alipayData && alipayData.enabled);
   const wfOn = !!(waffoData && waffoData.enabled);
+  // 国际卡档位价（USD）：waffoData 按 ?currency=USD 拉，与 Waffo 收银台实际扣款一致
+  const wfMap = {};
+  ((waffoData && waffoData.goods) || []).forEach(g => { if (g && g.id) wfMap[g.id] = g; });
+  const usdOf = (g) => {
+    const w = wfMap[g.id];
+    const t = w ? String(w.amountText || '') : '';
+    return /^\d+(\.\d{1,2})?$/.test(t) ? t : '';
+  };
+  const usdUnits = lamps.map(g => {
+    const t = usdOf(g);
+    return (t && Number(g.lamps) > 0) ? (Number(t) / Number(g.lamps)) : 0;
+  });
+  const usdBase = usdUnits.length ? usdUnits[0] : 0;
   const cards = lamps.map((g, i) => {
     const pid = encodeURIComponent(g.id);
     const unit = units[i];
     const unitYuan = unit / 100;
     const savePct = (baseUnit > 0 && unit > 0 && i > 0) ? Math.round((1 - unit / baseUnit) * 100) : 0;
-    const badge = (minUnit !== Infinity && unit > 0 && unit === minUnit && lamps.length > 1) ? '单盏最低' : (badgeById[g.id] || '');
+    const badge = (minUnit !== Infinity && unit > 0 && unit === minUnit && lamps.length > 1) ? (enUi ? 'Best unit price' : '单盏最低') : (badgeById[g.id] || '');
+    // 国际卡（2026-12-24）：卡片下方开 tab 切付款方式，国际卡单独一档、按美元标价
+    const usd = usdOf(g);
+    const uUnit = usdUnits[i];
+    const uSave = (usdBase > 0 && uUnit > 0 && i > 0) ? Math.round((1 - uUnit / usdBase) * 100) : 0;
+    const domPrice = `¥${((Number(g.priceFen) || 0) / 100).toFixed(2)}`;
+    const intlPrice = usd ? `$${usd}` : domPrice;
+    const unitSfx = enUi ? '/lantern' : '/盏';
+    const intlUnit = usd ? `$${uUnit > 0 ? uUnit.toFixed(4) : '0.0000'}${unitSfx}` : `¥${unitYuan > 0 ? unitYuan.toFixed(3) : '0.000'}${unitSfx}`;
+    const intlSave = usd ? uSave : savePct;
+    const wfHref = wfOn ? zmUrl('/waffo/pay?product=' + pid + (usd ? '&currency=USD' : '')) : '';
+    const packTitle = enUi ? `${EN_PACK_NAME[g.id] || g.name} · ${comma(Number(g.lamps) || 0)} lanterns` : g.name;
+    const packDesc = enUi ? (EN_PACK_DESC[g.id] || tidy(g.desc)) : tidy(g.desc);
+    const lampsWord = enUi ? 'lanterns' : '盏灯火';
+    const saveWord = p => (enUi ? `Save ${p}% vs first pack` : `比首档省 ${p}%`);
     return `
     <div class="lp-card">
       <div class="lp-card-top">
         <img class="lp-icon" src="/lamp-packs/${pid}.png" alt="" loading="lazy" />
         <div class="lp-card-id">
-          <span class="lp-name">${nameHtml(g.name)}</span>
+          <span class="lp-name">${nameHtml(packTitle)}</span>
           ${badge ? `<span class="lp-badge">${badge}</span>` : ''}
         </div>
-        <span class="lp-price">¥${((Number(g.priceFen) || 0) / 100).toFixed(2)}</span>
+        <span class="lp-price lp-only-dom">${domPrice}</span>
+        ${wfOn ? `<span class="lp-price lp-only-intl">${intlPrice}</span>` : ''}
       </div>
-      <div class="lp-meta">
-        <span class="lp-lamps">${comma(Number(g.lamps) || 0)} 盏灯火</span>
-        <span class="lp-unit">¥${unitYuan > 0 ? unitYuan.toFixed(3) : '0.000'}/盏</span>
-        ${savePct > 0 ? `<span class="lp-save">比首档省 ${savePct}%</span>` : ''}
+      <div class="lp-meta lp-only-dom">
+        <span class="lp-lamps">${comma(Number(g.lamps) || 0)} ${lampsWord}</span>
+        <span class="lp-unit">¥${unitYuan > 0 ? unitYuan.toFixed(3) : '0.000'}${unitSfx}</span>
+        ${savePct > 0 ? `<span class="lp-save">${saveWord(savePct)}</span>` : ''}
       </div>
-      <p class="lp-desc">${escapeHtml(tidy(g.desc))}</p>
-      <div class="lp-acts">
-        <button type="button" class="btn-primary lp-buy" data-product="${pid}">微信扫码 ›</button>
-        ${aliOn ? `<a class="lp-ali" href="/alipay/pay?product=${pid}" target="_blank" rel="noopener noreferrer">支付宝付款 ›</a>` : ''}
-        ${wfOn ? `<a class="lp-wf" href="/waffo/pay?product=${pid}" target="_blank" rel="noopener noreferrer">国际卡付款 ›</a>` : ''}
+      ${wfOn ? `<div class="lp-meta lp-only-intl">
+        <span class="lp-lamps">${comma(Number(g.lamps) || 0)} ${lampsWord}</span>
+        <span class="lp-unit">${intlUnit}</span>
+        ${intlSave > 0 ? `<span class="lp-save">${saveWord(intlSave)}</span>` : ''}
+      </div>` : ''}
+      <p class="lp-desc">${escapeHtml(packDesc)}</p>
+      <div class="lp-acts lp-only-dom">
+        <button type="button" class="btn-primary lp-buy" data-product="${pid}">${enUi ? 'WeChat QR ›' : '微信扫码 ›'}</button>
+        ${aliOn ? `<a class="lp-ali" href="/alipay/pay?product=${pid}" target="_blank" rel="noopener noreferrer">${enUi ? 'Pay with Alipay ›' : '支付宝付款 ›'}</a>` : ''}
       </div>
+      ${wfOn ? `<div class="lp-acts lp-only-intl"><a class="lp-wf" href="${wfHref}" target="_blank" rel="noopener noreferrer">${enUi ? 'Pay by card ›' : '国际卡付款 ›'}</a></div>` : ''}
     </div>`;
   }).join('');
   const bal = (state.user && Number(state.user.points) > 0)
-    ? `<span class="lp-bal">当前 <b>${comma(Number(state.user.points))}</b> 盏 · <a href="/points" target="_blank" rel="noopener noreferrer">灯火怎么来 ›</a></span>` : '';
+    ? (enUi
+      ? `<span class="lp-bal">Balance <b>${comma(Number(state.user.points))}</b> lanterns · <a href="/tasks" target="_blank" rel="noopener noreferrer">How to earn lanterns ›</a></span>`
+      : `<span class="lp-bal">当前 <b>${comma(Number(state.user.points))}</b> 盏 · <a href="/tasks" target="_blank" rel="noopener noreferrer">灯火怎么来 ›</a></span>`)
+    : '';
+  const domTip = enUi
+    ? (aliOn
+      ? 'WeChat Pay: scan the QR code on your phone. Alipay opens a new window straight to that pack\'s checkout. Both charge the same price for the same lanterns, and this page updates automatically once payment completes.'
+      : 'WeChat virtual payments can only be started on a phone: tapping "WeChat QR" shows a Mini Program QR code; scanning it with WeChat picks this pack automatically. Lanterns go straight to your site balance — keep this page open and you will be notified when they arrive.')
+    : (aliOn
+      ? '微信支付请在手机上扫码付款；支付宝付款会新开窗口直接打开这个档位的收银台。两边都是同一个价、同一批灯火，付款后这页会自动提示到账。'
+      : '微信的虚拟支付只能在手机里拉起：点「微信扫码」出一张带参数的小程序码，微信扫码后自动选中这个包付款，灯火直接进你的站内账户——电脑这页别关，到账自动提示。');
+  // 2026-12-24 站长：付款方式切换挪到最上面（横幅上方）；英文面国际卡排第一并默认选中，中文面微信/支付宝在前
+  const tabDom = `<button type="button" class="lp-tab${enUi ? '' : ' is-on'}" data-lp-tab="dom" role="tab" aria-selected="${enUi ? 'false' : 'true'}">${enUi ? 'WeChat / Alipay' : '微信 / 支付宝'}</button>`;
+  const tabIntl = `<button type="button" class="lp-tab${enUi ? ' is-on' : ''}" data-lp-tab="intl" role="tab" aria-selected="${enUi ? 'true' : 'false'}">${enUi ? 'International card · USD' : '国际卡 · USD'}</button>`;
+  const tabsHtml = wfOn ? `<div class="lp-tabs" role="tablist" aria-label="${enUi ? 'Payment method' : '付款方式'}">${enUi ? tabIntl + tabDom : tabDom + tabIntl}</div>` : '';
   return `
-    <div class="redeem-sec lp-sec" id="lampPackSection">
+    <div class="redeem-sec lp-sec${enUi && wfOn ? ' lp-mode-intl' : ''}" id="lampPackSection">
+      ${tabsHtml}
       <div class="lp-hero">
         <div class="lp-hero-copy">
-          <span class="lp-kicker">灯火小铺 · 站内通用</span>
-          <h3>点亮喜欢的作品</h3>
-          <p>投推荐位、送作品、解锁付费内容都能用；付款后灯火立刻到账。</p>
+          <span class="lp-kicker">${enUi ? 'Lamp Shop · Site-wide' : '灯火小铺 · 站内通用'}</span>
+          <h3>${enUi ? 'Light up works you love' : '点亮喜欢的作品'}</h3>
+          <p>${enUi ? 'Promote works, tip makers and unlock paid content — lanterns arrive instantly after payment.' : '投推荐位、送作品、解锁付费内容都能用；付款后灯火立刻到账。'}</p>
         </div>
         ${bal}
       </div>
-      <div class="lp-head-row"><span class="lp-head-t">挑一包灯火</span><span class="lp-head-s">越往后，每盏越划算</span></div>
+      <div class="lp-head-row"><span class="lp-head-t">${enUi ? 'Choose a lantern pack' : '挑一包灯火'}</span><span class="lp-head-s">${enUi ? 'More lanterns, better value' : '越往后，每盏越划算'}</span></div>
       <div class="lp-cards">${cards}</div>
-      <p class="lp-tip">${aliOn || wfOn
-        ? `微信支付请在手机上扫码付款；${aliOn ? '支付宝' : ''}${aliOn && wfOn ? ' / ' : ''}${wfOn ? 'Waffo 国际卡（信用卡、Apple Pay、Google Pay）' : ''}付款会新开窗口直接打开这个档位的收银台。几边都是同一个价、同一批灯火，付款后这页会自动提示到账。`
-        : '微信的虚拟支付只能在手机里拉起：点「微信扫码」出一张带参数的小程序码，微信扫码后自动选中这个包付款，灯火直接进你的站内账户——电脑这页别关，到账自动提示。'}</p>
-      <p class="lp-tip lp-legal">灯火为站内虚拟道具，不可提现、不可转让；除平台原因外不退款。推广返现的现金收益是另一笔账，满 ¥30 可走独立提现流程，与灯火无关。</p>
+      <p class="lp-tip lp-only-dom">${domTip}</p>
+      ${wfOn ? `<p class="lp-tip lp-only-intl">${enUi ? 'International cards are processed by Waffo\'s hosted checkout (Visa / Mastercard / Apple Pay / Google Pay) and priced in USD. "Pay by card" opens a new window straight to that pack\'s checkout; lanterns are credited automatically after payment — the same lanterns as the CNY packs.' : '国际卡走 Waffo 托管收银台（Visa / Mastercard / Apple Pay / Google Pay），按美元（USD）计价；点「国际卡付款」会新开窗口直接打开这个档位的收银台，付款后灯火自动到账，与人民币档位是同一批灯火。'}</p>` : ''}
+      <p class="lp-tip lp-legal">${enUi ? 'Lanterns are virtual in-site items: no cash-out, no transfer, non-refundable except for platform errors. Cash rebates from referrals are a separate balance, withdrawable once you reach ¥30, and unrelated to lanterns.' : '灯火为站内虚拟道具，不可提现、不可转让；除平台原因外不退款。推广返现的现金收益是另一笔账，满 ¥30 可走独立提现流程，与灯火无关。'}</p>
+      <p class="lp-tip lp-price-link"><a href="${zmUrl('/pricing')}" style="color:var(--primary);font-weight:600;text-decoration:none">${enUi ? 'See full pricing, billing cycle and included benefits ›' : '完整定价、计费周期与包含权益说明 ›'}</a></p>
     </div>`;
+}
+
+// 灯火包付款方式 tab：国内（微信 / 支付宝）↔ 国际卡（Waffo，USD 价与标价同步切）。
+// 只在 wfOn 时出现；默认态由渲染时给的 is-on / lp-mode-intl 决定（中文国内、英文国际卡）。
+function bindLampTabs(root) {
+  if (!root || !root.querySelector) return;
+  const sec = (root.matches && root.matches('.lp-sec')) ? root : root.querySelector('.lp-sec');
+  if (!sec) return;
+  const tabs = Array.prototype.slice.call(sec.querySelectorAll('.lp-tab'));
+  tabs.forEach(t => {
+    t.onclick = () => {
+      const intl = t.getAttribute('data-lp-tab') === 'intl';
+      sec.classList.toggle('lp-mode-intl', intl);
+      tabs.forEach(x => {
+        const on = x === t;
+        x.classList.toggle('is-on', on);
+        x.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+    };
+  });
 }
 
 // 灯火包扫码弹层：样式借现成的 .qr-zoom，状态行自己管理。轮询模式与微信扫码登录一致。
@@ -1103,10 +1212,13 @@ async function loadLampShop() {
   const body = $('lampShopBody');
   if (!body) return;
   if (!state.user) {
+    const enUi = /^\/en(\/|$)/.test(location.pathname) || !!(window.ZMI18n && window.ZMI18n.isEn && window.ZMI18n.isEn());
     body.innerHTML = `
       <div class="redeem-hero" style="display:block">
-        <p class="rh-tip" style="min-width:0">灯火是站内通用道具：<b>投推荐位、送作品、解锁付费内容</b>都能用，微信扫码或支付宝付款后立刻到账。<br />登录后就能看到在售的灯火包。</p>
-        <div class="rh-links" style="text-align:left"><button type="button" class="btn-primary" id="lampShopLoginBtn">先登录</button></div>
+        ${enUi
+          ? '<p class="rh-tip" style="min-width:0">Lanterns are site-wide tokens: use them to <b>promote works, tip makers and unlock paid content</b>. They arrive instantly after WeChat Pay or Alipay payment.<br />Sign in to see the lantern packs on sale.</p>'
+          : '<p class="rh-tip" style="min-width:0">灯火是站内通用道具：<b>投推荐位、送作品、解锁付费内容</b>都能用，微信扫码或支付宝付款后立刻到账。<br />登录后就能看到在售的灯火包。</p>'}
+        <div class="rh-links" style="text-align:left"><button type="button" class="btn-primary" id="lampShopLoginBtn">${enUi ? 'Sign in' : '先登录'}</button></div>
       </div>`;
     const lb = $('lampShopLoginBtn');
     if (lb) lb.onclick = () => openAuth('login');
@@ -1118,7 +1230,7 @@ async function loadLampShop() {
     .catch(() => { xpayData = null; return null; });
   const aliP = fetch('/api/alipay/goods', { cache: 'no-store' })
     .then(r => r.json()).catch(() => null);
-  const wfP = fetch('/api/waffo/goods', { cache: 'no-store' })
+  const wfP = fetch('/api/waffo/goods?currency=USD', { cache: 'no-store' })
     .then(r => r.json()).catch(() => null);
   const [, ali, wf] = await Promise.all([xpayP, aliP, wfP]);
   alipayData = ali;
@@ -1132,10 +1244,12 @@ function renderLampShopBody() {
   if (!body || !state.user) return;
   const section = lampPackSectionHtml();
   if (!section) {
-    body.innerHTML = '<div class="stats-loading">灯火包暂时没开放，稍后再来看看</div>';
+    const enUi = /^\/en(\/|$)/.test(location.pathname) || !!(window.ZMI18n && window.ZMI18n.isEn && window.ZMI18n.isEn());
+    body.innerHTML = `<div class="stats-loading">${enUi ? 'Lantern packs are not on sale yet — please check back soon' : '灯火包暂时没开放，稍后再来看看'}</div>`;
     return;
   }
   body.innerHTML = section;
+  bindLampTabs(body);
   // 只绑真正带 data-product 的扫码按钮：投放页那个「去购买灯火」入口也是 lp-buy 外观，
   // 但它是跳 /lamp-shop 的链接，不能当扫码按钮劫持（2026-12-10 灯火页拆出）。
   body.querySelectorAll('.lp-buy[data-product]').forEach(btn => {
@@ -1243,7 +1357,7 @@ async function loadRedeemPanel() {
         <button type="button" class="rh-link" id="promoBoardLink">查看投放效果 →</button>
       </div>
       <div class="redeem-hero" style="display:block">
-        <p class="rh-tip" style="min-width:0">登录后才能投放：选一件自己的作品，用灯火换首页第一格、榜单、发现页这些位置上的曝光。<br />还没灯火？<b>注册送 100 盏</b>，签到、分享和开源作品的 star 也能攒。</p>
+        <p class="rh-tip" style="min-width:0">登录后才能投放：选一件自己的作品，用灯火换首页第一格、榜单、专区页这些位置上的曝光。<br />还没灯火？<b>注册送 100 盏</b>，签到、分享和开源作品的 star 也能攒。</p>
         <div class="rh-links" style="text-align:left"><button type="button" class="btn-primary" id="promoteLoginBtn">先登录</button></div>
       </div>` + redeemFaqHtml(true) + promoBoardHtml(board) + promoMerchantsHtml();
     const lb = $('promoteLoginBtn');
@@ -1273,7 +1387,7 @@ async function loadRedeemPanel() {
       .then(r => r.json())
       .catch(() => null);
     // Waffo 国际收款入口：同一个开关逻辑（2026-12-21）
-    const wfP = fetch('/api/waffo/goods', { cache: 'no-store' })
+    const wfP = fetch('/api/waffo/goods?currency=USD', { cache: 'no-store' })
       .then(r => r.json())
       .catch(() => null);
     const [res, , , ali, wf] = await Promise.all([fetch('/api/redeem/options', { cache: 'no-store' }), boardP, xpayP, aliP, wfP]);
@@ -1307,13 +1421,14 @@ const ADSPOT_WEB_SLOTS = [
   { key: 'rank-side', name: '榜单 · 右栏', path: '/rank' },
   { key: 'bar-side', name: '酒馆 · 右栏', path: '/bar' },
   { key: 'cr-side', name: '造梦者书架 · 右栏', path: '/creators' },
+  { key: 'topics-side', name: '合集 · 右栏', path: '/topics' },   // 2026-12-24 新位，2 盏档
   { key: 'bar-post', name: '酒馆帖子 · 右栏', path: '' },        // 具体帖子，点开时取一条
-  { key: 'discover-first', name: '发现页 · 第一格', path: '/discover' },
+  { key: 'discover-first', name: '专区页 · 第一格', path: '/discover' },
   // 2026-12-21 极简版「随便看看」第一格：极简版页面不认 adspot 圈框，开 /lite 自己看第一格自荐卡（openAdspotPreview 特判）
   { key: 'lite-first', name: '极简版 · 随便看看第一格', path: '/lite' },
-  { key: 'discover-lamp', name: '一盏 · 发现第二排', path: '/discover' },
+  { key: 'discover-lamp', name: '一盏 · 专区第二排', path: '/discover' },
   { key: 'detail', name: '作品详情页 · 右栏', path: '' },       // 具体作品，点开时挑一件
-  { key: 'random-web', name: '随机落点 · 六个网页端面', path: '/rank' },
+  { key: 'random-web', name: '随机落点 · 七个网页端面', path: '/rank' },
   // 2026-12-07 每日之星右栏自荐位（当晚由三固定位合成一位、并加入随机位轮换面）：
   // SSR 页自己按 ?adspot= 圈卡，不走 app.js 那套
   { key: 'stars-promo', name: '每日之星 · 右栏自荐', path: '/stars' },
@@ -1399,6 +1514,8 @@ function promoBoardHtml(b, boardId = 'promoBoard') {
   const days = b.days || 7;
   const minBill = b.minBill || 30;
   const fmt = n => (n || 0).toLocaleString('en-US');
+  // 全站近 N 日 PV / UV（服务端 siteVisitWindowOf，网页端口径）：榜头参照；老接口没这字段就不显示
+  const site = b.siteVisits && b.siteVisits.pv > 0 ? b.siteVisits : null;
   // 总账条：曝光 / 点击 / 点击率 / 触达人数各一格，手机上两行换行排。
   // 点击率的分母就是同一行的曝光数，口径跟「怎么选」的打平点一致（都换算到人次尺子）。
   const totalsHtml = t ? `
@@ -1473,6 +1590,11 @@ function promoBoardHtml(b, boardId = 'promoBoard') {
         <!-- 2026-12-17 站长：原「只算别人看的」太含糊，容易让人以为算的是作品在全站的自然浏览；
              写成「近 N 天 + 别人 + 在推广位」三要素，读者一眼知道分母只来自广告位曝光 -->
         <small>真实数据，只算近 ${days} 天别人在推广位看到的</small>
+        <!-- 2026-12-24 站长：榜头补「最近 30 日本站 PV / UV」当全站参照——投放曝光只算推广位，
+             旁边给个站内总访问量，才看得出推荐位在全站流量里占多大盘。与页脚「访问数据」同口径（网页端）。 -->
+        ${site ? (growEnUi()
+          ? `<small class="pb-site" title="Site-wide web visits in the last ${days} days: PV ${fmt(site.pv)} / UV ${fmt(site.uv)} (same definition as footer stats, unique visitors; Mini Program excluded)">Site · last ${days} days PV <b>${fmt(site.pv)}</b> · UV <b>${fmt(site.uv)}</b></small>`
+          : `<small class="pb-site" title="全站近 ${days} 天网页端访问：PV ${fmt(site.pv)} 次 / UV ${fmt(site.uv)} 人（与页脚访问数据同口径，按访客去重；不含小程序）">本站近 ${days} 天 PV <b>${fmt(site.pv)}</b> · UV <b>${fmt(site.uv)}</b></small>`) : ''}
         <!-- 2026-11-16 站长要求：这块像上面两条一样加个 QA。标题行只留一句短的，
              口径说明全部折进 summary，展开才看——榜头别摆一大段灰字 -->
         <details class="pb-qa">
@@ -1557,6 +1679,13 @@ function openPromoBoardModal() {
   const box = promoBoardModal.querySelector('.mpb-body');
   box.innerHTML = promoBoardHtml(promoBoardData, 'promoBoardModalBoard')
     || '<div class="pb-empty">近 30 天还没有投放数据，等你来占第一个位置</div>';
+  // 2026-12-24 站长：弹窗里「本站近 30 天 PV / UV」别悬在副标题行最右，挪到标题「近期投放效果」后面
+  // （字体沿用 .pb-site 小灰数字加粗；页内 /promote 那份没有弹窗大标题，仍留在榜头右侧）
+  const head = promoBoardModal.querySelector('.modal-head');
+  const oldSite = head.querySelector('.pb-site');
+  if (oldSite) oldSite.remove();
+  const siteEl = box.querySelector('.pb-site');
+  if (siteEl) head.appendChild(siteEl);
   showModal(promoBoardModal);
   bindPromoBoard(box, state.user ? 'top' : 'login');
 }
@@ -1609,7 +1738,7 @@ function openPromoMineModal(page = 1) {
     promoMineModal.innerHTML = `
       <div class="modal modal-promo-mine">
         <div class="modal-head">
-          <h2>我的投放（共 <span class="pm-total">0</span> 条）</h2>
+          <h2>${growEnUi() ? 'My campaigns (total <span class="pm-total">0</span>)' : '我的投放（共 <span class="pm-total">0</span> 条）'}</h2>
           <button type="button" class="close-btn" title="关闭">✕</button>
         </div>
         <div class="pmm-body"></div>
@@ -1734,7 +1863,7 @@ function renderRedeem() {
             : (s.exclusive && !soon ? `<small class="rs-free">${EXCL_FREE_HINT[s.key] || '现在空着，买到就能上首页第一格'}</small>` : '')}
         </span>
         <span class="rs-price">${s.fixedPack
-          ? `<small>${(s.packDays || []).length ? '一周 / 一个月两档' : `${s.defaultDays || 30} 天包段`}</small>${(s.showPacks || []).map((v, i) => `${v}<i>盏</i>/${packDayOf(s, i)}天`).join(' · ')}${discBadgeHtml(disc)}${disc ? `<span class="zm-was">原价 ${disc.orig} 盏起</span>` : ''}`
+          ? `<small>${(s.packDays || []).length ? '一周 / 一个月两档' : `${s.defaultDays || 30} 天包段`}</small>${(s.showPacks || []).map((v, i) => `${v}<i>盏</i> = ${Math.round(v / (s.showViews || 1) * (s.showPoints || 1))} 次曝光 · ${packDayOf(s, i)} 天`).join(' · ')}${discBadgeHtml(disc)}${disc ? `<span class="zm-was">原价 ${disc.orig} 盏起</span>` : ''}`
           : `<small>曝光单价</small>${s.showPoints}<i>盏 / ${(s.showViews || 1) === 1 ? '次曝光' : `${s.showViews} 次曝光`}</i>`}</span>
       </button>`;
   };
@@ -1794,7 +1923,7 @@ function renderRedeem() {
         const disc = packDiscountOf(cfg, i);
         return `
         <button type="button" class="redeem-pack${v === redeemSel.views ? ' is-on' : ''}" data-rviews="${v}" data-rpackdays="${cfg.packDays && cfg.packDays.length ? pd : ''}">
-          <b>${cfg.fixedPack ? `${v} 盏 / ${pd} 天 ${discBadgeHtml(disc)}` : `${v} 次曝光`}</b><small>${Math.round(v / (cfg.showViews || 1) * (cfg.showPoints || 1))} 灯火${disc ? ` · 原价 ${disc.orig} 盏` : ''}</small>
+          <b>${cfg.fixedPack ? `${v} 盏 = ${Math.round(v / (cfg.showViews || 1) * (cfg.showPoints || 1))} 次曝光 ${discBadgeHtml(disc)}` : `${v} 次曝光`}</b><small>${cfg.fixedPack ? `${pd} 天内有效` : `${Math.round(v / (cfg.showViews || 1) * (cfg.showPoints || 1))} 灯火`}${disc ? ` · 原价 ${disc.orig} 盏` : ''}</small>
         </button>`;
       }).join('')}
         ${cfg.fixedPack ? '' : `<label class="redeem-pack rp-custom${isCustomView ? ' is-on' : ''}" title="自己填次数：1-${showMax} 之间任意整数都行">
@@ -1856,7 +1985,7 @@ function renderRedeem() {
       : s.flat
       ? `${s.flatPrice || 0} 盏 / 点亮一天`
       : s.fixedPack
-      ? `${(s.showPacks || []).map((v, i) => `${v} 盏 / ${packDayOf(s, i)} 天`).join(' · ')}${discBadgeHtml(disc)}${disc ? `<span class="zm-was">原价 ${disc.orig} 盏起</span>` : ''}`
+      ? `${packTiersText(s)}${discBadgeHtml(disc)}${disc ? `<span class="zm-was">原价 ${disc.orig} 盏起</span>` : ''}`
       : (mode === 'view'
         ? `${s.showPoints} 盏 / ${(s.showViews || 1) === 1 ? '次曝光' : `${s.showViews} 次`}`
         : `${s.clickPoints || s.extClickPoints || 0} 盏 / 次点击`);
@@ -1877,7 +2006,7 @@ function renderRedeem() {
         : '站头横幅一天只挂 1 条；这里只统计横幅实际挂载期间的日均曝光与点击，空置天数不计入。')
       : '这个位置最近 7 天的曝光与点击人次，口径与后台「各推广位数据」一致';
     const d7Label = s.d7avg ? '每个位置每天' : '近7天';
-    return `<button type="button" class="calc-pill${on ? ' is-on' : ''}${soon ? ' is-soon' : ''}" data-rslot="${escapeHtml(s.key)}"${soon ? ' disabled aria-disabled="true"' : ''}${busy || soon ? ` title="${soon ? (s.pendingNote || '内测中，暂未开放') : '有人在投，下单即排队'}"` : ''}>
+    return `<button type="button" class="calc-pill${on ? ' is-on' : ''}${soon ? ' is-soon' : ''}" data-rslot="${escapeHtml(s.key)}"${soon ? ' disabled aria-disabled="true"' : ''}${busy || soon ? ` title="${soon ? (s.pendingNote || '内测中，暂未开放') : '现在有人在投'}"` : ''}>
         <span class="cp-top">
           <b>${escapeHtml(s.name)}</b>${hot ? '<i class="calc-hot">热门</i>' : ''}${qr}${peek}
           ${on ? '<i class="cp-check" aria-hidden="true">✓</i>' : ''}
@@ -1885,7 +2014,7 @@ function renderRedeem() {
         <small class="cp-price">${soon ? (s.pendingLabel || '内测中') : priceText}</small>
         <small class="calc-pill-actors${actors ? ' is-live' : ''}">${actors ? `${actors} 人在投` : '虚位以待'}${randomUsers ? ` · ${randomUsers} 人随机中` : ''}</small>
         <small class="calc-pill-d7" title="${d7Tip}">${d7Label} <b>${d7nf(s.d7pv)}</b> 曝光 · <b>${d7nf(s.d7clk)}</b> 点击</small>
-        ${s.key === 'random-web' ? '<small class="calc-pill-random">六个 2 盏位随机落一个</small>' : ''}
+        ${s.key === 'random-web' ? '<small class="calc-pill-random">七个 2 盏位随机落一个</small>' : ''}
         ${s.deviceTargeted ? `<small class="calc-pill-target" title="按访客设备精准投放：安卓手机访客看到 Android 作品，iPhone / iPad 访客看到 iOS 作品，小程序两端都展示；电脑访问两端 + 小程序都可能展示">安卓 / iOS 按设备精准投放</small>` : ''}
       </button>`;
   };
@@ -1904,7 +2033,7 @@ function renderRedeem() {
         .sort((a, b) => SLOT_ROW_POS[a] - SLOT_ROW_POS[b])
         .forEach(k => row.splice(Math.min(SLOT_ROW_POS[k] - 1, row.length), 0, inTier.find(s => s.key === k)));
       return `<div class="calc-pill-tier">
-        <span class="calc-pill-tier-label">${price} 盏<br /><small>/ ${(inTier[0] && inTier[0].fixedPack) ? `${packDayOf(inTier[0], 0)} 天起` : (mode === 'view' ? '次曝光' : '次点击')}</small>${discBadgeHtml(tierDisc)}${tierDisc ? `<span class="zm-was">原价 ${tierDisc.orig}</span>` : ''}</span>
+        <span class="calc-pill-tier-label">${price} 盏<br /><small>${(inTier[0] && inTier[0].fixedPack) ? `= ${Math.round(price / (inTier[0].showViews || 1) * (inTier[0].showPoints || 1))} 次曝光<br />· ${packDayOf(inTier[0], 0)} 天起` : (mode === 'view' ? '次曝光' : '次点击')}</small>${discBadgeHtml(tierDisc)}${tierDisc ? `<span class="zm-was">原价 ${tierDisc.orig}</span>` : ''}</span>
         <div class="calc-pills">${row.map(pillOf).join('')}</div>
       </div>`;
     }).join('');
@@ -1935,20 +2064,21 @@ function renderRedeem() {
   const calcModeHtml = noSlot
     ? '<div class="calc-field"><label>计费方式与档位 <small>先选位置，再选方式和档位</small></label><div class="redeem-empty">先在上面「投放位置」里点一张卡，这里才会出现这一位的计费方式与档位。</div></div>'
     : cfg.walletBilled
-    ? `<div class="calc-field" id="calcModeField"><label>按曝光扣费 <small>下单不预扣，从账户余额按次扣</small></label><div class="calc-mode-row"><div class="redeem-empty">每有效曝光 <b>${cfg.walletUnit || cfg.showPoints || 3} 盏</b>，最多展示 24 小时；同时展示 ${cfg.capacity || 5} 席，满了排队（最多 ${cfg.queueMax || 5} 人）；余额扣完自动下线，撤下 / 到期不退款。</div></div></div>`
+    ? `<div class="calc-field" id="calcModeField"><label>按曝光扣费 <small>从账户余额按次扣</small></label><div class="calc-mode-row"><div class="redeem-empty">每次有效曝光 <b>${cfg.walletUnit || cfg.showPoints || 3} 盏</b>，最多展示 24 小时；余额不足自动下线。</div></div></div>`
     : cfg.flat
     ? `<div class="calc-field" id="calcModeField"><label>点亮一天 <small>固定价，无需选档</small></label><div class="calc-mode-row"><div class="redeem-empty">花 <b>${cfg.flatPrice || 0} 盏</b> 把作品点亮 24 小时，出现在首页「梦友推荐」区域；期间被看多少次都不再扣费。</div></div></div>`
     : `<div class="calc-field" id="calcModeField"><label>曝光包档位 <small>点选档位；花费实时算</small></label><div class="calc-mode-row">
       ${packsHtml}
     </div></div>`;
   const calcWarnHtml = noSlot ? '' : ((occupied ? (cfg.capacity > 1 ? `<div class="redeem-warn">
-        「梦友推荐」${cfg.capacity} 席已满${cfg.freeAt ? `，最早 ${redeemDate(cfg.freeAt)} 空出一席` : ''}${cfg.queueLen ? `，队里已有 ${cfg.queueLen} 位` : ''}。
-        现在下单就是<b>排队</b>：排队期间不扣灯火、不计时；轮到后最多展示 24 小时，每次曝光从余额扣 ${cfg.walletUnit || cfg.showPoints || 3} 盏。
+        现在满员，下单后自动排队，有空位马上开始。
       </div>` : `<div class="redeem-warn">
         ${escapeHtml(cfg.occupiedBy || '别人的作品')} 正占着这个位置${cfg.freeAt ? `，最迟 ${redeemDate(cfg.freeAt)} 空出` : ''}${cfg.queueLen ? `，队里已有 ${cfg.queueLen} 位` : ''}。
         现在下单就是<b>排队预约</b>：灯火先扣但不消耗，轮到你才自动开始；等待期随时可取消，<b>全额退回</b>。
       </div>`) : '')
-    + (blocked ? '<div class="redeem-warn">你这个位置已经有「在投」或「排队中」的单子了，等这一单结束再来。</div>' : ''));
+    + (blocked ? (cfg.capacity > 1
+      ? `<div class="redeem-warn">你在「梦友推荐」已有一件作品${myQueuedHere ? '在排队' : '在展示'}；想换就点下面「替换为这件」。</div>`
+      : '<div class="redeem-warn">这个位置已有你的单子在投或排队，等它结束再来。</div>') : ''));
   // 投放期限：2026-12-02 起所有位都能选 1..maxDays 天，默认 14 天。
   // 天数不改价格——仍按次买，天数只决定这单最多挂多久；到期没投完的照样按原价退余额，
   // 所以选短了不亏灯火，只是把位置更早让给后面的人。
@@ -1966,7 +2096,7 @@ function renderRedeem() {
     ? `<div class="redeem-days">
       <div class="rd-head"><small>点亮时长</small></div>
       <div class="rd-picks"><span class="redeem-day is-on"><b>最多 24 小时</b></span></div>
-      <p class="rd-tip">每次轮到后最多展示 <b>24 小时</b>，到点直接结束；每次有效曝光从余额扣 <b>${cfg.walletUnit || cfg.showPoints || 3} 盏</b>，扣完自动下线。下单不预扣，<b>撤下 / 到期不退款</b>；排队期间不扣灯火。</p>
+      <p class="rd-tip">展示最多 <b>24 小时</b>，到点自动下线。</p>
     </div>`
     : cfg.flat
     ? `<div class="redeem-days">
@@ -2219,11 +2349,11 @@ function renderRedeem() {
     // 随机位（2026-12-02，同日二次收紧）：每次展示若干面里随机落一个，画一张宫格总览——
     // 每格是小页面骨架 + 一张自荐卡，表示「可能落在这些面之一」，不冒充某个确定页面。
     // 文案（PREVIEW_NOTE）点明同一时刻只出现一个面、刷新可能换。
-    // 2026-12-07 面从五个扩到六个（新增每日之星右栏自荐）。
+    // 2026-12-07 面从五个扩到六个（新增每日之星右栏自荐）；2026-12-24 再扩到七个（新增合集右栏）。
     if (cfg.key === 'random-web') {
       const faces = [
         { n: '榜单', kind: 'rail' }, { n: '酒馆', kind: 'rail' },
-        { n: '创作者', kind: 'rail' }, { n: '作品详情', kind: 'detail' }, { n: '酒馆帖子', kind: 'rail' },
+        { n: '创作者', kind: 'rail' }, { n: '合集', kind: 'rail' }, { n: '作品详情', kind: 'detail' }, { n: '酒馆帖子', kind: 'rail' },
         { n: '每日之星', kind: 'rail' }
       ];
       const faceCard = f => `<div class="rp-rnd-face">
@@ -2233,7 +2363,7 @@ function renderRedeem() {
             <span class="rp-rnd-ad">${selWork && selWork.thumb ? `<img src="${escapeHtml(selWork.thumb)}" alt="" />` : ''}${rpWorkTitle || '你的作品'}</span>
           </div>
         </div>`;
-      return `<div class="rp-random"><div class="rp-random-title">一次投放 · 六个位置随机落一个</div><div class="rp-random-grid">${faces.map(faceCard).join('')}</div></div>`;
+      return `<div class="rp-random"><div class="rp-random-title">一次投放 · 七个位置随机落一个</div><div class="rp-random-grid">${faces.map(faceCard).join('')}</div></div>`;
     }
     // 发现页·顶部一行（网页端）：筛选条下方一整行可点的文字推荐
     if (cfg.key === 'discover-line') {
@@ -2264,13 +2394,14 @@ function renderRedeem() {
     // style.css 的 .ad-card.ad-compact 重画：白底发丝边、暖色「自荐」角标 + 标题 +
     // 紫色 CTA 同排，简介独占第二行；条数跟后台同屏上限走，买家照图就能认出卡片长相。
     // 右栏是纯文字浅色卡（不发图片请求），所以这里也不画封面底纹，跟详情页那张大卡区分。
-    if (cfg.key === 'rank-side' || cfg.key === 'bar-side' || cfg.key === 'cr-side' || cfg.key === 'bar-post') {
+    if (cfg.key === 'rank-side' || cfg.key === 'bar-side' || cfg.key === 'cr-side' || cfg.key === 'topics-side' || cfg.key === 'bar-post') {
       const sideN = Math.max(1, Math.round(Number(
         cfg.key === 'rank-side' ? rpDisp.rankSide
         : cfg.key === 'bar-side' ? rpDisp.barSide
         : cfg.key === 'cr-side' ? rpDisp.crSide
+        : cfg.key === 'topics-side' ? rpDisp.topicsSide
         : rpDisp.barPostSide
-      )) || (cfg.key === 'bar-side' || cfg.key === 'bar-post' ? 2 : 3));
+      )) || (cfg.key === 'bar-side' || cfg.key === 'topics-side' || cfg.key === 'bar-post' ? 2 : 3));
       const railAd = () => `<div class="rp-rail-ad">
           <span class="rp-rail-ad-row">
             <span class="rp-rail-ad-badge">自荐</span>
@@ -2443,25 +2574,26 @@ function renderRedeem() {
   // 示意图下方的说明文案：key → 文案（<br /> 手动断行是锦上添花，自然换行也读得通）。
   // 右栏位的「最多 N 条」按后台实时配置写，别让买家看到的数字和前台对不上。
   const PREVIEW_NOTE = {
-    'spotlight': '↑ 你的作品会出现在首页右栏（作品列表右侧）的<b>「梦友推荐」区域</b>，<br />同时展示 5 席，带「今日点亮 · 剩 X 小时」角标 · 每次最多 24 小时，按曝光从余额扣 3 盏 · 满员排队最多 5 人',
-    'random-web': '↑ 你的作品卡每次展示时，在<b>榜单右栏 / 酒馆右栏 / 创作者右栏 / 作品详情页 / 酒馆帖子右栏 / 每日之星右栏</b>这六个位置里随机落一个，<br />同一时刻只在一个面出现、刷新后可能换位置；只扣一份灯火，机会均等',
+    'spotlight': '↑ 你的作品会出现在首页右栏（作品列表右侧）的<b>「梦友推荐」区域</b>，<br />同时展示 5 席，带「今日点亮 · 剩 X 小时」角标 · 最多 24 小时，按曝光从余额扣 3 盏',
+    'random-web': '↑ 你的作品卡每次展示时，在<b>榜单右栏 / 酒馆右栏 / 创作者右栏 / 合集右栏 / 作品详情页 / 酒馆帖子右栏 / 每日之星右栏</b>这七个位置里随机落一个，<br />同一时刻只在一个面出现、刷新后可能换位置；只扣一份灯火，机会均等',
     'detail': `↑ 作品卡出现在<b>详情弹窗右栏</b>，和作者名片同列，<br />PC 宽屏最多 ${rpDisp.detailSide || 3} 条竖排轮展；它只出现在<b>别人的</b>作品详情页，<br />投出去后用「我的投放 → 看效果」亲眼确认`,
     'list-first': '↑ 你的作品会以一张原生卡片出现在<br />首页作品列表的第一个位置',
-    'discover-first': '↑ 你的作品会以一张原生卡片出现在<br />发现页作品网格的第一个位置',
+    'discover-first': '↑ 你的作品会以一张原生卡片出现在<br />专区页作品网格的第一个位置',
     // 2026-12-21 极简版「随便看看」第一格：只收 iOS / Android / 小程序，按访客设备形态精准推（小程序两端通用）
     'lite-first': '↑ 你的作品会以一张原生卡片出现在<b>极简版首页「随便看看」第一张卡</b>，<br />只收 <b>iOS / Android / 小程序</b> 形态的作品，<b>安卓 / iOS 按设备精准投放</b>：iPhone / iPad 访客只看到 iOS 作品、安卓访客只看到安卓作品，小程序两端都展示（可保存图片扫码）；<br />每次进页面随机展示 1 条、浏览期间不切换，4 盏 / 次曝光，多人同投也只抢这一格',
     // 2026-12-04 站长：这位一次只随机展示 1 件作品（不像右栏能同屏多条），买前就把「曝光积累慢」讲清楚，免得作者误以为投了就一直露出
-    'discover-lamp': '↑ 你的作品会以一张原生卡片出现在<b>发现页第二排的某一格</b>，<br />每次进页面<b>只随机展示 1 件作品</b>，多人同投也只挑 1 条、浏览期间不切换；<br />同屏不会并排出现多条，<b>曝光积累会比较慢</b>，想快一点可以选右栏位；<br />第一格有自荐卡时照样露出，卡片不显示「自荐」标识',
+    'discover-lamp': '↑ 你的作品会以一张原生卡片出现在<b>专区页第二排的某一格</b>，<br />每次进页面<b>只随机展示 1 件作品</b>，多人同投也只挑 1 条、浏览期间不切换；<br />同屏不会并排出现多条，<b>曝光积累会比较慢</b>，想快一点可以选右栏位；<br />第一格有自荐卡时照样露出，卡片不显示「自荐」标识',
     'mini-home-first': '↑ 你的作品会以一张原生卡片出现在<br />小程序首页作品流的第一个位置（独占）',
     'mini-bar': '↑ 作品卡出现在小程序酒馆顶部，<br />一次展示一条，多位投放时每次随机一条',
     'mini-rank-line': '↑ 一行文字出现在小程序榜单分段栏下方，<br />多位投放时每次随机展示一条（只投这一处）',
     'mini-feat-line': '↑ 一行文字出现在小程序发现页顶部、平台/分类筛选下方，<br />多位投放时每次随机展示一条（只投这一处）',
     'mini-detail': '↑ 一行文字出现在小程序作品详情页，<br />评论区上方；点开作品的人才看得到，曝光少但都是真在挑作品的人',
-    'discover-line': '↑ 一行文字出现在发现页顶部：移动端在专栏条下方、<br />PC 在筛选工具栏下方，两处都展示，多位投放每次随机一条',
+    'discover-line': '↑ 一行文字出现在专区页顶部：移动端在专栏条下方、<br />PC 在筛选工具栏下方，两处都展示，多位投放每次随机一条',
     'rank-top': `↑ 横幅出现在榜单页头下方、榜单列表之外，<br />不占名次；PC 宽屏一次并排最多 ${rpDisp.rankTop || 4} 条同时可见，手机一条`,
     'rank-side': `↑ 竖排卡在榜单页右栏，<br />PC 宽屏最多 ${rpDisp.rankSide || 3} 条同屏，各家机会均等`,
     'bar-side': `↑ 竖排卡在酒馆页右栏、近7日热门上方，<br />PC 宽屏最多 ${rpDisp.barSide || 2} 条同屏`,
     'cr-side': `↑ 竖排卡在创作者页右栏，<br />PC 宽屏最多 ${rpDisp.crSide || 3} 条同屏`,
+    'topics-side': `↑ 竖排卡在合集页右栏、换个方式逛下方，<br />PC 宽屏最多 ${rpDisp.topicsSide || 2} 条同屏；它也是「随机位」的落点面之一`,
     'bar-post': `↑ 竖排卡在酒馆帖子详情页右栏，<br />读帖子的人兴趣最集中；PC 宽屏最多 ${rpDisp.barPostSide || 2} 条同屏`,
     // 2026-12-07 由三固定位合成一位、并加入随机位轮换面：展示规则跟榜单右栏同款（在投的一起竖排，同屏条数后台可配）
     'stars-promo': `↑ 你的作品卡出现在<b>每日之星档案页 /stars 右栏</b>，紧挨运营广告下方竖排展示，<br />在投的卡一起摆出，PC 宽屏最多 ${rpDisp.starsSide || 3} 条同屏；<br />它也是「随机位」的落点面之一，看每日冠军日历的人会顺手看到`,
@@ -2487,7 +2619,7 @@ function renderRedeem() {
       <div class="rsum-row"><span>位置</span><b>${noSlot ? '<i>还没选 · 点上面的位置卡</i>' : escapeHtml(cfg.name || '')}</b></div>
       <div class="rsum-row"><span>计费</span><b>${noSlot ? '<i>先选位置</i>' : sumWallet ? `按曝光从余额扣 · ${sumUnit} 盏/次${geoExtra ? `（含定点 +${geoExtra}）` : ''}` : cfg.flat ? '买断制 · 固定价' : (mode === 'view' ? `${plan === 'fixed' ? '固定档位' : '曝光包'} · ${showUnit}${geoExtra ? `（含定点 +${geoExtra}）` : ''}` : `点击包 · 站内 ${cp} 盏/次${redeemSel.ext && !cfg.internalOnly ? `（外链 ${extCp} 盏/次）` : ''}`)}</b></div>
       ${plan === 'exposure' && (geoData.groups || []).length ? `<div class="rsum-row"><span>投放给谁</span><b>${mode === 'view' ? (hasGeo ? `<span class="rsum-geo">定点 · ${escapeHtml(geoLabel)}</span>${geoItemsSel.length > 1 ? `（${geoItemsSel.length} 个地区）` : ''}${noSlot ? '' : ' · 每次曝光 +' + geoExtra + ' 盏'}` : '全部访客（默认不限定）') : '<i>点击包不支持定点投放</i>'}</b></div>` : ''}
-      <div class="rsum-row"><span>套餐</span><b>${noSlot ? '<i>—</i>' : sumWallet ? `最多 24 小时 · ${cfg.capacity || 5} 席同显，满员排队` : cfg.flat ? '点亮一天 · 24 小时' : (mode === 'view' ? `${redeemSel.views || 0} 次曝光` : `${redeemSel.clicks || 0} 次点击`) + ` · 投 ${redeemSel.days || 14} 天`}</b></div>
+      <div class="rsum-row"><span>套餐</span><b>${noSlot ? '<i>—</i>' : sumWallet ? '最多 24 小时' : cfg.flat ? '点亮一天 · 24 小时' : (mode === 'view' ? `${redeemSel.views || 0} 次曝光` : `${redeemSel.clicks || 0} 次点击`) + ` · 投 ${redeemSel.days || 14} 天`}</b></div>
       <div class="rsum-row rsum-total"><span>合计</span><b>${sumWallet ? `每次曝光 ${sumUnit} 盏（从余额扣）` : `${curTotal} 盏灯火`}</b></div>
       <div class="rsum-bal${sumWallet ? (balNow < sumUnit ? ' is-low' : '') : (curTotal > balNow ? ' is-low' : '')}">${sumWallet ? `可用灯火 ${balNow} 盏${balNow < sumUnit ? ` · 至少需 ${sumUnit} 盏才能开始` : ' · 够开始，按次扣'}` : `可用灯火 ${balNow} 盏${curTotal > balNow ? ` · 还差 ${curTotal - balNow} 盏（第 3 步下面能补灯火）` : ' · 够用'}`}</div>
     </div>`;
@@ -2496,7 +2628,7 @@ function renderRedeem() {
   const planSwitchHtml = `<div class="calc-plans" role="tablist" aria-label="投放方式">
       <button type="button" class="calc-plan${plan === 'exposure' ? ' is-on' : ''}" data-rplan="exposure" role="tab" aria-selected="${plan === 'exposure'}">
         <span class="cpn-ico">${ic('funnel')}</span>
-        <span class="cpn-tx"><b>按曝光<em>推荐</em></b><small>按被看到扣费（点开不另收费），位置多；可挑城市定点投放（每次曝光 +${Math.max(1, Math.round(Number(geoData.extraPerView) || 1))} 盏）</small></span>
+        <span class="cpn-tx"><b>按曝光<em>${growEnUi() ? 'Recommended' : '推荐'}</em></b><small>按被看到扣费（点开不另收费），位置多；可挑城市定点投放（每次曝光 +${Math.max(1, Math.round(Number(geoData.extraPerView) || 1))} 盏）</small></span>
         ${plan === 'exposure' ? '<i class="cpn-check">✓</i>' : ''}
       </button>
       <button type="button" class="calc-plan${plan === 'fixed' ? ' is-on' : ''}" data-rplan="fixed" role="tab" aria-selected="${plan === 'fixed'}">
@@ -2540,7 +2672,7 @@ function renderRedeem() {
         <p class="geo-note">${hasGeo
           ? `已选 <b>${geoItemsSel.length}</b> 个地区：<b>${escapeHtml(geoLabel)}</b>，只投给其中任一地区的访客（按访问 IP 归属地识别，查不到地区的访客不会看到）· 每次曝光多收 <b>+${geoExtraBase} 盏</b>（多选不叠加）${noSlot ? '' : `（这一位 ${cfg.showPoints - geoExtra} + ${geoExtra} = <b>${cfg.showPoints} 盏/次</b>）`}`
           : `不选就是全站所有访客，原价不变。下面的城市 / 省份 / 海外卡片可多选（再点一次取消），选了以后每次曝光多收 <b>+${geoExtraBase} 盏</b>，只投给所选地区的访客；选多个地区也还是加 ${geoExtraBase} 盏，不叠加。`}</p>
-        <p class="geo-source">近 30 天访问次数：按访问 IP 归属地统计的访问次数（同一访客多次访问重复计，非去重人数；数据截至 ${escapeHtml(geoData.updatedAt || '')}，全站 ${geoNum(geoData.totalVisitors || 0)} 次访问中可识别归属地的部分），仅作选地区参考。</p>
+        <p class="geo-source">近 30 天访问次数：按访问 IP 归属地统计的访问次数（同一访客多次访问重复计，非去重人数；数据截至 ${escapeHtml(geoData.updatedAt || '')}（每 10 分钟自动更新），全站 ${geoNum(geoData.totalVisitors || 0)} 次访问中可识别归属地的部分），仅作选地区参考。</p>
       </div>`);
 
   body.innerHTML = `
@@ -2638,7 +2770,7 @@ function renderRedeem() {
         <div class="redeem-steps">
           <div class="redeem-sec">
             <!-- 2026-12-02：快捷档位已挪到上面「计费方式与档位」一行，这里只留期限和口径说明 -->
-            <div class="redeem-sec-head">投放期限<span>${cfg.walletBilled ? '最多 24 小时 · 按次从余额扣费' : cfg.fixedDays ? ((cfg.packDays && cfg.packDays.length) ? `天数跟着档位：${packTiersText(cfg)}` : `固定 ${cfg.maxDays || 30} 天 · ${(cfg.showPacks || [])[0] || 0} 盏一档${unitDisc ? ` · ${unitDisc.label}（原价 ${unitDisc.orig} 盏）` : ''}`) : `默认 14 天 · 单价 ${showUnit}`}</span></div>
+            <div class="redeem-sec-head">投放期限<span>${cfg.walletBilled ? '最多 24 小时 · 按次从余额扣费' : cfg.fixedDays ? ((cfg.packDays && cfg.packDays.length) ? `天数跟着档位：${(cfg.showPacks || []).map((v, i) => `${Math.round(v / (cfg.showViews || 1) * (cfg.showPoints || 1))} 次曝光档 ${packDayOf(cfg, i)} 天`).join(' / ')}` : `固定 ${cfg.maxDays || 30} 天 · ${(cfg.showPacks || [])[0] || 0} 盏一档${unitDisc ? ` · ${unitDisc.label}（原价 ${unitDisc.orig} 盏）` : ''}`) : `默认 14 天 · 单价 ${showUnit}`}</span></div>
             ${daysHtml}
             <p class="rmode-note">${modeNote}</p>
             <p class="rmode-note redeem-disclaimer"><b>灯火推广位为作者自荐，非站方背书。</b>卡片会显示作者署名，方便你辨认信息来源；发现违规内容可在作品页底部投诉。</p>
@@ -2680,6 +2812,7 @@ function renderRedeem() {
   const xg = $('xpayGoMini');
   if (xg) xg.onclick = () => { const m = $('miniModal'); if (m) showModal(m); };
   // 灯火包：每张卡独立出码（scene 带包 id，扫码后小程序自动选中这个包）
+  bindLampTabs(body);
   // 只绑真正带 data-product 的扫码按钮：投放页那个「去购买灯火」入口也是 lp-buy 外观，
   // 但它是跳 /lamp-shop 的链接，不能当扫码按钮劫持（2026-12-10 灯火页拆出）。
   body.querySelectorAll('.lp-buy[data-product]').forEach(btn => {
@@ -2947,16 +3080,17 @@ async function peekRedeem(slot, workId) {
     return;
   }
   if (slot === 'random-web') {
-    // 随机位每次展示只落一个面：带去榜单页（六面之一），说清「多刷几次、六个面都可能碰到」。
+    // 随机位每次展示只落一个面：带去榜单页（七面之一），说清「多刷几次、七个面都可能碰到」。
     // 别像定点位那样假装"就在这儿"，也别让用户在几个页面间来回找。
     navigate('/rank');
-    showToast('你投的是随机位：每次展示在榜单右栏 / 酒馆右栏 / 创作者右栏 / 作品详情页 / 酒馆帖子右栏 / 每日之星右栏里随机落一个，多刷新几次就可能碰到（PC 宽屏才分栏）');
+    showToast('你投的是随机位：每次展示在榜单右栏 / 酒馆右栏 / 创作者右栏 / 合集右栏 / 作品详情页 / 酒馆帖子右栏 / 每日之星右栏里随机落一个，多刷新几次就可能碰到（PC 宽屏才分栏）');
     return;
   }
-  if (slot === 'bar-side' || slot === 'cr-side' || slot === 'bar-post') {
-    // 三个右栏位各自带路：酒馆右栏 → /bar；书架右栏 → /creators；帖子右栏 → 回到帖子页（历史栈）
+  if (slot === 'bar-side' || slot === 'cr-side' || slot === 'topics-side' || slot === 'bar-post') {
+    // 各右栏位各自带路：酒馆右栏 → /bar；书架右栏 → /creators；合集右栏 → /topics；帖子右栏 → 回到帖子页（历史栈）
     if (slot === 'bar-side') navigate('/bar');
     else if (slot === 'cr-side') navigate('/creators');
+    else if (slot === 'topics-side') navigate('/topics');
     else history.back();
     showToast('你的推荐卡在页面右栏竖排展示（电脑宽屏才分栏）');
     return;
@@ -2964,8 +3098,8 @@ async function peekRedeem(slot, workId) {
   if (slot === 'discover-first' || slot === 'discover-line') {
     navigate('/discover');
     showToast(slot === 'discover-first'
-      ? '你的作品卡就在发现页作品网格的第一个位置'
-      : '你的一行推荐就在发现页顶部（移动端在专栏条下方，PC 在筛选栏下方）');
+      ? '你的作品卡就在专区页作品网格的第一个位置'
+      : '你的一行推荐就在专区页顶部（移动端在专栏条下方，PC 在筛选栏下方）');
     return;
   }
   if (slot === 'hero') {
@@ -3002,7 +3136,7 @@ async function peekRedeem(slot, workId) {
   }
   if (slot === 'mini-rank-line' || slot === 'mini-feat-line' || slot === 'mini-line-combined') {
     const where = slot === 'mini-rank-line' ? '榜单分段栏下方'
-      : slot === 'mini-feat-line' ? '发现页顶部' : '榜单和发现页两处';
+      : slot === 'mini-feat-line' ? '发现页顶部' : '榜单和专区页两处';
     showToast(`这个位展示在微信小程序里（网页上看不到）；上线后打开小程序，${where}能看到你那一行`);
     return;
   }
@@ -3044,28 +3178,39 @@ const MINI_PEEK_TIPS = {
   'promo-ad': '扫开直达小程序「我的」页：点亮「推广补灯」卡，看完广告 +50 盏立即到账（每天最多 3 次）',
   'ck-ad': '扫开直达小程序「我的」页：点签到卡里的「看视频领灯火」，看完立即到账'
 };
+const MINI_PEEK_TIPS_EN = {
+  'mini-home-first': 'Scan to open the Mini Program home: your work card is in the first slot of the feed',
+  'mini-bar': 'Scan to open the Tavern in the Mini Program: your slot is below the header and above the hot board',
+  'mini-detail': 'Scan to open a work detail page in the Mini Program: your text line sits above the comments',
+  'mini-rank-line': 'Scan to open the Mini Program ranking: your text line sits below the segment tabs',
+  'mini-feat-line': 'Scan to open the Mini Program Discover page: your text line sits below the platform/category filters',
+  'mini-line-combined': 'Legacy combined slot: the two codes open the ranking and Discover pages; existing campaigns still show in both',
+  'promo-ad': 'Scan to open the "Me" page in the Mini Program: tap the Promote top-up card and watch an ad for +50 lanterns instantly (up to 3 times a day)',
+  'ck-ad': 'Scan to open the "Me" page in the Mini Program: tap "Watch videos for lanterns" on the check-in card and collect instantly after watching'
+};
 let miniPeekModal = null;
 
 // 一张码的加载过程：先摆骨架（转圈 + 一句话），图真加载完了再亮出来。
 // 微信生码第一次要一两秒，对着一个白框干等会让人以为点坏了。
 // raw=1 让服务端直接吐图片，浏览器能缓存，同一个位第二次打开是瞬开。
 function loadPeekQr(block, key, head, again, uid) {
+  const enUi = growEnUi();
   const img = block.querySelector('img');
   const cap = block.querySelector('.mpk-cap');
   const skelText = block.querySelector('.mpk-skel span:last-child');
   block.classList.remove('is-ready', 'is-err');
-  skelText.textContent = again ? '重新生成中…' : '正在生成小程序码…';
+  skelText.textContent = enUi ? (again ? 'Regenerating…' : 'Generating Mini Program code…') : (again ? '重新生成中…' : '正在生成小程序码…');
   cap.classList.remove('mpk-retry');
   cap.onclick = null;
-  cap.textContent = head + '小程序码生成中…';
+  cap.textContent = head + (enUi ? 'Mini Program code is being generated…' : '小程序码生成中…');
   img.onload = () => {
     block.classList.add('is-ready');
-    cap.textContent = head + (MINI_PEEK_TIPS[key] || '微信扫码直达对应页面');
+    cap.textContent = head + (enUi ? (MINI_PEEK_TIPS_EN[key] || 'Scan with WeChat to open the page') : (MINI_PEEK_TIPS[key] || '微信扫码直达对应页面'));
   };
   img.onerror = () => {
     block.classList.add('is-err');
-    skelText.textContent = '这次没出来';
-    cap.textContent = '生成失败，点这里重试';
+    skelText.textContent = enUi ? 'Could not load this time' : '这次没出来';
+    cap.textContent = enUi ? 'Generation failed, tap to retry' : '生成失败，点这里重试';
     cap.classList.add('mpk-retry');
     cap.onclick = () => loadPeekQr(block, key, head, true, uid);
   };
@@ -3113,8 +3258,11 @@ function openMiniPeekQr(slot) {
     </div>`).join('');
   const blocks = Array.from(blocksBox.querySelectorAll('.mpk-block'));
   showModal(miniPeekModal);
+  const enP = growEnUi();
+  const trSlotName = x => (enP && window.ZMI18n && window.ZMI18n.t) ? window.ZMI18n.t(x) : x;
   targets.forEach((t, i) => {
-    const head = (s ? s.name + ' · ' : '') + (t.label ? t.label + '：' : '');
+    const label = enP ? (t.key === 'mini-rank-line' ? 'Ranking page' : t.key === 'mini-feat-line' ? 'Discover page' : t.label) : t.label;
+    const head = (s ? trSlotName(s.name) + ' · ' : '') + (label ? label + (enP ? ': ' : '：') : '');
     loadPeekQr(blocks[i], t.key, head, false);
   });
 }
@@ -3495,24 +3643,38 @@ async function submitRedeem(btn, opts) {
   const { views: buyViews, clicks: buyClicks } = redeemTotal();
   if (link && buyViews > 0) { showToast('跳产品主页 / 下载链接只能买点击包：曝光包不按点击计费，带不了外链流量', undefined, 'err'); return; }
   if (link && !buyClicks) { showToast('跳产品主页 / 下载链接要先选一个点击包', undefined, 'err'); return; }
+  // 2026-12-24：梦友推荐里已有自己的单 → 这次下单直接替换（确认一次；旧单撤下，已扣的灯火不退）
+  let replaceMine = false;
+  if (curCfg.capacity > 1 && ((redeemData && redeemData.mine) || []).some(r => r.slot === curCfg.key && (r.status === 'active' || r.status === 'queued'))) {
+    if (!confirm('你在「梦友推荐」已有一件作品展示中。\n\n替换会立即撤下它（已扣的灯火不退），换成这件？')) return;
+    replaceMine = true;
+  }
   const label = btn.textContent;
   btn.disabled = true;
   btn.textContent = '兑换中…';
   // 定点投放（2026-12-22）：只在「按曝光 · 曝光包」下传已选地区 key 数组（空数组 = 不限地区；多选取并集、不加价；服务端按 key 校验并锁 +1 盏/次曝光）
   const geoPick = (redeemPlan() === 'exposure' && redeemMode() === 'view') ? geoKeys().filter(k => geoItemOf(k)) : [];
   const geoPickLabel = geoPick.map(k => (geoItemOf(k) || {}).label || '').filter(Boolean).join('、');
+  const reqFp = [redeemSel.workId, redeemSel.views, redeemSel.clicks, redeemSel.slot, link, redeemSel.days, geoPick.join(','), replaceMine ? 1 : 0].join('|');
+  if (!redeemReqId || redeemReqFp !== reqFp) {
+    redeemReqId = 'rd-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    redeemReqFp = reqFp;
+  }
   try {
     const res = await fetch('/api/redeem', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         workId: redeemSel.workId, views: redeemSel.views, clicks: redeemSel.clicks, slot: redeemSel.slot, link,
+        reqId: redeemReqId,
         // 定点投放地区 key 数组：空 = 全部访客（原价）；选了城市/省份/海外 → 服务端每次曝光多收 1 盏并锁进订单（多选不叠加）
         geo: geoPick,
         // 投放期限（只有两个首页第一格认这个参数）：1-14 天，不改价格；其它位服务端按兜底天数算
         days: redeemSel.days,
         // 用户在「这件作品现在就在第一屏」的弹窗里点了「仍然要投」：带上 ackFresh 才放行
-        ackFresh: !!(opts && opts.ackFresh) || undefined
+        ackFresh: !!(opts && opts.ackFresh) || undefined,
+        // 梦友推荐里已有自己的单：确认过后带 replaceMine，服务端把旧单撤下、新单顶上
+        replaceMine: replaceMine || undefined
       })
     });
     const d = await res.json();
@@ -3529,6 +3691,7 @@ async function submitRedeem(btn, opts) {
       return;
     }
     redeemData = d;
+    redeemReqId = ''; redeemReqFp = '';   // 本单已成功落定：下一单换新幂等号
     redeemModeGuide = false;   // 带上来的引导提示别留到下一单
     redeemSel.plan = 'exposure';   // 下一单回到默认方式（按曝光），别把上单的「按位置固定」带过来
     redeemSel.geo = [];   // 定点地区也回到默认「不限地区」，要投城市重新选
@@ -3552,15 +3715,17 @@ async function submitRedeem(btn, opts) {
     // 榜单页顶部是随机展示：给刚投放的作者在本机钉住自己那条，刷新即可验证生效；
     // 排队中的单子还没上线，不设置（等轮到他自动开始投放后再说）
     if (!d.queued && d.ad && d.ad.id) setMyAdPreview(d.ad, redeemSel.slot);
+    // 2026-12-24 站长：下单成功必须让人一眼看到，提示停久一点（4.5 秒），别一眨眼就没了
     const doneBase = d.queued
       ? `已排上队（第 ${d.queuePos || 1} 位），轮到你就自动开始投放`
       : (redeemSel.slot === 'list-first' ? '兑换成功，你的作品已经挂到首页第一格了'
-        : redeemSel.slot === 'discover-first' ? '兑换成功，你的作品已经挂到发现页第一格了'
+        : redeemSel.slot === 'discover-first' ? '兑换成功，你的作品已经挂到专区页第一格了'
         : redeemSel.slot === 'lite-first' ? '兑换成功，你的作品已经挂到极简版「随便看看」第一格了'
+        : redeemSel.slot === 'spotlight' ? '已上线！你的作品正在「梦友推荐」展示'
         // 其余位置（含小程序四个位）用位置名拼，别让小程序位也说成「详情页推荐位」
         : `兑换成功，已投到「${((redeemData.slots || []).find(x => x.key === redeemSel.slot) || {}).name || '推荐位'}」了`);
     // 定点投放：明确告诉作者这单只投给哪些地区的访客（每次曝光多 1 盏已在算价时展示过）
-    showToast(geoPick.length && !d.queued ? `${doneBase}（仅投给${geoPickLabel}访客）` : doneBase, undefined, 'ok');
+    showToast(geoPick.length && !d.queued ? `${doneBase}（仅投给${geoPickLabel}访客）` : doneBase, 4500, 'ok');
     trackAction('redeem_slot', { slot: String(redeemSel.slot || '').slice(0, 24) });
     loadAds();   // 立刻刷新页面上的广告位
   } catch {
@@ -4000,11 +4165,12 @@ async function openStats(mode) {
   // 所有 openStats('data') 一律跳整页；promo/checkin/points/star 仍留在弹窗。
   if (mode === 'data') { navigate('/works-data'); return; }
   if (!state.user) { openAuth('login'); return; }
+  const EN = growEnUi();
   const body = $('statsBody');
-  $('statsTitle').textContent = mode === 'promo' ? '分享成绩与达人榜'
-    : mode === 'checkin' ? '每日签到'
-    : mode === 'points' ? '灯光明细'
-    : mode === 'star' ? 'GitHub star 奖励'
+  $('statsTitle').textContent = mode === 'promo' ? (EN ? 'Sharing stats & leaderboard' : '分享成绩与达人榜')
+    : mode === 'checkin' ? (EN ? 'Daily check-in' : '每日签到')
+    : mode === 'points' ? (EN ? 'Lantern ledger' : '灯光明细')
+    : mode === 'star' ? 'GitHub star rewards'
     : '作品数据';
   body.innerHTML = '<div class="stats-loading">加载中…</div>';
   $('closeStats').onclick = () => hideModal(statsModal);
@@ -4027,7 +4193,16 @@ async function openStats(mode) {
       body.innerHTML = '<div class="stats-loading">加载失败，请稍后重试</div>';
       return;
     }
-    body.innerHTML = pointsLogHtml(pd) + `
+    body.innerHTML = pointsLogHtml(pd) + (EN ? `
+      <button type="button" class="pt-star-hint" id="ptGoStar" title="GitHub stars on open-source works can be turned into lanterns: when stars grow, tap Update star rewards to claim them">
+        <span class="ico">${ic('lock-open')}</span>
+        <span><b>Open source and hosted on GitHub? Stars can buy lanterns</b>: when stars grow, tap "Update star rewards" on the Me page and they credit 1:1; lost stars are not deducted and recovered ones are not paid again. Above 100 stars goes to the site owner unless GitHub is linked and the repo is yours (then up to 500, and beyond that also reviewed once).</span>
+        <i>›</i>
+      </button>
+      <div class="stats-actions">
+        <button type="button" class="stats-redeem" id="ptGoRedeem2">Trade lanterns for a spotlight</button>
+        <button type="button" class="stats-gift-cta" id="ptGoGift"><span class="ico">${ic('ticket')}</span><span>Have a gift code? Claim lanterns here</span><i>›</i></button>
+      </div>` : `
       <button type="button" class="pt-star-hint" id="ptGoStar" title="开源作品的 GitHub star 能换灯火：star 涨了由作者点「更新 star 奖励」领取">
         <span class="ico">${ic('lock-open')}</span>
         <span><b>作品标注开源、源码在 GitHub？star 能换灯火</b>：star 涨了以后在「我的」页点「更新 star 奖励」，按 1:1 到账；掉星不扣、回升不重发，没绑 GitHub 的超过 100 star 转站长核定（绑了又是自己仓库的放宽到 500，再多也要核一次）。</span>
@@ -4036,7 +4211,7 @@ async function openStats(mode) {
       <div class="stats-actions">
         <button type="button" class="stats-redeem" id="ptGoRedeem2">用灯火换推荐位</button>
         <button type="button" class="stats-gift-cta" id="ptGoGift"><span class="ico">${ic('ticket')}</span><span>有兑换码？点这里领灯火</span><i>›</i></button>
-      </div>`;
+      </div>`);
     const go = () => { hideModal(statsModal); openRedeem(); };
     const g1 = $('ptGoRedeem'); if (g1) g1.onclick = go;
     const g2 = $('ptGoRedeem2'); if (g2) g2.onclick = go;
@@ -4085,9 +4260,13 @@ async function openStats(mode) {
       return escapeHtml(p ? String(p.name).split(' · ')[0] : k) + ' ' + promoBy[k];
     })
     .join(' · ');
-  const promoLine = `<p class="stats-tip"><span class="ico">${ic('megaphone')}</span> 外宣包带来 <b>${promoTotal}</b> 人来访${promoCh ? `（${promoCh}）` : ''}`
-    + `${share.promoRegs ? `，其中注册 ${share.promoRegs} 人` : ''}。`
-    + `${share.promoMilestone ? '外宣里程碑奖励已到账' : `累计满 ${promoNeed} 人可领一次性里程碑奖励；外宣来的注册，邀请人额外 +${share.promoRegBonus || 50} 盏。`}</p>`;
+  const promoLine = EN
+    ? `<p class="stats-tip"><span class="ico">${ic('megaphone')}</span> Outreach pack brought <b>${promoTotal}</b> visitors${promoCh ? ` (${promoCh})` : ''}`
+      + `${share.promoRegs ? `, of whom ${share.promoRegs} signed up` : ''}.`
+      + `${share.promoMilestone ? 'Your outreach milestone reward has been credited.' : `Reach ${promoNeed} visitors in total to claim a one-time milestone reward; signups from outreach links earn the referrer an extra +${share.promoRegBonus || 50} lanterns.`}</p>`
+    : `<p class="stats-tip"><span class="ico">${ic('megaphone')}</span> 外宣包带来 <b>${promoTotal}</b> 人来访${promoCh ? `（${promoCh}）` : ''}`
+      + `${share.promoRegs ? `，其中注册 ${share.promoRegs} 人` : ''}。`
+      + `${share.promoMilestone ? '外宣里程碑奖励已到账' : `累计满 ${promoNeed} 人可领一次性里程碑奖励；外宣来的注册，邀请人额外 +${share.promoRegBonus || 50} 盏。`}</p>`;
   // 邀请注册里程碑进度：满 5 人 +2000，此后每满 5 人（10/15/20/25…）再 +3000，不封顶（与 server.js 口径一致）
   const invMileDone = share.invMile || {};
   const invRegs = share.regs || 0;
@@ -4098,10 +4277,16 @@ async function openStats(mode) {
   const invMilePaidPts = invTiersPaid > 0 ? invFirstPts + (invTiersPaid - 1) * invStepPts : 0;
   const invNextAt = (Math.floor(Math.max(0, invRegs) / invStep) + 1) * invStep;
   const invNextPts = invNextAt === invStep ? invFirstPts : invStepPts;
-  const invMileText = invTiersPaid > 0
-    ? `已拿 ${invTiersPaid} 档共 <b>+${invMilePaidPts}</b> 盏，下一档满 <b>${invNextAt} 人</b>再 +${invNextPts} 盏${invRegs > 0 ? `（还差 ${invNextAt - invRegs} 人）` : ''}`
-    : `满 <b>${invStep} 人</b>一次性 +<b>${invFirstPts}</b> 盏${invRegs > 0 ? `，还差 ${invStep - invRegs} 人` : ''}，此后每满 5 人再 +${invStepPts}`;
-  const invMileLine = `<p class="stats-tip"><span class="ico">${ic('share')}</span> 邀请里程碑：${invMileText}。按累计有效邀请注册算，每档终身各一次，不封顶。</p>`;
+  const invMileText = EN
+    ? (invTiersPaid > 0
+      ? `claimed ${invTiersPaid} ${invTiersPaid === 1 ? 'tier' : 'tiers'} for <b>+${invMilePaidPts}</b> lanterns; next tier at <b>${invNextAt} invitees</b> for another +${invNextPts} lanterns${invRegs > 0 ? ` (${invNextAt - invRegs} to go)` : ''}`
+      : `<b>${invStep} invitees</b> earns a one-time +<b>${invFirstPts}</b> lanterns${invRegs > 0 ? `, ${invStep - invRegs} to go` : ''}, then every ${invStep} more adds +${invStepPts}`)
+    : (invTiersPaid > 0
+      ? `已拿 ${invTiersPaid} 档共 <b>+${invMilePaidPts}</b> 盏，下一档满 <b>${invNextAt} 人</b>再 +${invNextPts} 盏${invRegs > 0 ? `（还差 ${invNextAt - invRegs} 人）` : ''}`
+      : `满 <b>${invStep} 人</b>一次性 +<b>${invFirstPts}</b> 盏${invRegs > 0 ? `，还差 ${invStep - invRegs} 人` : ''}，此后每满 5 人再 +${invStepPts}`);
+  const invMileLine = EN
+    ? `<p class="stats-tip"><span class="ico">${ic('share')}</span> Invite milestone: ${invMileText}. Counted by cumulative valid invite signups; each tier is paid once for life, with no cap.</p>`
+    : `<p class="stats-tip"><span class="ico">${ic('share')}</span> 邀请里程碑：${invMileText}。按累计有效邀请注册算，每档终身各一次，不封顶。</p>`;
   // 签到卡：7 天进度 + 一键签到（签到后原地刷新卡片和积分数字）
   const ckCard = checkinCardHtml(data.checkin || state.user.checkin || {});
   const ckBoard = checkinBoardHtml(data.checkinBoard, data.checkinRank);
@@ -4142,12 +4327,19 @@ async function openStats(mode) {
   const st = share.today || {};
   // 访问不设每日上限；扫码按人数去重后计分，只报今天的实数
   const todayBits = [];
-  if ((st.visits || 0) > 0) todayBits.push(`<b>${st.visits}</b> 次访问`);
-  if ((st.scans || 0) > 0) todayBits.push(`<b>${st.scans}</b> 个扫码的人`);
+  if ((st.visits || 0) > 0) todayBits.push(EN ? `<b>${st.visits}</b> visits` : `<b>${st.visits}</b> 次访问`);
+  if ((st.scans || 0) > 0) todayBits.push(EN ? `<b>${st.scans}</b> QR scans` : `<b>${st.scans}</b> 个扫码的人`);
   const todayLine = todayBits.length
-    ? `今日已计入 ${todayBits.join(' · ')} · <b>${st.points || 0}</b> 盏灯火${(st.regs || 0) > 0 ? `（今天已带 ${st.regs} 个注册）` : ''}`
+    ? (EN
+      ? `Counted today: ${todayBits.join(' · ')} · <b>${st.points || 0}</b> lanterns${(st.regs || 0) > 0 ? ` (${st.regs} signups today)` : ''}`
+      : `今日已计入 ${todayBits.join(' · ')} · <b>${st.points || 0}</b> 盏灯火${(st.regs || 0) > 0 ? `（今天已带 ${st.regs} 个注册）` : ''}`)
     : '';
-  const shareTip = `分享奖励：好友通过你的链接访问 +1 盏灯火，<b>扫码打开 +5 盏</b>（同一人同一作品每天只计一次，同一设备每天最多计 10 次），好友注册 +100 盏灯火，<b>访问奖励不设每日上限</b>——带来多少人就记多少盏。
+  const shareTip = EN ? `Share rewards: +1 lantern when a friend visits through your link, <b>+5 lanterns for a QR scan</b> (once per person per work per day, at most 10 times per device per day), +100 lanterns when a friend signs up, and <b>no daily cap on visit rewards</b> — every person you bring counts.
+      Invite signups also have milestone prizes: reaching <b>5 invitees</b> in total earns a one-time +<b>2000</b> lanterns, then every 5 more (10 / 15 / 20 / 25…) adds +<b>3000</b> lanterns, <b>with no cap</b> (each tier is paid once for life and credited with a site message).
+      Only "the same person is not counted twice" is enforced: one IP counts at most 3 times per sharer per day and 30 times site-wide per day, and toward at most 2 invite signups; for signed-in users the same work counts only once for life. Changing browsers or clearing cache will not game it, and no real new reader is ever missed.
+      ${todayLine ? `<br /><span class="share-today">${todayLine}</span>` : ''}<br />
+      Visits brought by outreach packs (V2EX / HN etc.) do not earn lanterns individually, but they accumulate by "how many people came": 100 in total earns a one-time +50 lanterns;
+      signups from outreach links earn the referrer an extra +50 lanterns.` : `分享奖励：好友通过你的链接访问 +1 盏灯火，<b>扫码打开 +5 盏</b>（同一人同一作品每天只计一次，同一设备每天最多计 10 次），好友注册 +100 盏灯火，<b>访问奖励不设每日上限</b>——带来多少人就记多少盏。
       邀请注册还有里程碑大奖：累计满 <b>5 人</b>一次性 +<b>2000</b> 盏，此后每满 5 人（10 / 15 / 20 / 25…）再 +<b>3000</b> 盏，<b>不封顶</b>（每档终身各一次，到账会发站内消息）。
       只做「同一个人不重复计」：同一 IP 对同一分享者每天最多计 3 次、同一 IP 全站每天最多 30 次、同一 IP 最多计入 2 个邀请注册；登录用户同一作品终身只计一次。换浏览器、清缓存刷不动，但真实的新读者一个都不会漏。
       ${todayLine ? `<br /><span class="share-today">${todayLine}</span>` : ''}<br />
@@ -4161,12 +4353,12 @@ async function openStats(mode) {
   const STAR_APPLY_VERIFIED_MAX = 500;   // 与 server.js 的 STAR_VERIFIED_AUTO_MAX 保持一致（归属已验证的单次人工线）
 
   const starAgo = (iso) => {
-    if (!iso) return '还没同步过';
+    if (!iso) return EN ? 'Never synced' : '还没同步过';
     const d = Date.now() - (Date.parse(iso) || 0);
-    if (!Number.isFinite(d) || d < 60e3) return '刚刚';
-    if (d < 3600e3) return Math.floor(d / 60e3) + ' 分钟前';
-    if (d < 86400e3) return Math.floor(d / 3600e3) + ' 小时前';
-    return Math.floor(d / 86400e3) + ' 天前';
+    if (!Number.isFinite(d) || d < 60e3) return EN ? 'Just now' : '刚刚';
+    if (d < 3600e3) return Math.floor(d / 60e3) + (EN ? ' min ago' : ' 分钟前');
+    if (d < 86400e3) return Math.floor(d / 3600e3) + (EN ? ' h ago' : ' 小时前');
+    return Math.floor(d / 86400e3) + (EN ? ' d ago' : ' 天前');
   };
 
   // 「已同步多少」：每件开源作品列出当前 star / 已结算 / 待结算 / 上次同步时间
@@ -4176,10 +4368,10 @@ async function openStats(mode) {
     try {
       const r = await fetch('/api/star/status', { cache: 'no-store' });
       const d = await r.json().catch(() => ({}));
-      if (!r.ok || !d.ok) { box.innerHTML = '<span class="ob-status-empty">登录后可查看同步状态</span>'; return; }
+      if (!r.ok || !d.ok) { box.innerHTML = `<span class="ob-status-empty">${EN ? 'Sign in to see sync status' : '登录后可查看同步状态'}</span>`; return; }
       const list = d.works || [];
       if (!list.length) {
-        box.innerHTML = '<span class="ob-status-empty">名下还没有开源作品，提交一件并填好源码地址就能同步 star</span>';
+        box.innerHTML = `<span class="ob-status-empty">${EN ? 'No open-source works under your account yet — submit one with its repo URL to sync stars' : '名下还没有开源作品，提交一件并填好源码地址就能同步 star'}</span>`;
         return;
       }
       const withStars = list.filter(w => typeof w.stars === 'number');
@@ -4188,24 +4380,24 @@ async function openStats(mode) {
       const totalPending = withStars.reduce((n, w) => n + w.pending, 0);
       const rows = list.map(w => {
         const bits = [];
-        if (typeof w.stars === 'number') bits.push(`当前 ${w.stars} star`);
-        else bits.push('还没同步');
-        bits.push(`已结算 ${w.settled}`);
-        if (typeof w.pending === 'number' && w.pending > 0) bits.push(`待结算 ${w.pending}`);
-        if (w.verified) bits.push(`归属已验证 · 单次 ${STAR_APPLY_VERIFIED_MAX} 以内免人工`);
-        else if (!w.isGithub) bits.push('其他托管站 · 站长人工核对');
-        else if (w.repoExists === false) bits.push('仓库链接打不开');
-        else if (w.needsReview) bits.push('待站长核定');
+        if (typeof w.stars === 'number') bits.push(EN ? `Current ${w.stars} stars` : `当前 ${w.stars} star`);
+        else bits.push(EN ? 'Not synced' : '还没同步');
+        bits.push(EN ? `${w.settled} settled` : `已结算 ${w.settled}`);
+        if (typeof w.pending === 'number' && w.pending > 0) bits.push(EN ? `${w.pending} pending` : `待结算 ${w.pending}`);
+        if (w.verified) bits.push(EN ? `Ownership verified · up to ${STAR_APPLY_VERIFIED_MAX} per sync without manual review` : `归属已验证 · 单次 ${STAR_APPLY_VERIFIED_MAX} 以内免人工`);
+        else if (!w.isGithub) bits.push(EN ? 'Other hosting site · manual review by the site owner' : '其他托管站 · 站长人工核对');
+        else if (w.repoExists === false) bits.push(EN ? 'Repo link does not open' : '仓库链接打不开');
+        else if (w.needsReview) bits.push(EN ? 'Awaiting site owner review' : '待站长核定');
         return `<div class="ob-status-row"><b>${escapeHtml(w.title)}</b><span>${bits.join(' · ')}</span><i>${starAgo(w.lastSyncAt)}</i></div>`;
       }).join('');
       const sumHead = withStars.length
-        ? `<b>已同步 ${totalSettled} / ${totalStars} 个 star</b><span>${totalPending > 0 ? `还有 ${totalPending} 个待结算` : '全部已结算'}</span>`
-        : '<b>还没同步过 star</b><span>点下面按钮同步一次，就能看到已结算多少</span>';
+        ? `<b>${EN ? `Synced ${totalSettled} / ${totalStars} stars` : `已同步 ${totalSettled} / ${totalStars} 个 star`}</b><span>${totalPending > 0 ? (EN ? `${totalPending} pending settlement` : `还有 ${totalPending} 个待结算`) : (EN ? 'All settled' : '全部已结算')}</span>`
+        : `<b>${EN ? 'No star sync yet' : '还没同步过 star'}</b><span>${EN ? 'Tap the button below to sync once and see how much has been settled' : '点下面按钮同步一次，就能看到已结算多少'}</span>`;
       box.innerHTML = `
         <div class="ob-status-sum">${sumHead}</div>
         <div class="ob-status-rows">${rows}</div>`;
     } catch {
-      box.innerHTML = '<span class="ob-status-empty">同步状态加载失败，稍后再试</span>';
+      box.innerHTML = `<span class="ob-status-empty">${EN ? 'Failed to load sync status, please try again later' : '同步状态加载失败，稍后再试'}</span>`;
     }
   };
 
@@ -4213,29 +4405,31 @@ async function openStats(mode) {
     const old = btn.innerHTML;
     const res = $('starSyncResult');            // 只在 mode='star' 弹窗顶部有：本次结算结果就地显示，不用只靠 4 秒 toast
     btn.disabled = true;
-    btn.textContent = '正在同步 star…';
+    btn.textContent = EN ? 'Syncing stars…' : '正在同步 star…';
     try {
       const r = await fetch('/api/star/sync', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
       });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) {
-        if (res) { res.className = 'star-res is-err'; res.textContent = d.error || '同步失败，稍后再试'; }
-        showToast(d.error || '同步失败，稍后再试', undefined, 'err');
+        if (res) { res.className = 'star-res is-err'; res.textContent = d.error || (EN ? 'Sync failed, please try again later' : '同步失败，稍后再试'); }
+        showToast(d.error || (EN ? 'Sync failed, please try again later' : '同步失败，稍后再试'), undefined, 'err');
         return;
       }
       const got = (d.auto || []).reduce((s, x) => s + (x.awarded || 0), 0);
       const wait = d.manual || [];
       const bits = [];
-      if (got > 0) bits.push(`已到账 ${got} 盏灯火`);
-      if (wait.length) bits.push(`${wait.length} 件超过 ${STAR_APPLY_AUTO_MAX} star 或归属待核对，已提交站长核定`);
-      if (!bits.length) bits.push((d.skipped && d.skipped[0] && d.skipped[0].reason) || '没有新的 star 可结算');
-      showToast(bits.join('，'), 4200, got > 0 ? 'ok' : undefined);
+      if (got > 0) bits.push(EN ? `${got} lanterns credited` : `已到账 ${got} 盏灯火`);
+      if (wait.length) bits.push(EN ? `${wait.length} works above ${STAR_APPLY_AUTO_MAX} stars or with pending ownership checks were sent to the site owner for review` : `${wait.length} 件超过 ${STAR_APPLY_AUTO_MAX} star 或归属待核对，已提交站长核定`);
+      if (!bits.length) bits.push((d.skipped && d.skipped[0] && d.skipped[0].reason) || (EN ? 'No new stars to settle' : '没有新的 star 可结算'));
+      showToast(bits.join(EN ? ', ' : '，'), 4200, got > 0 ? 'ok' : undefined);
       if (res) {
         res.className = 'star-res' + (got > 0 ? '' : ' is-muted');
         res.innerHTML = got > 0
-          ? `本次到账 <b>+${got}</b> 盏灯火${d.points ? ` · 当前余额 <b>${d.points}</b> 盏` : ''}${wait.length ? `<br />另有 ${wait.length} 件已提交站长核定` : ''}`
-          : bits.join('，');
+          ? (EN
+            ? `Credited this sync <b>+${got}</b> lanterns${d.points ? ` · current balance <b>${d.points}</b> lanterns` : ''}${wait.length ? `<br />Plus ${wait.length} works sent to the site owner for review` : ''}`
+            : `本次到账 <b>+${got}</b> 盏灯火${d.points ? ` · 当前余额 <b>${d.points}</b> 盏` : ''}${wait.length ? `<br />另有 ${wait.length} 件已提交站长核定` : ''}`)
+          : bits.join(EN ? ', ' : '，');
       }
       if (got > 0) {
         const pc = $('pointsCard');
@@ -4244,8 +4438,8 @@ async function openStats(mode) {
       }
       await loadStarStatus();   // 同步完立刻刷新「已同步多少」
     } catch {
-      if (res) { res.className = 'star-res is-err'; res.textContent = '网络不给力，稍后再试'; }
-      showToast('网络不给力，稍后再试', undefined, 'err');
+      if (res) { res.className = 'star-res is-err'; res.textContent = EN ? 'Network is slow, please try again later' : '网络不给力，稍后再试'; }
+      showToast(EN ? 'Network is slow, please try again later' : '网络不给力，稍后再试', undefined, 'err');
     } finally {
       btn.innerHTML = old;
       btn.disabled = false;
@@ -6113,6 +6307,218 @@ function openAffWithdrawForm() {
       showToast('提现申请已提交，等待审核');
       affTab = 'records';
       loadAffiliatePanel();
+    } catch (e) {
+      showToast('提交失败，请重试'); btn.disabled = false; btn.textContent = '提交申请';
+    }
+  };
+}
+
+// ---------- 我的余额 /wallet（2026-12-23） ----------
+// 读者在作品详情页「加鸡腿」的打赏进入作者余额：打赏的 95% 计入可提现余额，另外 5% 为通道手续费
+// 支付通道手续费、平台扣费与服务器维护（口径在 alipay-pay.js：EGG_AUTHOR_RATE / EGG_MIN_WITHDRAW_FEN）。
+// 提现走「申请 → 站长人工核对实名并支付宝转账 → 后台标记已打款」，与推广联盟返现同一套范式。
+let walletData = null;
+function wgIntYuan(fen) {
+  const v = (Number(fen) || 0) / 100;
+  return '¥' + (Math.abs(v - Math.round(v)) < 0.005 ? String(Math.round(v)) : v.toFixed(2));
+}
+function wgDate(ts, withTime) {
+  const n = Number(ts) || 0;
+  if (!n) return '—';
+  const d = new Date(n);
+  const day = d.toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' });
+  return withTime ? day + ' ' + d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false }) : day;
+}
+function walletIntroHtml() {
+  return `
+  <div class="aff-intro">
+    <div class="aff-intro-hero">
+      <span class="aff-intro-kicker">鸡腿打赏 · 作者到手 95%</span>
+      <h3 class="aff-intro-title">读者请的鸡腿，95% 直接进你的口袋</h3>
+      <p class="aff-intro-sub">觉得某件作品对你有帮助，读者可以在作品页给作者「加个鸡腿」。打赏金额的 95% 计入你的可提现余额，满 ¥5 就能申请提现到支付宝；另外 5% 作为通道手续费与平台维护。</p>
+      <div class="aff-intro-actions">
+        <button type="button" class="btn-primary" id="wgLoginBtn">登录后查看我的余额</button>
+      </div>
+      <p class="aff-intro-note">余额、收益明细、提现进度都在同一页，登录即可查看。</p>
+    </div>
+    <ol class="aff-intro-steps">
+      <li><b>1</b><strong>读者给作品加鸡腿</strong><span>在任意作品详情页右栏选 ¥1 / ¥5 / ¥10 / ¥20，支付宝付款后立即到账。</span></li>
+      <li><b>2</b><strong>95% 计入可提现余额</strong><span>打赏 ¥10，你有 ¥9.50 可提现；另 ¥0.50 为通道手续费与平台维护。</span></li>
+      <li><b>3</b><strong>满 ¥5 申请提现</strong><span>填本人实名的支付宝账号，站长核对后手动转账，到账状态在「提现记录」里能看到。</span></li>
+    </ol>
+    <div class="aff-intro-calc">
+      <span class="aff-intro-calc-label">算一下 · 作者到手</span>
+      <div class="aff-intro-calc-row"><span>读者打赏 ¥1</span><i aria-hidden="true">→</i><b>你 +¥0.95</b></div>
+      <div class="aff-intro-calc-row"><span>读者打赏 ¥5</span><i aria-hidden="true">→</i><b>你 +¥4.75</b></div>
+      <div class="aff-intro-calc-row"><span>读者打赏 ¥10</span><i aria-hidden="true">→</i><b>你 +¥9.50</b></div>
+    </div>
+    <ul class="aff-intro-rules">
+      <li><b>谁在请客</b>：任何在作品页点「给作者加个鸡腿」的读者都可以，本站用户或游客都行，付款成功即刻到账，除平台原因外不退款。</li>
+      <li><b>为什么是 95%</b>：每笔打赏都有支付通道手续费，平台留 5% 作为通道手续费与平台维护，剩下 95% 全部计入作者余额。</li>
+      <li><b>可以关掉</b>：不想被打赏的话，登录后在余额页把「接收读者加鸡腿打赏」关掉，作品页就不再显示鸡腿按钮；已经收到的余额和提现不受影响。</li>
+      <li><b>提现门槛</b>：可提现余额满 ¥5 可申请；同一时间只能有一笔审核中的申请，被驳回的金额会自动回到可提现余额。</li>
+      <li><b>多久到账</b>：站长人工核对实名后转账，一般 1–3 个工作日；请务必填写与支付宝实名一致的姓名，填错会打款失败。</li>
+    </ul>
+  </div>`;
+}
+function renderWalletPage() {
+  const body = $('walletBody');
+  if (!body) return;
+  if (!state.user) {
+    walletData = null;
+    body.innerHTML = walletIntroHtml();
+    const b = body.querySelector('#wgLoginBtn');
+    if (b) b.onclick = () => openAuth('login');
+    return;
+  }
+  loadWalletPanel();
+}
+async function loadWalletPanel() {
+  const body = $('walletBody');
+  if (!body) return;
+  body.innerHTML = '<div class="aff-empty">正在加载我的余额…</div>';
+  let d;
+  try {
+    d = await fetch('/api/me/wallet', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
+  } catch (e) { body.innerHTML = '<div class="aff-empty">加载失败，请刷新重试</div>'; return; }
+  if (!d || !d.ok) { body.innerHTML = '<div class="aff-empty">' + escapeHtml((d && d.error) || '加载失败，请刷新重试') + '</div>'; return; }
+  walletData = d;
+  renderWalletPanel(body, d);
+}
+function renderWalletPanel(body, v) {
+  const s = v.summary || {};
+  const yuan = affYuan;
+  const ratePct = Number(s.ratePct) || 95;
+  const minFen = Number(s.minWithdrawFen) || 500;
+  const available = Number(s.availableFen) || 0;
+  const pending = Number(s.pendingFen) || 0;
+  const hasPending = (v.withdrawals || []).some(x => x.status === 'pending');
+  const canWithdraw = available >= minFen && !hasPending;
+  const acceptTips = s.acceptTips !== false;
+  const tile = (label, value, money, sub) => `<div class="aff-stat${money ? ' is-money' : ''}"><b>${value}</b><span>${label}</span>${sub ? `<em class="wg-stat-sub">${sub}</em>` : ''}</div>`;
+  let actionHtml = '';
+  if (hasPending) {
+    actionHtml = `<button type="button" class="btn-primary" disabled>提现审核中 ${yuan(pending)}</button>`;
+  } else if (canWithdraw) {
+    actionHtml = `<button type="button" class="btn-primary" id="wgWithdrawBtn">申请提现 ${yuan(available)}</button>`;
+  } else {
+    actionHtml = `<span class="wg-wd-hint">满 ${wgIntYuan(minFen)} 可提现，还差 ${wgIntYuan(Math.max(0, minFen - available))}</span>`;
+  }
+  const tipRows = (v.tips || []).length
+    ? (v.tips || []).map(t => `
+      <div class="wg-row">
+        <span class="wg-row-main">
+          <a class="wg-row-title" href="/w/${encodeURIComponent(t.workId)}" data-nav>${escapeHtml(t.workTitle || '作品')}</a>
+          <small>${escapeHtml(t.from || '一位读者')} 请的鸡腿 · ${wgDate(t.at, true)}</small>
+        </span>
+        <span class="wg-row-side"><b>+${yuan(t.netFen)}</b><small>打赏 ${yuan(t.grossFen)} · 平台 ${yuan(t.feeFen)}</small></span>
+      </div>`).join('')
+    : '<div class="aff-empty">还没有收到鸡腿。读者在作品详情页给你加鸡腿后，这里会逐笔显示。</div>';
+  const wdStatus = { pending: '审核中', paid: '已打款', rejected: '已驳回' };
+  const wdRows = (v.withdrawals || []).length
+    ? (v.withdrawals || []).map(x => `
+      <div class="wg-row">
+        <span class="wg-row-main">
+          <span class="wg-row-title">提现 ${yuan(x.amountFen)} <em class="wg-st wg-st-${escapeHtml(x.status)}">${wdStatus[x.status] || x.status}</em></span>
+          <small>${wgDate(x.createdAt, true)} 申请${x.paidAt ? ' · ' + wgDate(x.paidAt, true) + ' 已打款' : ''}${x.note ? ' · ' + escapeHtml(x.note) : ''}</small>
+        </span>
+        <span class="wg-row-side"><small>${escapeHtml(x.alipayAccount || '')}</small></span>
+      </div>`).join('')
+    : '<div class="aff-empty">还没有提现记录。可提现余额满 ¥5 就可以申请。</div>';
+  body.innerHTML = `<div class="aff-panel wg-panel">
+    <div class="aff-hero">
+      <div class="aff-eyebrow">CREATOR WALLET</div>
+      <h3>读者请的鸡腿，95% 直接进你的口袋</h3>
+      <p>读者在作品页给作者「加个鸡腿」，打赏金额的 <b>${ratePct}%</b> 计入你的可提现余额，另外 ${100 - ratePct}% 作为通道手续费与平台维护。余额满 <b>${wgIntYuan(minFen)}</b> 可申请提现，站长核对实名后手动转账到支付宝。</p>
+    </div>
+    <div class="aff-summary wg-summary">
+      ${tile('可提现余额', yuan(available), true)}
+      ${tile('审核中', yuan(pending))}
+      ${tile('已提现', yuan(s.paidFen), false)}
+      ${tile('累计鸡腿收入', yuan(s.totalNetFen), true, '累计打赏 ' + yuan(s.totalGrossFen) + ' · 共 ' + (s.tipCount || 0) + ' 笔')}
+    </div>
+    <div class="wg-breakdown">
+      <div class="wg-bd-main"><span>以读者打赏 ¥10 为例，钱这么分</span><b>你到手 ${yuan(Math.floor(1000 * ratePct / 100))}</b></div>
+      <div class="wg-bd-parts"><span>通道手续费与平台维护 ${100 - ratePct}%（${yuan(1000 - Math.floor(1000 * ratePct / 100))}）</span></div>
+    </div>
+    <div class="wg-switch-row">
+      <div class="wg-sw-main"><b>接收读者「加鸡腿」打赏</b><small>关掉后，作品页不再显示鸡腿按钮；已经收到的余额和提现不受影响，随时可以再打开。</small></div>
+      <button type="button" class="wg-switch${acceptTips ? ' is-on' : ''}" id="wgTipsToggle" role="switch" aria-checked="${acceptTips ? 'true' : 'false'}" aria-label="接收读者鸡腿打赏"><i></i></button>
+    </div>
+    <div class="aff-section-head wg-head-action">
+      <div><h3>收益与提现</h3><p>每笔鸡腿的到手金额、平台扣费与提现进度都在这</p></div>
+      ${actionHtml}
+    </div>
+    <div class="aff-tabs wg-tabs">
+      <button type="button" class="aff-tab is-on" data-wg-tab="tips">收益明细</button>
+      <button type="button" class="aff-tab" data-wg-tab="withdrawals">提现记录</button>
+    </div>
+    <div class="wg-table" id="wgTips">${tipRows}</div>
+    <div class="wg-table" id="wgWithdrawals" hidden>${wdRows}</div>
+    <p class="aff-note">每笔打赏到手 ${ratePct}%：例如读者打赏 ¥10，你到手 ${yuan(Math.floor(1000 * ratePct / 100))}，另 ${yuan(1000 - Math.floor(1000 * ratePct / 100))} 用于支付通道手续费、平台扣费与服务器维护。同一时间只能有一笔审核中的提现，被驳回的金额会自动回到可提现余额。${hasPending ? '你有一笔提现正在审核中，审核完成后才能再次申请。' : ''}</p>
+  </div>`;
+  // tab 切换只切显隐，避免重绘把滚动位置带跑
+  body.querySelectorAll('[data-wg-tab]').forEach(btn => {
+    btn.onclick = () => {
+      const tab = btn.dataset.wgTab;
+      body.querySelectorAll('[data-wg-tab]').forEach(b => b.classList.toggle('is-on', b === btn));
+      const tips = body.querySelector('#wgTips'), wds = body.querySelector('#wgWithdrawals');
+      if (tips) tips.hidden = tab !== 'tips';
+      if (wds) wds.hidden = tab !== 'withdrawals';
+    };
+  });
+  const wd = body.querySelector('#wgWithdrawBtn');
+  if (wd) wd.onclick = openWalletWithdrawForm;
+  // 作者开关：关掉 / 重新打开「接收读者鸡腿打赏」
+  const sw = body.querySelector('#wgTipsToggle');
+  if (sw) sw.onclick = async () => {
+    sw.disabled = true;
+    try {
+      const r = await fetch('/api/me/wallet/tips', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accept: !acceptTips }),
+      });
+      const d = await r.json().catch(() => null);
+      if (!r.ok || !d || !d.ok) { showToast((d && d.error) || '操作失败，请重试'); sw.disabled = false; return; }
+      showToast(!acceptTips ? '已关闭：作品页不再显示鸡腿按钮' : '已重新接收打赏');
+      walletData = d;
+      renderWalletPanel(body, d);
+    } catch (e) { showToast('操作失败，请重试'); sw.disabled = false; }
+  };
+}
+function openWalletWithdrawForm() {
+  const body = $('walletBody');
+  if (!body || !walletData) return;
+  const s = walletData.summary || {};
+  const amountFen = Number(s.availableFen) || 0;
+  body.innerHTML = `<div class="aff-panel wg-panel">
+    <div class="aff-detail-head"><button type="button" class="aff-back" id="wgWdBack">← 返回我的余额</button><div><h3 style="margin:0;font-size:18px">申请提现</h3><p class="aff-note" style="margin-top:4px">本次可提现 ${affYuan(amountFen)}（全部余额）</p></div></div>
+    <div class="aff-hero"><h3>提现到支付宝</h3><p>请填写本人实名的支付宝账号，站长核对无误后手动转账。填错到账会失败。提交后可在「提现记录」查看审核状态；审核期间不能再申请第二笔。</p></div>
+    <label class="wg-label" for="wgAcct">支付宝账号（手机号 / 邮箱）</label>
+    <input id="wgAcct" class="wg-input" type="text" maxlength="120" placeholder="输入你的支付宝账号" autocomplete="off" />
+    <label class="wg-label" for="wgName">真实姓名（须与支付宝实名一致）</label>
+    <input id="wgName" class="wg-input" type="text" maxlength="40" placeholder="输入真实姓名" autocomplete="off" />
+    <p class="aff-note">提交金额为当前可提现余额 ${affYuan(amountFen)}；到手的打赏已经是扣除平台 ${100 - (Number(s.ratePct) || 95)}% 后的金额，提现时不再扣费。</p>
+    <div class="aff-withdraw-actions"><button type="button" id="wgWdCancel" class="btn-primary wg-btn-ghost">再想想</button><button type="button" id="wgWdSubmit" class="btn-primary">提交申请</button></div>
+  </div>`;
+  const back = () => loadWalletPanel();
+  body.querySelector('#wgWdBack').onclick = back;
+  body.querySelector('#wgWdCancel').onclick = back;
+  body.querySelector('#wgWdSubmit').onclick = async () => {
+    const alipayAccount = body.querySelector('#wgAcct').value.trim();
+    const realName = body.querySelector('#wgName').value.trim();
+    if (!alipayAccount || !realName) { showToast('请填写支付宝账号和真实姓名'); return; }
+    const btn = body.querySelector('#wgWdSubmit');
+    btn.disabled = true; btn.textContent = '提交中…';
+    try {
+      const r = await fetch('/api/me/wallet/withdraw', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ alipayAccount, realName }),
+      });
+      const d = await r.json();
+      if (!r.ok || !d.ok) { showToast((d && d.error) || '提交失败'); btn.disabled = false; btn.textContent = '提交申请'; return; }
+      showToast('提现申请已提交，等待审核');
+      loadWalletPanel();
     } catch (e) {
       showToast('提交失败，请重试'); btn.disabled = false; btn.textContent = '提交申请';
     }

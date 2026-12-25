@@ -72,6 +72,48 @@ const ZMLazy = (function () {
   };
 })();
 
+// ---------- 详情分包（detail）在主包里的门面（2026-12-23）----------
+// 背景：07-detail.js 已拆成惰性分包 frontend/app-detail.js（见 build.js 的 SPLIT），首页首屏
+// 不再下载/解析详情弹窗那 100KB 源码。分包延后加载，包没到时主包（以及酒馆/投稿/成长分包）
+// 里那些随时会调的详情函数必须先有落点，否则直接 ReferenceError。
+// 做法：在这里放同名占位函数。JS 允许后加载的脚本用同名 function 声明顶替先前的全局函数绑定
+// （const/let 不行，会 SyntaxError），所以分包一到，下面的占位就被真实实现整体替换掉，
+// 后续调用直接进真实实现。包没到时的行为：入口类（openWork / 弹窗 / 补画）先按需拉包再调，
+// 其余本来无事可做，空转即可（逐条见注释）。
+// 共享状态不能两边各声明一份：auHomeReturn 的声明挪到本文件，07-detail 只读写；
+// detailScrollMemo 留在分包里，主包读它的那一处（route）先判 ZMLazy.has('detail')。
+let auHomeReturn = null;   // { path, id, y, sc }：详情竖排条跳作者主页时的往返滚动备忘（见 07-detail.js）
+
+// 打开作品详情：分包没到先拉包，到了再调真实 openWork（返回值同样是 Promise）。
+function openWork(id, push, opts) {
+  if (ZMLazy.failed('detail')) return Promise.resolve();
+  const args = arguments;
+  return ZMLazy.need('detail').then(function () {
+    return window.openWork.apply(null, args);
+  }, function () { /* 拉包失败：这次点击静默放弃，不留未处理的 Promise 拒绝 */ });
+}
+
+// 表情浮层收起：只有详情 / 酒馆评论区会开浮层（实现在 07-detail）；包没到就不可能有浮层，空转。
+function closeEmojiFloat() {}
+
+// 详情预取缓存失效：点赞 / 换号后由 03-cards-ads 调（带 typeof 守卫）。包没到时预取还没开始，
+// 没有缓存可失效；包到了以后调用直接进真实实现。
+function invalidateWorkData(id) {}
+
+// 新卡片纳入详情预取观察：包没到时观察器还没启动；分包一到，startWorkPrefetch 会 observeWorkCards(document)
+// 把当时页面上已有的卡一次补挂，不会漏。
+function observeWorkCards(container) {}
+
+// 固定链接弹窗（卡片上的 [data-ow-slug] 按钮）：拉包后再弹。
+function openWorkSlugModal(w) {
+  ZMLazy.need('detail').then(function () { window.openWorkSlugModal(w); }, function () {});
+}
+
+// SEO 直出右栏的「AI 一句话点评」补画：拉包后再画（box 还在 DOM 里，晚一步无感）。
+function paintAiTakeBox(box, w) {
+  ZMLazy.need('detail').then(function () { window.paintAiTakeBox(box, w); }, function () {});
+}
+
 // Umami 自定义事件埋点（2026-12-18）：服务端账本只管作品位置/广告/外链点击，
 // 搜索与注册投稿这类行为转成漏斗得靠 Umami；bot 闸后脚本异步注入，没加载就安静跳过。
 function trackUmami(name, data) {
@@ -321,6 +363,8 @@ function zmPathOf(p) {
   return /^\/en(\/|$)/.test(p) ? (p.replace(/^\/en/, '') || '/') : p;
 }
 function zmPath() { return zmPathOf(location.pathname); }
+// 逛逛页（2026-12-24 重设计）：暂用 /find，旧 /discover 暂原样保留（是否 301/下线等站长定新链接后再动）
+function zmIsFindPath(p) { p = p == null ? zmPath() : p; return p === '/find' || p === '/discover'; }
 function zmUrl(path) {
   if (!zmIsEnPath()) return path;
   // 已经是 /en 开头、或站外/资源地址就原样返回，别重复加前缀
@@ -794,6 +838,7 @@ function applyGalleryCols() {
   const n = effGalleryCols();
   gallery.classList.toggle('cols-3', n === 3);
   gallery.classList.toggle('cols-4', n === 4);
+  _gcolsDirty = true;   // 列数档位变了，栅格实测值作废（见 galleryCols）
 }
 // 列数开关的显隐/选中态：只留下真能生效的档位，选中态跟实际列数走
 // （存了 4 列在窄本子上打开时看到 3 列亮着，而不是一个点了没反应的 4）
@@ -832,13 +877,30 @@ function syncViewClass(g) {
   g.classList.toggle('list-mode', isRowView());
   g.classList.toggle('noimg-mode', state.view === 'compact');
 }
+// 2026-12-23 P1：galleryCols() 原来每次都读 getComputedStyle(gallery).gridTemplateColumns。
+// 这个调用在批次渲染 / 逐行放开 / 广告插格时会被连着调好几次，而那时 DOM 刚改完，每读一次样式就
+// 触发一次强制同步布局（Chrome Profiler 里 galleryCols 自耗约 2.8%）。栅格实际列数只跟「容器宽度 /
+// 列数档位 / 视图」有关，这里加一把脏标记缓存：只有这些信号变了才重新测一次。
+//   - applyGalleryCols（切列数档位）与窗口 resize 显式标脏
+//   - ResizeObserver 在容器尺寸变化时标脏（回调本来就在布局之后异步跑，不占热路径）
+// 用 var 而不是 let：applyGalleryCols 在模块顶部（第 818 行）就会被调用一次，let 会踩暂时性死区。
+var _gcolsDirty = true;
+var _gcolsVal = 0;
 function galleryCols() {
   if (isRowView()) return 1;                     // 行式模式一行一条，按固定条数更自然
   if (!gallery) return state.cols;
+  if (!_gcolsDirty) return _gcolsVal;
   const tpl = (getComputedStyle(gallery).gridTemplateColumns || '').trim();
   const n = tpl ? tpl.split(/\s+/).filter(Boolean).length : 0;
-  return n >= 1 && n <= 6 ? n : state.cols;
+  _gcolsVal = n >= 1 && n <= 6 ? n : state.cols;
+  _gcolsDirty = false;
+  return _gcolsVal;
 }
+try {
+  if (gallery && window.ResizeObserver) {
+    new ResizeObserver(() => { _gcolsDirty = true; }).observe(gallery);
+  }
+} catch { /* 老浏览器没有 ResizeObserver 就退回每次实测，不影响功能 */ }
 function pageSizeOf(page = state.page) {
   // 行式视图一行一条：一批 10 行 = 10 条（原先写死 20，跟着 10 行口径改）
   if (isRowView()) return ROWS_PER_PAGE;
@@ -920,8 +982,10 @@ function ensureInteractiveSetups() {
   ZMLazy.on('upload', 'setupUploadForm');
   refreshDraftHint();
   ZMLazy.on('upload', 'setupMdEditor');
-  setupCommentKindTabs();
-  setupCommentEmoji();
+  // 2026-12-23 拆包：评论类型 tab / 表情面板的绑定在 detail 分包里（07-detail.js），
+  // 同样走 ZMLazy.on——包到了立刻补绑，进详情评论区时 UI 已经绑好。
+  ZMLazy.on('detail', 'setupCommentKindTabs');
+  ZMLazy.on('detail', 'setupCommentEmoji');
   setupAuthForms();
   setupSubmitChoice();
   setupEmailAuth();
@@ -991,8 +1055,6 @@ function hideModal(el) {
   // 页面标记，route() 切走时用 closeAllViews 关详情才不会把「整页态」带到下一页。
   if (el === detailModal) {
     document.body.classList.remove('on-work');
-    // 实况图（2026-12-21）：关详情就停掉主图上的短视频，别在后台继续播
-    if (typeof stopDetailLive === 'function') stopDetailLive();
   }
   const wasHidden = el.style.display === 'none';
   el.style.display = 'none';
@@ -1111,6 +1173,8 @@ function openSubmissionForm() {
   // 12-21：草稿恢复会再次进入这里；整页态只切普通模式，不能按旧 URL 参数把企业模式切回来。
   if (document.body.classList.contains('publish-page-mode')) setPublishPageMode('work', false);
   else showModal(uploadModal);
+  // 登录/草稿恢复后重新算一次发布前手机号核验提示（未登录进来时是隐藏的）
+  ZMLazy.call('upload', 'refreshPubVerifyTip');
 }
 function closeSubmissionForm() {
   if (document.body.classList.contains('publish-page-mode')) { resetUploadForm(); return; }

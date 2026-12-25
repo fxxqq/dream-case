@@ -42,10 +42,10 @@ var DEV_ACT = { label: '功能开发中', ico: 'clock', dev: true, hint: '这个
    功能想好了把对应项的 hidden:true 删掉就回来了，别删整段数据。 */
 /* 限时形象的节日窗口（2026-12-16 扩展为三档）：按访客本地日期判断，不写 localStorage，
    窗口一过 isMascotInSeason 自动变 false，形象退回用户原来那只。
-   圣诞 12/16–12/26、元旦 12/31–1/3（跨年窗口按「跨月」判断：md>=a 或 md<=b）、新春 2/4–2/20
+   圣诞窗口 2026-12-24 站长反馈后下线（xmasTree 数据保留但无窗口，自动/手动都不再出现）；
+   元旦 12/31–1/3（跨年窗口按「跨月」判断：md>=a 或 md<=b）、新春 2/4–2/20
    （2027 除夕 2/5、正月十五 2/20）。新增节日只往这里加一行，再把形象挂到对应 seasonal 上。 */
 window.MASCOT_SEASONS = {
-  christmas: { from: [12, 16], to: [12, 26] },
   yuandan:   { from: [12, 31], to: [1, 3] },
   chunjie:   { from: [2, 4],  to: [2, 20] }
 };
@@ -66,8 +66,8 @@ window.isMascotInSeason = function (id) {
 };
 window.MASCOTS = {
 
-  /* 圣诞松树（2026-12-16）：圣诞期限时形象，12/24–12/26 自动出现，节后自动退回原形象。
-     灯光只做 3.2s 一次的柔和呼吸，不用频闪；减少动态效果时由 mascots.css 统一停下。 */
+  /* 圣诞松树（2026-12-16）：原圣诞期限时形象，2026-12-24 站长反馈后下线；
+     数据保留（服务端已领账号记录不动），因 MASCOT_SEASONS 无 christmas 窗口，列表隐藏、开机不再自动换上。 */
   xmasTree: {
     name: '圣诞松树',
     free: true,

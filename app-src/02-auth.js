@@ -209,16 +209,20 @@ function checkinCardHtml(ck) {
 function ckWeekHtml(ck, schedule) {
   const week = Array.isArray(ck && ck.week) ? ck.week : [];
   if (!week.length) return '';
-  const mark = { signed: '✓', missed: '✕', today: '今', future: '·', unknown: '?' };
-  const tip = { signed: '已签到', missed: '断了', today: '今天，点上方按钮签到', future: '还没到', unknown: '暂无记录' };
-  const heads = week.map(c => `<th class="${c.today ? 'is-today' : ''}">${c.dow || ''}</th>`).join('');
+  const ckEn = isEnLang();
+  const DOW_EN = { '日': 'Sun', '一': 'Mon', '二': 'Tue', '三': 'Wed', '四': 'Thu', '五': 'Fri', '六': 'Sat' };
+  const mark = { signed: '✓', missed: '✕', today: ckEn ? 'T' : '今', future: '·', unknown: '?' };
+  const tip = ckEn
+    ? { signed: 'checked in', missed: 'missed', today: 'today — tap the button above to check in', future: 'upcoming', unknown: 'no record' }
+    : { signed: '已签到', missed: '断了', today: '今天，点上方按钮签到', future: '还没到', unknown: '暂无记录' };
+  const heads = week.map(c => `<th class="${c.today ? 'is-today' : ''}">${ckEn ? (DOW_EN[c.dow] || c.dow || '') : (c.dow || '')}</th>`).join('');
   const cells = week.map(c => {
     const s = mark[c.state] != null ? c.state : 'unknown';
     const cls = ['ckw-cell', 'is-' + s];
     const date = String(c.date || '').slice(5).replace('-', '/');
     // 历史空洞里最早那天可以直接点着补（服务端只标这一天，补完再标下一天）
     if (c.patchable) cls.push('is-patchable');
-    const title = c.patchable ? `${c.date} 可看视频补签` : `${c.date} ${tip[s]}`;
+    const title = c.patchable ? (ckEn ? `${c.date} · watch a video to make up` : `${c.date} 可看视频补签`) : `${c.date} ${tip[s]}`;
     return `<td class="${cls.join(' ')}"${c.patchable ? ` data-makeup-day="${c.date}" role="button" tabindex="0"` : ''} title="${title}"><span class="ckw-in"><b>${mark[s]}</b><i>${date}</i></span></td>`;
   }).join('');
   const signed = week.filter(c => c.state === 'signed').length;
@@ -583,6 +587,7 @@ async function afterAuth(data, via) {
   if (zmPath() === '/promote') ZMLazy.call('grow', 'loadRedeemPanel');
   if (zmPath() === '/lamp-shop') ZMLazy.call('grow', 'loadLampShop');   // 灯火小铺：登录态变了要重画（游客引导 ↔ 商品卡）
   if (zmPath() === '/affiliate') ZMLazy.call('grow', 'renderAffiliatePage');
+  if (zmPath() === '/wallet') ZMLazy.call('grow', 'renderWalletPage');
   // 2026-12-11：标签条候选池按账号取（following / dismissed 都在里面），换了身份必须作废重画；
   // 不作废的话游客态那批「+ 关注」会挂到登录后，刚关注完的标签又在条上出现一次。
   try {
@@ -675,6 +680,7 @@ async function doLogout() {
   if (zmPath() === '/promote') ZMLazy.call('grow', 'loadRedeemPanel');
   if (zmPath() === '/lamp-shop') ZMLazy.call('grow', 'loadLampShop');   // 灯火小铺：登录态变了要重画（游客引导 ↔ 商品卡）
   if (zmPath() === '/affiliate') ZMLazy.call('grow', 'renderAffiliatePage');
+  if (zmPath() === '/wallet') ZMLazy.call('grow', 'renderWalletPage');
   // 2026-12-11：退出后标签条要退回游客口径（无关注 / 无 × 记录），同上，作废候选池再重画。
   try {
     if (typeof resetWtagCache === 'function') resetWtagCache();
@@ -776,6 +782,7 @@ async function loadMe() {
   // 直接打开 /tasks 时 route() 跑在登录态之前（先画了游客态），接口回来后补画一次
   if (zmPath() === '/tasks') renderTasksPage();
   if (zmPath() === '/affiliate') ZMLazy.call('grow', 'renderAffiliatePage');
+  if (zmPath() === '/wallet') ZMLazy.call('grow', 'renderWalletPage');
 }
 
 // 第三方登录入口是否显示：服务端配置了 clientId/secret 才亮出来，
@@ -834,7 +841,7 @@ const NOTICE_CAT_OF_KIND = {
 // 只有酒馆需要单独点明出处——它不是「我的作品有人说话」，点进去也不在作品详情。
 // 不给它开第七栏：480px 的弹窗塞 6 个两字标签已经到底了，手机端连图标都让位了；
 // 一枚小标签足够，未读照样计入「消息」。
-const NOTICE_KIND_TAG = { 'bar-reply': { name: '酒馆', cls: 'bar' }, 'dm-user': { name: '私信', cls: 'msg' }, 'follow-new': { name: '关注', cls: 'follow' }, 'tag-new': { name: '标签', cls: 'tagnew' }, 'topic-new': { name: '专题', cls: 'topicnew' }, 'topic-cls': { name: '归类', cls: 'topiccls' } };
+const NOTICE_KIND_TAG = { 'bar-reply': { name: '酒馆', cls: 'bar' }, 'dm-user': { name: '私信', cls: 'msg' }, 'follow-new': { name: '关注', cls: 'follow' }, 'tag-new': { name: '标签', cls: 'tagnew' }, 'topic-new': { name: '合集', cls: 'topicnew' }, 'topic-cls': { name: '归类', cls: 'topiccls' } };
 function noticeCatOf(n) {
   return (n && n.cat) || NOTICE_CAT_OF_KIND[(n && n.kind) || ''] || 'msg';
 }
@@ -1111,7 +1118,7 @@ function renderNoticeList() {
         <button type="button" class="nta-btn" data-tagall title="一次设置所有标签的提醒">所有标签通知设置</button>
       </div>` : ''}
       ${n.kind === 'topic-cls' && n.act === 'classify' ? `<div class="notice-tag-acts notice-cls-acts">
-        <button type="button" class="nta-btn nta-main" data-topicadjust="${escapeHtml(n.id)}" data-topicwork="${escapeHtml(n.workId || '')}" title="觉得归得不准，从 33 个专题里自己挑，提交后站长审核">调整归类</button>
+        <button type="button" class="nta-btn nta-main" data-topicadjust="${escapeHtml(n.id)}" data-topicwork="${escapeHtml(n.workId || '')}" title="觉得归得不准，从 33 份合集里自己挑，提交后站长审核">调整归类</button>
         <button type="button" class="nta-btn" data-topicok="${escapeHtml(n.id)}" title="归类准确，确认后不再提醒">归得准</button>
       </div>` : ''}
     </div>`;
@@ -1276,7 +1283,7 @@ async function openTopicAssign(workId, noticeId) {
     mask.style.display = 'none';
     mask.innerHTML =
       '<div class="modal modal-claim" style="max-width:520px">' +
-        '<div class="modal-head"><h2>给作品选专题</h2><button class="close-btn" id="topicAssignClose" title="关闭">✕</button></div>' +
+        '<div class="modal-head"><h2>给作品选合集</h2><button class="close-btn" id="topicAssignClose" title="关闭">✕</button></div>' +
         '<div id="topicAssignBody" style="padding:16px 20px"></div>' +
       '</div>';
     document.body.appendChild(mask);
@@ -1284,7 +1291,7 @@ async function openTopicAssign(workId, noticeId) {
     bindMaskClose(mask, () => hideModal(mask));
   }
   const body = document.getElementById('topicAssignBody');
-  body.innerHTML = '<div style="color:var(--muted-foreground);font-size:13px">正在读取专题…</div>';
+  body.innerHTML = '<div style="color:var(--muted-foreground);font-size:13px">正在读取合集…</div>';
   showModal(mask);
 
   let data = null;
@@ -1311,15 +1318,15 @@ async function openTopicAssign(workId, noticeId) {
     body.innerHTML =
       '<p style="margin:0 0 12px;font-size:13px;line-height:1.6;color:var(--muted-foreground)">' +
         '《' + escapeHtml(data.title || '') + '》当前归在 ' + (current.length ? current.map(s => escapeHtml(((data.topics || []).find(t => t.slug === s) || {}).title || s)).join('、') : '未归类') +
-        '。挑一个更贴切的专题吧，最多 ' + MAX + ' 个；提交后由站长审核，通过即更新到专题墙。</p>' +
-      '<input class="tpc-search" type="search" placeholder="搜索专题" value="' + escapeHtml(search) + '" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;margin-bottom:12px">' +
+        '。挑一份更贴切的合集吧，最多 ' + MAX + ' 个；提交后由站长审核，通过即更新到合集页。</p>' +
+      '<input class="tpc-search" type="search" placeholder="搜索合集" value="' + escapeHtml(search) + '" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;margin-bottom:12px">' +
       '<div style="display:flex;flex-wrap:wrap;gap:8px;max-height:280px;overflow:auto">' +
         (list.length ? list.map(t => {
           const on = picked.has(t.slug);
           const now = current.indexOf(t.slug) >= 0;
           return '<span class="tpc-chip" data-slug="' + escapeHtml(t.slug) + '" style="' + chipBase + ';' + (on ? selStyle : '') + '">' +
             escapeHtml(t.title) + (now ? ' · 当前' : '') + '</span>';
-        }).join('') : '<span style="color:var(--muted-foreground);font-size:13px">没有匹配的专题</span>') +
+        }).join('') : '<span style="color:var(--muted-foreground);font-size:13px">没有匹配的合集</span>') +
       '</div>' +
       '<div style="display:flex;align-items:center;gap:10px;margin-top:16px;padding-top:14px;border-top:1px solid var(--border)">' +
         '<span class="tpc-count" style="font-size:13px;color:var(--muted-foreground)">已选 ' + count + '/' + MAX + '</span>' +
@@ -1332,7 +1339,7 @@ async function openTopicAssign(workId, noticeId) {
       el.onclick = () => {
         const slug = el.dataset.slug;
         if (picked.has(slug)) picked.delete(slug);
-        else { if (picked.size >= MAX) { showToast('最多选 ' + MAX + ' 个专题', undefined, 'err'); return; } picked.add(slug); }
+        else { if (picked.size >= MAX) { showToast('最多选 ' + MAX + ' 份合集', undefined, 'err'); return; } picked.add(slug); }
         render();
       };
     });
@@ -2577,9 +2584,17 @@ async function refreshRegSmsRow(force) {
 // 不再「第一次放行」；已核验不拦、通道没开不拦。前端不自己算，避免两端口径打架。
 // 打开核验窗（发码那条路）。文案由调用方给：拦截场景要说明「哪个动作前需要」，
 // 主动去核验的场景要说「验证通过能领多少」，同一句话套两种场景会都不合适。
-function showBindModal(hintText) {
+function showBindModal(hintText, opts) {
   const hint = $('phoneModalHint');
   if (hint && hintText) hint.textContent = hintText;
+  // 2026-12-23：被「发布/发帖前未核验」拦下来的场景，弹窗顶部加一条醒目提示，
+  // 让人一眼看懂为什么突然弹出核验窗、验完会自动继续（主动去核验/注册时不显示）。
+  const gateTip = $('phoneGateAlert');
+  if (gateTip) {
+    const msg = opts && opts.alert ? String(opts.alert) : '';
+    gateTip.hidden = !msg;
+    if (msg) gateTip.textContent = msg;
+  }
   showModal($('phoneModal'));
   setTimeout(() => { try { $('bindPhone').focus(); } catch { /* 弹窗已被关掉 */ } }, 80);
 }
@@ -2629,7 +2644,7 @@ async function ensurePhoneVerified(after, sceneName, opts) {
     return askOverseasConfirm();
   }
   phoneBindAfter = after || null;                      // 只有真正弹窗时存下「核验成功后要做的事」
-  showBindModal(`按《网络安全法》等法规要求，发布作品、发私信、发帖前需核验真实身份。${sceneName ? `这次${sceneName}` : '继续'}之前请验证一次手机号：仅用于身份核验、加密保存，验证一次永久有效，通过后还有灯火奖励。`);
+  showBindModal(`按《网络安全法》等法规要求，发布作品、发私信、发帖前需核验真实身份。${sceneName ? `这次${sceneName}` : '继续'}之前请验证一次手机号：仅用于身份核验、加密保存，验证一次永久有效，通过后还有灯火奖励。`, { alert: '未完成手机号核验，暂时不能继续；验证通过后会自动接着刚才的操作。' });
   return false;
 }
 

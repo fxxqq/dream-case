@@ -16,7 +16,7 @@
       else if (p === '/howto') k = 'howto';
       else if (p === '/publish') k = 'publish';   // 发布产品独立页：首屏先藏首页，别闪一下再切
       else if (p === '/promote') k = 'promote';
-      else if (p === '/discover') k = 'discover';
+      else if (p === '/find' || p === '/discover') k = 'discover';
       else if (p === '/me') k = 'me';
       else if (p === '/tasks') k = 'tasks';
       else if (p === '/chronicle') k = 'chronicle';
@@ -49,15 +49,14 @@
       // 节日主题（2026-12-15 圣诞定稿；2026-12-16 扩展出元旦/新春，三档同一套机制）：
       // 按访客本地日期判断，只写 data-theme、绝不碰 localStorage 里的 dm_theme——
       // 用户原主题（含夜色）原样留着，窗口一过这里不再注入，自然回落原主题。
-      // 三档窗口：圣诞 12/24–26 自动、12/16–26 可手动选；元旦 12/31–1/3 自动、12/30–1/3 可手动选；
+      // 圣诞主题 2026-12-24 站长反馈后已下线（自动/手动窗口一并撤销）；元旦/新春仍用同一套机制。
+      // 窗口：元旦 12/31–1/3 自动、12/30–1/3 可手动选；
       // 新春 2/4–20 自动（2027 除夕 2/5、正月十五 2/20）、2/1–20 可手动选。手动窗口与 app.js 的 applySiteTheme 对齐。
       var _fNow = new Date(), _fMd = (_fNow.getMonth() + 1) * 100 + _fNow.getDate();
       var _fIn = function (a, b) { return a <= b ? (_fMd >= a && _fMd <= b) : (_fMd >= a || _fMd <= b); };
       var _fest = '';
-      if (_fIn(1224, 1226)) _fest = 'christmas';
-      else if (_fIn(1231, 103)) _fest = 'yuandan';
+      if (_fIn(1231, 103)) _fest = 'yuandan';
       else if (_fIn(204, 220)) _fest = 'chunjie';
-      else if (t === 'christmas' && _fIn(1216, 1226)) _fest = 'christmas';
       else if (t === 'yuandan' && _fIn(1230, 103)) _fest = 'yuandan';
       else if (t === 'chunjie' && _fIn(201, 220)) _fest = 'chunjie';
       if (_fest) {
@@ -153,16 +152,24 @@
        - /style.rest.css 当前屏用不到的样式（约 104KB gz），异步到达不阻塞首绘；
          脚本禁用时由 noscript 兜底仍全量加载。
        注意：改完 style.css 必须跑 `node tools/css-split.cjs`（同 app.min.js 的规矩） -->
+  <!-- 2026-12-23 首屏提速：主脚本提前以高优先级下载。原来是 defer 排在一串小脚本后面，
+       浏览器按 Low 优先级把它和图片/字体排在一起，实测 249KB(gz) 拖到 2.2s 才下完，首屏卡片必须等它执行完才出。
+       preload 与下面 <script defer src="/app.js"> 是同一 URL（withAssetVer 都会补 ?v=），命中同一份缓存、不会重复下载。 -->
+  <link rel="preload" href="/app.js" as="script" />
   <link rel="stylesheet" href="/style.critical.css" />
-  <link rel="preload" href="/style.rest.css" as="style" onload="this.onload=null;this.rel='stylesheet'" />
+  <!-- rest 降为低优先级：它不是首绘必需（首屏以上都在 critical 里），别和主脚本/首屏图抢带宽 -->
+  <link rel="preload" href="/style.rest.css" as="style" fetchpriority="low" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript><link rel="stylesheet" href="/style.rest.css" /></noscript>
   <!-- 右上角胶囊的等宽数字字体（2026-11-26）：登录用户首绘就有数字，提前 warm 起来，
        避免 font-display:swap 先落回雅黑再跳一格。只 preload 登录态用到的两个字重。 -->
   <!-- 与 style.css 的 @font-face 用同一份带 ?v=1 的地址，命中 1 年 immutable 且不会重复下载 -->
   <link rel="preload" href="/fonts/SpaceGrotesk-400.woff2?v=1" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/fonts/SpaceGrotesk-600.woff2?v=1" as="font" type="font/woff2" crossorigin />
-  <!-- 小住客动效：与 /mascots 换形象页共用同一份，必须在 style.css 之后 -->
-  <link rel="stylesheet" href="/mascots.css" />
+  <!-- 小住客动效：与 /mascots 换形象页共用同一份，必须在 style.css 之后。
+       2026-12-23 首屏提速：改成异步加载（preload + onload 转 stylesheet，低优先级）——这份只有形象动效，
+       小住客的布局与面板还在 style.css 里，不等它也能正确定位；样式到位后再开始呼吸/眨眼动画即可。 -->
+  <link rel="preload" href="/mascots.css" as="style" fetchpriority="low" onload="this.onload=null;this.rel='stylesheet'" />
+  <noscript><link rel="stylesheet" href="/mascots.css" /></noscript>
   <!-- icons.js 刻意保持同步：下面的首绘登录区快照与末尾的兜底水合都要在解析期拿到 window.Icons，
        改 defer 会让首绘先出无图标头部再跳一下。58KB，代价远小于主脚本。 -->
   <script src="/icons.js"></script>
@@ -349,7 +356,7 @@
           <!-- 2026-11-30：下拉只给即时结果；要用下方筛选栏系统浏览时，走这个明确入口。
                有结果才出现，点了才算「切视图」，不悄悄换掉首页内容。 -->
           <div class="sg-block sg-viewall" id="sgViewAllBlock" hidden>
-            <button type="button" class="sg-viewall-btn" id="sgViewAllBtn">查看全部结果 <span aria-hidden="true">→</span></button>
+            <button type="button" class="sg-viewall-btn" id="sgViewAllBtn"><span id="sgViewAllLabel">查看全部结果</span> <span aria-hidden="true">→</span></button>
           </div>
           <!-- 2026-12-08：下拉里的「找找」。跟上面字面结果分开计数、分开排版：
                字面走 /api/works?q=（AND + total/hasMore 分页），这块走 /api/find/suggest
@@ -677,7 +684,7 @@
            右边 300px 竖栏放「本周精选」（卡片竖排占满栏宽，样式见 style.css 末尾补丁 .home-main-layout）。
            DOM 顺序右栏在前：窄屏（<1024）还是 block 流，精选仍排在广告 / 筛选 / 列表前面，
            跟原来通栏时的阅读顺序一致；手机 ≤640 整块隐藏的规则（.featured-section display:none）不变。
-           SSR 直出占位、#dm-boot 数据、app.js 接管逻辑全部原样（server.js 按 <!--SSR_FEATURED--> 注释替换，与位置无关）。 -->
+           SSR 直出占位、#dm-boot 数据、app.js 接管逻辑全部原样（server.js 按 SSR_FEATURED 占位注释替换，与位置无关）。 -->
       <div class="home-main-layout">
       <aside class="home-feat-side" id="homeFeatSide">
         <!-- 2026-12-16 内容优先：发布入口集中到右栏顶部，原 hero 链接节点整体迁移，绑定不变。 -->
@@ -731,9 +738,9 @@
              默认 hidden：接口没回来/没专题就整块不露，不占首屏高度。 -->
         <section class="home-daily" id="homeDaily" hidden aria-labelledby="homeDailyTitle">
           <div class="home-daily-head">
-            <h2 id="homeDailyTitle" title="每次展示换 3 个专题，按曝光次数轮流上：一轮里每个专题各上一次，不按天、不按热度偏袒"><i class="ico" data-ico="layers"></i>今天逛什么</h2>
-            <span class="home-daily-sub">每次换三个专题逛，点进去看完整清单</span>
-            <a class="home-daily-more" href="/topics" data-nav>全部专题 <span aria-hidden="true">›</span></a>
+            <h2 id="homeDailyTitle" title="每次展示换 3 份合集，按曝光次数轮流上：一轮里每份合集各上一次，不按天、不按热度偏袒"><i class="ico" data-ico="layers"></i>今天逛什么</h2>
+            <span class="home-daily-sub">每次换三份合集逛，点进去看完整清单</span>
+            <a class="home-daily-more" href="/topics" data-nav>全部合集 <span aria-hidden="true">›</span></a>
           </div>
           <div class="home-daily-list" id="homeDailyList" aria-live="polite"></div>
         </section>
@@ -808,17 +815,9 @@
         <ins style="width:300px;height:250px"
              data-ad-client="ca-pub-5526491839331555" data-ad-slot="1506519636"></ins>
       </div>
-      <!-- 2026-12-04 首页右栏「酒馆最热」：紧跟本周精选下方，取造梦酒馆近 7 日最热的闲聊帖。
-           数据走 /api/bar/board?chats=5，前端过滤 kind=chat 只渲染闲聊（用户要「帖子」不要想法）。
-           点击进帖子独立页 /bar/:id（openBarPostRoute 自带拉数据、返回还原首页滚动位置）。
-           桌面 ≥1024 在右栏显示；手机 ≤640 跟本周精选一起隐藏（见 style.css 两处补丁）。 -->
-      <section class="home-bar-hot" id="homeBarHot" hidden>
-        <div class="section-head hbh-head">
-          <h2><i class="ico" data-ico="wish"></i> 酒馆最热</h2>
-          <a class="hbh-more" href="/bar" data-nav title="去造梦酒馆看更多">去酒馆 ›</a>
-        </div>
-        <div class="hbh-list" id="homeBarHotList"></div>
-      </section>
+      <!-- 2026-12-24 站长：把「此刻站里」从首页底部挪回右栏原位（广告位之下、即将上架之上）——
+           底部 640px 通栏里 300px 右栏的窄版式被拉宽，时间飘到最右，不像原来右栏那版紧凑列表。
+           12-23 那批的 .home-foot-live 外壳与样式补丁一并撤掉，右栏「酒馆最热」继续下掉不恢复。 -->
       <!-- 2026-12-08 「此刻站里」：参考 AlternativeTo 首页的 And right now on the site，
            把最近的点赞 / 上架 / 合集 / 酒馆新帖排成一条时间线。数据走 /api/activity，60 秒刷新一次；
            接口挂了就整块 hidden，不占位也不显示空壳。 -->
@@ -849,31 +848,6 @@
         </div>
         <div class="coll-list" id="homeCollList"></div>
       </section>
-      <!-- 2026-12-11 站长：站点数据卡从右栏顶部挪到最下方（热门合集之后），让本周精选等内容看板不被运营数字压住；
-           数据由 12-main.js loadFooterStats() 复用同一份 /api/site-stats 填充，不额外发请求；
-           拉不到数据整块 hidden，不占位。手机 ≤640 跟右栏其余块一起隐藏（页脚本行仍保留）。 -->
-      <section class="home-ops-card" id="homeOpsCard" hidden>
-        <div class="section-head hbh-head">
-          <h2><i class="ico" data-ico="chart"></i> 站点数据</h2>
-          <a class="hbh-more" href="/chronicle" data-nav title="造梦橱窗大事记：这一路是怎么长起来的">造梦编年史 ›</a>
-        </div>
-        <div class="ops-card-body">
-          <div class="ops-run">已运营 <b id="opsRunDays">—</b> 天<span id="opsLaunchWrap">（<span id="opsLaunch">—</span> 起）</span></div>
-          <div class="ops-total"><span class="ops-total-label">双端累计</span><b id="opsTotalUv">—</b><span class="ops-unit">人</span></div>
-          <div class="ops-grid">
-            <div class="ops-cell">
-              <span class="ops-cell-tag">网页</span>
-              <span class="ops-cell-line">今日 <b id="opsPvToday">—</b> 次 / <b id="opsUvToday">—</b> 人</span>
-              <span class="ops-cell-line">累计 <b id="opsPv">—</b> 次 / <b id="opsUv">—</b> 人</span>
-            </div>
-            <div class="ops-cell">
-              <span class="ops-cell-tag">小程序</span>
-              <span class="ops-cell-line">今日 <b id="opsMiniPvToday">—</b> 次 / <b id="opsMiniUvToday">—</b> 人</span>
-              <span class="ops-cell-line">累计 <b id="opsMiniPv">—</b> 次 / <b id="opsMiniUv">—</b> 人</span>
-            </div>
-          </div>
-        </div>
-      </section>
       <!-- 2026-12-11 站长：问卷入口固定放首页右栏最下方（站点数据之后）。独立页整页跳转，不走 SPA。 -->
       <a class="home-survey-card" href="/survey" title="花约 1 分钟告诉我们你的体验，全部题目选填">
         <span class="home-survey-icon"><i class="ico" data-ico="edit"></i></span>
@@ -898,6 +872,18 @@
         <p>邀请好友得灯火，好友充值你得 30% 现金返现。</p>
         <span class="hac-btn">了解更多 <span aria-hidden="true">→</span></span>
       </a>
+      <!-- 造梦橱窗交流群（2026-12-24）：右栏底部卡片（站长原意「网站右侧底部」，不是页面底部通栏）。
+           码图是站长个人微信（加好友后拉群，不是 7 天过期的群码），换图只换 /promo-icons/zm94-group-qr.jpg。 -->
+      <section class="joinq" aria-label="造梦橱窗交流群" data-joinq>
+        <div class="joinq-inner">
+          <img class="joinq-qr" src="/promo-icons/zm94-group-qr.jpg" alt="造梦橱窗交流群微信二维码" width="96" height="96" loading="lazy" decoding="async" />
+          <div class="joinq-txt">
+            <b class="joinq-title"><i class="ico" data-ico="wechat" aria-hidden="true"></i>造梦橱窗交流群</b>
+            <p class="joinq-lead">微信扫码加站长好友，备注「进群」，拉你进交流群。</p>
+            <p class="joinq-sub">聊聊作品、提提建议，认识同路的独立开发者。</p>
+          </div>
+        </div>
+      </section>
       </aside>
 
       <!-- 左栏：筛选行 + 列表头横幅（home-top）+ 作品列表（桌面双栏时占 minmax(0,1fr)，宽度跟着视口走；
@@ -963,7 +949,7 @@
           <span class="list-count" id="workCount">加载中…</span>
           <!-- 2026-11-30 站长：搜索结果标题旁要有明确的出口，否则搜完只能手动改地址栏/刷新才回得去。
                只在 state.q 有词时露出；点一下连输入框、地址栏 ?q= 和下方列表一起复位。 -->
-          <button class="list-clear-search" id="listClearSearch" type="button" hidden>清空搜索 ×</button>
+          <button class="list-clear-search" id="listClearSearch" type="button" hidden>退出搜索，看全部作品 ×</button>
           <!-- 拼音搜索的落点提示：搜 jz 时这里显示「你是不是想搜「记账」」，点一下换成中文词重搜 -->
           <button class="list-dym" id="searchDidYouMean" type="button" hidden></button>
           <!-- 排序说明 ⓘ 2026-11-11（二次挪）：贴着「还有 X 件没逛过」计数放，语义对口；常驻显示，
@@ -1014,11 +1000,18 @@
            ≤380px 小屏换 320×100 替身（slot 9301249177）：336 在 360px 屏上会横向溢出。
            adsense-unit 类是给 app.js renderAdSlot 的排除标记（ins 天然带 data-ad-slot，
            不标记会被自家广告位系统当空位清掉）。 -->
-      <section class="gallery" id="gallery">
+      <section class="gallery cols-4" id="gallery">
+        <!-- 2026-12-23 首屏直出：服务端认得出访客（dm_vid cookie）时，把随便逛逛第一批前 12 张卡直接
+             写在这两枚标记之间跟 HTML 一起到（server-src 的 homeWanderBoot → applyHomeBoot）；没有直出
+             数据时标记被剥掉，里面的「点灯」占位原样留着，前端照旧走取卡流程。
+             容器带 cols-4：站点默认 4 列（老用户存了 3 列的本机记忆时，app.js 启动后 applyGalleryCols 会立刻改回），
+             不给类的话直出卡会先按 auto-fill 排 3 列、脚本一跑跳成 4 列，反而抖一下。 -->
+        <!--SSR_GALLERY_START-->
         <div class="dm-load" role="status" aria-live="polite">
           <div class="dm-load-lantern" aria-hidden="true"></div>
           <p class="dm-load-txt">正在点亮橱窗…</p>
         </div>
+        <!--SSR_GALLERY_END-->
         <div class="adsense-unit ad-cell" id="adsHomeSquare">
           <span class="ad-cell-tag" aria-hidden="true">广告</span>
           <ins class="adsense-336" style="width:336px;height:280px"
@@ -1114,10 +1107,17 @@
             <div class="cr-new-list" id="crNewList"></div>
           </section>
           <div class="ad-slot" data-ad-slot="cr-side"></div>
-          <!-- 公众号二维码：2026-11-23 补在书架右栏、推广位下面，和榜单右栏同款同码 -->
-          <section class="rank-gzh" aria-label="造梦星选公众号二维码">
-            <img src="/promo-icons/gzh-xingxuan-qr.jpg" alt="造梦星选公众号二维码" loading="lazy" decoding="async" />
-            <b>微信扫一扫 · 造梦星选</b>
+          <!-- 造梦橱窗交流群（2026-12-24）：右栏底部卡片（站长原意「网站右侧底部」，不是页面底部通栏）。
+               码图是站长个人微信（加好友后拉群，不是 7 天过期的群码），换图只换 /promo-icons/zm94-group-qr.jpg。 -->
+          <section class="joinq" aria-label="造梦橱窗交流群" data-joinq>
+            <div class="joinq-inner">
+              <img class="joinq-qr" src="/promo-icons/zm94-group-qr.jpg" alt="造梦橱窗交流群微信二维码" width="96" height="96" loading="lazy" decoding="async" />
+              <div class="joinq-txt">
+                <b class="joinq-title"><i class="ico" data-ico="wechat" aria-hidden="true"></i>造梦橱窗交流群</b>
+                <p class="joinq-lead">微信扫码加站长好友，备注「进群」，拉你进交流群。</p>
+                <p class="joinq-sub">聊聊作品、提提建议，认识同路的独立开发者。</p>
+              </div>
+            </div>
           </section>
         </aside>
       </div>
@@ -1153,8 +1153,8 @@
       <div class="load-more-wrap h5-only">
         <button class="btn-ghost" id="rankMoreH5" title="再看一批上榜作品" style="display:none">加载更多</button>
       </div>
-      <!-- 周期 + 排序 + 数量 + 形态 + 分类 五个下拉胶囊，下面是排行榜行
-           2026-11-10 用户定序：形态挪到第四（形态/分类这类「筛什么」放在排序、数量之后） -->
+      <!-- 周期 + 排序 + 形态 + 分类 四个下拉胶囊，下面是排行榜行
+           2026-12-23：数量下拉撤掉，默认先出 30 条，滚到底下拉自动续页（见 #rankMoreWrap） -->
       <div class="rank-dd-row pc-only">
         <div class="dd-filter" id="rankPeriodDD">
           <button type="button" class="dd-btn" id="rankPeriodBtn">
@@ -1165,7 +1165,7 @@
             <!-- 2026-12-12 站长定：默认从高光榜改成近30日榜。理由：高光榜是「历史最佳 7 天」永久留档，
                  前 20 里 12 件的窗口已过去 14 天以上，靠一次爆发能永远占位；近30日榜池子占全站六成、
                  按日均排、点击计分，才是同场竞技里最平衡的一张。高光榜退到末位，只当荣誉墙。 -->
-            <button type="button" class="dd-opt active" data-period="month"><span class="dd-opt-label"><i class="ico" data-ico="month"></i> 近30日榜</span><small class="dd-opt-desc">只收近 30 天上架的作品（约占全站六成），按日均分排</small></button>
+            <button type="button" class="dd-opt active" data-period="month"><span class="dd-opt-label"><i class="ico" data-ico="month"></i> 近30日榜</span><small class="dd-opt-desc">只收近 30 天上架的作品，按日均分排</small></button>
             <button type="button" class="dd-opt" data-period="week"><span class="dd-opt-label"><i class="ico" data-ico="week"></i> 近7日榜</span><small class="dd-opt-desc">只收近 7 天上架的作品，按日均分排</small></button>
             <button type="button" class="dd-opt" data-period="weekhot"><span class="dd-opt-label"><i class="ico" data-ico="flame"></i> 7日飙升榜</span><small class="dd-opt-desc">近 7 天新增最多的作品，不限上架日，老作品也能上榜</small></button>
             <!-- 2026-12-12 站长定：飙升扩成 7 天 / 30 天两个窗口。30 天样本大 4 倍、噪声小，
@@ -1189,17 +1189,6 @@
             <button type="button" class="dd-opt" data-by="uv"><span class="dd-opt-label"><i class="ico" data-ico="person"></i> 按访问人数</span></button>
           </div>
         </div>
-        <div class="dd-filter" id="rankLimitDD">
-          <button type="button" class="dd-btn" id="rankLimitBtn">
-            <span class="dd-ico"><i class="ico" data-ico="bars"></i></span><span class="dd-label">数量</span>
-            <b class="dd-value" id="rankLimitValue">50 条</b><span class="dd-caret">▾</span>
-          </button>
-          <div class="dd-panel" id="rankLimitPanel">
-            <button type="button" class="dd-opt active" data-limit="50"><span class="dd-opt-label">50 条</span></button>
-            <button type="button" class="dd-opt" data-limit="100"><span class="dd-opt-label">100 条</span></button>
-            <button type="button" class="dd-opt" data-limit="200"><span class="dd-opt-label">200 条</span></button>
-          </div>
-        </div>
         <div class="dd-filter" id="rankTypeDD">
           <button type="button" class="dd-btn" id="rankTypeBtn">
             <span class="dd-ico"><i class="ico" data-ico="shapes"></i></span><span class="dd-label">形态</span>
@@ -1208,7 +1197,7 @@
           <!-- 选项由 app.js 动态填充：只列有作品的形态，与首页形态下拉同一套数据 -->
           <div class="dd-panel" id="rankTypePanel"></div>
         </div>
-        <!-- 分类筛选：排在最后（周期→排序→数量→形态→分类），选项与数字由 app.js 按当前周期填充 -->
+        <!-- 分类筛选：排在最后（周期→排序→形态→分类），选项与数字由 app.js 按当前周期填充 -->
         <div class="dd-filter" id="rankCatDD">
           <button type="button" class="dd-btn" id="rankCatBtn">
             <span class="dd-ico"><i class="ico" data-ico="folder"></i></span><span class="dd-label">分类</span>
@@ -1216,13 +1205,19 @@
           </button>
           <div class="dd-panel" id="rankCatPanel"></div>
         </div>
-        <!-- 2026-12-10 站长要的「记住」：只记上方这排五项筛选，与首页那套 dm_filters 分家，别互相覆盖 -->
-        <label class="rank-remember" title="勾选后记住上方周期/排序/数量/形态/分类，下次打开榜单照旧；取消勾选会清掉已存的选择">
+        <!-- 2026-12-10 站长要的「记住」：只记上方这排四项筛选，与首页那套 dm_filters 分家，别互相覆盖 -->
+        <label class="rank-remember" title="勾选后记住上方周期/排序/形态/分类，下次打开榜单照旧；取消勾选会清掉已存的选择">
           <input type="checkbox" id="rankRemember"><i class="ico" data-ico="pin"></i><span>记住</span>
         </label>
       </div>
       <p class="rank-legend pc-only"><i class="ico" data-ico="bolt"></i> <span id="rankLegendText">近30日榜 = 日均分：综合分 ÷ 在站天数（不足 7 天按 7 天算），只收近 30 天上架的作品。综合分 = 获赞×2 + 收藏×3 + 评论×3 + 跳转人数×0.1 + 访客×1（超 40 人部分按 0.4 折算）</span><button type="button" class="rank-rules-btn" id="rankRulesBtn"><i class="ico" data-ico="rules"></i> 榜单规则</button><button type="button" class="rank-rules-btn" id="rankBadgeBtn"><i class="ico" data-ico="medal"></i> 领徽章</button></p>
       <div class="rank-list pc-only" id="rankList"></div>
+      <!-- 2026-12-23 PC 榜单下拉加载：默认 30 条，滚到底自动再取 30 条，按钮兜底；
+           IO 观察或按钮点击都走 loadRankPcMore()（见 06-author-rank.js） -->
+      <div class="load-more-wrap rank-more-wrap pc-only" id="rankMoreWrap" hidden>
+        <button type="button" class="btn-ghost" id="rankMoreBtn">加载更多</button>
+        <p class="rank-more-tip" id="rankMoreTip"></p>
+      </div>
       <!-- 类型榜单落地页入口（2026-12-17）：每个都是一个可收藏、可被搜索引擎收录的独立地址
            /rank/<类型>，进来就是按该类型过滤好的榜单；SSR 标题/正文由 server.js 生成 -->
       <nav class="rk-land" aria-label="按类型看榜单">
@@ -1261,10 +1256,17 @@
           <div class="jrn-body" id="journalBody"></div>
         </section>
         <div class="ad-slot" data-ad-slot="rank-side"></div>
-        <!-- 公众号二维码：2026-11-22 站长要求直接贴在榜单右栏、期刊架下面 -->
-        <section class="rank-gzh" aria-label="造梦星选公众号二维码">
-          <img src="/promo-icons/gzh-xingxuan-qr.jpg" alt="造梦星选公众号二维码" loading="lazy" decoding="async" />
-          <b>微信扫一扫 · 造梦星选</b>
+        <!-- 造梦橱窗交流群（2026-12-24）：右栏底部卡片（站长原意「网站右侧底部」，不是页面底部通栏）。
+             码图是站长个人微信（加好友后拉群，不是 7 天过期的群码），换图只换 /promo-icons/zm94-group-qr.jpg。 -->
+        <section class="joinq" aria-label="造梦橱窗交流群" data-joinq>
+          <div class="joinq-inner">
+            <img class="joinq-qr" src="/promo-icons/zm94-group-qr.jpg" alt="造梦橱窗交流群微信二维码" width="96" height="96" loading="lazy" decoding="async" />
+            <div class="joinq-txt">
+              <b class="joinq-title"><i class="ico" data-ico="wechat" aria-hidden="true"></i>造梦橱窗交流群</b>
+              <p class="joinq-lead">微信扫码加站长好友，备注「进群」，拉你进交流群。</p>
+              <p class="joinq-sub">聊聊作品、提提建议，认识同路的独立开发者。</p>
+            </div>
+          </div>
         </section>
       </aside>
       </div>
@@ -1372,10 +1374,6 @@
                     <textarea id="wishDetail" maxlength="200" rows="2" hidden
                               placeholder="比如：希望能离线记录、导出成 PDF 给医生看，别做成必须联网的"></textarea>
                   </div>
-                  <!-- 悬赏开关由站长配；没设奖励之前整行不出现，别让人看见一个挂不上的选项 -->
-                  <label class="wish-bounty" id="wishBountyWrap" hidden>
-                    <input type="checkbox" id="wishBounty" /> 做出来后给认领的人 <b id="wishBountyAmt">0</b> 盏灯火（站长补贴）
-                  </label>
                 </div>
               </div>
               <div class="cmp-chat" hidden>
@@ -1810,7 +1808,8 @@
             <li><b>榜单</b>作品热度排行：访客、收藏、评论加权计分，每周换一届</li>
             <li><b>创作者</b>认识认真造梦的创作者，看他们的作品与访客</li>
             <li><b>造梦酒馆</b>说出你想要的作品，等创作者认领实现；也能闲聊、安利、分享</li>
-            <li><b>发现</b>按平台和分类逛：iOS、安卓、小程序、游戏、效率工具…</li>
+            <li><b>专区</b>按平台和分类逛：iOS、安卓、小程序、游戏、效率工具…</li>
+            <li><b>合集</b>我们挑好的一组作品清单，每份有编号，点进去看完整清单</li>
             <li><b>我的</b>你的作品、收藏、点赞、灯火余额和设置都在这</li>
             <li><b>灯火</b>站内积分，签到 / 投稿 / 分享都能得，可以换推荐位（2026-12-04 起作品不再收灯火）</li>
             <li><b>推荐</b>用灯火换一个带「推荐」角标的展示位，不改变正常排序</li>
@@ -1912,6 +1911,7 @@
          PC（≥641px）用 .disc-pc——左分类侧栏 + 右内容网格（版式参考 App Store 网页版），app.js renderDiscoverPc() 填充；
          移动端（≤640px）用 .disc-m——原有「精选 + 平台/分类专栏」胶囊版式，SPA 自己渲染 -->
     <section id="discoverView" style="display:none">
+      <!--DISC_LEGACY_START-->
       <div class="disc-pc" id="discPc">
         <aside class="cat-side">
           <div class="cat-search">
@@ -1970,9 +1970,10 @@
           </div>
         </div>
       </div>
+      <!--DISC_LEGACY_END-->
       <div class="disc-m">
         <div class="page-head disc-page-head">
-          <h2 class="page-title"><i class="ico" data-ico="globe"></i> 发现</h2>
+          <h2 class="page-title"><i class="ico" data-ico="globe"></i> 专区</h2>
         </div>
         <div class="disc-chips" id="discChips" role="tablist"></div>
         <!-- 手机端「记住我的选择」：手机上没有平台胶囊和排序可筛，能记的就是「上次停在哪个专栏」。
@@ -1992,16 +1993,94 @@
         <ins class="adsense-320" style="width:320px;height:100px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="9301249177"></ins>
       </div>
     </section>
+      <template id="findWalkTpl"><!--DISC_FIND_START-->
+      <div class="disc-pc fp-walk" id="discPc">
+        <!-- 逛逛页（/find，2026-12-24 重设计）：顶部标题 + 今日橱窗 + 平台/分类门 + 专区货架 + 全部作品。
+             默认逛法给人看「今天逛什么」，选了平台/分类或搜索后自动收起橱窗与货架，只留结果网格。 -->
+        <div class="fp-top">
+          <div class="fp-intro">
+            <span class="fp-kicker"><i class="ico" data-ico="wander"></i> WANDER · 随便逛逛</span>
+            <h1 class="fp-h1">今天，逛点什么？</h1>
+            <p class="fp-lead">从 <b id="discPcTotal">—</b> 件独立开发作品里慢慢翻：按平台挑、按用途挑，没头绪就交给手气。</p>
+          </div>
+          <div class="fp-top-right">
+            <div class="cat-search fp-search">
+              <i class="ico" data-ico="search"></i>
+              <input id="discPcSearch" type="search" placeholder="搜作品、用途或作者…" autocomplete="off" />
+            </div>
+            <button type="button" class="fp-lucky" id="discPcLucky" title="从在架作品里随机挑一件带你去看"><span class="fp-lucky-ico" aria-hidden="true">🎲</span> 手气不错</button>
+          </div>
+        </div>
 
-    <!-- 专题墙（/topics，2026-12-21 从 /find 改名并重做；12-22 对外用词统一为「专题」）：左专题墙、右 300px 侧栏（换个方式逛 / 谷歌广告 / 公众号）。
+        <!-- 今日橱窗（app.js discPcRenderHero 填充）：只从真实作品里挑，默认逛法显示 -->
+        <section class="fp-hero" id="discPcHero" aria-label="今日橱窗"></section>
+
+        <!-- 平台专区：九个按平台逛的门（app.js discPcRenderZones 填充；不同平台用各自标识色） -->
+        <section class="fp-doors" aria-labelledby="fpZonesH">
+          <div class="fp-sec-head">
+            <h2 id="fpZonesH">按平台逛</h2>
+            <span class="fp-sec-sub">每个专区都备好了对应形态的作品</span>
+          </div>
+          <div class="cat-list fp-zone-grid" id="discPcZones"></div>
+        </section>
+
+        <!-- 分类：按用途逛的门（app.js discPcRenderCats 填充；「编辑分类」可排序 / 收起） -->
+        <section class="fp-doors fp-doors-cat" aria-labelledby="fpCatsH">
+          <div class="fp-sec-head">
+            <h2 id="fpCatsH">按用途逛</h2>
+            <span class="fp-sec-sub">换个用途，换一批刚好能帮上忙的作品</span>
+            <button type="button" id="discCatEdit" class="cat-edit-btn fp-cat-edit">编辑分类</button>
+          </div>
+          <div class="cat-list fp-cat-grid" id="discPcCats"></div>
+        </section>
+
+        <!-- 专区货架（app.js discPcRenderShelves 填充）：每个专区挑 4 件人气作品横排，点「查看全部」进该专区 -->
+        <div class="fp-shelves" id="discPcShelves" aria-label="专区精选"></div>
+
+        <!-- 全部作品：保留原有一套筛选结果、排序、对比、记住选择、搜索与分页 -->
+        <section class="fp-all" aria-labelledby="discPcTitle">
+          <div class="cat-head fp-all-head">
+            <div class="fp-all-titles">
+              <h2 id="discPcTitle">全部作品</h2>
+              <p id="discPcDesc">按用途逛一逛，找到刚好能帮上忙的那一个</p>
+            </div>
+            <div class="cat-toolbar fp-toolbar">
+              <button type="button" class="cat-compare-btn" id="discCompareBtn" title="进入对比模式：最多勾选 3 件作品并排看">对比 <span id="discCompareNum">0</span></button>
+              <button type="button" class="cat-compare-btn cat-compare-exit" style="display:none" title="退出对比模式">退出对比</button>
+              <div class="cat-remember">
+                <label class="cat-remember-main"><input type="checkbox" id="discPcRemember"><span>记住我的选择</span></label>
+              </div>
+              <label class="fp-sort-label" for="discPcSort">排序</label>
+              <select id="discPcSort" title="排序">
+                <option value="fair" selected>随便看看</option>
+                <option value="new">最新收录</option>
+                <option value="hot">最多浏览</option>
+                <option value="like">最多喜欢</option>
+              </select>
+              <button type="button" class="fp-clear" id="discFilterClear" hidden>清除筛选</button>
+            </div>
+          </div>
+          <!-- 投放位 discover-line（2026-12-01 新位）：专区页顶部一行文字，多位投放随机一条；空池不占位 -->
+          <div class="ad-slot ad-slot-discover-line" data-ad-slot="discover-line"></div>
+          <section class="gallery cols-5" id="discPcGallery"><!--SSR_DISCOVER--></section>
+          <div class="cat-empty" id="discPcEmpty" style="display:none">这个分类暂时没有作品</div>
+          <div class="load-more-wrap" id="discPcMore" style="display:none">
+            <button type="button" class="btn-ghost" id="discPcMoreBtn">加载全部作品</button>
+            <button type="button" class="btn-ghost auto-more-btn" id="discPcAutoBtn" data-label="下拉自动加载" aria-pressed="false" title="开启后滚到列表底部自动加载下一批，不用手点">下拉自动加载：关</button>
+          </div>
+        </section>
+      </div>
+      <!--DISC_FIND_END--></template>
+
+    <!-- 专题墙（/topics，2026-12-21 从 /find 改名并重做；12-22 对外用词统一为「专题」）：左专题墙、右 300px 侧栏（换个方式逛 / 谷歌广告）。
          一行一个专题，露 4 件作品（每次请求按轮转队列换一批，见 server.js /api/work-topics），点进 /topic/:slug。
          数据来自 /api/work-topics（只含已上线作品），文案与专题在 content/topics.json，gen-topics.js 生成。
          旧「发现刊」那套期号/换一期/场景轮值已下掉。样式 fp-/ft-/tpw- 前缀。 -->
     <section id="findView" style="display:none">
       <div class="tpw" id="fpRoot">
         <div class="page-head tpw-head">
-          <h1 class="page-title"><i class="ico" data-ico="layers"></i> 专题</h1>
-          <p>每个专题挑了一批作品，按近 30 天热度排；点进去看完整清单，可按最热 / 最新排序。</p>
+          <h1 class="page-title"><i class="ico" data-ico="layers"></i> 合集</h1>
+          <p>每份合集挑了一批作品，按近 30 天热度排；点进去看完整清单，可按最热 / 最新排序。</p>
         </div>
         <div class="tpw-body">
           <div class="tpw-main">
@@ -2012,28 +2091,38 @@
               <ins class="adsense-320" style="width:320px;height:100px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="9301249177"></ins>
             </div>
           </div>
-          <aside class="tpw-side" aria-label="专题页侧栏">
+          <aside class="tpw-side" aria-label="合集页侧栏">
             <!-- 换个方式逛：专题看完了还有地方去（入口与顶导 / 页脚同一批） -->
             <section class="tpw-card" aria-label="换个方式逛">
               <div class="tpw-card-h"><i class="ico" data-ico="wander"></i> 换个方式逛</div>
               <nav class="tpw-links">
                 <a href="/rank" data-nav><i class="ico" data-ico="rank"></i>热度榜单<small>按综合分排</small></a>
-                <a href="/discover" data-nav><i class="ico" data-ico="globe"></i>发现<small>按平台和分类逛</small></a>
+                <a href="/discover" data-nav><i class="ico" data-ico="globe"></i>专区<small>按平台和分类逛</small></a>
                 <a href="/stars" data-nav><i class="ico" data-ico="star"></i>每日之星<small>当天最亮的一件</small></a>
                 <a href="/new" data-nav><i class="ico" data-ico="latest"></i>今日上新<small>刚收录的作品</small></a>
                 <a href="/tags" data-nav><i class="ico" data-ico="layers"></i>标签广场<small>按标签找</small></a>
                 <a href="/annual" data-nav><i class="ico" data-ico="chart"></i>年度盘点<small>这一年的收录</small></a>
               </nav>
             </section>
+            <!-- 投放位 topics-side（2026-12-24，合集·右栏，2 盏档）：跟榜单/酒馆/创作者右栏同款，
+                 在投的自荐卡竖排展示（同屏条数走后台 topicsSide），空位出「虚位以待」示例卡。 -->
+            <div class="ad-slot" data-ad-slot="topics-side"></div>
             <!-- 谷歌广告位（2026-12-21 站长要求「右边也应该加入一个」）：右栏 300×250 固定单元
                  （slot 1506519636，与首页右栏 / 酒馆右栏同款同码），宽度正好铺满 300px 侧栏 -->
             <div class="adsense-unit" id="adsTopicsSide">
               <ins style="width:300px;height:250px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="1506519636"></ins>
             </div>
-            <!-- 公众号二维码：与榜单 / 书架右栏同码同款 -->
-            <section class="rank-gzh" aria-label="造梦星选公众号二维码">
-              <img src="/promo-icons/gzh-xingxuan-qr.jpg" alt="造梦星选公众号二维码" loading="lazy" decoding="async" />
-              <b>微信扫一扫 · 造梦星选</b>
+            <!-- 造梦橱窗交流群（2026-12-24）：右栏底部卡片（站长原意「网站右侧底部」，不是页面底部通栏）。
+                 码图是站长个人微信（加好友后拉群，不是 7 天过期的群码），换图只换 /promo-icons/zm94-group-qr.jpg。 -->
+            <section class="joinq" aria-label="造梦橱窗交流群" data-joinq>
+              <div class="joinq-inner">
+                <img class="joinq-qr" src="/promo-icons/zm94-group-qr.jpg" alt="造梦橱窗交流群微信二维码" width="96" height="96" loading="lazy" decoding="async" />
+                <div class="joinq-txt">
+                  <b class="joinq-title"><i class="ico" data-ico="wechat" aria-hidden="true"></i>造梦橱窗交流群</b>
+                  <p class="joinq-lead">微信扫码加站长好友，备注「进群」，拉你进交流群。</p>
+                  <p class="joinq-sub">聊聊作品、提提建议，认识同路的独立开发者。</p>
+                </div>
+              </div>
             </section>
           </aside>
         </div>
@@ -2045,7 +2134,7 @@
       <div class="ft" id="ftRoot">
         <header class="ft-head" id="ftHead" aria-live="polite"></header>
         <div class="ft-grid" id="ftGrid" aria-live="polite"></div>
-        <nav class="ft-others" id="ftOthers" aria-label="其他专题"></nav>
+        <nav class="ft-others" id="ftOthers" aria-label="其他合集"></nav>
         <div class="adsense-unit view-ad" id="adsTopicBar">
           <ins class="adsense-728" style="width:728px;height:90px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="3262454437"></ins>
           <ins class="adsense-320" style="width:320px;height:100px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="9301249177"></ins>
@@ -2161,6 +2250,16 @@
         <p>还没有收录作品——点「提交作品」把你的工具、网站或小程序放上来</p>
         <button type="button" class="btn-primary" id="mwSubmit">去提交作品</button>
       </div>
+    </section>
+
+    <!-- 我的余额（独立页面 /wallet，2026-12-23）：鸡腿打赏收益 + 提现申请 + 到账进度。
+         数据来自 /api/me/wallet，未登录时引导登录；内容由 app-src/10-grow.js 的 renderWalletPage() 渲染。 -->
+    <section id="walletView" style="display:none">
+      <div class="page-head">
+        <h2 class="page-title"><i class="ico" data-ico="coin"></i> 我的余额</h2>
+        <p>作品收到的鸡腿打赏、可提现余额和提现进度，都在这一个页面</p>
+      </div>
+      <div id="walletBody"><div class="aff-empty">正在加载我的余额…</div></div>
     </section>
 
     <!-- 账号设置（独立页面 /settings）：下拉菜单里的二级展开收进来，设置项以后只会变多，塞菜单里装不下。
@@ -2439,17 +2538,17 @@
     <section id="followView" style="display:none">
       <div class="page-head">
         <h2 class="page-title"><i class="ico" data-ico="person"></i> 我关注的</h2>
-        <p>关注的创作者与专题上新时，站内消息会提醒你</p>
+        <p>关注的创作者与合集上新时，站内消息会提醒你</p>
       </div>
       <!-- 我关注的专题（2026-12-20）：关注专题 = 该专题有新作品归类进来时站内提醒。由 loadFollowTopics() 渲染 -->
       <div class="ftl-wrap" id="followTopicsWrap" style="display:none">
-        <h3 class="ftl-h">我关注的专题</h3>
+        <h3 class="ftl-h">我关注的合集</h3>
         <div class="ftl-list" id="followTopicsList"></div>
       </div>
       <div class="fl-list" id="followList"></div>
       <div class="empty" id="followEmpty" style="display:none">
         <div class="empty-icon"><i class="ico" data-ico="palette"></i></div>
-        <p>还没有关注任何创作者——打开一位作者的主页，点名字旁边的「关注」，他发新作就会来找你；也可以在「专题」里关注喜欢的专题</p>
+        <p>还没有关注任何创作者——打开一位作者的主页，点名字旁边的「关注」，他发新作就会来找你；也可以在「合集」里关注喜欢的合集</p>
       </div>
     </section>
 
@@ -2510,7 +2609,7 @@
 
   <!-- 移动端底部 Tab（≤640px 显示，PC 隐藏）：橱窗/榜单/酒馆/我的，图标 gray/purple 两态。
        2026-12-10 站长定：底栏原来的「发现」换成「酒馆」（跟顶导顺序无关）；图标沿用站内 wish 啤酒杯剪影新画，
-       和其余四格同为单色填充。发现页不再占底栏一格，PC 仍走顶导「发现」进。 -->
+       和其余四格同为单色填充。发现页不再占底栏一格，PC 仍走顶导「专区」进（12-24 由「发现」改名）。 -->
   <nav class="tab-bar" id="tabBar" aria-label="底部导航">
     <a class="tab-item" href="/" data-tab="home" data-nav><img class="tab-ico t-off" src="/tabbar/chuchuang-gray.png" alt="橱窗" /><img class="tab-ico t-on" src="/tabbar/chuchuang-purple.png" alt="橱窗" /><span>橱窗</span></a>
     <a class="tab-item" href="/rank" data-tab="rank" data-nav><img class="tab-ico t-off" src="/tabbar/bangdan-gray.png" alt="榜单" /><img class="tab-ico t-on" src="/tabbar/bangdan-purple.png" alt="榜单" /><span>榜单</span></a>
@@ -2566,18 +2665,19 @@
             <a href="/new" class="footer-link" data-nav>今日上新</a>
             <a href="/compare" class="footer-link" data-nav>作品对比</a>
             <a href="/annual" class="footer-link" data-nav>年度盘点</a>
-            <!-- 精选专栏 /column：站方编辑挑的软件，不收费上榜；与「推荐」（灯火自荐）、「广告」分开 -->
-            <a href="/column" class="footer-link">软件精选</a>
             <a href="/about" class="footer-link">关于本站</a>
-            <!-- 海外英文版入口（2026-12-02）：站长定了不放顶导，只在页脚露出，
-                 不打扰中文站主流程；/global 是同域独立页，走普通链接整页跳转，不套 SPA 路由 -->
-            <a href="/global" class="footer-link">海外站</a>
           </div>
           <div class="fgroup">
             <span class="fg-label">参与</span>
             <a href="/invite" class="footer-link">邀请收录</a>
             <a href="/howto" class="footer-link">投稿指南</a>
             <a href="/guide" class="footer-link">外宣指南</a>
+            <!-- 2026-12-25 站长：逛逛堆了 7 项太挤，软件精选 / 海外站挪到参与组（两组各 5 项） -->
+            <!-- 精选专栏 /column：站方编辑挑的软件，不收费上榜；与「推荐」（灯火自荐）、「广告」分开 -->
+            <a href="/column" class="footer-link">软件精选</a>
+            <!-- 海外英文版入口（2026-12-02）：站长定了不放顶导，只在页脚露出，
+                 不打扰中文站主流程；/global 是同域独立页，走普通链接整页跳转，不套 SPA 路由 -->
+            <a href="/global" class="footer-link">海外站</a>
           </div>
           <div class="fgroup">
             <span class="fg-label">合作</span>
@@ -2588,9 +2688,6 @@
           </div>
           <div class="fgroup">
             <span class="fg-label">订阅</span>
-            <!-- 造梦星选公众号：点开看二维码。用 data 属性走 document 委托，
-                 「关于本站」弹窗克隆的这份页脚也能点开（clone 不复制 onclick） -->
-            <button type="button" class="footer-link" data-gzh-open>造梦星选公众号 ›</button>
             <a href="/feed.xml" class="footer-link">RSS</a>
             <a href="/sitemap.xml" class="footer-link">站点地图</a>
           </div>
@@ -2604,6 +2701,8 @@
           <div class="fgroup">
             <span class="fg-label">站务</span>
             <a href="/privacy" class="footer-link">隐私政策</a>
+            <a href="/terms" class="footer-link">服务条款</a>
+            <a href="/pricing" class="footer-link">定价</a>
             <a href="/admin" class="footer-link">管理入口</a>
             <a href="/admin?apply=1" class="footer-link">申请管理员</a>
             <!-- 外观主题：走 document 委托（data-theme-open），「关于本站」弹窗克隆的这份页脚也能点开 -->
@@ -2821,26 +2920,6 @@
           </div>
         </div>
 
-        <!-- 实况图短视频（2026-12-21，选填）：作者可选传一段短视频，卡片悬停 / 详情长按就能播，
-             像 iOS 实况照片。不上传不影响投稿；只收 mp4 / webm，建议 3 秒内、10MB 以内 -->
-        <div id="liveVideoField" style="margin-top:18px">
-          <label>实况图视频（选填）</label>
-          <p class="form-hint">传一段 3 秒左右的短视频，让作品封面变成「会动的实况图」：电脑上鼠标移到封面（或详情主图）就播放，手机上长按封面（或详情主图）播放、松手停。支持 mp4 / webm，建议 3 秒内、10MB 以内；不上传就还是普通静态封面。</p>
-          <div class="upload-row">
-            <label class="upload-dropzone small" id="liveVideoDrop">
-              <input type="file" name="liveVideo" accept="video/mp4,video/webm" />
-              <span class="dropzone-icon">▶</span>
-              <span class="dropzone-text">上传实况视频<br /><small>选填，mp4 / webm</small></span>
-            </label>
-          </div>
-          <p class="form-hint fav-fetch-status" id="liveVideoStatus" role="status" aria-live="polite"></p>
-          <div class="preview-box" id="liveVideoPreviewBox" style="display:none">
-            <video id="liveVideoPreview" muted loop playsinline preload="metadata" width="200"></video>
-            <button type="button" class="preview-remove" id="liveVideoClear" title="删除实况视频">✕</button>
-          </div>
-        </div>
-
-
         <!-- 粘贴介绍自动填表：只回填候选值，不自动提交；下面这些控件都不带 name，不会混进 FormData。
              12-07：整页态照旧搬到表单顶部；弹窗态离开整页后回到第 1 步「作品形态」下面 -->
         <div class="ai-fill" id="aiFillBox">
@@ -2941,7 +3020,7 @@
         <div class="pub-sec" data-pub-sec="intro">
           <div class="pub-sec-hd"><span class="pub-sec-no">3</span><span class="pub-sec-tt"><b>产品介绍</b><em>讲清帮谁做什么</em></span></div>
         <div class="pub-step-anchor" id="pubStepIntro"></div>
-        <label>作品介绍 / 使用说明</label>
+        <label>作品介绍 / 使用说明（至少 80 字）</label>
         <div class="md-editor" id="mdEditor">
           <div class="md-tabs">
             <button type="button" class="md-tab active" data-md-tab="edit">写</button>
@@ -2950,7 +3029,7 @@
             <span class="md-tabs-hint">支持 Markdown：**加粗**、*斜体*、`代码`、- 列表、&gt; 引用、[文字](链接)、# 小标题，图片用「插图」上传</span>
           </div>
           <textarea name="prompt" rows="4" maxlength="3000"
-                    placeholder="介绍一下：做什么用的、怎么体验、有什么亮点（支持 Markdown，切到「预览」看效果）"></textarea>
+                    placeholder="介绍一下：做什么用的、给谁用、怎么体验、有什么亮点（至少 80 字；支持 Markdown，切到「预览」看效果）"></textarea>
           <div class="md-preview" id="mdPreview" hidden></div>
         </div>
         <!-- 英文版内容（2026-12-03 /en）：站长口径——checkbox 默认不选，勾了才展开填英文标题/摘要/介绍；
@@ -2967,8 +3046,9 @@
           </div>
         </div>
         <p class="form-hint ai-write-row">
+          <button type="button" class="ai-write-btn" id="aiPolishBtn"><i class="ico" data-ico="bolt"></i> AI 润色</button>
           <button type="button" class="ai-write-btn" id="aiIntroBtn"><i class="ico" data-ico="bolt"></i> AI 帮写</button>
-          按标题和分类先生成一段草稿，生成后随便改 —— 有真实介绍的页面更容易被点开、被搜到
+          写不动先点「帮写」起草，有草稿点「润色」扩写到 80 字以上 —— 有真实介绍的页面更容易被点开、被搜到
         </p>
 
         <!-- 「一眼看懂」内容结构：五个短句，详情页排成一张速览卡。
@@ -3432,7 +3512,7 @@
   <div class="modal-mask" id="aiIntroPickModal" style="display:none">
     <div class="modal modal-ai-pick">
       <div class="modal-head">
-        <h2>AI 帮写好了，怎么放？</h2>
+        <h2>AI 写好了，怎么放？</h2>
         <button class="close-btn" id="closeAiIntroPick" title="关闭">✕</button>
       </div>
       <p class="spp-tip">下面是 AI 写的草稿，选好放法之后随时可以再改。</p>
@@ -4006,9 +4086,6 @@
       <button class="close-btn" id="closeDetail" aria-label="关闭">✕</button>
       <div class="detail-media" id="detailMedia">
         <img id="detailImg" alt="作品大图" title="点击全屏查看" />
-        <!-- 实况图（2026-12-21）：作品带短视频时，主图可悬停 / 长按播放；换到别的宣传图后自动收起 -->
-        <video id="detailLiveVideo" class="live-video detail-live-video" muted loop playsinline preload="none"></video>
-        <span class="live-badge detail-live-badge" id="detailLiveBadge" aria-hidden="true" style="display:none">实况</span>
         <button class="gal-arrow gal-prev" id="galPrev" aria-label="上一张作品图片" style="display:none" title="上一张">‹</button>
         <button class="gal-arrow gal-next" id="galNext" aria-label="下一张作品图片" style="display:none" title="下一张">›</button>
         <div class="thumb-strip" id="thumbStrip" style="display:none">
@@ -4078,6 +4155,10 @@
           </span>
           <div class="owner-bar-acts">
             <button class="owner-btn is-edit" id="editWork" title="修改作品信息、图片和链接"><i class="ico b-ico" data-ico="edit"></i> 编辑作品</button>
+            <!-- 站长视角「点亮一天」（2026-12-23）：只对站长弹显隐（07-detail.js paintDetailSpotBtn），免费挂首页「梦友推荐」24 小时 -->
+            <button class="owner-btn is-spot" id="detailSpotBtn" style="display:none" title="免费把这件作品挂到首页「梦友推荐」24 小时（站长代投，不用作者的灯火）"><i class="ico b-ico" data-ico="lamp"></i> 点亮一天</button>
+            <!-- 站长视角「复制认领链接」（2026-12-24）：仅未归属作品显示，没设暗号时点击自动生成一次性暗号 -->
+            <button class="owner-btn is-claim" id="detailClaimLinkBtn" style="display:none" title="复制可直接发给作者的认领链接；未设暗号时自动生成一次性暗号"><i class="ico b-ico" data-ico="claim"></i> 复制认领链接</button>
             <button class="owner-btn is-promo" id="ownerPromoBtn" title="用灯火把这件作品换到首页、榜单等推荐位"><i class="ico b-ico" data-ico="sparkle"></i> 推荐</button>
             <button class="owner-btn is-code" id="detailCodes" style="display:none" title="只管理这件作品的兑换码：批量添加、查看领取情况"><i class="ico b-ico" data-ico="ticket"></i> 管理兑换码</button>
             <button class="owner-btn is-star" id="detailStarSync" style="display:none" title="同步我名下所有开源作品的 GitHub star，按 1:1 换灯火"><i class="ico b-ico" data-ico="github"></i> 更新 star</button>
@@ -4131,14 +4212,21 @@
              data-ad-stack 让窄栏竖排，不再把两张卡并排挤扁 -->
         <div class="ad-slot ad-slot-detail" data-ad-slot="detail" data-ad-stack="1"></div>
 
-        <!-- AI 一句话点评（2026-11-26 上线，2026-12-03 从正文挪到右栏，同日站长又要求挪到最下边）：
-             站方机器视角，仅供参考；排在右栏最后，不让机器意见抢在作者/外链前面。
+        <!-- 支持作品（2026-12-23 站长）：给作者加鸡腿（支付宝扫码，作者可提现 95%）
+             + 点亮作品（¥1 挂首页「梦友推荐」1 天 / ¥10 挂 14 天）。档位、金额与当前点亮状态
+             由 /api/support/info 下发，app-src/07-detail.js 的 paintDetailSupport() 渲染与绑定。
+             2026-12-24 站长：挪到 AI 点评 / 相关合集前面（「喜欢这件作品」紧跟在推荐位后）。 -->
+        <div class="detail-support" id="detailSupport" hidden></div>
+
+        <!-- AI 一句话点评（2026-11-26 上线，2026-12-03 从正文挪到右栏）：
+             站方机器视角，仅供参考。2026-12-24 站长要求排到「喜欢这件作品」卡片下边。
              内容由 app.js 的 paintAiTake 填充；没有缓存时先出占位并发起一次懒生成；整块为空时隐藏。 -->
         <div class="detail-aitake" id="detailAiTake" style="display:none"></div>
 
-        <!-- 相关专题（2026-12-21 站长：AI 点评下边放一块相关专题，每次随机列 3 件作品）：
+        <!-- 相关合集（2026-12-21 站长：AI 点评下边放一块相关合集，每次随机列 3 件作品）：
              数据来自 /api/works/:id/related-topic，每次打开都重新请求、随机出 3 件（不含当前作品）；
-             内容由 app.js 的 paintRelatedTopic 填充，取不到（专题里没别件）整块隐藏。 -->
+             内容由 app.js 的 paintRelatedTopic 填充，取不到（合集里没别件）整块隐藏。
+             2026-12-24 站长要求随 AI 点评一起排在「喜欢这件作品」下边。 -->
         <div class="detail-rtopic" id="detailRelatedTopic" style="display:none"></div>
       </div>
 
@@ -4215,31 +4303,10 @@
         <!-- 更新记录：只有作者写了说明才会出现，时间线样式沿用编年史那一套 -->
         <div class="detail-updates" id="detailUpdates" style="display:none"></div>
 
-        <!-- 众人小法官：疑似推广众判。默认折叠成一行，有票 / 自己投过 / 已被判下架才自动展开。
-             规则与后端一致：净差（像推广 − 不像推广）≥ 5 票 → 下架待整改；
-             卡片角标门槛更低：净差 ≥ 1 就挂「众判中 N」，点角标直接展开这里；
-             反刷：只认登录账号、注册满 24h、不能投自己作品（文案随 jury.minAgeH 变）。 -->
-        <div class="jury-box" id="detailJury" style="display:none">
-          <div class="jury-head">
-            <span class="jury-title"><i class="ico" data-ico="flag"></i> 众人小法官</span>
-            <span class="jury-tag" id="juryTag" style="display:none">疑似推广</span>
-            <button type="button" class="jury-open" id="juryOpen">参与众判 ›</button>
-          </div>
-          <div class="jury-body" id="juryBody">
-            <div class="jury-count" id="juryCount"></div>
-            <div class="jury-gauge" aria-hidden="true"><i class="jury-gauge-fill" id="juryGaugeFill"></i></div>
-            <div class="jury-acts" id="juryActs">
-              <button type="button" class="jury-btn is-sus" data-jury="sus"><i class="ico" data-ico="flag"></i> 像推广，该整改</button>
-              <button type="button" class="jury-btn is-ok" data-jury="ok"><i class="ico" data-ico="check-circle"></i> 不像推广</button>
-            </div>
-            <p class="jury-note" id="juryNote"></p>
-          </div>
-        </div>
-
         <!-- 2026-12-03：撤掉门口的「这件作品对你有用吗」三选一 +「像不像硬推广」二选一。
              原因：三选一「点一下偷偷发一条评论」是隐藏行为，站长发现用户根本不知道点了会自动评论；
-             推广投票和上方众人小法官重复。两项意图合并进评论区的「抢先说一句」快捷模板：
-             点胶囊只把模板文字填进输入框、由用户自己补充发表，所见即所得；推广投票只留众人小法官一处。
+             两项意图合并进评论区的「抢先说一句」快捷模板：
+             点胶囊只把模板文字填进输入框、由用户自己补充发表，所见即所得。
              后端 /api/works/:id/vote 保留不动（小程序可能还在用），只是前台不再有入口。 -->
         <div class="detail-comments" id="detailComments">
           <div class="comments-head">评论与提问 <span id="commentCount"></span></div>
@@ -4313,6 +4380,48 @@
           <button class="btn-report" id="openCatFix" title="分类挂错了？告诉我们应该放哪个分类，核实后由我们调整"><i class="ico b-ico" data-ico="folder"></i> 分类有误</button>
           <button class="btn-report" id="copyLinkBtn" title="复制带你分享码的链接：好友通过它访问或注册，会算进你的分享成绩"><i class="ico b-ico" data-ico="link"></i> 复制分享链接</button>
         </div>
+      </div>
+    </div>
+  </div>
+  </template>
+
+  <!-- 支持作品 · 支付宝扫码付款弹窗（2026-12-23）：点亮作品 / 加鸡腿共用；
+       二维码是站内自绘（指向 /alipay/support/:单号 落地页，手机扫码后自动跳支付宝收银台），
+       打开后每 2.5 秒轮询 /api/support/confirm 主动查单确认，成功即切成功态。 -->
+  <template id="dm-tpl-lightPayModal" data-modal-root>
+  <div class="modal-mask" id="lightPayModal" style="display:none">
+    <div class="modal sp-modal" role="dialog" aria-modal="true" aria-labelledby="spTitle">
+      <button type="button" class="close-btn" id="spClose" aria-label="关闭">✕</button>
+      <div class="sp-head">
+        <span class="sp-eyebrow" id="spEyebrow">支持这件作品</span>
+        <h3 class="sp-title" id="spTitle">点亮作品</h3>
+        <p class="sp-work" id="spWork"></p>
+      </div>
+      <div class="sp-pay" id="spPay">
+        <div class="sp-amount"><b id="spAmount">¥1</b><span id="spPlan"></span></div>
+        <div class="sp-guide">
+          <button type="button" class="btn-primary sp-main" id="spOpenCashier">点此打开支付宝收银台，手机扫收银台二维码直接付款 ↗</button>
+          <p class="sp-guide-tip">打开后是支付宝官方收银台，手机支付宝「扫一扫」扫收银台上的二维码即可付款，不经过本站跳转。</p>
+        </div>
+        <details class="sp-alt-qr" id="spQrAlt">
+          <summary>备用：改用站内网址码（扫码会先打开本站，再跳收银台）</summary>
+          <div class="sp-qr-wrap">
+            <img id="spQr" alt="支付宝扫码付款网址码" width="220" height="220" />
+            <span class="sp-qr-tip">打开支付宝「扫一扫」扫码付款</span>
+            <div class="sp-qr-wait" id="spQrWait"><span class="sp-spin"></span>正在生成订单…</div>
+          </div>
+        </details>
+        <div class="sp-acts">
+          <button type="button" class="sp-cancel" id="spCancel">暂不支付</button>
+        </div>
+        <p class="sp-status" id="spStatus" role="status">等待支付…</p>
+        <p class="sp-note" id="spNote"></p>
+      </div>
+      <div class="sp-done" id="spDone" style="display:none">
+        <div class="sp-done-ico">✓</div>
+        <b class="sp-done-t" id="spDoneTitle">支付成功</b>
+        <p class="sp-done-s" id="spDoneText"></p>
+        <button type="button" class="btn-primary sp-done-btn" id="spDoneBtn">好的</button>
       </div>
     </div>
   </div>
@@ -4795,6 +4904,8 @@
         <h2>完成实名核验</h2>
         <button class="close-btn" id="closePhoneModal" type="button" title="关闭">✕</button>
       </div>
+      <!-- 被「发布/发帖前未核验」拦下时显示（2026-12-23）：一眼看清为什么被拦、验完会自动继续 -->
+      <p class="phone-gate-alert" id="phoneGateAlert" hidden></p>
       <p class="form-hint" id="phoneModalHint">按《网络安全法》等法规要求，信息发布、即时通讯服务需核验真实身份。你已经完成第一次发布，继续发布前请核验一次手机号：仅用于身份核验、加密保存，之后不再需要验证。</p>
       <form id="phoneForm" novalidate>
         <label>手机号</label>
@@ -4949,6 +5060,44 @@
        源文件 frontend/site-panel.js。 -->
   <script defer src="/site-panel.js"></script>
 
+  <!-- 商务投放入口：弹站长微信二维码直接聊（2026-12-25 站长：点投放按钮先给码，不让人填表等）。
+       图与右栏交流群卡同源 /promo-icons/zm94-group-qr.jpg（站长个人微信，加好友后备注「投放」）。 -->
+  <template id="dm-tpl-adwxModal" data-modal-root>
+  <div class="modal-mask" id="adwxModal" style="display:none">
+    <div class="modal modal-adwx">
+      <div class="modal-head">
+        <h2 id="adwxTitle">加站长微信聊投放</h2>
+        <button class="close-btn" id="closeAdwx" aria-label="关闭">✕</button>
+      </div>
+      <div class="adwx-body">
+        <img class="adwx-qr" src="/promo-icons/zm94-group-qr.jpg" alt="站长微信二维码" width="220" height="220" loading="lazy" decoding="async" />
+        <p class="adwx-lead">微信扫一扫，加站长好友，备注「投放」</p>
+        <p class="adwx-tip">档期、报价、素材，微信上直接说。手机在看：长按二维码识别，或截图后用微信「扫一扫」从相册选这张图。</p>
+        <button type="button" class="adwx-alt" data-fb="广告投放" data-fb-title="广告投放咨询" data-fb-hint="想投广告位：说一下你想推的产品、想投哪个位置、大概投多久，留个微信或邮箱，站长看到会回你档期和报价。" data-fb-content="想投广告位：">不方便扫码？留个联系方式，我回你</button>
+      </div>
+    </div>
+  </div>
+  </template>
+
+  <!-- 待审作品咨询（2026-12-25 站长：「我的作品」里待审卡点开弹站长微信）。
+       二维码与 /ads 投放弹窗同源 /promo-icons/zm94-group-qr.jpg，备注「审核」。 -->
+  <template id="dm-tpl-reviewWxModal" data-modal-root>
+  <div class="modal-mask" id="reviewWxModal" style="display:none">
+    <div class="modal modal-adwx">
+      <div class="modal-head">
+        <h2>作品审核中，加站长微信</h2>
+        <button class="close-btn" id="closeReviewWx" aria-label="关闭">✕</button>
+      </div>
+      <div class="adwx-body">
+        <img class="adwx-qr" src="/promo-icons/zm94-group-qr.jpg" alt="站长微信二维码" width="220" height="220" loading="lazy" decoding="async" />
+        <p class="adwx-lead">微信扫一扫，加站长好友，备注「审核」</p>
+        <p class="adwx-tip">作品已收到，正在人工复核，通过后会自动出现在「我的作品」和首页。想问进度或补充说明，微信上直接说。手机在看：长按二维码识别，或截图后用微信「扫一扫」从相册选这张图。</p>
+        <button type="button" class="adwx-alt" data-fb="审核咨询" data-fb-title="作品审核咨询" data-fb-hint="想问作品审核进度：留下作品名和联系方式，站长看到会回你。" data-fb-content="想问作品审核进度：">不方便扫码？留个联系方式，我回你</button>
+      </div>
+    </div>
+  </div>
+  </template>
+
   <template id="dm-tpl-feedbackModal" data-modal-root>
   <div class="modal-mask" id="feedbackModal" style="display:none">
     <div class="modal">
@@ -5089,36 +5238,8 @@
           <li>长按（或截图保存）这张码，也能发给朋友让他们直接进</li>
         </ol>
       </div>
-      <div class="wxmini-gzh">
-        <img class="wxmini-gzh-qr" src="/promo-icons/gzh-xingxuan-qr.jpg" alt="造梦星选公众号二维码" loading="lazy" decoding="async" />
-        <div class="wxmini-gzh-side">
-          <b>造梦星选公众号</b>
-          <span>每周从新收的作品里挑几个真能用的发一篇。</span>
-          <button type="button" data-gzh-open>看大图 ›</button>
-        </div>
-      </div>
       <button type="button" class="mini-link" id="miniToInstall">想在手机桌面装网页版橱窗（PWA）？看安装指引 ›</button>
       <button type="button" class="btn-primary btn-block" id="miniKnow">知道了</button>
-    </div>
-  </div>
-  </template>
-
-  <!-- 造梦星选公众号：页脚「订阅」入口打开。二维码是公众号申请下来的原图，别转成小程序码 -->
-  <template id="dm-tpl-gzhModal" data-modal-root>
-  <div class="modal-mask" id="gzhModal" style="display:none">
-    <div class="modal modal-gzh">
-      <div class="modal-head">
-        <h2>造梦星选 · 公众号</h2>
-        <button class="close-btn" id="closeGzh" title="关闭">✕</button>
-      </div>
-      <p class="wxgzh-lead">每周从新收的作品里挑几个真能用的发一篇，站点更新和活动也在这儿说。</p>
-      <div class="wxgzh-body">
-        <img class="wxgzh-qr" src="/promo-icons/gzh-xingxuan-qr.jpg" alt="造梦星选公众号二维码" loading="lazy" decoding="async" />
-        <div class="wxgzh-side">
-          <p><b>微信扫一扫</b>，或者长按图片识别。关注以后在微信里搜「造梦星选」也能找到。</p>
-        </div>
-      </div>
-      <button type="button" class="btn-primary btn-block" id="gzhKnow">知道了</button>
     </div>
   </div>
   </template>

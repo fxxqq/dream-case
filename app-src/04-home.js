@@ -134,151 +134,7 @@ function setDetailImage(i) {
     const left = Math.max(0, gal.scrollLeft + aa.left - ga.left + aa.width / 2 - gal.clientWidth / 2);
     gal.scrollTo({ left, behavior: 'smooth' });
   }
-  // 实况图（2026-12-21）：只有封面（idx=0）能播；切到别的宣传图就收起可播态（见 syncDetailLiveCover）
-  if (typeof syncDetailLiveCover === 'function') syncDetailLiveCover();
 }
-
-// 实况图（2026-12-21）：详情主图可播态 = 当前是封面 && 作品带 liveVideo。
-// 换到别的宣传图（idx≠0）就摘掉 data-live，让悬停 / 长按不再触发播放；回封面再恢复。
-function syncDetailLiveCover() {
-  const media = $('detailMedia'), badge = $('detailLiveBadge');
-  if (!media) return;
-  const ok = galState.idx === 0 && !!media.dataset.liveSrc;
-  if (ok) {
-    media.setAttribute('data-live', '');
-  } else {
-    if (media.classList.contains('is-live-playing')) stopDetailLive();
-    media.removeAttribute('data-live');
-  }
-  if (badge) badge.style.display = ok ? '' : 'none';
-}
-
-// 实况图（2026-12-21）：详情页播放。视频只在「封面 + 带 liveVideo」时可播，
-// 桌面鼠标悬停播放 / 移出停止，手机按住主图播放 / 松手或开始滑动就停止。
-// 视频层自身 pointer-events:none，所有手势仍落在大图 <img> 上，不挡点击全屏、不挡滑动翻图。
-let detailLiveAt = 0;       // 最近一次因长按播放而抬手的时间：紧跟着的 click 别当成「点开全屏」
-let detailTouchAt = 0;      // 最近一次触摸主图的时间：手机点按后补发的 mouseenter 别当成桌面悬停
-let detailLiveTimer = 0;
-function startDetailLive() {
-  const media = $('detailMedia'), lv = $('detailLiveVideo');
-  if (!media || !lv || !media.hasAttribute('data-live') || !media.dataset.liveSrc) return;
-  media.classList.add('is-live-playing');
-  try { lv.currentTime = 0; } catch { /* 元数据还没到时设 currentTime 可能抛错，忽略 */ }
-  const p = lv.play();
-  if (p && p.catch) p.catch(() => { media.classList.remove('is-live-playing'); });
-}
-function stopDetailLive() {
-  clearTimeout(detailLiveTimer); detailLiveTimer = 0;
-  const media = $('detailMedia'), lv = $('detailLiveVideo');
-  if (media) media.classList.remove('is-live-playing');
-  if (lv && !lv.paused) {
-    lv.pause();
-    try { lv.currentTime = 0; } catch { /* 同上 */ }
-  }
-}
-// 详情主图是按比例自适应的大图（整页态宽度跟着图走、弹窗态 contain），视频层不能简单铺满
-// 整个 .detail-media：竖图时两侧会多出一块。每次布局变化把视频对齐到主图 <img> 的实际盒子上。
-let detailLiveBox = ''; // 12-21：RO + load + resize 一帧内可能调多次，盒子没变就不写，避免同帧反复触发布局
-function positionDetailLive() {
-  const media = $('detailMedia'), img = $('detailImg'), lv = $('detailLiveVideo');
-  if (!media || !img || !lv) return;
-  const w = img.offsetWidth, h = img.offsetHeight;
-  if (!w || !h) return;
-  const left = img.offsetLeft, top = img.offsetTop;
-  const box = left + ',' + top + ',' + w + ',' + h;
-  if (box === detailLiveBox) return; // 盒子没变就不写，减少不必要的布局抖动
-  detailLiveBox = box;
-  lv.style.left = left + 'px';
-  lv.style.top = top + 'px';
-  lv.style.width = w + 'px';
-  lv.style.height = h + 'px';
-}
-// 进详情时由 openWork 调：写入视频源并回到「第 0 张封面」判断
-function setupDetailLive(src) {
-  const media = $('detailMedia'), lv = $('detailLiveVideo');
-  if (!media || !lv) return;
-  detailLiveBox = ''; // 换源/换图后强制重新对齐一次（新图宽高比可能变）
-  stopDetailLive();
-  media.dataset.liveSrc = src || '';
-  if (src) {
-    if (lv.getAttribute('src') !== src) lv.setAttribute('src', src);
-    const img = $('detailImg');
-    if (img && img.src) lv.poster = img.src;
-  } else {
-    lv.removeAttribute('src');
-    try { lv.load(); } catch { /* 忽略 */ }
-  }
-  positionDetailLive();
-  syncDetailLiveCover();
-}
-// 播到一半出错（文件被清理 / 老浏览器不支持编码）：收起实况层，别留一块黑屏盖住封面
-(function bindDetailLive() {
-  const media = $('detailMedia'), img = $('detailImg'), lv = $('detailLiveVideo');
-  if (!media || !img || !lv) return;
-  lv.addEventListener('error', () => { if (lv.getAttribute('src')) stopDetailLive(); });
-  // 主图尺寸 / 位置会随图片加载、窗口缩放、整页与弹窗模式切换、切图而变：跟着重新对齐视频层
-  img.addEventListener('load', positionDetailLive);
-  window.addEventListener('resize', positionDetailLive);
-  if (window.ResizeObserver) {
-    // 12-21 修详情页报错 "ResizeObserver loop completed with undelivered notifications"：
-    // 旧写法把 positionDetailLive 直接当 RO 回调，回调里同步写 lv 的 left/top/width/height
-    // 会让浏览器同帧再次布局、反复 deliver 从而抛错。改为下一帧 rAF 里写，打断这个同步反馈；
-    // detailLiveRaf 去重，一帧最多排一次。值缓存守卫见 positionDetailLive。
-    let detailLiveRaf = 0;
-    new ResizeObserver(() => {
-      if (detailLiveRaf) return;
-      detailLiveRaf = requestAnimationFrame(() => {
-        detailLiveRaf = 0;
-        positionDetailLive();
-      });
-    }).observe(img);
-  }
-  // 桌面：悬停播放 / 移出停止。不用 matchMedia('(hover:hover)') 挡手机：
-  // 无头浏览器 / 外接鼠标的平板都会把它判成 false，改成「刚摸过屏 800ms 内忽略鼠标事件」。
-  img.addEventListener('mouseenter', () => {
-    if (Date.now() - detailTouchAt < 800) return;
-    if (media.hasAttribute('data-live')) startDetailLive();
-  });
-  img.addEventListener('mouseleave', stopDetailLive);
-  // 手机：按住 220ms 才开播（短按仍是点开全屏）；手上滑超过 10px 视为翻图 / 滚动，立刻取消
-  let sx = 0, sy = 0, pressing = false;
-  img.addEventListener('touchstart', e => {
-    detailTouchAt = Date.now();
-    if (!media.hasAttribute('data-live')) return;
-    const t = e.touches[0];
-    sx = t.clientX; sy = t.clientY; pressing = true;
-    clearTimeout(detailLiveTimer);
-    detailLiveTimer = setTimeout(() => {
-      if (!pressing) return;
-      detailLiveAt = Date.now();
-      startDetailLive();
-    }, 220);
-  }, { passive: true });
-  img.addEventListener('touchmove', e => {
-    if (!pressing) return;
-    const t = e.touches[0];
-    if (Math.abs(t.clientX - sx) > 10 || Math.abs(t.clientY - sy) > 10) {
-      pressing = false;
-      clearTimeout(detailLiveTimer);
-      if (media.classList.contains('is-live-playing')) {
-        stopDetailLive();
-        detailLiveAt = Date.now();
-      }
-    }
-  }, { passive: true });
-  const endPress = () => {
-    detailTouchAt = Date.now(); // 松手后浏览器补发的 mouseenter 也别当成桌面悬停重新开播
-    pressing = false;
-    clearTimeout(detailLiveTimer);
-    if (media.classList.contains('is-live-playing')) {
-      stopDetailLive();
-      detailLiveAt = Date.now(); // 长按松手后浏览器补发的 click 不打开全屏
-    }
-  };
-  img.addEventListener('touchend', endPress, { passive: true });
-  img.addEventListener('touchcancel', endPress, { passive: true });
-})();
-
 // 缩略图条两端箭头：只有在对应方向还能滚时才显示
 function updateThumbArrows() {
   const gal = $('detailGallery');
@@ -431,13 +287,15 @@ function featReasonHtml(w) {
 // 两样都没有就留空——不拿「本周热看 / 人气最高」这类数据角标凑数（站长嫌元词）。
 // 只在桌面 ≥1024 的右栏列表显示（style.css 只在那放出 .feat-title-tag），其他版面/手机端不重复露。
 function featTitleTagHtml(w) {
+  // 2026-12-24 站长：右栏列表标签统一样式——不论标签来自独立标签还是 AI 四字标签，
+  // 一律用同一套胶囊配色（FEAT_TAG 默认靛紫），不再让 AI 标签走 .is-new 中性灰、在浅色主题下看着像裸文字。
   const t = w.featTag && w.featTag.text ? w.featTag : null;
-  if (t) {
-    return `<span class="feat-reason feat-title-tag" style="color:${t.color};background:${t.bg};border-color:${t.border}" title="AI 生成的短标签">${escapeHtml(t.text)}</span>`;
-  }
-  const ai = validFeatAiText(w.featAiTag);
-  if (ai) return `<span class="feat-reason is-new feat-title-tag" title="AI 根据作品详情生成的四字标签">${escapeHtml(ai)}</span>`;
-  return '';
+  const ai = t ? '' : validFeatAiText(w.featAiTag);
+  const text = t ? t.text : ai;
+  if (!text) return '';
+  const c = FEAT_TAG || { color: '#5b5bd6', bg: '#eeedff', border: '#ddd9ff' };
+  const tip = t ? 'AI 生成的短标签' : 'AI 根据作品详情生成的四字标签';
+  return `<span class="feat-reason feat-title-tag" style="color:${c.color};background:${c.bg};border-color:${c.border}" title="${tip}">${escapeHtml(text)}</span>`;
 }
 // AI 四字标签是后台异步生成的：首屏/接口第一次拿到数据时可能还没好。
 // 只给那几张卡补一次角标，不重画整排 —— 整排替换会让轮播位置和 hover 都抖一下。
@@ -1725,8 +1583,10 @@ function wanderRankOf(w) {
 // - 列表行（手机默认视图）：没有封面图，「新」做成标题前的小 chip
 // 「新」优先于「打开过」：一件作品既新又打开过时，先说更用得上信息量的那个。
 // revisit 默认取作品上的标记（取卡接口给的），换卡时就地传进 DOM 里读到的值。
-function wanderCardHtml(item) {
-  const html = isRowView() ? listHtml(item) : cardHtml(item, {});
+function wanderCardHtml(item, opts) {
+  // 2026-12-23 首屏提速：opts 由 buildWanderBatchHtml 传进来（首批前 8 张 eager），以前这里写死空对象，
+  // 导致随便逛逛首屏卡片全是 lazy、第一张也没有 fetchpriority=high。
+  const html = isRowView() ? listHtml(item) : cardHtml(item, opts || {});
   return decorateWanderCard(html, item, isRowView());
 }
 
@@ -1997,15 +1857,27 @@ async function loadWanderIntoGallery(reset = true, force = true) {
       } catch (e) {}
       q.set('mobileOS', _os);
     }
-    const res = await fetch('/api/discover?' + q.toString(), { cache: 'no-store' });
-    if (res.status === 404) {
-      // 后台把模块关了：回落到最新，不留死档位（模块都可能关掉，这条兜底不写进排序记忆，
-      // 否则下次打开先请求 wander、再 404、再跳最新，白闪一下）
-      state.sort = 'latest';
-      syncSortToggle();
-      return loadWorks();
+    // 2026-12-23 首页首屏直出：服务端已按同一个人（dm_vid cookie）取好第一批卡，写进 #dm-boot.wander
+    // （结构与 /api/discover 响应体一字不差，见 server-src 的 homeWanderBoot）。首屏直接拿来用——
+    // 不再发这一个请求，配上 #gallery 里的静态卡，首屏卡片不用等网络。只认「整屏重取 + pool 模式 +
+    // 同一个人」；用完就丢，之后的刷新 / 清空已看 / 从别页切回首页照旧走接口。
+    const bootW = (reset && wanderMode === 'pool' && BOOT && BOOT.wander
+      && BOOT.wander.vid === visitorId() && BOOT.wander.ok !== false) ? BOOT.wander : null;
+    let data = null;
+    if (bootW) {
+      BOOT.wander = null;
+      data = bootW;
+    } else {
+      const res = await fetch('/api/discover?' + q.toString(), { cache: 'no-store' });
+      if (res.status === 404) {
+        // 后台把模块关了：回落到最新，不留死档位（模块都可能关掉，这条兜底不写进排序记忆，
+        // 否则下次打开先请求 wander、再 404、再跳最新，白闪一下）
+        state.sort = 'latest';
+        syncSortToggle();
+        return loadWorks();
+      }
+      data = await res.json().catch(() => null);
     }
-    const data = await res.json().catch(() => null);
     if (!data || data.ok === false) return;
     // 等待网络期间用户切走了（点了最新/最热、搜索、收藏）：这批是过时数据，
     // 别再覆盖人家的新列表。加载态由 finally 统一收掉，这里直接放弃渲染。
@@ -2318,7 +2190,7 @@ function wsSurfaceOfBox(box) {
   const s = WS_EXTRA_BOXES[box.id];
   if (!s) return '';
   const p = zmPath();
-  if (s === 'discover' && p !== '/discover') return '';
+  if (s === 'discover' && !zmIsFindPath(p)) return '';
   if (s === 'authorPage' && !p.startsWith('/u/')) return '';
   if (s === 'tag' && !p.startsWith('/tag/')) return '';
   if (s === 'collection' && !p.startsWith('/list/')) return '';
@@ -2460,51 +2332,8 @@ function bindUpcoming(row) {
   });
 }
 
-// ---------- 首页右栏「酒馆最热」（2026-12-04）----------
-// 站长定：首页右栏本周精选下方加一栏酒馆最热的闲聊帖，5 条。
-// 数据复用 /api/bar/board?chats=5 的近 7 日热度口径（和服务端近7日热门同一份算法，别各算一份），
-// 只取 kind=chat——用户要的是「帖子」，想法（找工具）有自己的入口，不在这里复述。
-// 点击走 openBarPostRoute(id, true)：帖子独立页自己拉数据，不用首页先加载酒馆 feed；
-// 它记下来源路径+滚动位置，返回时还原首页，不会把人丢回顶部。
-let homeBarHotSig = '';
-let homeBarHotLoading = false;   // init 首屏与 pageshow 首次触发可能撞一起，合并成一次请求
-function homeBarHotItemHtml(it, i) {
-  const text = String(it.title || '').replace(/\s+/g, ' ').trim();
-  return `<button type="button" class="hbh-card${i === 0 ? ' is-first' : ''}" data-hbh="${escapeHtml(it.id)}">` +
-    `<span class="hbh-no">${i + 1}</span>` +
-    `<span class="hbh-body"><span class="hbh-text">${escapeHtml(text)}</span>` +
-    `<small class="hbh-meta">${escapeHtml(it.meta || '')}</small></span></button>`;
-}
-async function loadHomeBarHot(force) {
-  const sec = $('homeBarHot'), list = $('homeBarHotList');
-  if (!sec || !list) return;   // 只有首页右栏有这个容器，别的页面不白拉接口
-  // 列表重渲染不丢点击：委托绑一次在容器上
-  if (!list._hbhBound) {
-    list._hbhBound = 1;
-    list.addEventListener('click', e => {
-      const card = e.target.closest('button[data-hbh]');
-      if (!card) return;
-      // 2026-12-17：首屏刚起时酒馆分包可能还在预取，直接调 openBarPostRoute 会 ReferenceError
-      // 表现成点了没反应；等分包到位再开，真加载失败给一句提示别静默。
-      ZMLazy.need('bar').then(function () { openBarPostRoute(card.dataset.hbh, true); })
-        .catch(function () { showToast('网络不稳，稍后再试', undefined, 'err'); });
-    });
-  }
-  if (homeBarHotLoading) return;
-  homeBarHotLoading = true;
-  try {
-    const d = await (await fetch('/api/bar/board?chats=5', { cache: 'no-store' })).json();
-    const chats = (Array.isArray(d && d.hot) ? d.hot : []).filter(x => x && x.kind === 'chat').slice(0, 5);
-    // 正文摘要+热度数进签名：静默刷新时帖子碰杯数变了也能跟上，没变就不动 DOM（防抖）
-    const sig = chats.map(c => c.id + '|' + c.meta).join(',');
-    if (sig === homeBarHotSig && !force) return;
-    homeBarHotSig = sig;
-    if (!chats.length) { sec.hidden = true; list.innerHTML = ''; return; }
-    sec.hidden = false;
-    list.innerHTML = chats.map(homeBarHotItemHtml).join('');
-  } catch { sec.hidden = true; }   // 拉失败就整块收起，宁可少一栏也别留空框
-  finally { homeBarHotLoading = false; }
-}
+// ---------- 首页右栏「酒馆最热」（2026-12-04 上线，2026-12-23 站长定下掉）----------
+// 首页右栏过满，酒馆最热整块撤下；酒馆热度自有 /bar 承接，不再在首页复述。
 
 // ---------- 首页右栏「昨日之星」（2026-12-07）----------
 // 昨天 0 点结算的全站每日冠军：/api/day-stars 倒序第一条就是。一天只评一位，
@@ -2577,9 +2406,9 @@ function homeDailyCardHtml(t) {
   }).join('');
   const heat = Number(t.heat) || 0;
   const heatTip = `近 30 天 ${Number(t.uv) || 0} 人进过 · ${Number(t.pv) || 0} 次进入（热度 = 人数 + 次数÷4）`;
-  return `<a class="hdd-card" href="/topic/${encodeURIComponent(t.slug)}" data-nav title="进专题：${escapeHtml(t.title || '')}">
+  return `<a class="hdd-card" href="/topic/${encodeURIComponent(t.slug)}" data-nav title="进合集：${escapeHtml(t.title || '')}">
     <span class="hdd-top">
-      <span class="hdd-no">专题 ${String(Number(t.no) || 0).padStart(2, '0')}</span>
+      <span class="hdd-no">合集 ${String(Number(t.no) || 0).padStart(2, '0')}</span>
       <b class="hdd-title">${escapeHtml(t.title || '')}</b>
       <span class="hdd-heat${heat > 0 ? '' : ' is-zero'}" title="${escapeHtml(heatTip)}">热度 ${heat}</span>
     </span>
@@ -2795,7 +2624,7 @@ async function loadHomeLive(silent) {
   if (!sec || !list) return;
   // 手机端右栏整块被 CSS 隐藏（≤640），别白拉接口。
   // 这里不能用 getComputedStyle 判断：桌面首屏 sec 带 hidden 属性，取到的也是 display:none，
-  // 那就永远不加载了（2026-12-08 记）。
+  // 那就永远不加载了（2026-12-08 记）。2026-12-24 站长把此刻站里挪回右栏，这条跳过同步恢复。
   if (window.matchMedia && window.matchMedia('(max-width: 640px)').matches) return;
   try {
     const d = await (await fetch('/api/activity', { cache: 'no-store' })).json();
@@ -2856,7 +2685,7 @@ async function loadHomeCollections() {
     if (zmPath() !== '/') return;
     loadFeatured();
     // 2026-12-10：数据条一并补拉——它只在 init 拉过一次，切回标签页/聚焦时若首屏那次失败就永远空着
-    loadHomeBarHot(); loadHomeStar(); loadSiteStats(); loadHomeLive(); loadHomeCollections();   // 首页右栏跟着后台静默同步
+    loadHomeStar(); loadSiteStats(); loadHomeLive(); loadHomeCollections();   // 首页右栏跟着后台静默同步
     if (state.sort === 'wander') loadWanderIntoGallery(true, false);   // 节流版：聚焦时不会反复取卡推进队列
   };
   if ('BroadcastChannel' in window) {
@@ -3122,11 +2951,11 @@ async function loadWorks(reset = true) {
     // 最新/最热仍生效：那是屏内排序口径，海外优先只是同一口径下的二次分组。
     const items = state.q ? data.items : preferOverseas(data.items);
 
-    // 首屏第一张卡片是 LCP 主要候选：给它 fetchpriority=high 且不 lazy，
-    // 其余卡片继续懒加载（首屏之外的一张都别抢带宽）
+    // 首屏前 8 张卡片是 LCP 主要候选：给 fetchpriority=high 且不 lazy，其余卡片继续懒加载
+    // （2026-12-23：原来只给第 1 张，实测 LCP 常落到第二/三行的卡图上；首屏可见 3 行=9~12 张）
     const html = items.map((w, i) => isRowView()
       ? listHtml(w)
-      : cardHtml(w, { eager: reset && i === 0 })).join('');
+      : cardHtml(w, { eager: reset && i < 8 })).join('');
     syncViewClass(gallery);
     const ghBefore = Math.round(gallery.getBoundingClientRect().height);
     if (reset) { clearGalleryForRender(gallery); stagedReveal = null; } // 数据到手再替换，旧内容保留期间页面高度稳定（广告格留住）

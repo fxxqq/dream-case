@@ -81,6 +81,19 @@
     .uf-stats-cap { grid-column:1/-1; font-size:12px; color:var(--muted); margin:2px 0 0; }
     .uf-stats-cap span { margin-left:8px; opacity:.75; }
     @media (max-width:900px){ .stats.stats-user { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    /* 后台首页收入卡（2026-12-24）：点亮挂首页 + 鸡腿打赏，PC/移动端都在后台首页可见 */
+    .home-inc { padding:12px 14px; background:#fafaff; border-bottom:1px solid var(--border); }
+    .home-inc-hd { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:4px 10px; margin-bottom:9px; }
+    .home-inc-hd h3 { margin:0; font-size:13.5px; font-weight:600; color:var(--text); }
+    .home-inc-hd span { font-size:11.5px; color:var(--muted); }
+    .home-inc-hd a { color:var(--primary); text-decoration:none; font-size:11.5px; }
+    .home-inc-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+    .home-inc-cell { min-width:0; padding:9px 12px; background:#fff; border:1px solid var(--border); border-radius:10px; }
+    .home-inc-cell em { display:block; font-style:normal; font-size:12px; font-weight:600; color:var(--text); margin-bottom:3px; }
+    .home-inc-cell b { display:block; font-size:19px; font-weight:700; color:var(--text); font-variant-numeric:tabular-nums; line-height:1.2; }
+    .home-inc-cell small { display:block; font-size:11px; color:var(--muted); line-height:1.5; margin-top:3px; }
+    .home-inc-foot { margin:8px 0 0; font-size:11.5px; color:var(--muted); line-height:1.6; }
+    @media (max-width:720px){ .home-inc-grid { grid-template-columns:1fr; } .home-inc { padding:10px 12px; width:calc(100vw - 24px); max-width:100%; box-sizing:border-box; } }
 
     /* 外宣渠道来源：来自外宣包 ?fr= 标记的落地访问 */
     .promo-src { background:#fff; border:1px solid var(--border); border-radius:10px; padding:12px 14px; margin:0 0 14px; }
@@ -490,15 +503,6 @@
     .row-meta.ip-meta.ip-grid .tag { font-size:11px; }
     .row-meta.ip-meta.ip-grid .ip-t { font-size:10.5px; color:var(--muted); }
     .row-actions { display:flex; gap:8px; flex-wrap:wrap; }
-    /* 匿名投稿排查：一组一张卡，组头给出判据（同 IP / 同站点）和件数 */
-    .anon-group { border-bottom:1px solid var(--border); }
-    .anon-group-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap;
-      padding:10px 18px; background:#fafbfd; border-bottom:1px solid var(--border); font-size:13px; }
-    .anon-group-head b { font-weight:600; }
-    .anon-group-n { color:var(--muted); font-size:12px; }
-    @media (max-width: 720px) {
-      .anon-group-head { padding:10px 12px; }
-    }
     /* 行操作收纳：只留「编辑」在外，其余收进「操作」下拉（hover 展开，点击也能开合，兜触屏） */
     /* padding-bottom 把按钮和菜单之间 6px 空隙并进 hover 区，鼠标斜着移过去菜单不闪断 */
     .act-more { position:relative; padding-bottom:6px; margin-bottom:-6px; }
@@ -663,6 +667,12 @@
     .user-table .cell-sub { display:block; font-size:10.5px; line-height:1.45; color:var(--muted); }
     .user-table .pl-works { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; cursor:help; }
     .user-table .tags-editor { margin:0 12px 10px; flex-basis:auto; }
+    .user-table .user-works-panel { margin:0 12px 10px; padding:10px 12px; border:1px solid var(--border); border-radius:8px; background:var(--bg, #fff); }
+    .user-table .user-works-list { display:flex; flex-wrap:wrap; gap:6px 14px; margin:0; padding:0; list-style:none; }
+    .user-table .user-works-list a { overflow-wrap:anywhere; }
+    .user-table .user-works-list .is-hidden { text-decoration:line-through; opacity:.6; }
+    .user-table .user-works-status { color:var(--muted); font-size:12px; }
+    .user-table .user-works-retry { margin-left:8px; }
     .row .tags-editor {
       display:none; flex-wrap:wrap; align-items:center; gap:8px;
       flex-basis:100%; padding:10px 12px; margin-top:10px;
@@ -1075,6 +1085,13 @@
     }
     .os-picker .os-opt:hover span { border-color:#b9bbf0; transform:translateY(-1px); }
     .os-picker .os-opt input:checked + span { background:#eeeefc; border-color:var(--primary); color:var(--primary); font-weight:600; }
+    /* 站长代投弹窗的推荐位：勾中要一眼认出来（2026-12-25 站长以为都选了，其实一个都没勾）——加 ✓、边框描粗 */
+    #pmCompSlots .os-opt span::before {
+      content:'✓'; font-size:11px; font-weight:700; display:inline-block; width:13px; text-align:center;
+      opacity:0; transform:scale(.5); transition:opacity .15s, transform .15s;
+    }
+    #pmCompSlots .os-opt input:checked + span { background:#e4e4fb; border-color:var(--primary); color:var(--primary); font-weight:700; box-shadow:0 0 0 1px var(--primary) inset; }
+    #pmCompSlots .os-opt input:checked + span::before { opacity:1; transform:scale(1); }
     /* 匿名发布挪到作者旁的半栏后（11-13），压一压内距保证「实名 / 匿名」两个选项一行放下 */
     #anonPicker { gap:5px; }
     #anonPicker .os-opt span { padding:4px 8px; }
@@ -1752,7 +1769,6 @@
             <div class="side-items">
               <button class="tab" data-tab="users">用户管理</button>
               <button class="tab" data-tab="regstats">注册统计</button>
-              <button class="tab" data-tab="regcodestats">验证注册</button>
               <button class="tab" data-tab="smsauth">实名核验</button>
               <button class="tab" data-tab="broadcast">群发通知</button>
               <button class="tab" data-tab="gift">兑换码</button>
@@ -1774,7 +1790,7 @@
               <button class="tab active" data-tab="all">作品列表</button>
               <button class="tab" data-tab="offline">已下架</button>
               <button class="tab" data-tab="pending">待审核</button>
-              <button class="tab" data-tab="topiccls" title="作者自己提交的专题归类调整：通过才写回作品专题，驳回保持原归类">归类待审</button>
+              <button class="tab" data-tab="topiccls" title="作者自己提交的合集归类调整：通过才写回作品合集，驳回保持原归类">归类待审</button>
               <button class="tab" data-tab="worksurface" title="每件作品每天在各浏览位置的曝光与点击">产品位置统计</button>
               <button class="tab" data-tab="scheduled" title="设了定时发布、到点前不公开的作品">发布设置</button>
               <button class="tab" data-tab="blockrec">产品屏蔽记录</button>
@@ -1797,7 +1813,6 @@
             <button type="button" class="side-group"><svg class="sg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M4.9 4.9l2.1 2.1m10 10 2.1 2.1m0-14.2L17 7M7 17l-2.1 2.1"/></svg>设置<svg class="sg-arrow" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
             <div class="side-items">
               <button class="tab" data-tab="groupqr">进群二维码</button>
-              <button class="tab" data-tab="bounty">悬赏奖励</button>
               <button class="tab" data-tab="friends">友情链接</button>
               <button class="tab" data-tab="wechat">公众号文章</button>
               <button class="tab" data-tab="rankart" title="周榜/月榜/日榜自动配 AI 点评，生成草稿后确认发到酒馆">榜单文章</button>
@@ -1820,6 +1835,8 @@
               <button class="tab" data-tab="ads">广告位</button>
               <button class="tab" data-tab="adsense" title="页面 × 广告位的浏览 / 请求 / 填充 / 可见曝光；点击要看 AdSense 官方报表">谷歌广告</button>
               <button class="tab" data-tab="affiliate" title="推广现金返现：冷静期 / 满¥30提现 / 人工审核打款">返现提现审核</button>
+              <button class="tab" data-tab="eggwd" title="作品鸡腿打赏：作者到手 95% / 满¥5 提现 / 人工审核打款">鸡腿提现审核</button>
+              <button class="tab" data-tab="eggvote" title="鸡腿打赏作者投票：支持 / 反对 / 无所谓 + 原因（面向有作品的作者）">鸡腿投票</button>
               <button class="tab" data-tab="invite">邀请链接产品</button>
               <button class="tab" data-tab="schedmsg">定时消息</button>
             </div>
@@ -1848,8 +1865,6 @@
             <button type="button" class="side-group"><svg class="sg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.4 8.3 8 9 4.6-.7 8-4 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg>站务<svg class="sg-arrow" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
             <div class="side-items">
               <button class="tab" data-tab="limited">限时任务</button>
-              <button class="tab" data-tab="jury">众人小法官</button>
-              <button class="tab" data-tab="anonip">匿名投稿</button>
               <button class="tab" data-tab="reports">投诉处理</button>
               <button class="tab" data-tab="claims">认领申请</button>
               <button class="tab" data-tab="feedback">意见反馈</button>
@@ -2318,6 +2333,7 @@
       <div class="field">
         <label>推荐位 * <em class="paste-tip">可多选，一次挂到多个位</em></label>
         <div class="os-picker" id="pmCompSlots"></div>
+        <p class="form-hint" id="pmCompSlotHint"></p>
       </div>
       <div class="field">
         <label>展示优先级 * <em class="paste-tip">和作者花钱买的单投到同一个位时，谁先上</em></label>
@@ -2332,6 +2348,7 @@
         <label>挂几天 * <em class="paste-tip">1-30 天，从真正开始展示那天算（排队等待不算）</em></label>
         <input type="number" id="pmCompDays" min="1" max="30" value="7" />
       </div>
+      <div id="pmCompMsg" style="display:none;margin:10px 0 0;padding:10px 12px;border-radius:10px;font-size:13px;line-height:1.6"></div>
       <div class="modal-foot">
         <button type="button" class="btn btn-ghost" id="pmCompCancel">取消</button>
         <button type="button" class="btn btn-primary" id="pmCompSave">挂上去</button>
@@ -2591,12 +2608,19 @@
         return data;
       });
     };
-    const toast = msg => {
+    const toast = (msg, ms) => {
       let t = document.getElementById('t');
       if (!t) { t = document.createElement('div'); t.id = 't'; t.style.cssText = 'position:fixed;bottom:28px;left:50%;transform:translateX(-50%);background:#fff;color:#2b2f38;padding:10px 18px;border-radius:12px;font-size:14px;z-index:99;border:1px solid rgba(31,35,48,.08);box-shadow:0 8px 28px rgba(31,35,48,.14), 0 2px 8px rgba(31,35,48,.08)'; document.body.appendChild(t); }
       t.textContent = msg; t.style.opacity = 1;
-      clearTimeout(t._x); t._x = setTimeout(() => t.style.opacity = 0, 2000);
+      clearTimeout(t._x); t._x = setTimeout(() => t.style.opacity = 0, ms || 2000);
     };
+    // 未捕获的异步异常也弹个提示（2026-12-23）：以前 async 点击处理函数里抛错只在控制台报红，
+    // 界面完全没反应、站长只能干瞪眼；这里兜底成 toast，至少能看到原因。
+    window.addEventListener('unhandledrejection', ev => {
+      const r = ev && ev.reason;
+      const msg = (r && (r.message || (typeof r === 'string' ? r : ''))) || '操作失败，请重试';
+      try { toast('出错了：' + msg); } catch (e) { /* ignore */ }
+    });
     // 让打开着的前台页面静默刷新（改精选/置顶/审核/删除后不用手动刷新）
     const notifyCh = (() => { try { return ('BroadcastChannel' in window) ? new BroadcastChannel('dm-sync') : null; } catch { return null; } })();
     const notifySite = () => {
@@ -2885,15 +2909,66 @@
       $('incomeBanner').textContent = '¥' + (fen / 100).toFixed(2);
       wrap.style.display = '';
     }
+    // 后台首页收入卡（2026-12-24 站长）：点亮挂首页 + 加鸡腿，PC/移动端在后台首页都可见。
+    // 复用 loadIncomeBanner 已经拉到的 xpay / alipay 订单（都是 requireOwner 站长接口），不额外请求。
+    let HOME_INCOME_ORDERS = { xp: null, al: null };
+    function homeIncomeStats() {
+      const paid = o => o && (o.status === 'paid' || o.status === 'delivered') && !o.refunded;
+      const src = [].concat((HOME_INCOME_ORDERS.xp && HOME_INCOME_ORDERS.xp.orders) || [],
+                            (HOME_INCOME_ORDERS.al && HOME_INCOME_ORDERS.al.orders) || []);
+      const s = { lightFen: 0, lightCnt: 0, tipFen: 0, tipCnt: 0, tipAuthorFen: 0, tipFeeFen: 0 };
+      for (const o of src) {
+        if (!paid(o)) continue;
+        const fen = Number(o.priceFen) || 0;
+        if (o.kind === 'light') { s.lightFen += fen; s.lightCnt++; }
+        else if (o.kind === 'tip') {
+          s.tipFen += fen; s.tipCnt++;
+          const net = (typeof o.authorNetFen === 'number') ? o.authorNetFen : Math.floor(fen * 0.95);
+          s.tipAuthorFen += net; s.tipFeeFen += Math.max(0, fen - net);
+        }
+      }
+      s.netFen = s.lightFen + s.tipFeeFen;
+      return s;
+    }
+    const homeYuan = fen => '¥' + (fen / 100).toFixed(2);
+    function homeIncomeCardInner() {
+      const s = homeIncomeStats();
+      return `<div class="home-inc-hd">
+          <h3>收入一览 · 点亮挂首页 / 加鸡腿</h3>
+          <span>已支付未退款 · 微信 + 支付宝 · <a href="javascript:void(0)" id="homeIncOrders">看订单明细 ›</a></span>
+        </div>
+        <div class="home-inc-grid">
+          <div class="home-inc-cell"><em>点亮挂首页</em><b>${homeYuan(s.lightFen)}</b><small>¥1 挂 1 天 / ¥10 挂 14 天 · ${s.lightCnt} 单 · 全额归平台</small></div>
+          <div class="home-inc-cell"><em>加鸡腿打赏</em><b>${homeYuan(s.tipFen)}</b><small>${s.tipCnt} 单 · 作者应付 ${homeYuan(s.tipAuthorFen)}（95%）· 平台 ${homeYuan(s.tipFeeFen)}（5%）</small></div>
+          <div class="home-inc-cell"><em>这两项站长净得</em><b>${homeYuan(s.netFen)}</b><small>点亮全额 + 鸡腿 5% 通道费</small></div>
+        </div>
+        <p class="home-inc-foot">顶栏「在账金额」把鸡腿全额也计入了，所以会比这里的净得高；待支付（扫码未付）的订单不计入。点「刷新」可更新数字。</p>`;
+    }
+    function bindHomeIncomeLink() {
+      const a = document.getElementById('homeIncOrders');
+      if (a) a.onclick = () => selectTab('orders');
+    }
+    function homeIncomeCardHtml() {
+      if (!ADMIN_ME || !ADMIN_ME.isOwner || currentTab !== 'all') return '';
+      return '<div class="home-inc" id="homeIncomeCard">' + homeIncomeCardInner() + '</div>';
+    }
+    function refreshHomeIncome() {
+      const el = document.getElementById('homeIncomeCard');
+      if (!el) return;
+      el.innerHTML = homeIncomeCardInner();
+      bindHomeIncomeLink();
+    }
     async function loadIncomeBanner() {
-      if (!ADMIN_ME || !ADMIN_ME.isOwner) { updateIncomeBanner(); return; }
+      if (!ADMIN_ME || !ADMIN_ME.isOwner) { HOME_INCOME_ORDERS = { xp: null, al: null }; updateIncomeBanner(); return; }
       try {
         const [xp, al, wf] = await Promise.all([
           api('/api/admin/xpay-orders'),
           api('/api/admin/alipay-orders').catch(() => null),
           api('/api/admin/waffo-orders').catch(() => null),
         ]);
+        HOME_INCOME_ORDERS = { xp: xp || null, al: al && !al.error ? al : null };
         updateIncomeBanner(xp, al && !al.error ? al : null, wf && !wf.error ? wf : null);
+        refreshHomeIncome();
       } catch { /* 钱的接口暂时拿不到就先不显示，别打断后台其它数据 */ }
     }
 
@@ -2938,7 +3013,7 @@
         if (currentTab === 'traffic') renderTraffic(s);
         // 作品/互动统计卡已撤出「注册统计」页（2026-11-12 站长：跟注册无关），KPI 行只由 reg-stats 渲染
         // 待处理数直接标在对应标签上，一眼看到哪里有活
-        updateTabBadges({ pending: s.pending, offline: s.offline || 0, reports: s.reports, claims: s.claims || 0, topiccls: s.topicCls || 0, feedback: s.feedback, friends: s.friendReqs || 0, wxkf: s.kf || 0, opensub: s.openSubmits || 0, limited: s.limitedTasks || 0, admins: s.adminApps || 0, badges: s.badgeApplies || 0, jury: s.juryOpen || 0, replies: s.repliesUnread || 0, survey: s.surveys || 0 });
+        updateTabBadges({ pending: s.pending, offline: s.offline || 0, reports: s.reports, claims: s.claims || 0, topiccls: s.topicCls || 0, feedback: s.feedback, friends: s.friendReqs || 0, wxkf: s.kf || 0, opensub: s.openSubmits || 0, limited: s.limitedTasks || 0, admins: s.adminApps || 0, badges: s.badgeApplies || 0, replies: s.repliesUnread || 0, survey: s.surveys || 0 });
       } catch (e) {
         if (e.status === 401 || e.status === 403) backToLogin('口令已失效，请重新输入');
         else toast(e.message);
@@ -3725,9 +3800,7 @@
       if (tab === 'offline') return loadWorks('offline');
       if (tab === 'blockrec') return loadBlockRecords();
       if (tab === 'reports') return loadReports();
-      if (tab === 'jury') return loadJury();
       if (tab === 'claims') return loadClaims();
-      if (tab === 'anonip') return loadAnonSubmits();
       if (tab === 'feedback') return loadFeedback();
       if (tab === 'survey') return loadSurveys();
       if (tab === 'wxkf') return loadWxKf();
@@ -3743,6 +3816,8 @@
       if (tab === 'promote') return loadPromotions();
       if (tab === 'orders') return loadXpayOrders();
       if (tab === 'affiliate') return loadAffiliate();
+      if (tab === 'eggwd') return loadEggWd();
+      if (tab === 'eggvote') return loadEggVote();
       if (tab === 'invite') return loadInviteProducts();
       if (tab === 'promos') return loadPromos();
       if (tab === 'users') { applyUserHash(); return loadUsers(); }
@@ -3753,12 +3828,10 @@
       if (tab === 'schedmsg') return loadScheduledMessages();
       if (tab === 'replies') return loadReplies();
       if (tab === 'gift') return loadGift();
-      if (tab === 'bounty') return loadBountyConfig();
       if (tab === 'friends') return loadFriends();
       if (tab === 'searchkw') return loadSearchKw();
       if (tab === 'behavior') return loadBehavior();
       if (tab === 'regstats') return loadRegStats();
-      if (tab === 'regcodestats') return loadRegCodeStats();
       if (tab === 'redeem') return loadRedeemEffects();
       if (tab === 'discover') return loadDiscover();
       if (tab === 'worksurface') return loadWorkSurfaceStats();
@@ -4095,11 +4168,13 @@
         const canDeliver = o.status === 'pending' && !d.mock;
         const warnTxt = o.status === 'delivered' && o.kind === 'lamp'
           ? `这单已发货：退款会同步从用户余额扣回 ${o.lamps} 盏灯火`
-          : (o.status === 'delivered' ? '这单已发货（曝光投放）：退款不会自动撤下投放，需另行处理' : '钱会全额原路退回用户微信（180 天内微信也退手续费）');
+          : (o.status === 'delivered' && o.kind === 'light'
+            ? '这单已发货（点亮作品）：退款后点亮立即失效，作品从首页「梦友推荐」撤下'
+            : (o.status === 'delivered' ? '这单已发货（曝光投放）：退款不会自动撤下投放，需另行处理' : '钱会全额原路退回用户微信（180 天内微信也退手续费）'));
         return `
         <tr>
           <td class="xp-no">${esc(o.outTradeNo)}${o.wxOrderId ? `<i>微信 ${esc(o.wxOrderId)}</i>` : ''}</td>
-          <td>${esc(o.name)}<i class="xp-kind">${o.kind === 'lamp' ? (o.lamps + ' 盏灯火') : (o.views ? (o.views + ' 次曝光') : '投放')}</i></td>
+          <td>${esc(o.name)}<i class="xp-kind">${o.kind === 'lamp' ? (o.lamps + ' 盏灯火') : (o.kind === 'light' ? ('点亮 ' + (o.days || 1) + ' 天' + (o.workTitle ? ' · ' + o.workTitle : '')) : (o.views ? (o.views + ' 次曝光') : '投放'))}</i></td>
           <td>${esc(o.username)}${o.workId ? `<i class="xp-kind">作品 ${esc(o.workId)}</i>` : ''}</td>
           <td class="xp-fee">¥${(o.priceFen / 100).toFixed(2)}</td>
           <td><span class="xp-st ${cls}">${st}</span>${o.lastError ? `<i class="xp-kind" title="${esc(o.lastError)}">有异常</i>` : ''}</td>
@@ -4277,6 +4352,147 @@
       box.querySelector('#affReject').onclick = submit('rejected');
     }
 
+    // ---- 鸡腿投票（2026-12-23，站长专属） ----
+    // 数据来自 /api/admin/egg-vote（egg-vote.js）：面向名下有作品的作者的投票，一人一票可改，
+    // 原因文字只在这里给站长看；投票页 /egg-vote 本身 noindex，入口只放站内信里。
+    const eggVoteLabel = { support: '支持', neutral: '无所谓', oppose: '反对' };
+    const eggVoteRatio = { ok: '合适', low: '偏低', high: '偏高', unsure: '说不好' };
+    async function loadEggVote() {
+      try {
+        const d = await api('/api/admin/egg-vote');
+        renderEggVote(d);
+      } catch (e) {
+        if (e.status === 401 || e.status === 403) return backToLogin('口令已失效，请重新输入');
+        panel.innerHTML = '<div class="empty">加载失败：' + esc(e.message) + '</div>';
+      }
+    }
+    function renderEggVote(d) {
+      const t = d.tally || {}, authors = d.authors || 0, total = t.total || 0;
+      const pct = authors ? Math.round(total * 100 / authors) : 0;
+      const rc = { ok: 0, low: 0, high: 0, unsure: 0 };
+      (d.list || []).forEach(x => { if (rc[x.ratio] != null) rc[x.ratio]++; });
+      const rows = (d.list || []).map(x => `
+        <tr>
+          <td class="xp-no">${esc(x.username || x.uid)}${x.nickname ? `<i class="xp-kind">${esc(x.nickname)}</i>` : ''}<i class="xp-kind">作品 ${x.workCount || 0} 件</i></td>
+          <td><span class="xp-st ${x.choice === 'support' ? 'xp-st-ok' : x.choice === 'oppose' ? 'xp-st-refund' : ''}">${eggVoteLabel[x.choice] || esc(x.choice)}</span></td>
+          <td>${esc(eggVoteRatio[x.ratio] || '—')}</td>
+          <td>${x.reason ? esc(x.reason) : '<span class="xp-kind">（没写原因）</span>'}</td>
+          <td class="xp-time">${xpTime(x.at)}</td>
+        </tr>`).join('');
+      panel.innerHTML = `
+        <h2>鸡腿投票 <span class="xp-sub">面向名下有作品的作者 · 一人一票、可改票</span></h2>
+        <div class="xp-tiles">
+          <span class="stat-tile"><b>${t.support || 0}</b><span>支持</span></span>
+          <span class="stat-tile"><b>${t.oppose || 0}</b><span>反对</span></span>
+          <span class="stat-tile"><b>${t.neutral || 0}</b><span>无所谓</span></span>
+          <span class="stat-tile"><b>${total} / ${authors}</b><span>已投 / 作者总数（${pct}%）</span></span>
+          <span class="stat-tile"><b>${rc.ok} / ${rc.low} / ${rc.high} / ${rc.unsure}</b><span>比例看法：合适 / 偏低 / 偏高 / 说不好</span></span>
+        </div>
+        <div class="xp-warn">口径：读者打赏 95% 归作者（满 ¥5 可提现），另 5% 为通道手续费与平台维护（12-24 起，原 50%/50%）。</div>
+        <div class="rd-scroll"><table class="rd-table xp-table">
+          <thead><tr><th>作者</th><th>选择</th><th>到手 95%</th><th>原因</th><th>时间</th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="5" class="empty">还没有作者投票</td></tr>'}</tbody>
+        </table></div>
+        <p class="xp-foot">投票页在 /egg-vote（noindex，仅作者可投）；站内信走「群发通知」→ 范围选「有作品的用户」，链接填 /egg-vote。</p>`;
+    }
+
+    // ---- 鸡腿提现审核（2026-12-23，站长专属） ----
+    // 数据来自 /api/admin/egg-withdrawals（alipay-pay.js）：作品详情页读者「加鸡腿」的打赏，
+    // 作者到手 95%（EGG_AUTHOR_RATE，12-24 起，原 50%），满 ¥5 可申请提现，站长核对实名后手动支付宝转账再回来标记。
+    let eggWdData = null;
+    const eggWdStatus = s => ({ pending: ['待审核', 'xp-st-pending'], paid: ['已打款', 'xp-st-ok'], rejected: ['已驳回', 'xp-st-refund'] }[s] || [s || '—', '']);
+    async function loadEggWd() {
+      try {
+        eggWdData = await api('/api/admin/egg-withdrawals');
+        renderEggWd(eggWdData);
+      } catch (e) {
+        if (e.status === 401 || e.status === 403) return backToLogin('口令已失效，请重新输入');
+        panel.innerHTML = '<div class="empty">加载失败：' + esc(e.message) + '</div>';
+      }
+    }
+    function renderEggWd(d) {
+      const sum = d.sum || {}, cfg = d.config || {}, tips = d.tipSum || {};
+      const rows = (d.list || []).map(x => {
+        const [st, cls] = eggWdStatus(x.status);
+        return `
+        <tr>
+          <td class="xp-no">${esc(x.id)}<i class="xp-kind">${esc(x.username || x.uid || '')}</i></td>
+          <td>${esc(x.realName || '')}<i class="xp-kind">支付宝 ${esc(x.alipayAccount || '')}</i></td>
+          <td class="xp-fee"><b>¥${((x.amountFen || 0) / 100).toFixed(2)}</b></td>
+          <td><span class="xp-st ${cls}">${st}</span>${x.proof ? `<i class="xp-kind">凭证 ${esc(x.proof)}</i>` : ''}${x.note ? `<i class="xp-kind">${esc(x.note)}</i>` : ''}</td>
+          <td class="xp-time">${xpTime(x.createdAt)}${x.reviewedAt ? `<i>审 ${xpTime(x.reviewedAt)}</i>` : ''}${x.paidAt ? `<i>付 ${xpTime(x.paidAt)}</i>` : ''}</td>
+          <td class="xp-act">${x.status === 'pending' ? `<button type="button" class="xp-btn xp-egg-review" data-id="${esc(x.id)}" data-acct="${esc(x.alipayAccount || '')}" data-name="${esc(x.realName || '')}" data-fen="${x.amountFen || 0}">审核</button>` : ''}</td>
+        </tr>`;
+      }).join('');
+      panel.innerHTML = `
+        <h2>鸡腿提现审核 <span class="xp-sub">作品打赏 · 作者到手 ${cfg.ratePct || 95}%（其余为通道手续费与平台维护）</span></h2>
+        <div class="xp-tiles">
+          <span class="stat-tile"><b>¥${((tips.grossFen || 0) / 100).toFixed(2)}</b><span>打赏总额（${tips.count || 0} 笔）</span></span>
+          <span class="stat-tile"><b>¥${((tips.netFen || 0) / 100).toFixed(2)}</b><span>作者到手（${cfg.ratePct || 95}%）</span></span>
+          <span class="stat-tile"><b>¥${((tips.feeFen || 0) / 100).toFixed(2)}</b><span>平台留存</span></span>
+          <span class="stat-tile"><b>${sum.pending || 0}</b><span>待审核</span></span>
+          <span class="stat-tile"><b>¥${((sum.pendingFen || 0) / 100).toFixed(2)}</b><span>待审核金额</span></span>
+          <span class="stat-tile"><b>¥${((sum.paidFen || 0) / 100).toFixed(2)}</b><span>已打款（${sum.paid || 0} 笔）</span></span>
+        </div>
+        <div class="xp-warn">规则：读者打赏的 ${cfg.ratePct || 95}% 计入作者可提现余额，满 ¥${((cfg.minWithdrawFen || 500) / 100).toFixed(0)} 可申请提现；同一用户同时只能有一笔待审核。驳回后金额自动回到作者可提现余额。</div>
+        <div class="rd-scroll"><table class="rd-table xp-table">
+          <thead><tr><th>提现单 / 用户</th><th>实名 / 支付宝</th><th>金额</th><th>状态</th><th>时间</th><th>操作</th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="6" class="empty">还没有鸡腿提现申请</td></tr>'}</tbody>
+        </table></div>
+        <p class="xp-foot">审核流程：核对「真实姓名 + 支付宝账号」一致 → 你手动在支付宝转账 → 填打款凭证点「标记已打款」。驳回会退回可提现余额，用户可改账号重提。</p>`;
+      panel.querySelectorAll('.xp-egg-review').forEach(btn => {
+        btn.onclick = () => openEggReview(btn);
+      });
+    }
+    function openEggReview(btn) {
+      const id = btn.dataset.id, acct = btn.dataset.acct, name = btn.dataset.name, fen = btn.dataset.fen;
+      const box = document.createElement('div');
+      box.style.cssText = 'position:fixed;inset:0;background:rgba(20,22,30,.45);display:flex;align-items:center;justify-content:center;z-index:9999;padding:20px';
+      box.innerHTML = `
+        <div style="background:#fff;border-radius:14px;padding:24px;max-width:460px;width:100%;box-shadow:0 12px 40px rgba(0,0,0,.2)">
+          <h3 style="margin:0 0 12px;font-size:17px">审核鸡腿提现</h3>
+          <p style="font-size:13px;line-height:1.8;color:#666">
+            提现单：<b>${esc(id)}</b><br>
+            姓名：<b>${esc(name)}</b>　支付宝：<b>${esc(acct)}</b><br>
+            金额：<b>¥${(Number(fen) / 100).toFixed(2)}</b>
+          </p>
+          <p style="font-size:12px;color:#888">请先在支付宝核实姓名与账号一致并手动转账，再回来标记。凭证填支付宝转账单号或备注，便于对账。</p>
+          <input id="eggProof" type="text" maxlength="200" placeholder="打款凭证 / 支付宝转账单号（选填）" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #d9dbe5;border-radius:7px;font-size:13px;margin:6px 0" />
+          <input id="eggNote" type="text" maxlength="200" placeholder="备注 / 驳回原因（驳回时必填）" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #d9dbe5;border-radius:7px;font-size:13px;margin:6px 0" />
+          <div style="display:flex;gap:10px;margin-top:16px;justify-content:flex-end">
+            <button type="button" class="xp-btn" id="eggCancel">取消</button>
+            <button type="button" class="xp-btn" id="eggReject" style="color:#e5484d">驳回</button>
+            <button type="button" class="xp-btn xp-deliver" id="eggPass">标记已打款</button>
+          </div>
+        </div>`;
+      document.body.appendChild(box);
+      const close = () => box.remove();
+      box.querySelector('#eggCancel').onclick = close;
+      box.onclick = e => { if (e.target === box) close(); };
+      const submit = action => async () => {
+        const proof = box.querySelector('#eggProof').value.trim();
+        const note = box.querySelector('#eggNote').value.trim();
+        if (action === 'rejected' && !note) return toast('驳回请填写原因');
+        if (action === 'paid' && !confirm('确认已经手动转账给 ' + name + '（' + acct + '）？标记后不可撤销。')) return;
+        btn.disabled = true;
+        try {
+          await api('/api/admin/egg-withdrawals/review', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id, action, proof, note }),
+          });
+          toast((action === 'paid' ? '已标记打款' : '已驳回') + '：¥' + (Number(fen) / 100).toFixed(2));
+          close();
+          loadEggWd();
+        } catch (e) {
+          btn.disabled = false;
+          if (e.status === 401 || e.status === 403) return backToLogin('口令已失效，请重新输入');
+          toast('操作失败：' + e.message);
+        }
+      };
+      box.querySelector('#eggPass').onclick = submit('paid');
+      box.querySelector('#eggReject').onclick = submit('rejected');
+    }
+
     // ---- 支付宝订单区块（2026-11-25，站长专属） ----
     // 跟微信表共用「支付订单」tab：列表 + 磁贴 + 三个动作。
     // 核实补发 = 向支付宝主动查单（等价于用户点 confirm，不需要用户在场）；
@@ -4287,6 +4503,12 @@
       delivered: ['已发货', 'xp-st-ok'], closed: ['已关闭', 'xp-st-pending'],
       failed: ['下单失败', 'xp-st-pending'], refunded: ['已退款', 'xp-st-refund']
     }[s] || [s || '—', '']);
+    function alKindText(o) {
+      if (o.kind === 'lamp') return (o.lamps || 0) + ' 盏灯火';
+      if (o.kind === 'light') return '点亮 ' + (o.days || 1) + ' 天' + (o.workTitle ? ' · ' + o.workTitle : '');
+      if (o.kind === 'tip') return '鸡腿 ¥' + ((o.priceFen || 0) / 100).toFixed(2) + ' · 作者到手 ¥' + ((o.authorNetFen || 0) / 100).toFixed(2) + (o.workTitle ? ' · ' + o.workTitle : '');
+      return '商品';
+    }
     function renderAlipayOrders(d) {
       if (!d) return;
       if (d.error) {
@@ -4306,7 +4528,7 @@
         return `
         <tr>
           <td class="xp-no">${esc(o.outTradeNo)}${o.tradeNo ? `<i>支付宝 ${esc(o.tradeNo)}</i>` : ''}</td>
-          <td>${esc(o.subject || '')}<i class="xp-kind">${o.kind === 'lamp' ? (o.lamps + ' 盏灯火') : '商品'}</i></td>
+          <td>${esc(o.subject || '')}<i class="xp-kind">${esc(alKindText(o))}</i></td>
           <td>${esc(o.username)}</td>
           <td class="xp-fee">¥${(o.priceFen / 100).toFixed(2)}</td>
           <td><span class="xp-st ${cls}">${st}</span>${o.refunded ? '<i class="xp-kind">钱已原路退回</i>' : ''}${o.lastError ? `<i class="xp-kind" title="${esc(o.lastError)}">有异常</i>` : ''}</td>
@@ -4401,9 +4623,9 @@
         return `
         <tr>
           <td class="xp-no">${esc(o.outTradeNo)}${o.orderId ? `<i>Waffo ${esc(o.orderId)}</i>` : ''}</td>
-          <td>${esc(o.subject || '')}<i class="xp-kind">${o.kind === 'lamp' ? (o.lamps + ' 盏灯火') : '商品'}</i></td>
+          <td>${esc(o.subject || '')}<i class="xp-kind">${esc(alKindText(o))}</i></td>
           <td>${esc(o.username)}</td>
-          <td class="xp-fee">¥${(o.priceFen / 100).toFixed(2)}</td>
+          <td class="xp-fee">¥${(o.priceFen / 100).toFixed(2)}${o.currency === 'USD' ? `<i class="xp-kind">$${esc(o.amountText || '')}</i>` : ''}</td>
           <td><span class="xp-st ${cls}">${st}</span>${o.lastError ? `<i class="xp-kind" title="${esc(o.lastError)}">有异常</i>` : ''}</td>
           <td class="xp-time">${xpTime(o.createdAt)}${o.paidAt ? `<i>付 ${xpTime(o.paidAt)}</i>` : ''}${o.deliveredAt ? `<i>发 ${xpTime(o.deliveredAt)}</i>` : ''}</td>
           <td class="xp-act">
@@ -4422,6 +4644,7 @@
           <span class="stat-tile"><b>${sum.refunded || 0}</b><span>已退款</span></span>
         </div>
         ${!d.enabled ? '<div class="xp-warn">Waffo 收款未启用（缺 API Key 配置），不会有新订单进来。</div>' : ''}
+        ${d.enabled && d.mode === 'prod' && !d.publicOpen ? `<div class="xp-warn">Waffo 店铺生产收款资格审核中（KYB 未通过）：审核期间国际卡入口对所有人隐藏（含站长），不会出现「能看见却下单失败」。通过后服务端自动探测并全量开放，无需手动操作。${d.kybLastErr ? '上次检查出错：' + esc(d.kybLastErr) : (d.kybCheckedAt ? '上次检查：' + xpTime(d.kybCheckedAt) : '')}</div>` : ''}
         <div class="rd-scroll"><table class="rd-table xp-table">
           <thead><tr><th>单号</th><th>商品</th><th>用户</th><th>金额</th><th>状态</th><th>时间</th><th>操作</th></tr></thead>
           <tbody>${rows || '<tr><td colspan="7" class="empty">还没有订单</td></tr>'}</tbody>
@@ -6483,60 +6706,6 @@
         names.map((c, i) => `<span class="rs-col-chip${rsColHidden(key, i) ? ' off' : ''}" data-rs-col="${key}:${i}" title="点一下隐藏 / 恢复这一列">${c}</span>`).join('') + '</div>';
     }
 
-    // ---- 验证注册统计（2026-12-03）----
-    // 回答「新入口有多少人用、手机还是邮箱多」。注册数认 users 的 regFrom（不被日志清理抹掉），
-    // 发码数认安全日志，所以「注册 / 发码」只是转化参考，不是严格漏斗（日志只留 180 天）。
-    let rcDays = 30;
-    async function loadRegCodeStats() {
-      panel.innerHTML = '<div class="empty">统计中…</div>';
-      try {
-        renderRegCodeStats(await api('/api/admin/regcode-stats?days=' + rcDays));
-      } catch (e) {
-        if (e.status === 401 || e.status === 403) backToLogin('口令已失效，请重新输入');
-        else panel.innerHTML = '<div class="empty">加载失败：' + esc(e.message) + '</div>';
-      }
-    }
-
-    function renderRegCodeStats(d) {
-      d = d || {};
-      const t = d.total || {};
-      const daily = Array.isArray(d.daily) ? d.daily : [];
-      const range = '<span class="bh-range">' + [[7, '近 7 天'], [30, '近 30 天'], [90, '近 90 天'], [0, '全部']].map(([n, label]) =>
-        `<button class="btn ${n === rcDays ? 'btn-primary' : 'btn-ghost'} btn-sm" data-rc-days="${n}">${label}</button>`).join('') + '</span>';
-      const maxReg = Math.max(...daily.map(x => x.reg || 0), 1);
-      const rows = daily.slice().reverse().map(x => `
-        <div class="ps-row">
-          <span class="ps-name" style="min-width:56px">${esc(String(x.d || '').slice(5).replace('-', '/'))}</span>
-          <span class="ps-bar"><i style="width:${Math.max((x.reg || 0) ? 3 : 1, Math.round((x.reg || 0) / maxReg * 100))}%"></i></span>
-          <span class="ps-num"><b>${x.reg || 0}</b> 人注册（手机 ${x.phone || 0} · 邮箱 ${x.email || 0}）· 发码 ${x.send || 0}</span>
-        </div>`).join('');
-      panel.innerHTML = `
-        <div class="stats" id="rcKpiRow">
-          <span class="stat-tile"><b>${t.reg || 0}</b><span>验证注册人数</span></span>
-          <span class="stat-tile"><b>${t.phone || 0}</b><span>手机号注册</span></span>
-          <span class="stat-tile"><b>${t.email || 0}</b><span>邮箱注册</span></span>
-          <span class="stat-tile"><b>${t.passSet || 0}</b><span>注册时设好密码</span></span>
-          <span class="stat-tile"><b>${d.share || 0}%</b><span>占同期全部注册</span></span>
-          <span class="stat-tile"><b>${d.rate || 0}%</b><span>发码→注册转化</span></span>
-        </div>
-        <div class="promo-src">
-          <h4>验证注册趋势<span>注册数按账号的注册时间算，发码数按当天安全日志算（日志只留 180 天，超过的窗口发码数会偏少）${range}</span></h4>
-          ${daily.length ? rows : '<div class="sk-empty">这段时间还没有人用验证码注册。</div>'}
-        </div>
-        <div class="bh-grid">
-          <div class="bh-card"><h5>渠道构成<em>窗口内验证注册</em></h5>
-            <div class="sk-empty" style="text-align:left">手机号 <b>${t.phone || 0}</b> 人 · 邮箱 <b>${t.email || 0}</b> 人 · 合计 <b>${t.reg || 0}</b> 人${t.reg ? `（手机占 ${Math.round(t.phone / t.reg * 100)}%）` : ''}</div>
-          </div>
-          <div class="bh-card"><h5>发码与转化<em>供参考，不是严格漏斗</em></h5>
-            <div class="sk-empty" style="text-align:left">发码 <b>${t.send || 0}</b> 条（手机 ${t.sendPhone || 0} · 邮箱 ${t.sendEmail || 0}）· 注册 <b>${t.reg || 0}</b> 人 · 同期全部注册 <b>${t.regAll || 0}</b> 人</div>
-          </div>
-        </div>
-        <p class="form-hint" style="margin:10px 0">口径：验证注册 = 用手机号或邮箱验证码建号，建号时已设好密码，之后只能用「手机号 / 邮箱 + 密码」登录；入口与普通的「用户名 + 密码」注册并列，不强制。</p>`;
-      panel.querySelectorAll('[data-rc-days]').forEach(b => b.onclick = () => {
-        rcDays = Number(b.dataset.rcDays);
-        loadRegCodeStats();
-      });
-    }
 
     async function loadRegStats() {
       panel.innerHTML = '<div class="empty">统计中…</div>';
@@ -7213,15 +7382,14 @@
     // 形态（Web / API）、认领状态、认领暗号已从这一栏拆成独立列，别再加回来。
     function workFlagTags(w) {
       return [
-        w.status === 'pending' ? '<span class="tag warn">待审核</span>' : '',
+        w.status === 'pending' ? '<span class="tag warn"' + (w.aiReview && (w.aiReview.note || w.aiReview.reason) ? ' title="审核原因：' + esc(w.aiReview.note || w.aiReview.reason) + '"' : '') + '>待审核</span>' : '',
         Array.isArray(w.watchHits) && w.watchHits.length ? `<span class="tag bad" title="命中重点复核词：${esc(w.watchHits.join('、'))}。代理 IP / 翻墙 / 科学上网 / 换网络环境类服务一律不收（《作品规范》第四条硬红线），先核对是「做这个服务」还是「只是提到这个词」">重点复核</span>` : '',
         w.crypto ? '<span class="tag warn" title="涉虚拟货币内容：前台卡片挂「涉币 · 信息参考」提示；不进榜单、不进星梦期刊；作者不能拿它买推荐位。只做信息展示，站方不背书">涉币</span>' : '',
         w.stage === 'wip' ? `<span class="tag warn" title="还在做：进首页「即将上线」预告卡，不进主列表；站长可在编辑器里改阶段">预告${typeof w.progress === 'number' ? ' · ' + w.progress + '%' : ''}</span>` : '',
         w.stage === 'reviewing' ? '<span class="tag warn" title="等平台上架审核：展示成灰卡，链接和码先不给点">等平台审核</span>' : '',
         w.anon ? '<span class="tag">匿名投稿</span>' : '',
         w.anonymous ? '<span class="tag">匿名发布</span>' : '',
-        w.status === 'rejected' ? `<span class="tag bad">${w.juryRemoved ? '众判下架' : '管理员下架'}</span>` : '',
-        w.jury && w.jury.flagged && !w.jury.removed ? `<span class="tag warn" title="众人小法官进行中：认定 ${w.jury.sus} 票 · 反对 ${w.jury.ok} 票；认定票净差满 ${w.jury.gap} 票会自动下架待整改">众判中 ${w.jury.sus}·${w.jury.ok}</span>` : '',
+        w.status === 'rejected' ? '<span class="tag bad">管理员下架</span>' : '',
         w.hidden ? '<span class="tag bad">作者下架</span>' : '',
         w.featured ? '<span class="tag ok">精选' + (w.featuredUntil ? '·剩' + featDaysLeft(w.featuredUntil) + '天' : '') + '</span>' : '',
         w.pinned ? '<span class="tag">置顶</span>' : '',
@@ -7268,9 +7436,6 @@
                   <button class="mi" data-act="assign" data-id="${w.id}" title="把作品指定给站内某个账号名下">指定账号</button>
                   <button class="mi" data-act="merge" data-id="${w.id}" title="重复投稿合并：把这件的浏览/点赞/收藏/评论/打赏/访问统计并入另一件，然后删除它">合并</button>
                   ${w.blockShift ? `<button class="mi" data-act="blockreset" data-id="${w.id}" title="清除屏蔽降权：用户仍然看不到它，只是这票不再影响首页排序">清除降权</button>` : ''}
-                  ${(w.status || 'approved') === 'approved' && !w.hidden ? (w.jury && w.jury.flagged && !w.jury.removed
-                    ? `<button class="mi" data-act="juryview" data-id="${w.id}" title="这件作品正在众判中，去「众人小法官」页看票数、结案清票或直接下架">查看众判</button>`
-                    : `<button class="mi" data-act="jury" data-id="${w.id}" title="把这件作品挂上「疑似推广」交给站内用户投票；认定票净差满 ${w.jury ? w.jury.gap : 5} 票自动下架，作品状态不变，随时可在「众人小法官」页结案清票">发起众判</button>`) : ''}
                   <button class="mi mi-danger" data-act="del" data-id="${w.id}">删除</button>
                 </div>
               </div>
@@ -7597,12 +7762,14 @@
               : (status === 'offline' ? '没有被下架的作品'
                 : status === 'scheduled' ? '没有设了定时发布的作品'
                   : status === 'published' ? '暂无已发布作品' : '暂无作品'));
-          panel.innerHTML = filterCard + head + `<div class="empty">${empty}</div>` + pager;
+          panel.innerHTML = homeIncomeCardHtml() + filterCard + head + `<div class="empty">${empty}</div>` + pager;
           bindWorkFilterCard();
+          bindHomeIncomeLink();
           return;
         }
         // 表格上方那排：统计 + 当前排序 + 展示列下拉（跟用户管理同一套）
-        panel.innerHTML = filterCard + head + workTableBarHtml(total, totalAll) + workTableHtml(list) + pager;
+        panel.innerHTML = homeIncomeCardHtml() + filterCard + head + workTableBarHtml(total, totalAll) + workTableHtml(list) + pager;
+        bindHomeIncomeLink();
         bindWorkTableSort();
         bindWorkColPick();
         bindWorkFilterCard();
@@ -10508,18 +10675,6 @@
           if (!w.claimable) { toast('这件作品还没开放认领，先点「开放认领」，链接才会生效'); return; }
           const url = location.origin + '/w/' + w.id + '?c=' + encodeURIComponent(w.claimCode);
           wxCopyText(url, '认领链接已复制，粘贴发给作者即可：' + url);
-        } else if (act === 'jury') {
-          // 发起众判：与「众人小法官」页的手动贴标是同一个接口，只是不用再粘贴作品 ID
-          if (!confirm(`把「${w.title}」交给众人小法官？\n· 前台会挂出「疑似推广」投票入口，站内用户可以投票\n· 认定票净差满 ${w.jury ? w.jury.gap : 5} 票会自动下架待整改\n· 作品状态不变，随时可在「众人小法官」页结案清票`)) return;
-          const r = await api(`/api/admin/jury/${id}/flag`, { method: 'POST' });
-          if (w.jury) { w.jury.flagged = true; w.jury.removed = false; w.jury.sus = r.sus; w.jury.ok = r.ok2; w.jury.gap = r.gap; }
-          toast('已发起众判，前台会显示「疑似推广」投票入口');
-          patchRow(id);   // 行内角标原地换成「众判中」，按钮换成「查看众判」
-          loadStats();    // 「众人小法官」tab 的红点数跟着刷新
-        } else if (act === 'juryview') {
-          // 众判进行中：直接跳到「众人小法官」页（复用 tab 按钮自己的点击逻辑，省得另写一套切换）
-          const tabBtn = document.querySelector('.tab[data-tab="jury"]');
-          if (tabBtn) tabBtn.click();
         } else if (act === 'assign') {
           const cur = w.anonymous ? '' : (w.authorReal || w.author);
           const name = prompt(`把「${w.title}」指定给站内哪个账号？\n输入对方的注册账号名（「送灯火」页可搜索确认），确定后作品归到 TA 名下`, cur);
@@ -10572,77 +10727,6 @@
           认领暗号现在是<strong style="color:var(--text)">每个作品单独一个</strong>：到「作品管理」里对具体作品点「认领暗号」设置（≤10 位、不区分大小写），把暗号发给对应作者即可——TA 填对就<strong style="color:#237804">当场归到名下</strong>（发奖、匿名灯火结算与「审核通过」同口径），不进审核队列，认领成功后暗号自动作废。没设暗号的作品只能走「交证据 + 人工审核」；<strong style="color:var(--text)">匿名投稿</strong>的作品另有一条自助路：作者用投稿时的网络注册/登录账号后，前台会弹窗问「这些是你投的吗」，点确认就当场归属（本页标「IP 自助认领」，只记录不审核）。
         </div>`;
 
-    // ---- 匿名投稿排查（2026-11-18）----
-    // 匿名作品的投稿 IP 只存哈希（看不出明文），所以这里给的是「指纹前 10 位」：
-    // 同一组里出现同一个前缀，就说明是同一个出口投的。两条线索：
-    //   同 IP 多件 —— 出口没变；同站点多件 —— 换了 IP 也能对上（同一站的不同页面拆成多件）。
-    let anonShowIgnored = false;
-    const ANON_STATUS = { approved: ['已上线', 'ok'], rejected: ['已驳回', 'bad'], pending: ['待审核', 'warn'] };
-    const anonRow = it => `<div class="row">
-        ${it.thumb ? `<img src="${esc(it.thumb)}" alt="" />` : ''}
-        <div class="row-main">
-          <div class="row-title">${esc(it.title || '(无标题)')}
-            <span class="tag ${(ANON_STATUS[it.status] || ['', ''])[1]}">${(ANON_STATUS[it.status] || [it.status || '未知', ''])[0]}</span>
-            ${it.reports ? `<span class="tag bad">被投诉 ${it.reports}</span>` : ''}
-          </div>
-          <div class="row-meta">@${esc(it.author || '匿名')} · ${it.createdAt ? new Date(it.createdAt).toLocaleString('zh-CN') : '—'} · 浏览 ${it.views || 0} · 灯火 ${it.likes || 0}${it.host ? ' · ' + esc(it.host) : ''}</div>
-          <div class="row-meta" style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px">IP ${it.ip ? esc(it.ip.slice(0, 10)) + '…' : '未记录（11-12 之前的投稿没有指纹）'}</div>
-        </div>
-        <div class="row-actions">
-          <a class="btn btn-ghost btn-sm" href="/w/${esc(it.id)}" target="_blank">查看作品</a>
-        </div>
-      </div>`;
-    function bindAnonEvents() {
-      const cb = $('anonShowIgnored');
-      if (cb) cb.onchange = () => { anonShowIgnored = cb.checked; loadAnonSubmits(); };
-      panel.querySelectorAll('[data-anon-ignore]').forEach(b => {
-        b.onclick = async () => {
-          const [kind, key] = b.dataset.anonIgnore.split('|');
-          const off = b.dataset.anonOff === '1';
-          try {
-            await api('/api/admin/anon-submits/ignore', {
-              method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ kind, key, off })
-            });
-            toast(off ? '已恢复显示' : '已忽略，默认视图里不再出现');
-            loadAnonSubmits();
-          } catch (e) { toast(e.message); }
-        };
-      });
-    }
-    async function loadAnonSubmits() {
-      try {
-        const d = await api('/api/admin/anon-submits' + (anonShowIgnored ? '?all=1' : ''));
-        const head = `<div class="form-inline" style="border-bottom:1px solid var(--border);flex-wrap:wrap;gap:8px">
-            <b style="font-size:14px">匿名作品 ${d.anonTotal} 件</b>
-            <span style="color:var(--muted);font-size:12px">其中 ${d.withIp} 件带投稿 IP 指纹 · 默认只列「同 IP 多件」和「同站点多件」</span>
-            <label style="margin-left:auto;font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px;cursor:pointer">
-              <input type="checkbox" id="anonShowIgnored" ${anonShowIgnored ? 'checked' : ''}/> 显示已忽略${d.ignoredCount ? `（${d.ignoredCount}）` : ''}
-            </label>
-          </div>
-          <div class="hint" style="padding:8px 18px;color:#5b6472;background:#f7f8fb;border-bottom:1px solid var(--border);line-height:1.7">
-            同 IP 多件 = 投稿出口没变，是最硬的信号；同站点多件 = 换了 IP 也对得上（同一个站的不同页面拆成好几件投）。<br>
-            IP 只存哈希，这里显示指纹前 10 位，同组内一致即同一个出口。你当前出口的组、以及点过「忽略」的组，默认不列。
-          </div>`;
-        if (!d.groups.length) {
-          panel.innerHTML = head + '<div class="empty">没有发现同 IP 或同站点的匿名作品</div>';
-          bindAnonEvents();
-          return;
-        }
-        panel.innerHTML = head + d.groups.map(g => `
-          <div class="anon-group">
-            <div class="anon-group-head">
-              <span class="tag ${g.kind === 'ip' ? 'bad' : 'warn'}">${g.kind === 'ip' ? '同 IP' : '同站点'}</span>
-              <b>${esc(g.label)}</b>
-              <span class="anon-group-n">${g.items.length} 件</span>
-              ${g.ignored ? '<span class="tag">已忽略</span>' : ''}
-              <button class="btn btn-ghost btn-sm" style="margin-left:auto" data-anon-ignore="${g.kind}|${esc(g.key)}" data-anon-off="${g.ignored ? 1 : 0}">${g.ignored ? '恢复显示' : '忽略这个' + (g.kind === 'ip' ? ' IP' : '站点')}</button>
-            </div>
-            ${g.items.map(anonRow).join('')}
-          </div>`).join('');
-        bindAnonEvents();
-      } catch (e) { panel.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
-    }
 
     // ---- 归类待审（2026-12-22）----
     // 作者自选主题只是「申请」，在这里点通过才写回作品主题；驳回可选填一句原因，作者会在站内消息看到回执。
@@ -10844,183 +10928,6 @@
       } catch (e) { panel.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
     }
 
-    // ---- 众人小法官（疑似推广众判）----
-    // 案件由两种方式产生：① 详情页有人投第一票；② 站长在这里手动贴标（怀疑是推广但没人投）。
-    // 净差（认定 − 反对）达到 gap（默认 5 票）时，服务端自动把作品改成 rejected（下架待整改），
-    // 作者改完内容保存即回审核队列。本站只做复核、恢复、催下架三件事。
-    async function loadJury() {
-      const fmt = s => { const t = Date.parse(s || ''); return t ? new Date(t).toLocaleString('zh-CN', { hour12: false }) : '—'; };
-      try {
-        const d = await api('/api/admin/jury');
-        const cases = Array.isArray(d.cases) ? d.cases : [];
-        const tagOf = c => c.caseStatus === 'removed' ? ['已下架待整改', 'warn']
-          : c.caseStatus === 'cleared' ? ['已结案', 'ok']
-          : ['众判中', ''];
-        panel.innerHTML = `
-          <div class="replies-head">
-            共 ${cases.length} 个案件 · 「像推广」比「不像推广」多 <b>${d.gap}</b> 票，自动下架待整改；
-            投票需登录、账号注册满 ${d.minAgeH} 小时，一人一票可改。判错了在这里「结案并恢复」，票数会一并清零。
-          </div>
-          <div style="display:flex;gap:8px;margin:10px 0 14px;flex-wrap:wrap;align-items:center">
-            <span style="position:relative;display:inline-block">
-              <input id="juryFlagId" placeholder="搜作品名，或粘贴作品 ID" style="max-width:220px" autocomplete="off" />
-              <div id="juryFlagSug" hidden style="position:absolute;top:100%;left:0;right:0;z-index:30;background:#fff;border:1px solid var(--line,#e5e7eb);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.12);max-height:240px;overflow:auto;margin-top:4px"></div>
-            </span>
-            <button class="btn btn-primary btn-sm" id="juryFlagBtn">手动贴标 · 交给众判</button>
-            <span id="juryFlagPicked" style="font-size:12px;color:#6b7280"></span>
-            <span style="font-size:12px;color:#6b7280">贴标不会立刻下架，只是把「疑似推广」挂出来让站内用户投</span>
-          </div>
-          ${cases.length ? cases.map(c => {
-            const [txt, cls] = tagOf(c);
-            return `
-            <div class="row">
-              <div class="row-main">
-                <div class="row-title">
-                  <span class="tag ${cls}">${txt}</span>
-                  ${esc(c.title)}
-                  <span style="color:var(--muted);font-size:12px;margin-left:6px">@${esc(c.author || '匿名')}</span>
-                </div>
-                <div class="row-meta">
-                  认定 <b>${c.sus}</b> 票 / 反对 ${c.ok} 票（净差 ${c.lead}/${c.gap} 票）· ${esc(fmt(c.flaggedAt))} 贴标
-                  ${c.removedAt ? ' · ' + esc(fmt(c.removedAt)) + ' 下架' : ''}
-                  ${c.clearedAt ? ' · ' + esc(fmt(c.clearedAt)) + ' 结案' : ''}
-                </div>
-                ${c.offlineReason ? `<div class="row-meta">下架原因：${esc(c.offlineReason)}</div>` : ''}
-                ${c.juryRemoved ? '<div class="row-meta" style="color:#a32d2d">这次下架由众判判定（不是手动下架）</div>' : ''}
-                ${c.votes && c.votes.length ? `
-                  <details style="margin-top:6px">
-                    <summary style="cursor:pointer;font-size:12px;color:var(--muted)">投票明细（${c.votes.length} 票，新→旧，投票人只在后台可见）</summary>
-                    <div class="row-meta" style="line-height:1.9">
-                      ${c.votes.map((v, i) => `<div style="display:block">第 ${c.votes.length - i} 票：${v.v === 'sus' ? '<b style="color:#b45309">疑似推广</b>' : '<span style="color:#0f6e56">不像推广</span>'} · <b>${esc(v.name || (v.gone ? '账号已注销（' + String(v.uid || '').slice(0, 6) + '）' : '未知用户'))}</b> · ${esc(fmt(v.at))}</div>`).join('')}
-                    </div>
-                  </details>` : '<div class="row-meta" style="color:var(--muted)">还没有人投票</div>'}
-              </div>
-              <div class="row-actions">
-                <a class="btn btn-ghost btn-sm" href="/w/${esc(c.id)}" target="_blank" rel="noopener">查看</a>
-                ${c.caseStatus === 'open' ? `<button class="btn btn-danger btn-sm" data-jury-remove="${esc(c.id)}">直接下架</button>` : ''}
-                ${c.caseStatus === 'open' || c.caseStatus === 'removed'
-                  ? `<button class="btn btn-ok btn-sm" data-jury-clear="${esc(c.id)}">${c.caseStatus === 'removed' ? '结案并恢复' : '结案清票'}</button>` : ''}
-                ${c.caseStatus !== 'open' ? `<button class="btn btn-sm" data-jury-flag="${esc(c.id)}">重新贴标</button>` : ''}
-                ${c.caseStatus !== 'open' && ADMIN_ME && ADMIN_ME.isOwner
-                  ? `<button class="btn btn-ghost btn-sm" data-jury-del="${esc(c.id)}" title="只删这条众判留档和票数：作品、评论、上架状态都不动（仅站长可用）" style="color:#a32d2d">删除记录</button>` : ''}
-              </div>
-            </div>`;
-          }).join('') : '<div class="empty">还没有案件：详情页有人投第一票，或上面手动贴标</div>'}
-        `;
-
-        // 手动贴标：输入框既支持搜作品名（联想下拉，选中回填 ID），也支持直接粘贴作品 ID
-        const flagInput = $('juryFlagId'), flagSug = $('juryFlagSug'), flagPicked = $('juryFlagPicked');
-        let flagSugTimer = 0, flagSugSeq = 0;
-        const flagSugClose = () => { flagSug.hidden = true; flagSug.innerHTML = ''; };
-        flagInput.addEventListener('input', () => {
-          flagPicked.textContent = '';
-          clearTimeout(flagSugTimer);
-          const q = flagInput.value.trim();
-          if (!q) { flagSugClose(); return; }
-          flagSugTimer = setTimeout(() => {
-            const seq = ++flagSugSeq;
-            fetch('/api/works?q=' + encodeURIComponent(q) + '&pageSize=6', { cache: 'no-store' })
-              .then(r => r.json())
-              .then(d => {
-                if (seq !== flagSugSeq) return;   // 过期请求：字可能已经改了，别拿旧结果盖新的
-                const items = Array.isArray(d.items) ? d.items : [];
-                if (!items.length) {
-                  flagSug.innerHTML = '<div style="padding:8px 10px;font-size:12px;color:#6b7280">没搜到叫这个的（已下架的作品搜不到，可直接粘贴 ID）</div>';
-                  flagSug.hidden = false;
-                  return;
-                }
-                flagSug.innerHTML = items.map(w => {
-                  const an = w.anonymous ? '匿名' : (w.authorName || w.author || '');
-                  return `<button type="button" class="jury-sug-item" data-wid="${esc(w.id)}" data-wtitle="${esc(w.title || '')}"
-                    style="display:block;width:100%;text-align:left;padding:7px 10px;border:0;background:none;cursor:pointer;font-size:13px;line-height:1.5"
-                    onmouseover="this.style.background='#f3f4f6'" onmouseout="this.style.background='none'">
-                    <b>${esc(w.title || '')}</b>${an ? `<i style="font-style:normal;color:#9ca3af;margin-left:6px;font-size:12px">@${esc(an)}</i>` : ''}
-                    <i style="font-style:normal;color:#d1d5db;margin-left:6px;font-size:11px">${esc(w.id)}</i></button>`;
-                }).join('');
-                flagSug.hidden = false;
-              })
-              .catch(() => { if (seq === flagSugSeq) flagSugClose(); });
-          }, 250);
-        });
-        flagSug.addEventListener('mousedown', e => {   // mousedown：抢在输入框 blur 之前选中
-          const b = e.target.closest('.jury-sug-item');
-          if (!b) return;
-          e.preventDefault();
-          flagInput.value = b.dataset.wid;
-          flagPicked.textContent = '已选中《' + b.dataset.wtitle + '》';
-          flagSugClose();
-        });
-        flagInput.addEventListener('keydown', e => { if (e.key === 'Escape') flagSugClose(); });
-        // 全局只挂一次：loadJury 每次重渲染都会重建下拉，按 id 找当前元素，避免监听器越积越多
-        if (!window.__jurySugDocBound) {
-          window.__jurySugDocBound = true;
-          document.addEventListener('click', e => {
-            const sug = document.getElementById('juryFlagSug');
-            const input = document.getElementById('juryFlagId');
-            if (sug && input && !sug.hidden && !sug.contains(e.target) && e.target !== input) {
-              sug.hidden = true; sug.innerHTML = '';
-            }
-          });
-        }
-        $('juryFlagBtn').onclick = async () => {
-          const id = (flagInput.value || '').trim();
-          if (!id) { toast('先搜作品名或填作品 ID'); return; }
-          try {
-            await api('/api/admin/jury/' + encodeURIComponent(id) + '/flag', { method: 'POST' });
-            toast('已贴标：详情页现在可以投票了');
-            flagPicked.textContent = '';
-            flagInput.value = '';
-            loadJury();
-          } catch (e) { toast(e.message); }
-        };
-        // 一次性绑定所有行内操作
-        panel.querySelectorAll('[data-jury-flag]').forEach(b => {
-          b.onclick = async () => {
-            b.disabled = true;
-            try {
-              await api('/api/admin/jury/' + encodeURIComponent(b.dataset.juryFlag) + '/flag', { method: 'POST' });
-              toast('已重新开案');
-              loadJury();
-            } catch (e) { toast(e.message); b.disabled = false; }
-          };
-        });
-        panel.querySelectorAll('[data-jury-clear]').forEach(b => {
-          b.onclick = async () => {
-            if (!confirm('结案后这轮票数清零；若是众判下架，作品会同时恢复上架。继续？')) return;
-            b.disabled = true;
-            try {
-              const r = await api('/api/admin/jury/' + encodeURIComponent(b.dataset.juryClear) + '/clear', { method: 'POST' });
-              toast(r.restored ? '已结案并恢复上架' : '已结案，票数清零');
-              loadJury();
-            } catch (e) { toast(e.message); b.disabled = false; }
-          };
-        });
-        // 删记录（仅站长）：只清这条留档和票数，作品、评论、上下架状态都不动
-        panel.querySelectorAll('[data-jury-del]').forEach(b => {
-          b.onclick = async () => {
-            if (!confirm('只删这条众判记录：留档和票数一起清掉，作品本身、评论、当前上架/下架状态都不动。\n删掉不可恢复（同一件作品再有人投票会重新开一条）。确定删除？')) return;
-            b.disabled = true;
-            try {
-              await api('/api/admin/jury/' + encodeURIComponent(b.dataset.juryDel), { method: 'DELETE' });
-              toast('已删除这条众判记录');
-              loadJury();
-            } catch (e) { toast(e.message); b.disabled = false; }
-          };
-        });
-        panel.querySelectorAll('[data-jury-remove]').forEach(b => {
-          b.onclick = async () => {
-            if (!confirm('立即以众判名义下架这件作品？作者会收到站内通知，整改后重新提交可恢复。')) return;
-            b.disabled = true;
-            try {
-              await api('/api/admin/jury/' + encodeURIComponent(b.dataset.juryRemove) + '/remove', { method: 'POST' });
-              toast('已下架，作者已通知');
-              loadJury();
-            } catch (e) { toast(e.message); b.disabled = false; }
-          };
-        });
-      } catch (e) { panel.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
-    }
-
     // ---- 造梦酒馆（想法 + 散座闲聊，评论逐层摊开） ----
     // 2026-11-14 站长：评论的帖子都展示出来，方便审核。原来这一页只有想法，
     // 散座的帖子和楼层回应在后台完全是暗的，只能等用户举报才浮上来。
@@ -11070,11 +10977,10 @@
                 <span style="color:var(--muted);font-size:12px;margin-left:6px">@${esc(i.author)} · ${fmtTime(i.createdAt)}</span>
               </div>
               <div class="idea-body">${esc(i.title)}</div>
-              <div class="row-meta">${Icons.icon('thumb', 13)} ${i.wants} 人想要${i.claimer ? ` · ${Icons.icon('gear', 13)} ${esc(i.claimer.name)} 在做` : ''}${i.bounty ? ` · 悬赏 ${i.bounty.amount} 盏${i.bounty.paid ? '（已发）' : '（待验收）'}` : ''}${i.work ? ` · ✓ 已实现：${esc(i.work.title)}` : ''} · 💬 ${cmts.length} 条评论</div>
+              <div class="row-meta">${Icons.icon('thumb', 13)} ${i.wants} 人想要${i.claimer ? ` · ${Icons.icon('gear', 13)} ${esc(i.claimer.name)} 在做` : ''}${i.work ? ` · ✓ 已实现：${esc(i.work.title)}` : ''} · 💬 ${cmts.length} 条评论</div>
               ${cmts.length ? `<div class="idea-cmts">${cmts.map(cmtRow).join('')}</div>` : ''}
             </div>
             <div class="row-actions">
-              ${i.bounty && !i.bounty.paid && i.status === 'done' ? `<button class="btn btn-ok btn-sm" data-idea-pay="${i.id}" title="确认作品没问题后，把悬赏发给认领人">验收发奖 ${i.bounty.amount} 盏</button>` : ''}
               <button class="btn btn-sm" data-idea-hide="${i.id}" data-next="${i.hidden ? '0' : '1'}">${i.hidden ? '恢复展示' : '隐藏'}</button>
               <button class="btn btn-danger btn-sm" data-idea-del="${i.id}">删除</button>
             </div>
@@ -11119,17 +11025,6 @@
           body: JSON.stringify({ hidden })
         }).then(cb);
 
-        panel.querySelectorAll('[data-idea-pay]').forEach(b => {
-          b.onclick = async () => {
-            if (!confirm('确认作品真做出来了？点一下就把悬赏发给认领人，发了收不回来。')) return;
-            b.disabled = true;
-            try {
-              const d = await api('/api/admin/ideas/' + encodeURIComponent(b.dataset.ideaPay) + '/pay-bounty', { method: 'POST' });
-              toast(`已发 ${d.amount} 盏灯火`);
-              loadIdeasAdmin();
-            } catch (e) { toast(e.message); b.disabled = false; }
-          };
-        });
         panel.querySelectorAll('[data-idea-hide]').forEach(b => {
           b.onclick = async () => {
             b.disabled = true;
@@ -12923,8 +12818,8 @@
     // 作者用灯火买的曝光位（首页顶部、第一格、详情、榜单等）不受这里的限制。
     // 推荐位同屏条数：灯火兑换位各展示面一次最多同屏几条，后台可配（data/ad-display.json）
     // 2026-12-01 rank 拆分后键沿用旧名：rankTop=星梦榜页头通栏 / rankSide=星梦榜右栏 / barSide=酒馆右栏 /
-    // crSide=书架右栏 / detailSide=详情右栏 / barPostSide=酒馆帖子右栏（新）/ starsSide=每日之星右栏（2026-12-07 新）
-    let AD_DISPLAY = { rankTop: 4, rankSide: 3, barSide: 2, crSide: 3, detailSide: 3, barPostSide: 2, starsSide: 3 };
+    // crSide=书架右栏 / topicsSide=合集右栏（2026-12-24 新）/ detailSide=详情右栏 / barPostSide=酒馆帖子右栏（新）/ starsSide=每日之星右栏（2026-12-07 新）
+    let AD_DISPLAY = { rankTop: 4, rankSide: 3, barSide: 2, crSide: 3, topicsSide: 2, detailSide: 3, barPostSide: 2, starsSide: 3 };
 
     function adDisplayBoxHtml() {
       const row = (key, label, tip) => `<label style="display:inline-flex;align-items:center;gap:8px;font-size:13px">
@@ -12938,7 +12833,7 @@
           <div class="grow">
             <div class="ad-group-name">推荐位同屏条数<span class="tag">灯火兑换</span>
               <button class="btn btn-primary btn-sm" data-addispsave style="margin-left:12px">保存</button></div>
-            <div class="ad-group-where">作者用灯火投的「推荐」在榜单 / 酒馆 / 造梦者书架 / 作品详情页 / 酒馆帖子页 / 每日之星档案页一次最多同屏几条（同屏的每条都真实计费曝光）。改完保存即生效，不用重启。右栏窄，条数太大标题会被挤碎，建议 ≤4。</div>
+            <div class="ad-group-where">作者用灯火投的「推荐」在榜单 / 酒馆 / 造梦者书架 / 合集页 / 作品详情页 / 酒馆帖子页 / 每日之星档案页一次最多同屏几条（同屏的每条都真实计费曝光）。改完保存即生效，不用重启。右栏窄，条数太大标题会被挤碎，建议 ≤4。</div>
           </div>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:12px 26px;padding:2px 18px 16px">
@@ -12946,6 +12841,7 @@
           ${row('rankSide', '星梦榜右栏竖排', '榜单页 PC 宽屏右栏的竖排卡列')}
           ${row('barSide', '酒馆右栏竖排', '造梦酒馆页右栏，窄栏一律竖排不并排')}
           ${row('crSide', '造梦者书架右栏竖排', '造梦者书架页 PC 右栏的竖排卡列')}
+          ${row('topicsSide', '合集右栏竖排', '合集页 /topics PC 右栏的竖排卡列（2026-12-24 新位）')}
           ${row('detailSide', '作品详情右栏竖排', '作品详情页右栏的自荐位，窄栏竖排；2026-11-29 起默认 3 条')}
           ${row('barPostSide', '酒馆帖子右栏竖排', '酒馆帖子详情页右栏（2026-12-01 新位），窄栏竖排')}
           ${row('starsSide', '每日之星右栏竖排', '每日之星档案页 /stars 右栏自荐卡（2026-12-07 新位），窄栏竖排')}
@@ -13311,7 +13207,7 @@
         }
         if (t.hasAttribute('data-addispsave')) {
           const next = {};
-          ['rankTop', 'rankSide', 'barSide', 'crSide', 'detailSide', 'barPostSide', 'starsSide'].forEach(k => {
+          ['rankTop', 'rankSide', 'barSide', 'crSide', 'topicsSide', 'detailSide', 'barPostSide', 'starsSide'].forEach(k => {
             next[k] = Number(panel.querySelector(`[data-addisp="${k}"]`) && panel.querySelector(`[data-addisp="${k}"]`).value);
           });
           for (const k of Object.keys(next)) {
@@ -13325,7 +13221,7 @@
             });
             AD_DISPLAY = (data && data.display) || AD_DISPLAY;
             notifyAds();
-            toast('已保存：榜单通栏 ' + AD_DISPLAY.rankTop + ' 条 · 榜单右栏 ' + AD_DISPLAY.rankSide + ' 条 · 酒馆右栏 ' + AD_DISPLAY.barSide + ' 条 · 书架右栏 ' + AD_DISPLAY.crSide + ' 条 · 详情右栏 ' + AD_DISPLAY.detailSide + ' 条 · 帖子右栏 ' + AD_DISPLAY.barPostSide + ' 条 · 每日之星右栏 ' + AD_DISPLAY.starsSide + ' 条');
+            toast('已保存：榜单通栏 ' + AD_DISPLAY.rankTop + ' 条 · 榜单右栏 ' + AD_DISPLAY.rankSide + ' 条 · 酒馆右栏 ' + AD_DISPLAY.barSide + ' 条 · 书架右栏 ' + AD_DISPLAY.crSide + ' 条 · 合集右栏 ' + AD_DISPLAY.topicsSide + ' 条 · 详情右栏 ' + AD_DISPLAY.detailSide + ' 条 · 帖子右栏 ' + AD_DISPLAY.barPostSide + ' 条 · 每日之星右栏 ' + AD_DISPLAY.starsSide + ' 条');
           } finally { t.disabled = false; }
         }
         if (t.dataset.adgatesave) {
@@ -13925,6 +13821,7 @@
 
     // ---- 站长代投弹窗：选作品 → 选位 → 选优先级 → 选天数，不计费挂上推荐位 ----
     let pmCompWork = null, pmCompItems = [], pmCompTimer = null;
+    let pmCompSeq = 0;   // 搜索请求序号：只认最后一次发起的搜索，迟到的旧响应直接丢弃（2026-12-23 修竞态）
     // 单条优先级：只决定「同一个位里谁先被挑中」，不扣额度、不改投放期限
     const COMP_PRIO_TEXT = {
       user: '让位买家单（默认）：这个位有作者用灯火买的单时，先让买家单上，这条等它到期 / 撤下再补位。',
@@ -13978,14 +13875,17 @@
 
     function renderCompResults() {
       const box = $('pmCompResults');
-      if (!pmCompItems.length) {
+      // 选中项保护（2026-12-23）：列表被新一轮结果替换时，已选作品仍放首位标「已选 ✓」，
+      // 不会因为竞态/换关键词而“凭空丢选”，点挂上去时才不会报「先点选一件作品」
+      const shown = pmCompWork && !pmCompItems.some(w => w.id === pmCompWork.id) ? [pmCompWork].concat(pmCompItems) : pmCompItems;
+      if (!shown.length) {
         const cpaOnly = $('pmCompCpaOnly') && $('pmCompCpaOnly').checked;
         box.innerHTML = '<div class="ad-empty">' + (cpaOnly
           ? '没有符合条件的作品：换个关键词，或取消「只看注册有佣金的」再试'
           : '没搜到已上线的作品，换个关键词试试（只列已过审上线的）') + '</div>';
         return;
       }
-      box.innerHTML = pmCompItems.map(w => `
+      box.innerHTML = shown.map(w => `
         <div class="pm-comp-item${pmCompWork && pmCompWork.id === w.id ? ' is-on' : ''}" data-compwork="${esc(w.id)}"
              style="display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid ${pmCompWork && pmCompWork.id === w.id ? 'var(--primary,#4f46e5)' : 'var(--border)'};border-radius:10px;cursor:pointer">
           ${w.thumb ? `<img src="${esc(w.thumb)}" alt="" style="width:52px;height:36px;object-fit:cover;border-radius:6px" loading="lazy" />` : ''}
@@ -13997,7 +13897,7 @@
         </div>`).join('');
       box.querySelectorAll('[data-compwork]').forEach(el => {
         el.onclick = () => {
-          pmCompWork = pmCompItems.find(x => x.id === el.dataset.compwork) || null;
+          pmCompWork = shown.find(x => x.id === el.dataset.compwork) || null;
           renderCompResults();
           pmCompBuyerLoad(pmCompWork);
         };
@@ -14005,6 +13905,11 @@
     }
 
     async function pmCompSearch() {
+      // 防竞态（2026-12-23）：打开弹窗时的全量搜索（200 条约 280KB，慢）常晚于用户输入后的
+      // 精准搜索（如 PaneTool 1.4KB）返回，旧代码会用全量列表把刚搜到的结果整片盖掉。
+      // 现在每次搜索领一个序号，回来时不是最新一次就丢弃。
+      const seq = ++pmCompSeq;
+      const stale = () => seq !== pmCompSeq;
       try {
         const q = $('pmCompQ').value.trim();
         const cpaOnly = $('pmCompCpaOnly') && $('pmCompCpaOnly').checked;
@@ -14016,14 +13921,17 @@
         }
         // 候选一次拉全（当前 CPA 作品 13 个，写 8 会只显示前 8 个）；列表容器自己滚动
         const d = await api('/api/admin/works?status=approved&pageSize=200&page=1&q=' + encodeURIComponent(q) + suffix);
+        if (stale()) return;
         pmCompItems = Array.isArray(d.items) ? d.items : (Array.isArray(d) ? d : []);
         if (pmCompWork && !pmCompItems.some(x => x.id === pmCompWork.id)) {
           const again = await api('/api/admin/works?status=approved&pageSize=5&page=1&q=' + encodeURIComponent(pmCompWork.id) + suffix);
+          if (stale()) return;
           const hit = (again.items || []).find(x => x.id === pmCompWork.id);
           if (hit) pmCompItems = [hit].concat(pmCompItems).slice(0, 9);
         }
         renderCompResults();
       } catch (e) {
+        if (stale()) return;
         $('pmCompResults').innerHTML = '<div class="ad-empty">搜索失败：' + esc(e.message) + '</div>';
       }
     }
@@ -14038,6 +13946,26 @@
       // 保存时逐个位各发一单。默认勾第一个，和原来单选下拉的默认行为一致。
       $('pmCompSlots').innerHTML = slots.map((s, i) => `
         <label class="os-opt"><input type="checkbox" name="pmCompSlotChk" value="${esc(s.key)}"${i === 0 ? ' checked' : ''} /><span>${esc(s.name || s.key)}</span></label>`).join('');
+      // 每次打开重置状态：结果区清空、按钮回「挂上去」（上一单成功后按钮是「完成」）
+      $('pmCompMsg').style.display = 'none';
+      $('pmCompMsg').innerHTML = '';
+      const saveBtn = $('pmCompSave');
+      saveBtn.dataset.done = '';
+      saveBtn.textContent = '挂上去';
+      // 选中数量实时提示（2026-12-25）：以前一个位都没勾就点「挂上去」，只在页面底部弹 2 秒 toast，
+      // 弹窗里没有任何标记，站长以为点了没反应。现在空格子会红字提醒，选了几个也写在下面。
+      const refreshSlotHint = () => {
+        const n = $('pmCompSlots').querySelectorAll('input[name="pmCompSlotChk"]:checked').length;
+        const h = $('pmCompSlotHint');
+        if (h) h.innerHTML = n
+          ? `已选 <b>${n}</b> 个位（点胶囊可增减选中）`
+          : '<span style="color:#dc2626;font-weight:600">还没选推荐位：点一下上面的胶囊就是选中（至少选 1 个）</span>';
+        const msg = $('pmCompMsg');
+        if (n && msg.style.display !== 'none' && /还没勾推荐位/.test(msg.textContent || '')) { msg.style.display = 'none'; msg.innerHTML = ''; }
+        return n;
+      };
+      $('pmCompSlots').onchange = refreshSlotHint;
+      refreshSlotHint();
       $('pmCompDays').value = 7;
       // 展示优先级每次打开都回默认「让位买家单」：站长最常挂的是合作曝光，不该默认抢买家的流量
       const defPrio = $('pmCompPrio').querySelector('input[value="user"]');
@@ -14053,45 +13981,96 @@
     $('pmCompQ').oninput = () => { clearTimeout(pmCompTimer); pmCompTimer = setTimeout(pmCompSearch, 300); };
     $('pmCompCpaOnly').onchange = pmCompSearch;
     $('pmCompCancel').onclick = () => { $('pmCompMask').style.display = 'none'; };
+    // 弹窗内常驻消息区（2026-12-25）：校验没过 / 提交中 / 每位的成功失败结果都写在这里，
+    // 不再只靠 2 秒就消失的底部 toast —— 上次站长点了「挂上去」什么都没看到，其实只是没勾推荐位。
+    function pmCompMsgShow(html, kind) {
+      const el = $('pmCompMsg');
+      if (!el) return;
+      el.style.display = '';
+      el.style.background = kind === 'ok' ? '#ecfdf5' : kind === 'warn' ? '#fffbeb' : '#fef2f2';
+      el.style.color = kind === 'ok' ? '#065f46' : kind === 'warn' ? '#92400e' : '#991b1b';
+      el.innerHTML = html;
+    }
     $('pmCompSave').onclick = async () => {
-      if (!pmCompWork) return toast('先在搜索结果里点选一件作品');
-      const days = Math.round(Number($('pmCompDays').value));
-      if (!(days >= 1) || days > 30) return toast('天数填 1-30 之间的整数');
-      // 多选：勾了几个位就逐个位各发一单（服务端一单只收一个位），单个位失败不影响其它位
-      const slots = Array.from($('pmCompSlots').querySelectorAll('input[name="pmCompSlotChk"]:checked')).map(el => el.value);
-      if (!slots.length) return toast('至少勾一个推荐位');
       const btn = $('pmCompSave');
+      // 上一单已全部成功：按钮此时是「完成」，再点只是关弹窗（结果留在弹窗里给人看完再关）
+      if (btn.dataset.done === '1') {
+        btn.dataset.done = '';
+        btn.textContent = '挂上去';
+        $('pmCompMask').style.display = 'none';
+        return;
+      }
+      if (btn.disabled) return;
+      if (!pmCompWork) {
+        pmCompMsgShow('先在上面的搜索结果里点选一件作品，再点「挂上去」', 'err');
+        return toast('先在搜索结果里点选一件作品', 4000);
+      }
+      const days = Math.round(Number($('pmCompDays').value));
+      if (!(days >= 1) || days > 30) {
+        pmCompMsgShow('「挂几天」要填 1-30 之间的整数', 'err');
+        return toast('天数填 1-30 之间的整数', 4000);
+      }
+      // 多选：勾了几个位就一起提交（服务端一次处理全部位，逐位返回结果）
+      const slots = Array.from($('pmCompSlots').querySelectorAll('input[name="pmCompSlotChk"]:checked')).map(el => el.value);
+      if (!slots.length) {
+        pmCompMsgShow('还没勾推荐位：在上面「推荐位」里点一下要挂的位置（可多选），至少选 1 个', 'err');
+        return toast('还没勾推荐位：点一下上面的「推荐位」胶囊选中，至少选 1 个', 5000);
+      }
+      const slotNames = {};
+      $('pmCompSlots').querySelectorAll('input[name="pmCompSlotChk"]').forEach(i => {
+        slotNames[i.value] = (i.nextElementSibling && i.nextElementSibling.textContent) || i.value;
+      });
+      const btnLabel = btn.textContent;
       btn.disabled = true;
-      const okNames = [], queuedNames = [], failMsgs = [];
+      btn.textContent = `提交中…（${slots.length} 个位）`;
+      pmCompMsgShow(`正在挂到 ${slots.length} 个推荐位，请稍等…`, 'warn');
       try {
-        for (const slot of slots) {
-          const name = ($('pmCompSlots').querySelector(`input[value="${slot}"] + span`) || {}).textContent || slot;
-          try {
-            const r = await api('/api/admin/redemptions/comp', {
-              method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ workId: pmCompWork.id, slot, days, prio: compPrioValue() })
-            });
-            (r && r.queued ? queuedNames : okNames).push(name);
-          } catch (err) {
-            failMsgs.push(`${name}：${err.message}`);
-          }
-        }
-        if (okNames.length || queuedNames.length) {
-          $('pmCompMask').style.display = 'none';
+        // 一次请求提交全部勾选的位（以前是每个位串行发一个 POST，位多了又慢又没进度）
+        const ctl = new AbortController();
+        const timer = setTimeout(() => ctl.abort(), 40000);
+        let r;
+        try {
+          r = await api('/api/admin/redemptions/comp-batch', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl.signal,
+            body: JSON.stringify({ workId: pmCompWork.id, slots, days, prio: compPrioValue() })
+          });
+        } finally { clearTimeout(timer); }
+        const results = (r && Array.isArray(r.results)) ? r.results : [];
+        const oks = results.filter(x => x && x.ok);
+        const fails = results.filter(x => x && !x.ok);
+        const rows = results.map(x => {
+          const nm = esc(slotNames[x.slot] || x.slot);
+          if (x.ok) return `<div>✓ <b>${nm}</b>${x.queued ? ` —— 位置被占用，已排队第 ${x.queuePos || 1} 位，轮到后开始投` : ' —— 已挂上'}</div>`;
+          return `<div>✗ <b>${nm}</b>：${esc(x.error || '失败')}</div>`;
+        }).join('');
+        // 成功的位自动取消勾选（留着的都是没挂上的，可以直接再点一次重试）
+        $('pmCompSlots').querySelectorAll('input[name="pmCompSlotChk"]').forEach(i => {
+          if (oks.some(x => x.slot === i.value)) i.checked = false;
+        });
+        if (typeof $('pmCompSlots').onchange === 'function') $('pmCompSlots').onchange();
+        const prioTxt = compPrioValue() === 'owner' ? '（优先这条）' : compPrioValue() === 'tie' ? '（齐平随机）' : '（让位买家单）';
+        const head = oks.length
+          ? `已挂上 ${oks.length} 个位${fails.length ? `，${fails.length} 个没成功` : ''}${prioTxt} · 最多展示 ${days} 天，到期自动下线`
+          : `都没挂上（${fails.length} 个位失败）`;
+        pmCompMsgShow(`<b>${esc(head)}</b><div style="margin-top:6px">${rows}</div>`, fails.length ? (oks.length ? 'warn' : 'err') : 'ok');
+        if (oks.length) {
           notifyAds();
-          await loadPromos({ silent: true });
-        }
-        if (failMsgs.length) {
-          toast(`${okNames.length + queuedNames.length ? `已提交 ${okNames.length + queuedNames.length} 个位，但 ` : ''}失败：${failMsgs.join('；')}`);
+          btn.dataset.done = '1';
+          btn.textContent = '完成';
+          await loadPromos({ silent: true });   // 背景刷新投放单列表（弹窗保持打开，结果看得清）
         } else {
-          const prioTxt = compPrioValue() === 'owner' ? '（优先这条）' : compPrioValue() === 'tie' ? '（齐平随机）' : '（让位买家单）';
-          const daysTxt = `最多展示 ${days} 天，到期自动下线`;
-          if (queuedNames.length && okNames.length) toast(`已挂上 ${okNames.join('、')}${prioTxt}；${queuedNames.join('、')} 排队中（位置被占用，轮到后开始投）`);
-          else if (queuedNames.length) toast(`已排队：位置被占用，轮到后开始投 ${days} 天${prioTxt}`);
-          else toast(okNames.length === 1 ? `已挂上 ${prioTxt}：${daysTxt}` : `已挂上 ${okNames.length} 个位 ${prioTxt}：${daysTxt}`);
+          btn.textContent = btnLabel;
         }
-      } catch (err) { toast(err.message); }
-      finally { btn.disabled = false; }
+        if (fails.length) toast(oks.length ? `已挂上 ${oks.length} 个，${fails.length} 个没成功（原因见弹窗）` : '都没挂上，原因见弹窗红字', 5000);
+        else toast(`已挂上 ${oks.length} 个推荐位`, 4000);
+      } catch (err) {
+        const m = (err && err.name === 'AbortError')
+          ? '请求超时（40 秒没响应）：可能没提交成功，请看一眼列表再试'
+          : (err && err.message) || '提交失败，请重试';
+        pmCompMsgShow(esc(m), 'err');
+        toast(m, 5000);
+        btn.textContent = btnLabel;
+      } finally { btn.disabled = false; }
     };
 
     // ---- 用户管理：搜人 / 送灯火 / 贴标签（按最近活跃排序，服务端分页每页 20 条） ----
@@ -14403,16 +14382,9 @@
 
     function userColDefs() {
       const numCell = (v, sub) => `<td class="num">${v ? `<b>${plNum(v)}</b>` : '<span class="zero">0</span>'}${sub ? `<div class="cell-sub">${sub}</div>` : ''}</td>`;
-      const workLinks = (u) => {
-        const list = u.workNames || [];
-        if (!list.length) return '';
-        const full = list.map(w => `《${w.title}${w.hidden ? '（不可见）' : ''}》`).join('、');
-        const first = list[0];
-        return `<div class="row-meta works-meta">`
-          + `<a href="/w/${esc(first.id)}" target="_blank" rel="noopener noreferrer" title="${esc(full)}（点开第一件，完整清单见悬停提示）"${first.hidden ? ' style="text-decoration:line-through;opacity:.6"' : ''}>${esc(first.title)}</a>`
-          + (list.length > 1 ? `<span class="works-more" title="${esc(full)}">等 ${list.length} 件</span>` : '')
-          + `</div>`;
-      };
+      const workLinks = (u) => u.works
+        ? `<div class="row-meta works-meta"><button type="button" class="btn btn-ghost btn-sm user-works-toggle" data-uid="${esc(u.id)}" aria-expanded="false" aria-controls="user-works-${esc(u.id)}">查看作品</button></div>`
+        : '';
       // 被送 / 送出的小字：作品名只列前 3 件，鼠标停上去看每件几笔几盏
       const workLine = (list, prefix) => {
         if (!list || !list.length) return '';
@@ -14495,7 +14467,7 @@
           cell: u => numCell(u.promoSpent, u.promoOrders ? u.promoOrders + ' 单' + (u.promoActive ? ' · 在投 ' + u.promoActive : '') : '') },
         { key: 'spendTotal', label: '总花费', w: 90, sort: 'spendTotalDesc', alt: 'spendTotalAsc', title: '送出打赏 + 投放',
           cell: u => numCell(u.spendTotal) },
-        { key: 'works', label: '作品', w: 150, sort: 'worksDesc', alt: 'worksAsc', title: '投稿数；作品名点一下跳前台详情，完整清单悬停可见',
+        { key: 'works', label: '作品', w: 120, sort: 'worksDesc', alt: 'worksAsc', title: '投稿数；点「查看作品」按需加载该用户的完整作品清单',
           cell: u => `<td><div class="row-meta"><b>${u.works}</b> 件</div>${workLinks(u)}</td>` },
         { key: 'reg', label: '注册', w: 95, sort: 'regNew', alt: 'regOld', title: '注册时间',
           cell: u => `<td><div class="row-meta">${u.createdAt ? esc(fmtDate(u.createdAt)) : '—'}</div></td>` },
@@ -14542,7 +14514,7 @@
       return `
         <tr class="row row-user" data-uid="${esc(u.id)}" data-uname="${esc(u.username)}">${tds}</tr>
         <tr class="row row-user-editor" data-uid="${esc(u.id)}" data-uname="${esc(u.username)}">
-          <td class="ut-editor-cell" colspan="${cols.length}"><div class="tags-editor" style="display:none"></div></td>
+          <td class="ut-editor-cell" colspan="${cols.length}"><div class="tags-editor" style="display:none"></div><div class="user-works-panel" id="user-works-${esc(u.id)}" hidden></div></td>
         </tr>`;
     }
 
@@ -14559,8 +14531,36 @@
         || (row.nextElementSibling && row.nextElementSibling.querySelector('.tags-editor'));
     }
 
+    const userWorksCache = new Map();   // 本次页面内按需加载的作品清单，翻页重绘后可复用
+    async function toggleUserWorks(row, btn, force = false) {
+      const box = document.getElementById(btn.getAttribute('aria-controls'));
+      if (!box) return;
+      const wasOpen = !box.hidden;
+      document.querySelectorAll('.user-works-panel').forEach(x => { x.hidden = true; });
+      document.querySelectorAll('.user-works-toggle').forEach(x => x.setAttribute('aria-expanded', 'false'));
+      if (wasOpen && !force) return;
+      box.hidden = false;
+      btn.setAttribute('aria-expanded', 'true');
+      if (userWorksCache.has(row.dataset.uid)) { renderUserWorks(box, row.dataset.uid); return; }
+      box.innerHTML = '<span class="user-works-status">作品加载中…</span>';
+      try {
+        const r = await api('/api/admin/users/' + encodeURIComponent(row.dataset.uid) + '/works');
+        userWorksCache.set(row.dataset.uid, r.works || []);
+        if (!box.hidden) renderUserWorks(box, row.dataset.uid);
+      } catch (err) {
+        box.innerHTML = `<span class="user-works-status">作品加载失败：${esc(err.message)}</span><button type="button" class="btn btn-ghost btn-sm user-works-retry">重试</button>`;
+        box.querySelector('.user-works-retry').onclick = () => toggleUserWorks(row, btn, true);
+      }
+    }
+    function renderUserWorks(box, uid) {
+      const list = userWorksCache.get(uid) || [];
+      if (!list.length) { box.innerHTML = '<span class="user-works-status">该用户还没有作品</span>'; return; }
+      box.innerHTML = `<ul class="user-works-list">${list.map(w => `<li><a href="/w/${esc(w.id)}" target="_blank" rel="noopener noreferrer"${w.hidden ? ' class="is-hidden" title="不可见作品"' : ''}>${esc(w.title)}</a>${w.hidden ? ' <span class="user-works-status">（不可见）</span>' : ''}</li>`).join('')}</ul>`;
+    }
+
     let usersCache = [];   // 当前用户列表（标签编辑器从这里取 / 回写 tags）
     let adminTaglib = [];  // 标签库
+    let userLoadSeq = 0;   // 搜人请求序号：打字快时旧请求晚到不许盖掉新结果（否则列表和输入框对不上）
 
     // 表头点击排序：每个可排序列一对降序 / 升序键，跟服务端 /api/admin/users 的 sort 参数一一对应
     const USER_SORT_LABEL = {
@@ -14611,7 +14611,7 @@
         <div class="uf-bar">
           <div class="uf-fields">
             <label class="uf-field"><span class="uf-lab">账号</span>
-              <input id="userSearch" type="text" placeholder="用户名 / 昵称" autocomplete="off" /></label>
+              <input id="userSearch" type="text" placeholder="用户名 / 昵称 / 拼音 / ID" autocomplete="off" /></label>
             <label class="uf-field"><span class="uf-lab">来源</span>
               <select id="userSrcSel" title="按来源渠道筛选：链接 ?fr= 带来的、或用这个渠道的兑换码领过的">
                 <option value="">全部来源</option>${userSrcOptions()}
@@ -14832,6 +14832,7 @@
       </div>`;
     }
     async function loadUsers() {
+      const seq = ++userLoadSeq;
       try {
         const qs = '?page=' + userPage + '&pageSize=' + userPageSize
           + (userQuery.trim() ? '&q=' + encodeURIComponent(userQuery.trim()) : '')
@@ -14842,6 +14843,7 @@
         const [data, lib] = await Promise.all([
           api('/api/admin/users' + qs), api('/api/admin/taglib')
         ]);
+        if (seq !== userLoadSeq) return;   // 已经有更新的搜索/翻页在路上了，这次结果作废
         const list = Array.isArray(data) ? data : (data.users || []);   // 兼容旧数组结构
         const total = data.total != null ? data.total : list.length;
         const totalAll = data.totalAll != null ? data.totalAll : total;  // 不含「只看有作品」的全部人数
@@ -14885,7 +14887,7 @@
         if (psSel) psSel.onchange = () => { userPageSize = parseInt(psSel.value, 10) || 20; localStorage.setItem('userPageSize', String(userPageSize)); userPage = 1; loadUsers(); };
         renderTaglibBar();
         userSyncHash();   // 筛选 / 分页变化后写进地址栏，刷新或发链接都保留（2026-11-26）
-      } catch (e) { panel.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+      } catch (e) { if (seq !== userLoadSeq) return; panel.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
     }
 
     // ---- 标签编辑：行内小工具（渲染 + 贴/摘 + 标签库条） ----
@@ -15062,6 +15064,14 @@
         return;
       }
 
+      // ---- 用户行「查看作品」：只给点开的这个人请求作品明细 ----
+      const worksBtn = e.target.closest('.user-works-toggle');
+      if (worksBtn) {
+        const row = userRowOf(worksBtn);
+        if (row) toggleUserWorks(row, worksBtn);
+        return;
+      }
+
       // ---- 用户行「标签」按钮：展开 / 收起行内编辑器 ----
       if (e.target.classList.contains('tags-edit')) {
         const row = userRowOf(e.target);
@@ -15183,6 +15193,8 @@
     // 灯火弹窗：关闭 / 确认
     let ptsTarget = null;   // { uid, uname, name, from }
     let ptBase = null;      // 目标用户当前灯火数；null = 还没拿到（作品列表点作者名要现查）
+    let ptBusy = false;     // 提交中锁：请求还没回来时不再发第二次（2026-12-25 连点 17 次送成 1.7 万那次）
+    let ptReqId = '';       // 本次弹窗的幂等号：同一次提交的重复点击/网络重试，服务端只记一次
 
     // 余额行：现在 N 盏 → 操作后 M 盏。数量框一改就重算，免得点确认前心里没数。
     function renderPtBalance() {
@@ -15203,6 +15215,8 @@
     // target.name 缺省时（私信页只有账号名）用余额接口回的昵称补进「给谁送」那一行。
     function openPointsModal(target) {
       ptsTarget = target;
+      ptBusy = false;
+      ptReqId = 'pt-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
       ptBase = Number.isFinite(target.points) ? target.points : null;
       $('ptTitle').textContent = '调整 @' + target.uname + ' 的灯火';
       $('ptWho').value = target.name ? `@${target.name}（${target.uname}）` : `@${target.uname}`;
@@ -15232,23 +15246,28 @@
     $('ptCancel').onclick = () => { $('pointsMask').style.display = 'none'; };
     bindMaskClose($('pointsMask'), () => { $('pointsMask').style.display = 'none'; });
     $('ptOk').onclick = async () => {
-      if (!ptsTarget) return;
+      if (!ptsTarget || ptBusy) return;   // 提交中不重复发：连点只算一次（2026-12-25 防连点雪崩）
       const val = parseInt($('ptDelta').value, 10);
       if (!Number.isFinite(val) || val === 0) return toast('请输入非 0 整数');
       const note = $('ptNote').value.trim();
       if (!note) { $('ptNote').focus(); return toast('附言必填：写清灯火来由，对方账本里能看到'); }
       const delta = val;   // 填多少就是多少：正数送、负数扣
       if (delta < 0 && !confirm(`确定从 @${ptsTarget.uname} 扣 ${Math.abs(val)} 盏灯火？`)) return;
+      const btn = $('ptOk');
+      ptBusy = true;
+      btn.disabled = true;
+      btn.textContent = '发送中…';
       try {
         const r = await api('/api/admin/points', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ userId: ptsTarget.uid, delta, note, fromReplies: ptsTarget.from === 'replies' })
+          body: JSON.stringify({ userId: ptsTarget.uid, delta, note, fromReplies: ptsTarget.from === 'replies', reqId: ptReqId })
         });
         const row = panel.querySelector(`#userList .row[data-uid="${ptsTarget.uid}"]`);
         if (row) { const pv = row.querySelector('.pt-val'); if (pv) pv.textContent = plNum(r.points); }
         $('pointsMask').style.display = 'none';
         toast(`@${r.name} ${delta > 0 ? '+' : ''}${delta} 盏，现有 ${r.points} 盏（已发消息通知）`);
       } catch (err) { toast(err.message); }
+      finally { ptBusy = false; btn.disabled = false; btn.textContent = '确认'; }
     };
 
     // ---- 一键激励：贴标签 + 送灯火 + 站内消息，一次做完 ----
@@ -15257,6 +15276,8 @@
     let rwTarget = null;
     let rwTags = [];   // 弹窗里当前选中的标签
     let rwBase = 0;    // 目标用户当前灯火余额（用户行上就有，不用再查）
+    let rwBusy = false;  // 提交中锁：防连点
+    let rwReqId = '';    // 本次弹窗的幂等号（送灯火那一步带去服务端去重）
 
     // 余额行：贴标签不发钱，只有灯火那栏影响余额，所以跟着 rwDelta 实时算
     function renderRwBalance() {
@@ -15300,6 +15321,8 @@
       $('rwWho').value = '@' + uname + '（' + (row.querySelector('.row-title').textContent.trim().split(/\s+/)[0] || '').replace(/^@/, '') + '）';
       $('rwDelta').value = 50;
       $('rwNote').value = '';
+      rwBusy = false;
+      rwReqId = 'rw-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
       rwBase = numFromCell(row.querySelector('.pt-val')) || 0;   // 先摆余额，送多少才心里有数（千分位先剥掉）
       renderRwBalance();
       renderRwTags();
@@ -15311,7 +15334,7 @@
     bindMaskClose($('rewardMask'), () => { $('rewardMask').style.display = 'none'; });
 
     $('rwOk').onclick = async () => {
-      if (!rwTarget) return;
+      if (!rwTarget || rwBusy) return;
       const before = (tagsOf(rwTarget.row) || []).slice();
       const added = rwTags.filter(t => !before.includes(t));
       const removed = before.filter(t => !rwTags.includes(t));
@@ -15320,7 +15343,9 @@
       if (!added.length && !removed.length && !val) return toast('先选个标签，或填个灯火数量');
       if (val && !note) { $('rwNote').focus(); return toast('送灯火要写附言：写清来由，对方账本里能看到'); }
       const btn = $('rwOk');
+      rwBusy = true;
       btn.disabled = true;
+      btn.textContent = '提交中…';
       try {
         let tagMsg = '';
         if (added.length || removed.length) {
@@ -15341,7 +15366,7 @@
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             // chronTags：本次鼓励新增的标签。编年史只在「贴了没记过的新标签 + 本人第一次获灯」时才记录，
             // 纯送灯火或老标签只发站内消息，不再上编年史
-            body: JSON.stringify({ userId: rwTarget.uid, delta: Math.abs(val), note, chronTags: added })
+            body: JSON.stringify({ userId: rwTarget.uid, delta: Math.abs(val), note, chronTags: added, reqId: rwReqId })
           });
           const pv = rwTarget.row.querySelector('.pt-val');
           if (pv) pv.textContent = plNum(r.points);
@@ -15350,7 +15375,7 @@
         $('rewardMask').style.display = 'none';
         toast(`@${rwTarget.uname}：` + [tagMsg, ptMsg].filter(Boolean).join('，') + ' —— 已发站内消息通知');
       } catch (err) { toast(err.message); }
-      finally { btn.disabled = false; }
+      finally { rwBusy = false; btn.disabled = false; btn.textContent = '确认激励'; }
     };
 
     // ---- 进群二维码（2026-11-27）：「更多 → 开发者群」弹窗里的图和有效期后台可配 ----
@@ -15514,7 +15539,7 @@
               <div class="row-main">
                 <div class="row-title">${esc(n.title || '(无标题)')}${n.recalledAt ? ' <span class="tag bad">已撤回</span>' : ''}${n.guest ? ' <span class="tag">含游客公告条</span>' : ''}</div>
                 <div class="row-meta">${esc(n.text || '')}</div>
-                <div class="row-meta">发出 ${n.sent || 0} 人${n.deduped ? `（${n.deduped} 人已收过跳过）` : ''} · ${CAT_NAME[n.cat] || n.cat || '系统'} · ${n.scope === 'all' ? '全部用户' : '仅有作品的用户'} · ${n.at ? esc(fmtDate(n.at)) : ''}${n.key ? ` · key: ${esc(n.key)}` : ''}${n.link ? ` · 链接 ${esc(n.link)}` : ''}</div>
+                <div class="row-meta">发出 ${n.sent || 0} 人${n.deduped ? `（${n.deduped} 人已收过跳过）` : ''}${n.recalledAt ? '' : (n.readCount != null ? ` · <b style="color:var(--text)">已读 ${n.readCount} 人${n.sent ? `（${Math.min(100, Math.round(n.readCount / n.sent * 100))}%）` : ''}</b>` : '')} · ${CAT_NAME[n.cat] || n.cat || '系统'} · ${n.scope === 'all' ? '全部用户' : '仅有作品的用户'} · ${n.at ? esc(fmtDate(n.at)) : ''}${n.key ? ` · key: ${esc(n.key)}` : ''}${n.link ? ` · 链接 ${esc(n.link)}` : ''}</div>
               </div>
               <div class="row-actions">
                 ${n.recalledAt ? '' : `<button class="btn btn-ghost btn-sm" data-bc-resend="${esc(n.key)}" data-bc-title="${esc(n.title || '')}" data-bc-text="${esc(n.text || '')}" data-bc-link="${esc(n.link || '')}">补发未读</button>`}
@@ -17035,45 +17060,6 @@
           try {
             await submitBadge(ok ? 'grant' : 'ignore', ok ? el.dataset.apOk : el.dataset.apNo, el.dataset.apUser);
           } catch (err) { toast(err.message); }
-        };
-      } catch (e) { panel.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
-    }
-
-    // 酒馆悬赏：这里只定奖励额度，具体谁领由「造梦酒馆」tab 里的验收发奖按钮决定。
-    async function loadBountyConfig() {
-      try {
-        const c = await api('/api/admin/bounty-config');
-        panel.innerHTML = `
-          <div class="hint" style="padding:16px 18px 0">
-            现在大家手里灯火不多，悬赏先走平台补贴：发起人不扣灯火，创作者做出来、你在「造梦酒馆」那一栏点验收，灯火才到账。<br />
-            默认关着。想开就填好每单奖励再勾上；关掉之后前台连悬赏选项都不显示，已经挂出去的照旧能验收发奖。
-          </div>
-          <div class="form-inline" style="padding:16px 18px;align-items:center">
-            <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="bcEnabled" ${c.enabled ? 'checked' : ''} /> 开启悬赏</label>
-            <input id="bcAmount" type="number" min="1" max="2000" value="${Number(c.amount) || 50}" style="max-width:150px" title="每单奖励多少盏灯火" />
-            <span style="color:var(--muted)">盏 / 单</span>
-            <input id="bcPerDay" type="number" min="0" max="20" value="${Number(c.perUserPerDay) || 1}" style="max-width:160px" title="同一个发起人一天最多挂几单，0 表示不限" />
-            <span style="color:var(--muted)">单 / 人 / 天（0 = 不限）</span>
-            <button class="btn btn-primary" id="bcSave">保存设置</button>
-          </div>
-          <div class="hint" id="bcMsg" style="padding:0 18px 16px"></div>`;
-        $('bcSave').onclick = async () => {
-          const btn = $('bcSave');
-          btn.disabled = true;
-          try {
-            const saved = await api('/api/admin/bounty-config', {
-              method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                enabled: $('bcEnabled').checked,
-                amount: Number($('bcAmount').value),
-                perUserPerDay: Number($('bcPerDay').value)
-              })
-            });
-            $('bcMsg').textContent = saved.enabled
-              ? `已保存：前台现在可以挂悬赏，每单 ${saved.amount} 盏。`
-              : '已保存：悬赏关闭，前台不显示入口。';
-          } catch (e) { $('bcMsg').textContent = e.message; }
-          btn.disabled = false;
         };
       } catch (e) { panel.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
     }

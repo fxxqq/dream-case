@@ -63,11 +63,11 @@ function register(deps) {
     // 2026-12-09 站长：折扣标成「限时」（saleTag 由服务端配置下发），招商页和投放页同一套文案
     const tag = c.saleTag || '';
     const discount = orig > lamp ? `${tag}${Math.round(lamp / orig * 100) / 10}折` : '';
-    // 两档价目一句话：「限时6折 1500 盏 / 7 天 · 限时6折 6000 盏 / 30 天」。
+    // 两档价目一句话：「限时6折 1500 盏 = 1500 次曝光，7 天有效 · 限时6折 6000 盏 = 6000 次曝光，30 天有效」。
     const tiersText = packs.map((v, i) => {
       const o = origs[i] || 0;
       const disc = o > v && v > 0 ? `${tag}${Math.round(v / o * 100) / 10}折 ` : '';
-      return `${disc}${v} 盏 / ${days[i] || c.defaultDays || 30} 天`;
+      return `${disc}${v} 盏 = ${v} 次曝光，${days[i] || c.defaultDays || 30} 天有效`;
     }).join(' · ');
     return { lamp, orig, discount, tiersText };
   };
@@ -207,7 +207,8 @@ function register(deps) {
     });
 
     const statCell = (num, label) => `<div class="adv-stat"><b>${num}</b><span>${label}</span></div>`;
-    const fbHint = '说一下你想推的产品、想投哪个位置、大概投多久，留个微信或邮箱，站长看到会回你档期和刊例。';
+    // 2026-12-25：原来三处「留资」按钮各带 data-fb + fbHint 走反馈表单，现统一改 data-adwx 弹站长微信码
+    // （弹窗里「不方便扫码」那颗带自己的 data-fb 预填提示，见 frontend/index.html 的 dm-tpl-adwxModal）。
 
     // 位置卡：示意 + 真样式样张 + 参数 + 价格
     // 样张里带一个假的关闭按钮：真实广告位右上角就有它，「可以随手关掉」是这条广告最大的卖点，
@@ -286,7 +287,7 @@ function register(deps) {
             <span class="adv-price">${seo.esc(String(lampOfWeek(s)))}<small> 盏 / ${termLabelOf(s)}</small>${s.selfServe && fb.discount ? `<span class="zm-disc">${seo.esc(fb.discount)}</span><span class="zm-was">原价 ${fb.orig} 盏</span>` : ''}${fixedTermOf(s) ? '' : `<em>包月 ${seo.esc(String(lampOfMonth(s)))} 盏</em>`}<i>站外现金 ¥${yuanOfWeek(s)} / ${termLabelOf(s)}${fixedTermOf(s) ? '' : ` · 首周 ¥${Math.round(yuanOfWeek(s) * ADV_TRIAL)}`}</i></span>
             ${s.selfServe
               ? `<a class="btn-primary adv-btn" href="/promote">用灯火自助投放</a>`
-              : `<button type="button" class="btn-primary adv-btn" data-fb="广告投放" data-fb-title="广告投放咨询" data-fb-hint="想订「${seo.esc(s.name)}」：说一下你想推的产品、大概投多久，留个微信或邮箱，站长看到会回你档期和报价。">留资订这个位置</button>`}
+              : `<button type="button" class="btn-primary adv-btn" data-adwx>扫码加微信订这个位置</button>`}
           </div>
         </div>
       </article>`;
@@ -313,7 +314,7 @@ function register(deps) {
         是在找工具、找灵感、找同行——你的产品出现在这里，更像一条内容，不像一次打扰。</p>
         <div class="adv-cta-row">
           <a class="btn-primary adv-btn" href="/promote">用灯火自助投放</a>
-          <button type="button" class="btn-ghost adv-btn" data-fb="广告投放" data-fb-title="广告投放咨询" data-fb-hint="${fbHint}">站外客户留资咨询</button>
+          <button type="button" class="btn-ghost adv-btn" data-adwx>加站长微信聊投放</button>
           <a class="btn-ghost adv-btn adv-cta-sub" href="#adv-positions">先看五个位置长什么样</a>
         </div>
         <p class="adv-trust"><span>五个位置可单独投</span><span>灯火计价，${selfLampStart()}</span><span>曝光点击每天可查</span><span>没投完按原价退回</span></p>
@@ -443,7 +444,7 @@ function register(deps) {
       <h2>这周还有档期</h2>
       <p>位置按周排，先到先上。把要推的东西告我一句，今天就能给你留位。</p>
       <div class="adv-cta-row">
-        <button type="button" class="btn-primary adv-btn" data-fb="广告投放" data-fb-title="广告投放咨询" data-fb-hint="${fbHint}">留个联系方式</button>
+        <button type="button" class="btn-primary adv-btn" data-adwx>扫码加微信，今天留位</button>
         <a class="btn-ghost adv-btn" href="/">先逛逛橱窗</a>
       </div>
     </section>

@@ -408,7 +408,6 @@ function feedRowHtml(w) {
           </div>
           <div class="br-meta">
             ${wishStatusHtml(i)}
-            ${i.bounty ? `<span class="br-bounty${i.bounty.paid ? ' is-paid' : ''}" title="${i.bounty.paid ? '悬赏已经发给认领人' : '做出来并验收后，认领人拿这笔灯火'}">${ic('lamp', 12)} ${i.bounty.paid ? '悬赏已发' : `悬赏 ${i.bounty.amount} 盏`}</span>` : ''}
             <span class="br-acts">
               <span class="br-stat" title="想要的人">${ic('thumb', 12)} ${i.wants || 0}</span>
               <span class="br-stat" title="讨论数">${ic('chat', 12)} ${i.discussionCount || 0}</span>
@@ -720,16 +719,6 @@ function setBarFeedTheme(theme) {
 
 let feedSeq = 0;   // 请求序号：话题切换/发布后重拉时，晚到的旧响应不许覆盖新结果
 
-// 悬赏开关只在站长设了奖励之后出现；配置随 feed 一起下发，不另开请求
-function paintBountyComposer(cfg) {
-  const wrap = $('wishBountyWrap');
-  if (!wrap) return;
-  const on = !!(cfg && cfg.enabled && Number(cfg.amount) > 0);
-  wrap.hidden = !on;
-  if (on) { const b = $('wishBountyAmt'); if (b) b.textContent = cfg.amount; }
-  else { const cb = $('wishBounty'); if (cb) cb.checked = false; }
-}
-
 async function loadFeed(reset) {
   const list = $('wishList');
   if (!list) return;
@@ -769,7 +758,6 @@ async function loadFeed(reset) {
       feedState.leftIdeas = 0; feedState.leftChats = 0;
     }
     feedState.tagTotal = tagMode ? feedState.chatTotal : 0;
-    if (d.bountyConfig) paintBountyComposer(d.bountyConfig);
     // 统计与「愿望成真」只在第一页返回；翻页时别拿空值把它们清掉
     if (d.stats) renderWishStats(d.stats);
     if (d.doneList) renderWishDone(d.doneList);
@@ -2214,8 +2202,7 @@ async function submitWish(opts = {}) {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         title, detail, ackSimilar: !!opts.ackSimilar,
-        images: barAttachments.filter(x => x.url).map(x => x.url),
-        bounty: !!( $('wishBounty') && $('wishBounty').checked && !$('wishBountyWrap').hidden )
+        images: barAttachments.filter(x => x.url).map(x => x.url)
       })
     });
     const d = await r.json();
@@ -2230,7 +2217,6 @@ async function submitWish(opts = {}) {
     if (!r.ok) throw new Error(d.error || '发布失败');
     input.value = '';
     if ($('wishDetail')) $('wishDetail').value = '';
-    if ($('wishBounty')) $('wishBounty').checked = false;
     barMediaClear();
     showToast('已发布，等创作者点「我来实现」', undefined, 'ok');
     trackAction('bar_wish');
@@ -2466,12 +2452,11 @@ function ideaDetailHtml(i) {
     if (i.claimer && i.claimer.mine) {
       acts.push(`<button type="button" class="wish-claim is-mine" data-ddone="${id}">我来标记已实现</button>`);
     } else if (!i.claimer && !i.mine) {
-      acts.push(`<button type="button" class="wish-claim" data-dclaim="${id}">${i.bounty && !i.bounty.paid ? `我来实现 · 验收后 +${i.bounty.amount} 盏` : '我来实现'}</button>`);
+      acts.push(`<button type="button" class="wish-claim" data-dclaim="${id}">我来实现</button>`);
     }
   }
   return `<div class="id-hero">
     <div class="id-top">${i.category ? `<span class="wish-cat">${escapeHtml(i.category)}</span>` : ''}${wishStatusHtml(i)}</div>
-    ${i.bounty ? `<div class="id-bounty">${i.bounty.paid ? `悬赏 ${i.bounty.amount} 盏 · 已发给认领人` : `悬赏 ${i.bounty.amount} 盏灯火，做出来由站长验收后发放`}</div>` : ''}
     <h3 class="id-title">${escapeHtml(i.title)}</h3>
     ${i.detail
       ? `<p class="id-detail">${escapeHtml(i.detail)}</p>`

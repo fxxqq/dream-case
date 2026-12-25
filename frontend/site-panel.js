@@ -328,11 +328,11 @@
 
     var bootSkin = readSkin();
     // 节日限时自动换肤（2026-12-16 起三档）：自动期与 head 里节日主题的自动期一致，不写 dm_mascot，
-    // 节后自然回到用户自己选的形象。圣诞松树 12/24–26、烟花（元旦）12/31–1/3、醒狮（新春）2/4–2/20。
+    // 节后自然回到用户自己选的形象。圣诞松树（12/24–26）2026-12-24 站长反馈后下线，不再自动换上；
+    // 烟花（元旦）12/31–1/3、醒狮（新春）2/4–2/20。
     var _fAuto = new Date(), _fAutoMd = (_fAuto.getMonth() + 1) * 100 + _fAuto.getDate();
     var _fAutoIn = function (a, b) { return a <= b ? (_fAutoMd >= a && _fAutoMd <= b) : (_fAutoMd >= a || _fAutoMd <= b); };
-    if (_fAutoIn(1224, 1226)) bootSkin = 'xmasTree';
-    else if (_fAutoIn(1231, 103)) bootSkin = 'firework';
+    if (_fAutoIn(1231, 103)) bootSkin = 'firework';
     else if (_fAutoIn(204, 220)) bootSkin = 'lion';
     var bootOwned = readOwned();
     /* 本地存着的形象先用着——只有「缓存明确说这个不归我」时才一开始就落到默认形象上，

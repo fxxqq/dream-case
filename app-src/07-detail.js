@@ -311,7 +311,7 @@ function paintAiTake(w) {
   paintAiTakeBox($('detailAiTake'), w);
 }
 
-// ---------- 相关专题（2026-12-21 站长：AI 点评下边放一块「相关专题」，每次随机列 3 件作品） ----------
+// ---------- 相关合集（2026-12-21 站长：AI 点评下边放一块「相关合集」，每次随机列 3 件作品） ----------
 // 数据来自 /api/works/:id/related-topic：服务端按作品归属的专题随机选题，再随机洗牌取 3 件（剔除当前作品）。
 // 每次打开 / 换作品都重新请求一次，所以同一件作品每次看到的 3 件也不一样；取不到（专题里没有别件）整块收起。
 // 行卡直接复用「相关作品」的 .related-item 样式，点一条就地换到那件作品（同 renderDetailBox 的口径）。
@@ -329,13 +329,13 @@ function relatedTopicHtml(t, list) {
   const descOf = x => (typeof zmShowEn === 'function' && zmShowEn() && String(x.introEn || '').trim())
     ? (zmEnField(x, 'summaryEn', '') || zmEnField(x, 'titleEn', '') || String(x.cardDesc || '').trim())
     : (x.cardDesc || x.introText || '');
-  const no = Number(t.no) ? '专题 ' + String(Number(t.no)).padStart(2, '0') : '专题';
+  const no = Number(t.no) ? '合集 ' + String(Number(t.no)).padStart(2, '0') : '合集';
   const url = '/topic/' + encodeURIComponent(t.slug);
   return `<div class="drt-head">
-      <span class="drt-badge"><i class="ico">${ic('layers')}</i> 相关专题</span>
+      <span class="drt-badge"><i class="ico">${ic('layers')}</i> 相关合集</span>
       <span class="drt-no">${escapeHtml(no)}</span>
     </div>
-    <a class="drt-title" href="${url}" data-nav title="进入专题：${escapeHtml(t.title || '')}"><span>${escapeHtml(t.title || '')}</span><span class="drt-arrow" aria-hidden="true">→</span></a>
+    <a class="drt-title" href="${url}" data-nav title="进入合集：${escapeHtml(t.title || '')}"><span>${escapeHtml(t.title || '')}</span><span class="drt-arrow" aria-hidden="true">→</span></a>
     <div class="related-list drt-list">${list.map(x => `
       <button type="button" class="related-item" data-rt-work="${escapeHtml(x.id)}">
         ${thumbHtml(x)}
@@ -344,7 +344,7 @@ function relatedTopicHtml(t, list) {
           <span class="related-desc">${escapeHtml(descOf(x))}</span>
         </span>
       </button>`).join('')}</div>
-    <a class="drt-more" href="${url}" data-nav>进专题看全部 ${Number(t.count) || list.length} 件 <span aria-hidden="true">›</span></a>`;
+    <a class="drt-more" href="${url}" data-nav>进合集看全部 ${Number(t.count) || list.length} 件 <span aria-hidden="true">›</span></a>`;
 }
 function paintRelatedTopic(w) {
   const box = $('detailRelatedTopic');
@@ -366,6 +366,246 @@ function paintRelatedTopic(w) {
       });
     })
     .catch(() => {});
+}
+
+// ---------- 支持作品：加鸡腿 + 点亮作品（2026-12-23 站长） ----------
+// 右栏最下方卡片：给作者加鸡腿（¥1/¥5/¥10/¥20，作者可提现 95%，其余 5% 为通道手续费）
+// + 点亮作品（¥1 挂首页「梦友推荐」1 天 / ¥10 挂 14 天）。档位与当前状态由 /api/support/info 下发；
+// 点档位 → POST /api/support/create 拿二维码（站内自绘，指向 /alipay/support/:单号 落地页）→ 弹窗扫码，
+// 每 2.5 秒 POST /api/support/confirm 主动查单，delivered 即切成功态并刷新卡片（点亮中 / 余额）。
+let supportWork = null;    // 当前详情里的作品 { id, title }
+let supportInfo = null;    // /api/support/info 最近一次结果
+let supportToken = 0;      // 防串台：快速切换作品时旧响应作废
+let supportPollTimer = 0;
+let supportPollSeq = 0;
+let supportPayState = null;
+
+function supportTimeLeft(end) {
+  const ms = Math.max(0, Number(end || 0) - Date.now());
+  const h = Math.ceil(ms / 3600000);
+  if (h <= 0) return '已结束';
+  if (h <= 48) return '剩 ' + h + ' 小时';
+  return '剩 ' + Math.ceil(h / 24) + ' 天';
+}
+function paintDetailSupportBox(box, w, info) {
+  if (!box) return;
+  if (!info) { box.hidden = true; box.innerHTML = ''; return; }
+  const owned = !!(w && w.owned) || !!(info && info.wallet);
+  const plans = (info.light && info.light.plans) || [];
+  const presets = (info.egg && info.egg.presets) || [];
+  const ratePct = Number(info.egg && info.egg.ratePct) || 95;
+  const minWdYuan = Math.round((Number(info.egg && info.egg.minWithdrawFen) || 500) / 100);
+  const eggOn = !owned && presets.length > 0 && !(info.egg && info.egg.disabled);   // 作者关了打赏就不显示鸡腿块
+  if (!plans.length && !eggOn) { box.hidden = true; box.innerHTML = ''; return; }
+  const act = info.light && info.light.active;
+  const actHtml = act
+    ? `<div class="dsp-active"><i class="ico">${ic('sparkle')}</i><span>正在首页「梦友推荐」点亮中 · ${escapeHtml(supportTimeLeft(act.endsAt))}</span></div>`
+    : '';
+  const wallet = info.wallet;
+  const walletHtml = wallet
+    ? `<a class="dsp-wallet" href="/wallet" data-nav title="查看鸡腿收益明细与提现申请"><span>我的余额</span><b>可提现 ¥${(Number(wallet.availableFen || 0) / 100).toFixed(2)}</b><em>去提现 ›</em></a>`
+    : '';
+  const eggHtml = eggOn ? `
+    <div class="dsp-block">
+      <div class="dsp-head"><span class="dsp-title"><i class="ico">${ic('fire')}</i> 给作者加个鸡腿</span><span class="dsp-tag">95% 直接到作者账下</span></div>
+      <p class="dsp-desc">这件作品对你有帮助？给作者加个鸡腿，让 TA 更有动力继续更新。</p>
+      <div class="dsp-eggs" role="group" aria-label="选择鸡腿金额">
+        ${presets.map(p => `<button type="button" class="dsp-egg" data-utag="ui_btn_鸡腿${Math.round(Number(p.fen) / 100)}元" data-egg-fen="${p.fen}" title="付 ¥${escapeHtml(p.amountText)}，其中 ¥${escapeHtml(p.netText)} 直接到作者账下"><b>¥${escapeHtml(p.amountText)}</b></button>`).join('')}
+      </div>
+      <p class="dsp-fine">打赏的 ${ratePct}% 计入作者可提现余额（满 ¥${minWdYuan} 可提现），其余用于支付通道手续费、平台扣费与服务器维护；作者可在余额页随时关闭打赏。</p>
+    </div>` : '';
+  const lightHtml = plans.length ? `
+    <div class="dsp-block">
+      <div class="dsp-head"><span class="dsp-title"><i class="ico">${ic('sparkle')}</i> 点亮这件作品</span><span class="dsp-tag">挂在首页</span></div>
+      <p class="dsp-desc">扫码点亮，作品会出现在首页右栏「梦友推荐」，让更多逛客看到它。</p>
+      <div class="dsp-plans" role="group" aria-label="选择点亮时长">
+        ${plans.map((p, i) => `<button type="button" class="dsp-plan${i ? ' is-pro' : ''}" data-utag="ui_btn_点亮${Number(p.days) || 1}天" data-light-plan="${escapeHtml(p.id)}"><b>¥${escapeHtml(p.amountText)}</b><span>${escapeHtml(p.name)}</span>${p.tag ? `<em>${escapeHtml(p.tag)}</em>` : ''}</button>`).join('')}
+      </div>
+      <p class="dsp-fine">点亮期间作品挂在首页「梦友推荐」区，从付款成功起算，到点自动下线。</p>
+    </div>` : '';
+  box.innerHTML = `<div class="dsp-head-main"><span class="dsp-eyebrow">喜欢这件作品？</span><span class="dsp-warm">让作者知道</span></div>${actHtml}${eggHtml}${lightHtml}${walletHtml}`;
+  box.hidden = false;
+  box.querySelectorAll('[data-egg-fen]').forEach(btn => {
+    btn.addEventListener('click', () => openSupportPay({ type: 'egg', amountFen: Number(btn.dataset.eggFen) }));
+  });
+  box.querySelectorAll('[data-light-plan]').forEach(btn => {
+    btn.addEventListener('click', () => openSupportPay({ type: 'light', planId: btn.dataset.lightPlan }));
+  });
+}
+function paintDetailSupport(w) {
+  const box = $('detailSupport');
+  if (!box || !w || !w.id) return;
+  const token = ++supportToken;
+  supportWork = { id: w.id, title: w.title || '', owned: !!w.owned };
+  supportInfo = null;
+  box.hidden = true;
+  box.innerHTML = '';
+  fetch('/api/support/info?workId=' + encodeURIComponent(w.id), { cache: 'no-store' })
+    .then(r => r.json())
+    .then(d => {
+      if (token !== supportToken) return;
+      if (!d || !d.ok || !d.enabled) { box.hidden = true; box.innerHTML = ''; return; }
+      supportInfo = d;
+      paintDetailSupportBox(box, w, d);
+    })
+    .catch(() => {});
+}
+function stopSupportPoll() {
+  if (supportPollTimer) { clearInterval(supportPollTimer); supportPollTimer = 0; }
+  supportPollSeq++;
+}
+function supportModalEls() {
+  const modal = $('lightPayModal');
+  if (!modal) return null;
+  const els = {
+    modal,
+    eyebrow: $('spEyebrow'), title: $('spTitle'), work: $('spWork'),
+    pay: $('spPay'), done: $('spDone'),
+    amount: $('spAmount'), plan: $('spPlan'), qr: $('spQr'), qrWait: $('spQrWait'),
+    openCashier: $('spOpenCashier'), cancel: $('spCancel'), status: $('spStatus'), note: $('spNote'),
+    doneTitle: $('spDoneTitle'), doneText: $('spDoneText'), doneBtn: $('spDoneBtn'), close: $('spClose')
+  };
+  if (!modal._spBound) {
+    modal._spBound = true;
+    const close = () => closeSupportModal();
+    els.close.onclick = close;
+    els.cancel.onclick = close;
+    els.doneBtn.onclick = close;
+    modal.addEventListener('click', e => { if (e.target === modal) close(); });
+  }
+  return els;
+}
+function closeSupportModal() {
+  stopSupportPoll();
+  const modal = $('lightPayModal');
+  if (modal && modal.style.display !== 'none') hideModal(modal);
+  supportPayState = null;
+}
+// Umami 支持漏斗：点档位（按钮 data-utag=ui_btn_鸡腿N元 / ui_btn_点亮N天）→ support_order → support_paid。
+// 不能调全局 trackAction：05-pages.js 里同名三参 trackAction（/api/track 账本）把 01-core 的 Umami 版盖掉了，
+// 这里直接走 umami-auto.js 的 window.trackUmamiAction（action_done 事件，data.action 区分）。
+function trackSupport(action, kind, amountText, days) {
+  try {
+    if (typeof window.trackUmamiAction !== 'function') return;
+    const extra = { kind: kind === 'light' ? 'light' : 'egg', price: String(amountText || '') };
+    if (Number(days) > 0) extra.days = Number(days);
+    window.trackUmamiAction(action, extra);
+  } catch (e) { /* 统计失败不影响支付 */ }
+}
+async function openSupportPay(opts) {
+  if (!supportWork || !supportWork.id) return;
+  const info = supportInfo || {};
+  const presets = (info.egg && info.egg.presets) || [];
+  const plans = (info.light && info.light.plans) || [];
+  const ratePct = Number(info.egg && info.egg.ratePct) || 95;
+  const minWdYuan = Math.round((Number(info.egg && info.egg.minWithdrawFen) || 500) / 100);
+  let amountText = '', planText = '', note = '', title = '', eyebrow = '';
+  if (opts.type === 'egg') {
+    const p = presets.find(x => x.fen === opts.amountFen);
+    if (!p) return;
+    amountText = p.amountText;
+    planText = '其中 ¥' + p.netText + ' 直接到作者账下';
+    title = '给作者加个鸡腿';
+    eyebrow = '请作者吃鸡腿';
+    note = '¥' + p.amountText + ' 中有 ' + ratePct + '% 直接到作者账下（满 ¥' + minWdYuan + ' 可提现），其余用于支付通道手续费、平台扣费与服务器维护；付款后立即到账，除平台原因外不退款。';
+  } else {
+    const p = plans.find(x => x.id === opts.planId);
+    if (!p) return;
+    amountText = p.amountText;
+    planText = p.name + ' · 挂在首页「梦友推荐」';
+    title = '点亮这件作品';
+    eyebrow = '让更多人看到它';
+    note = '付款成功后作品立即出现在首页右栏「梦友推荐」，展示 ' + p.days + ' 天（从付款成功起算），到点自动下线；除平台原因外不退款。';
+  }
+  const els = supportModalEls();
+  if (!els) return;
+  // 先开弹窗、再创建订单：慢请求期间也有明确反馈
+  els.eyebrow.textContent = eyebrow;
+  els.title.textContent = title;
+  els.work.textContent = '《' + (supportWork.title || '作品') + '》';
+  els.amount.textContent = '¥' + amountText;
+  els.plan.textContent = planText;
+  els.note.textContent = note;
+  const cashierText = '点此打开支付宝收银台，手机扫收银台二维码直接付款 ↗';
+  els.status.textContent = '正在创建订单…';
+  els.qr.removeAttribute('src');
+  els.qr.style.visibility = 'hidden';
+  els.qrWait.style.display = '';
+  els.openCashier.disabled = true;
+  els.openCashier.textContent = '正在生成订单…';
+  els.openCashier.onclick = null;
+  els.pay.style.display = '';
+  els.done.style.display = 'none';
+  showModal(els.modal);
+  stopSupportPoll();
+  const seq = ++supportPollSeq;
+  const workId = supportWork.id, workTitle = supportWork.title || '';
+  let d;
+  try {
+    const r = await fetch('/api/support/create', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: opts.type, workId: workId, planId: opts.planId || '', amountFen: opts.amountFen || 0 })
+    });
+    d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.ok) {
+      els.openCashier.textContent = '订单生成失败，请关闭后重试';
+      els.status.textContent = (d && d.error) || '下单失败，请稍后重试';
+      return;
+    }
+  } catch (e) {
+    els.openCashier.textContent = '网络异常，请关闭后重试';
+    els.status.textContent = '网络异常，请稍后重试';
+    return;
+  }
+  if (seq !== supportPollSeq) return;   // 弹窗已关或已换单
+  supportPayState = { outTradeNo: d.outTradeNo, type: opts.type, workId: workId, workTitle: workTitle, amountText: amountText, days: d.days || 0 };
+  trackSupport('support_order', opts.type, amountText, opts.type === 'light' ? (d.days || (info.light && (plans.find(p => p.id === opts.planId) || {}).days) || 0) : 0);
+  els.qr.src = d.qr || '';
+  els.qr.style.visibility = 'visible';
+  els.qrWait.style.display = 'none';
+  els.openCashier.disabled = false;
+  els.openCashier.textContent = cashierText;
+  els.status.textContent = '等待支付…（付款后自动确认）';
+  // 电脑端兜底：把服务端给的 page.pay 表单写到新标签并自动提交，跳到支付宝收银台
+  els.openCashier.onclick = () => {
+    if (!d.paymentHtml) { window.open('/alipay/support/' + encodeURIComponent(d.outTradeNo), '_blank', 'noopener'); return; }
+    const win = window.open('', '_blank');
+    if (!win) { showToast('浏览器拦截了新标签，请允许弹窗或直接用手机扫码', undefined, 'warn'); return; }
+    try { win.document.open(); win.document.write(d.paymentHtml); win.document.close(); }
+    catch (err) { win.location.href = '/alipay/support/' + encodeURIComponent(d.outTradeNo); }
+  };
+  // 轮询主动查单：2.5 秒一次，最多约 8 分钟
+  let tries = 0;
+  const no = d.outTradeNo;
+  supportPollTimer = setInterval(async () => {
+    if (seq !== supportPollSeq) return;
+    tries++;
+    if (tries > 192) { stopSupportPoll(); els.status.textContent = '长时间未检测到付款，请重新下单或稍后刷新查看。'; return; }
+    try {
+      const r = await fetch('/api/support/confirm', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ outTradeNo: no })
+      });
+      const c = await r.json().catch(() => ({}));
+      if (seq !== supportPollSeq) return;
+      if (c && c.status === 'delivered') { stopSupportPoll(); onSupportPaid(els, c, opts); }
+      else if (c && c.tradeState === 'CLOSED') { stopSupportPoll(); els.status.textContent = '订单已关闭，请关闭弹窗后重新下单。'; }
+    } catch (e) { /* 下一次再试 */ }
+  }, 2500);
+}
+function onSupportPaid(els, c, opts) {
+  els.pay.style.display = 'none';
+  els.done.style.display = '';
+  const days = c.days || (supportPayState && supportPayState.days) || 1;
+  trackSupport('support_paid', opts.type, supportPayState ? supportPayState.amountText : '', opts.type === 'light' ? days : 0);
+  if (opts.type === 'egg') {
+    els.doneTitle.textContent = '鸡腿已送到';
+    els.doneText.textContent = '谢谢你的支持！¥' + (supportPayState ? supportPayState.amountText : '') + ' 已付款成功，作者会在「我的余额」里看到这笔打赏。';
+  } else {
+    els.doneTitle.textContent = '点亮成功';
+    els.doneText.textContent = '作品会在首页右栏「梦友推荐」展示 ' + days + ' 天（' + supportTimeLeft(c.lightEndsAt) + '），到点自动下线。';
+  }
+  if (supportWork && supportWork.id) paintDetailSupport({ id: supportWork.id, title: supportWork.title, owned: supportWork.owned });
 }
 
 // ---------- 小住客解读（2026-11-27，详情弹窗评论区顶部） ----------
@@ -443,148 +683,6 @@ document.addEventListener('click', e => {
   if (e.target && e.target.closest && e.target.closest('#insightAsk')) askInsight();
 });
 
-// ---------- 众人小法官（疑似推广众判） ----------
-// 票数、门槛、资格全部由服务端算好（w.jury），前端只负责文案与按钮态。
-// 千万别在前端另写一份门槛 / 注册时长判断，否则改后端参数时两边会漂移。
-function paintJury(w) {
-  const box = $('detailJury');
-  if (!box) return;
-  const j = w.jury || {};
-  const sus = Number(j.sus) || 0;
-  const okN = Number(j.ok) || 0;
-  // gap = 下架门槛（净差几票），lead = 当前净差（服务端已把负数按 0 夹住）；都别在前端另算
-  const gap = Number(j.gap) || 5;
-  const lead = Number.isFinite(Number(j.lead)) ? Number(j.lead) : Math.max(0, sus - okN);
-  const signed = sus - okN;   // 带符号的净差，只用来选文案（领先 / 持平 / 落后）
-  const removed = j.removed === true;
-  const mine = j.mine || '';
-  const flagged = j.flagged === true;   // 有案件（有人投过 sus 或站长贴过标）
-  // 展开/折叠条件（2026-11-15 优化）：
-  // - 有争议（案件存在 / 已下架）→ 展开
-  // - 自己投过票 → 展开（让用户看到自己投了什么、当前状态如何）
-  // - 其余情况折叠成一行「参与众判 ›」
-  // 之前的问题是：一个人投「不像推广」就会创建案件、展开众判区、后台出现待办，
-  // 让作品看起来在众判中——实际上没有争议。
-  const open = flagged || removed || !!mine;
-  box.style.display = '';
-  box.classList.toggle('is-open', open);
-  box.classList.toggle('is-removed', removed);
-
-  const tag = $('juryTag');
-  // 「疑似推广」这顶帽子只在认定票占多数时才戴（和卡片角标同一个 jury.card 口径）：
-  // 有人投了一两票但反对票更多时，页面只报票数，不给作品定性
-  if (tag) tag.style.display = (j.card || removed) ? '' : 'none';
-  const openBtn = $('juryOpen');
-  if (openBtn) openBtn.style.display = open ? 'none' : '';
-
-  const gauge = $('juryGaugeFill');
-  const gaugeWrap = gauge && gauge.parentElement;
-  // 进度条量的是「净差离下架还有多远」，不是认定票总数：5:5 是 0%，8:3 是 100%。
-  // 没有争议（没有 sus 票、没有案件）时藏掉进度条——空进度条看着像在等什么。
-  if (gaugeWrap) gaugeWrap.style.display = (flagged || sus > 0) ? '' : 'none';
-  if (gauge) gauge.style.width = Math.min(100, Math.round(lead / gap * 100)) + '%';
-
-  const count = $('juryCount');
-  if (count) {
-    const rest = gap - lead;
-    const leadLine = signed > 0
-      ? (rest > 0 ? `净差 <b>${signed}</b> 票，再领先 <b>${rest}</b> 票即下架整改` : `净差 <b>${signed}</b> 票，已达下架门槛`)
-      : signed === 0
-        ? `票数持平，净差满 <b>${gap}</b> 票即下架整改`
-        : `暂时落后 <b>${-signed}</b> 票（净差满 ${gap} 票才下架整改）`;
-    count.innerHTML = removed
-      ? `已由众判下架（<b>${sus}</b> 票认定 / ${okN} 票认为不像推广，净差 ${signed} 票）。作者按规范整改后重新提交，审核通过即可恢复。`
-      : flagged || sus > 0
-        ? `<b>${sus}</b> 人认为疑似推广 · <span class="jury-ok-num">${okN}</span> 人认为不像推广<span class="jury-need">${leadLine}</span>`
-        : okN > 0
-          ? `目前 <b>${okN}</b> 人认为不像推广，暂无人觉得像推广——这件作品还没进入众判。`
-          : `疑似广告、刷量或硬推广？交给大家一起看。「像推广」的票比「不像推广」多 ${gap} 票，作品下架待整改。`;
-  }
-
-  const note = $('juryNote');
-  const own = w.owned === true;
-  let tip = '';
-  if (removed) tip = '';
-  else if (own) tip = '这是你的作品，不能给自己投票；有异议可在作品页底部「意见建议」申诉。';
-  else if (!state.user) tip = '登录后才能投票：一个账号一票，可以改票，投票永久保密。';
-  else if (j.why === 'fresh') tip = `账号注册满 ${j.minAgeH || 24} 小时后才能参与众判（防小号刷票）。`;
-  else tip = '一个账号一票，可以改票；投票永久保密——对外只统计票数，不公开谁投的。';
-  if (note) { note.textContent = tip; note.style.display = tip ? '' : 'none'; }
-
-  box.querySelectorAll('.jury-btn').forEach(b => {
-    const v = b.dataset.jury;
-    b.classList.toggle('active', mine === v);
-    // 未登录不禁用：点一下引导登录更顺（禁用按钮在手机上连提示都没有）
-    b.disabled = removed || own || (!!state.user && j.canVote === false);
-  });
-
-  // 2026-12-03：门口反馈行的众判二选一入口已撤，投票只在众人小法官这一处，
-  // 不再有第二处状态要同步。
-}
-
-
-// 从卡片上的「众判中 N」点进来（openWork 的 opts.jury）：详情打开后直接把众判块摊开、
-// 滚到两个投票按钮上。别指望用户自己再点一次「参与众判 ›」——他是被角标喊来投票的。
-function openJuryBox() {
-  const box = $('detailJury');
-  if (!box) return;
-  box.classList.add('is-open');
-  const openBtn = $('juryOpen');
-  if (openBtn) openBtn.style.display = 'none';
-}
-
-function focusJuryVote() {
-  openJuryBox();
-  if (!$('detailJury')) return;
-  const smooth = !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  // 弹窗刚 show 出来，高度还没排完：等一帧再滚，否则会滚到半成品的位置
-  setTimeout(() => {
-    const target = $('juryActs') || $('detailJury');
-    try { target.scrollIntoView({ block: 'center', behavior: smooth ? 'smooth' : 'auto' }); }
-    catch { target.scrollIntoView(); }
-  }, 120);
-}
-
-// 众判投票：下方众判块的两个按钮、反馈行的「感觉像推广 / 不像推广」两个入口共用这一条路。
-// 一个账号一票（服务端按账号去重）、可以改票（再点另一边就换）、投票永久保密（不存也不回传账号名）。
-async function submitJuryVote(vote) {
-  const w = state.currentWork;
-  const box = $('detailJury');
-  if (!w || !box || (vote !== 'sus' && vote !== 'ok')) return;
-  if (!state.user) { showToast('登录后才能参与众判，投票永久保密', undefined, 'err'); openAuth('login'); return; }
-  box.querySelectorAll('.jury-btn').forEach(b => (b.disabled = true));
-  try {
-    const res = await fetch(`/api/works/${encodeURIComponent(w.id)}/jury`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ vote })
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      showToast(data.error || '投票失败', undefined, 'err');
-      // 失败原因（注册不满 24h / 自己的作品等）写在众判块里，摊开让人看见
-      openJuryBox();
-      return;
-    }
-    w.jury = data.jury || w.jury;
-    if (data.removed) {
-      showToast('票数够了：作品已下架，等作者整改', 3200, 'ok');
-      // 弹窗保持原样（看着作品突然消失更慌），背后的列表悄悄把那件撤掉
-      loadWorks(true).catch(() => {});
-    } else if (data.changed === false) {
-      showToast('你已经投过这一票了');
-    } else {
-      showToast(vote === 'sus'
-        ? '已投「感觉像推广」，谢谢参与；想改票随时点另一边'
-        : '已投「不像推广」，谢谢参与；想改票随时点另一边', undefined, 'ok');
-    }
-  } catch {
-    showToast('投票失败，请稍后重试', undefined, 'err');
-  } finally {
-    paintJury(state.currentWork || w);   // 按最新票数 / 资格重设按钮态
-  }
-}
-
 // 相关作品 / 作者的其他作品共用的行卡渲染器（2026-11-27 作者模块加进来时抽的）：
 // 两个模块版式完全一致（缩略图 + 名字 + 一行简介的单行卡），只有标题和来源字段不同，别再复制一份。
 // 点一条直接换到那件作品的详情：push 让浏览器后退回到上一件，而不是一下关掉弹窗；
@@ -644,7 +742,9 @@ const detailScrollMemo = new Map();
 // 跳过去时作者页必须落在头部（别把弹窗底下列表的滚动位置带过去）；
 // 浏览器后退回 /w/xxx 时，把背景列表和详情弹窗内的滚动位置都还原到跳走前的样子。
 // openWork 重开弹窗是异步的（拉完数据才 showModal），所以弹窗内滚动等渲染出来再还原。
-let auHomeReturn = null;   // { path, id, y, sc }：跳走时的地址 / 作品 id / 背景页滚动 / 弹窗内滚动
+// 2026-12-23 拆包：auHomeReturn 的声明（let）挪到主包 01-core.js——01-core 的返回滚动自愈和
+// 11-social 的 popstate 都在主包读它，声明留在分包里会在包没到时抛 ReferenceError；
+// 这里只读写、不重复声明（跨脚本同一声明会 SyntaxError）。
 
 // 用 seq 令牌只让最后一次请求渲染；同一件还在请求中时的重复点击用 openWorkPending 拦。
 // 2026-12-17 点击修复：原来按 800ms 时间窗拦双击（openWorkLastClick/OPEN_WORK_DBLCICK_MS）——
@@ -932,6 +1032,40 @@ function scheduleDetailStatsRefresh(id) {
   ];
 }
 
+// 站长视角卡「点亮一天」按钮（2026-12-23）：只对站长看别人的作品（adminEdit && !owned）显示。
+// 状态来自详情接口的 adminSpotlight（null = 未点亮；{ status, comp, endsAt, queuePos }）。
+// 点击逻辑在 08-upload.js：点亮走 POST /api/works/:id/spotlight，已点亮 / 排队中再点一下撤下；
+// 成功后就地更新 state.currentWork.adminSpotlight 再调本函数重画，不整页重开。
+function paintDetailSpotBtn(w) {
+  const btn = $('detailSpotBtn');
+  if (!btn) return;
+  const siteEdit = !!(w && w.adminEdit === true && !w.owned);
+  btn.style.display = siteEdit ? '' : 'none';
+  if (!siteEdit) return;
+  const st = w.adminSpotlight || null;
+  btn.dataset.busy = btn.dataset.busy === '1' ? '1' : '';
+  const busy = btn.dataset.busy === '1';
+  btn.classList.toggle('is-on', !!(st && st.comp));
+  btn.disabled = busy || !!(st && !st.comp);
+  if (!st) {
+    btn.innerHTML = `<i class="ico b-ico">${ic('lamp')}</i> 点亮一天`;
+    btn.title = '免费把这件作品挂到首页「梦友推荐」24 小时（站长代投，不用作者的灯火）';
+  } else if (st.comp) {
+    if (st.status === 'queued') {
+      btn.innerHTML = `<i class="ico b-ico">${ic('clock')}</i> 排队中 · 第 ${st.queuePos || 1} 位 · 点击撤回`;
+      btn.title = '五席已满，正在排队；点一下撤回（不涉及灯火）';
+    } else {
+      const hrs = Math.max(1, Math.ceil(((st.endsAt || 0) - Date.now()) / 3600e3));
+      btn.innerHTML = `<i class="ico b-ico">${ic('lamp')}</i> 已点亮 · 剩 ${hrs} 小时 · 点击撤下`;
+      btn.title = '正在首页「梦友推荐」展示 24 小时；点一下提前撤下（不涉及灯火）';
+    }
+  } else {
+    const hrs = Math.max(1, Math.ceil(((st.endsAt || 0) - Date.now()) / 3600e3));
+    btn.innerHTML = `<i class="ico b-ico">${ic('lamp')}</i> 作者投放中 · 剩 ${hrs} 小时`;
+    btn.title = '这件作品正由作者自己投放「梦友推荐」，撤下请到后台「产品推荐」';
+  }
+}
+
 async function openWork(id, push = true, opts = {}) {
   if (!id) return;   // 没有 id（比如被误绑的工具卡）就别去请求 /api/works/undefined 报「作品不存在」
   ensureInteractiveSetups();
@@ -1081,7 +1215,10 @@ async function openWork(id, push = true, opts = {}) {
     dp.classList.add('md-body');
     dp.innerHTML = w.introHtml || (w.intro ? escapeHtml(w.intro).replace(/\n/g, '<br>') : '');
     paintAiTake(w);   // AI 一句话点评：简介之后的「外部视角」，没有缓存会自己发起一次懒生成
-    paintRelatedTopic(w);   // 右栏相关专题：排在 AI 点评下边，每次随机 3 件（2026-12-21）
+    paintRelatedTopic(w);   // 右栏相关合集：排在 AI 点评下边，每次随机 3 件（2026-12-21）
+    // 2026-12-23：右栏最下方「加鸡腿 + 点亮作品」卡片。是否显示由服务端开关决定
+    // （alipay-pay.js 的 SUPPORT_PAY_ON）：关闭时接口返回 enabled:false，这里会自己隐藏，不用改前端。
+    paintDetailSupport(w);
     // 更新记录：作者写下的那句话才叫更新，普通编辑不在这里留痕
     const du = $('detailUpdates');
     if (du) {
@@ -1403,8 +1540,6 @@ async function openWork(id, push = true, opts = {}) {
     // 2026-12-04：每换一件作品都重定箭头高度，别沿用上一件的首图中心
     galState.arrowTop = null;
     $('detailMedia').style.removeProperty('--gal-arrow-top');
-    // 实况图（2026-12-21）：带 liveVideo 才挂实况视频层；此刻 idx=0 即封面，syncDetailLiveCover 决定可播态与角标
-    setupDetailLive(w.liveVideo || '');
     const hasArrow = galState.list.length > 1;
     $('galPrev').style.display = hasArrow ? 'flex' : 'none';
     $('galNext').style.display = hasArrow ? 'flex' : 'none';
@@ -1451,8 +1586,6 @@ async function openWork(id, push = true, opts = {}) {
     // 已赞态以服务端为准（换设备也记得你赞过哪件）；匿名没有账号，只能看本地标记
     paintLikeBtn(w, state.user ? w.liked === true : localStorage.getItem('liked:' + w.id) === '1');
     renderDetailFav(w.id);
-    paintJury(w);
-    if (opts.jury) focusJuryVote();   // 卡片角标点进来的：直接摊开投票区
     // 自己的作品不显示点赞/收藏按钮（统计数字还在数据区，只是不给自己提供操作入口）
     $('detailLike').style.display = w.owned ? 'none' : '';
     $('detailFav').style.display = w.owned ? 'none' : '';
@@ -1547,6 +1680,11 @@ async function openWork(id, push = true, opts = {}) {
     // 删除按钮 2026-12-15 起站长视角也露出来（原来只给作者）：服务端 DELETE 同步放行 isSiteOwner，
     // 走同一颗按钮、同一套 confirm 二次确认和审计，下架依旧只留后台。
     $('delWork').style.display = '';
+    // 站长视角「点亮一天」（2026-12-23）：按详情接口的 adminSpotlight 画按钮状态，点击绑定在 08-upload
+    paintDetailSpotBtn(w);
+    // 站长视角「复制认领链接」（2026-12-24）：只给未归属 + 认领开放的作品，已认领/关闭认领不显示
+    const claimLinkBtn = $('detailClaimLinkBtn');
+    if (claimLinkBtn) claimLinkBtn.style.display = (siteEdit && !w.claimed && w.claimable) ? '' : 'none';
     // 站长编辑入口回到顶部管理条里（站长视角条的右侧）：浅琥珀「站长编辑」，和作者自己的「编辑作品」同一颗按钮、同一套编辑器
     $('editWork').style.display = '';
     const ownerSep = ownerBar.querySelector('.owner-bar-sep');

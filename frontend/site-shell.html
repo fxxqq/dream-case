@@ -19,8 +19,7 @@
   （放在榜单之后，PC 上榜单因 .nav-rank{order:-1} 仍排第一）；移动底 tab 不动。
   2026-12-07 站长撤下顶导「精选」：/column 只 7 类目 54 款软件、更新停在 11-09，不占一级导航；
   页脚与底部 SEO 索引的「软件精选 → /column」入口保留，/column 页面本身不动。
-  2026-12-10 站长定：App 与 公众号从「更多」里撤下，页脚已有对应入口（客户端组「App 下载」、订阅组
-  「造梦星选公众号」，都是同一目标）。独立页没有同样的页脚，所以 APP_ITEM / GZH_ITEM 只在
+  2026-12-10 站长定：App 与 公众号从「更多」里撤下，页脚已有对应入口（客户端组「App 下载」等，都是同一目标）。独立页没有同样的页脚，所以 APP_ITEM / GZH_ITEM 只在
   plain（独立页）形态保留链接，spa（首页）形态输出空字符串。
   2026-12-13 站长定：「每日之星」「标签广场」从「更多」放出来到顶导，排在「发现」之后、「更多」之前；
   2026-12-16 站长再定：「标签广场」收回「更多」，给首页唯一搜索框让位；「每日之星」留在顶导。
@@ -28,6 +27,8 @@
   2026-12-20 站长定：在「发现」前加「主题」Tab（→ /topics 主题墙，话题编号+热度排）；首页「今天逛什么」也链到它。
   2026-12-21 站长定：地址从 /find 改成 /topics（旧地址 301 过来）。
   2026-12-22 站长订正：这一套入口对外统一叫「专题」（/topics 与 /topic/:slug 都是专题），不再混用「主题」，免得和外观主题、酒馆发帖主题混淆。
+  2026-12-24 站长定：/topics 对外改叫「合集」（原「专题」），/discover 对外改叫「专区」（原「发现」），避免两个「专」字相邻混淆；URL 与接口不变。
+  2026-12-24 站长定：「昨日之星」（→ /stars）加进「更多」下拉第一项，全站菜单变为 昨日之星 / 友情链接 / 标签广场 / 体验问卷 4 项。
 -->
 <header class="site-header">
   <div class="sh-inner">
@@ -40,14 +41,17 @@
         <a class="nav-btn nav-rank" href="/rank" data-nav data-tip="作品热度排行：访客、收藏、评论、灯火加权计分，每周换一届" aria-label="榜单：作品的热度排行，访客、收藏、评论、灯火加权计分，每周换一届"><i class="ico" data-ico="rank"></i><span class="em" aria-hidden="true">🔥</span> 榜单</a>
         <a class="nav-btn" href="/bar" data-nav data-tip="说出你想要的作品，等创作者认领实现；也能闲聊、安利、分享" aria-label="造梦酒馆：说出你想要的作品，等创作者认领实现，也能闲聊、安利、分享"><i class="ico" data-ico="wish"></i><span class="em" aria-hidden="true">🍻</span> 酒馆</a>
         <a class="nav-btn" href="/creators" data-nav data-tip="认识认真造梦的创作者，看他们的作品与访客" aria-label="创作者：认识认真造梦的创作者，看他们的作品与访客"><i class="ico" data-ico="shelf"></i><span class="em" aria-hidden="true">👥</span> 创作者</a>
-        <a class="nav-btn nav-topics" href="/topics" data-nav data-tip="按专题逛作品：每个专题都有编号，从最热的开始排" aria-label="专题：按专题逛作品，每个专题都有编号，从最热的开始排"><i class="ico" data-ico="layers"></i><span class="em" aria-hidden="true">🗂️</span> 专题</a>
-        <a class="nav-btn nav-discover" href="/discover" data-nav data-tip="按平台和分类逛作品——iOS、安卓、小程序、游戏、效率工具都在这儿" aria-label="发现：按平台和分类逛作品，iOS、安卓、小程序、游戏、效率工具都在这儿"><i class="ico" data-ico="globe"></i><span class="em" aria-hidden="true">🧭</span> 发现</a>
+        <a class="nav-btn nav-topics" href="/topics" data-nav data-tip="按合集逛作品：每份合集都有编号，从最热的开始排" aria-label="合集：按合集逛作品，每份合集都有编号，从最热的开始排"><i class="ico" data-ico="layers"></i><span class="em" aria-hidden="true">🗂️</span> 合集</a>
+        <a class="nav-btn nav-discover" href="/discover" data-nav data-tip="按平台和分类逛作品——iOS、安卓、小程序、游戏、效率工具都在这儿" aria-label="专区：按平台和分类逛作品，iOS、安卓、小程序、游戏、效率工具都在这儿"><i class="ico" data-ico="globe"></i><span class="em" aria-hidden="true">🧭</span> 专区</a>
         <!-- 2026-12-13 站长定：每日之星、标签广场从「更多」放出来到顶导，href 原样搬到 /stars、/tags，
              保留 data-nav 走 SPA 路由；同时从下拉里撤掉这两条，避免两处重复（同 12-10 App/公众号撤下的口径）。
              高亮在 app-src/05-pages.js 的 updateNavActive 绑；移动端底栏照旧不动。 -->
         <div class="nav-more" id="navMore">
           <button type="button" class="nav-btn nav-more-btn" id="navMoreBtn" aria-haspopup="true" aria-expanded="false" aria-controls="navMoreMenu"><span class="em" aria-hidden="true">✨</span>更多<svg class="nm-caret lucide lucide-chevron-down" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
           <div class="nav-more-menu" id="navMoreMenu" role="menu" aria-label="更多入口" hidden>
+            <!-- 2026-12-24 站长定：「昨日之星」（/stars 每日之星档案页）加进「更多」下拉，放第一项；
+                 之前顶导没有 /stars 的 nav-btn 了，这里补回入口，首页和独立页共用这份模板一起出现。 -->
+            <a class="nav-menu-item" href="/stars" role="menuitem" title="每天 0 点结算的全站冠军，这里是历届「昨日之星」档案"><i class="ico" data-ico="star"></i>昨日之星</a>
             <!-- 2026-12-16 站长定：标签广场收回更多，给首页唯一搜索框让位。 -->
             <a class="nav-menu-item" href="/friends" role="menuitem" title="按来访人数看看和造梦橱窗互链的站点，也欢迎申请"><i class="ico" data-ico="link"></i>友情链接</a>
             <a class="nav-menu-item" href="/tags" role="menuitem" title="按标签逛作品，关注感兴趣的标签"><i class="ico" data-ico="layers"></i>标签广场</a>
@@ -80,10 +84,10 @@
   6 组分组与文案以首页 index.html 页脚为准（2026-12-18 站长定：页头页脚都要做成一致）。
   首页那些靠 app.js 驱动的按钮，独立页没有 app.js，一律降级成整页链接，点了都能用：
     合作洽谈(button data-fb) → /?feedback=1（首页 app.js 认这个参数开反馈弹窗）
-    造梦星选公众号(button data-gzh-open) → /?gzh=1
     小程序版体验更佳(button id=footerMiniLink) → /mini
     安装到桌面(#install 锚点在首页) → /#install（回首页并定位到安装区）
     外观主题(button data-theme-open) → 独立页无主题机制，不放这一项
+  （2026-12-24：造梦星选公众号整体下线，原「订阅」组里的 /?gzh=1 入口已删。）
   图标不写 data-ico：friends 页没引 icons.js，纯文字链接才在所有独立页都显示得出来。
   CakeGrowth 返佣徽章是首页 .footer-featured 专属，独立页本来就没有，这里也不加。
   以后改页脚的分组 / 文案 / 链接，只改这一段，所有独立页一起变。
@@ -100,12 +104,12 @@
         </div>
       </div>
       <nav class="ft-links" aria-label="页脚导航">
-        <div class="ft-group"><span class="ft-label">逛逛</span><a href="/tags">标签广场</a><a href="/new">今日上新</a><a href="/compare">作品对比</a><a href="/annual">年度盘点</a><a href="/column">软件精选</a><a href="/about">关于本站</a><a href="/global">海外站</a></div>
-        <div class="ft-group"><span class="ft-label">参与</span><a href="/invite">邀请收录</a><a href="/howto">投稿指南</a><a href="/guide">外宣指南</a></div>
+        <div class="ft-group"><span class="ft-label">逛逛</span><a href="/tags">标签广场</a><a href="/new">今日上新</a><a href="/compare">作品对比</a><a href="/annual">年度盘点</a><a href="/about">关于本站</a></div>
+        <div class="ft-group"><span class="ft-label">参与</span><a href="/invite">邀请收录</a><a href="/howto">投稿指南</a><a href="/guide">外宣指南</a><a href="/column">软件精选</a><a href="/global">海外站</a></div>
         <div class="ft-group"><span class="ft-label">合作</span><a href="/ads">投放合作</a><a href="/deals">工具优惠</a><a href="/?feedback=1">意见建议</a><a href="/?feedback=1">合作洽谈</a></div>
-        <div class="ft-group"><span class="ft-label">订阅</span><a href="/?gzh=1">造梦星选公众号</a><a href="/feed.xml">RSS</a><a href="/sitemap.xml">站点地图</a></div>
+        <div class="ft-group"><span class="ft-label">订阅</span><a href="/feed.xml">RSS</a><a href="/sitemap.xml">站点地图</a></div>
         <div class="ft-group"><span class="ft-label">客户端</span><a href="/#install">安装到桌面</a><a href="/mini">小程序版体验更佳</a><a href="/app">App 下载</a></div>
-        <div class="ft-group"><span class="ft-label">站务</span><a href="/privacy">隐私政策</a><a href="/admin">管理入口</a><a href="/admin?apply=1">申请管理员</a></div>
+        <div class="ft-group"><span class="ft-label">站务</span><a href="/privacy">隐私政策</a><a href="/terms">服务条款</a><a href="/pricing">定价</a><a href="/admin">管理入口</a><a href="/admin?apply=1">申请管理员</a></div>
       </nav>
     </div>
     <div class="ft-base">

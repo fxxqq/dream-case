@@ -169,23 +169,6 @@ function detailTitleParts(w) {
   return splitCardTitle(w.title);
 }
 
-// ---------- 卡片上的「众判中 N」角标 ----------
-// 什么时候挂由服务端 jury.card 决定（认定票 sus 多于反对票 ok，且达到 JURY_CARD_MIN）。
-// 前端一个字都别自己比：站长改后端门槛时，列表和详情要跟着一起变。
-// 角标是按钮：点一下直接开详情并展开众判投票区 —— 挂牌的意思就是「喊人来判」，
-// 点开却停在折叠的「参与众判 ›」上，等于白挂。
-function juryChipHtml(w, inline) {
-  const j = w.jury;
-  if (!j || !j.card) return '';
-  const n = Number(j.sus) || 0;
-  const okN = Number(j.ok) || 0;
-  const gap = Number(j.gap) || 5;
-  const tip = `${n} 人觉得像站外推广、${okN} 人认为不像推广：推广票比反对票多 ${gap} 票就下架整改。点这里参与众判`;
-  return inline
-    ? `<button type="button" class="jury-chip-inline" data-jury-jump="${escapeHtml(w.id)}" title="${escapeHtml(tip)}">众判中 ${n} ›</button>`
-    : `<button type="button" class="jury-chip" data-jury-jump="${escapeHtml(w.id)}" title="${escapeHtml(tip)}">众判中 ${n} ›</button>`;
-}
-
 // ---------- 涉币提示（2026-11-18） ----------
 // 区块链资讯 / 数据 / 行情类作品照常展示，但站方不做推荐：卡片挂一枚小标、详情页挂一条说明。
 // 「不进榜单 / 不进星梦期刊 / 不能买推荐位」这三条在服务端拦（server.js），前端只管把话说清楚。
@@ -385,13 +368,12 @@ function cardHtml(w, opts = {}) {
   // 时间 span 必须常驻：样式靠 .card-foot > span:last-child 定位，缺了它统计行会被当成「时间」染色
   const ageTitle = ageText ? ` title="上架于 ${escapeHtml(formatDate(w.createdAt))}"` : '';
   // 封面角标配额（2026-11-18 视觉降噪）：一张卡最多两枚——「是什么」（形态或名次）+「一个状态」。
-  // 以前置顶/众判中/开发中/付费四枚可以同时叠在封面上，四个人同时喊，谁也不突出。
-  // 优先级按「会不会影响你点进去」排：阶段（开发中/等审核，点进去可能没内容）> 灯火解锁价 > 众判中 > 置顶。
+  // 以前置顶/开发中/付费三枚可以同时叠在封面上，大家同时喊，谁也不突出。
+  // 优先级按「会不会影响你点进去」排：阶段（开发中/等审核，点进去可能没内容）> 灯火解锁价 > 置顶。
   // 落选的状态不在封面重复，详情弹窗里本来就都有。
   const statusBadge = opts.rank ? ''
     : (stageBadgeHtml(w, 'card-stage')
       || paidBadgeHtml(w, 'img-paid')
-      || juryChipHtml(w)
       || (w.pinned ? '<span class="pin-badge">置顶</span>' : ''));
   // 模糊占位（LQIP，2026-11-27）：32px 微缩图（几百字节）经 CSS 拉大 + blur 当封面骨架，
   // 主图 onload 后淡出（样式见 style.css「卡片封面模糊占位」）。只对本站上传图做 ——
@@ -410,12 +392,11 @@ function cardHtml(w, opts = {}) {
     <div class="card${opts.rank ? ' rank-card' : ''}${ownTools && w.hidden ? ' is-self-hidden' : ''}" data-id="${w.id}">
       ${/* 投稿表单的实时预览用 span 占位：预览里的卡不可点，别让人以为点一下就能打开作品 */''}
       ${opts.preview ? '<span class="card-link" aria-hidden="true"></span>' : `<a class="card-link" href="/w/${w.id}" aria-label="查看《${escapeHtml(w.title)}》完整页面"></a>`}
-      <div class="card-img-wrap"${w.liveVideo ? ' data-live' : ''}${lqip ? ` style="--lqip:url('${lqip}')"` : ''}>
+      <div class="card-img-wrap"${lqip ? ` style="--lqip:url('${lqip}')"` : ''}>
         ${opts.rank ? `<span class="rank-num${opts.rank <= 3 ? ' top3 r' + opts.rank : ''}" aria-label="第 ${opts.rank} 名">${opts.rank}</span>` : ''}
         <img class="card-img" src="${imgUrl(w.thumb, 400)}" srcset="${imgSet(w.thumb)}"
              sizes="(max-width: 640px) 45vw, (max-width: 1024px) 30vw, 260px"
-             alt="${escapeHtml(w.title)}" width="800" height="600"${imgLoadMode}${imgFallbackOnError} onload="var p=this.closest('.card-img-wrap');if(p)p.classList.add('img-ld')" />
-        ${w.liveVideo ? `<video class="live-video card-live" muted loop playsinline preload="none" poster="${escapeHtml(imgUrl(w.thumb, 400))}" src="${escapeHtml(w.liveVideo)}" aria-hidden="true"></video><span class="live-badge" aria-hidden="true">实况</span>` : ''}
+             alt="${escapeHtml(w.title)}" width="800" height="600" decoding="async"${imgLoadMode}${imgFallbackOnError} onload="var p=this.closest('.card-img-wrap');if(p)p.classList.add('img-ld')" />
         <span class="type-badge" title="${escapeHtml(types.join(' / '))}">${typeTextHtml(w)}</span>
         ${statusBadge}
         ${updAt && !opts.preview ? `<span class="card-updated" title="最近更新 ${escapeHtml(formatDate(updAt))}，非实时">有新更新</span>` : ''}
@@ -448,8 +429,6 @@ function cardHtml(w, opts = {}) {
 function listHtml(w, opts = {}) {
   const cc = w.commentCount || 0;
   const [ctName, ctIntro] = cardTitleLines(w);
-  const juryChip = juryChipHtml(w, true);   // 认定票占多数才出（口径见 juryChipHtml）；放 meta 行首，
-  // H5 的 .row-meta 是 nowrap+ellipsis，放行尾会被整段截掉，入口等于不存在
   // 2026-12-17：列表行缩略图也补失败兜底——主卡 card-img 早有 onerror 回原图，
   // 列表行却漏了，/t/ 缩图一旦 404/坏缓存就是一块灰白空图（与主卡观感不一致）。
   const rawThumbRow = String(w.thumb || '');
@@ -459,11 +438,11 @@ function listHtml(w, opts = {}) {
   return `
     <div class="work-row" data-id="${w.id}">
       <a class="card-link" href="/w/${w.id}" aria-label="查看《${escapeHtml(w.title)}》完整页面"></a>
-      <img class="row-thumb" src="${imgUrl(w.thumb, 400)}" alt="${escapeHtml(w.title)}" loading="lazy"${rowFallback} />
+      <img class="row-thumb" src="${imgUrl(w.thumb, 400)}" alt="${escapeHtml(w.title)}" loading="lazy" decoding="async"${rowFallback} />
       <div class="row-main">
         <div class="row-title">${w.pinned ? '<span class="pin-badge row-pin">置顶</span>' : ''}${limitedRewardHtml(w, 'row-lt')}<span class="row-name">${escapeHtml(ctName)}</span></div>
         ${ctIntro ? `<div class="row-intro">${escapeHtml(ctIntro)}</div>` : ''}
-        <div class="row-meta">${juryChip ? `${juryChip} · ` : ''}${escapeHtml(typeText(w))}${w.crypto ? ` · ${cryptoChipHtml('is-inline')}` : ''} · ${ghMedalHtml(w.authorTags)}${escapeHtml(aname(w))}${certMiniHtml(w.authorCert)} · ${escapeHtml(w.category)}${w.openSource === true ? ` · <span class="ico">${ic('lock-open')}</span> 开源` : ''}${w.paidModel === 'lamp' && w.lampPrice ? ` · <span class="ico">${ic('lock')}</span> ${w.lampPrice} 盏解锁` : ''}${w.paid ? ` · <span class="ico">${ic('coin')}</span> ${escapeHtml(PAID_MODELS[w.paidModel] || '付费')}` : ''}</div>
+        <div class="row-meta">${escapeHtml(typeText(w))}${w.crypto ? ` · ${cryptoChipHtml('is-inline')}` : ''} · ${ghMedalHtml(w.authorTags)}${escapeHtml(aname(w))}${certMiniHtml(w.authorCert)} · ${escapeHtml(w.category)}${w.openSource === true ? ` · <span class="ico">${ic('lock-open')}</span> 开源` : ''}${w.paidModel === 'lamp' && w.lampPrice ? ` · <span class="ico">${ic('lock')}</span> ${w.lampPrice} 盏解锁` : ''}${w.paid ? ` · <span class="ico">${ic('coin')}</span> ${escapeHtml(PAID_MODELS[w.paidModel] || '付费')}` : ''}</div>
       </div>
       <div class="row-stats">
         ${/* 四段全部常驻 DOM，0 值挂 is-zero（visibility:hidden 占位不显示）——
@@ -648,15 +627,6 @@ function bindCardNode(el) {
       e.stopPropagation();
       e.preventDefault();
       shareWorkDirect(btn.dataset.shareWork);
-    });
-  });
-  el.querySelectorAll('[data-jury-jump]').forEach(btn => {
-    btn.addEventListener('click', e => {
-      // 角标铺在 .card-link（z-index:2）上面，不 stop 就会先被卡片的统一点击接走，
-      // 那样只会打开详情、停在折叠状态，「去投票」等于没去
-      e.stopPropagation();
-      e.preventDefault();
-      openWork(btn.dataset.juryJump, true, { jury: true });
     });
   });
   el.querySelectorAll('[data-blockwork]').forEach(btn => {
@@ -1007,6 +977,20 @@ async function loadCategories() {
   if (rankState.cat !== '全部' && !CATEGORIES.includes(rankState.cat)) rankState.cat = '全部';
   if (renderCatPickerFn) renderCatPickerFn(); // 表单里的分类胶囊同步刷新
   // 统计各形态/分类的作品数，筛选下拉选项后面带数字
+  // 2026-12-23 首屏提速：计数接口不再 await（实测要 0.5~1s，且和首屏列表请求撞在同一刻）。
+  // 先按现有数字把筛选条画出来，计数回来后再 renderFilters() 补一次数字即可。
+  loadFilterCounts();
+  await loadScenes();   // 场景选项与计数（失败就是空数组：筛选条少一项，其余照常）
+  renderFilters();
+  if (zmPath() === '/rank' && !isH5View()) {   // 榜单下拉的数字与图标/选项补齐
+    renderRankTypePanel();
+    renderRankCatPanel();
+  }
+  renderCategorySelect();
+}
+
+// 筛选条计数（形态/分类/开源/总数）。独立出来是为了让它不挡 loadCategories 的主流程，见上面。
+async function loadFilterCounts() {
   try {
     // 服务端直接数好（2026-11-15）：原来这里拉 /api/works?pageSize=all 自己数，
     // 全站 150 件约 85KB，跟首屏卡片抢带宽、还排在 app.js 启动之后——首屏白等 0.4 秒。
@@ -1016,14 +1000,13 @@ async function loadCategories() {
     catCounts = d.cats || {};
     osCounts = d.os && typeof d.os === 'object' ? d.os : { open: 0, closed: 0 };
     totalWorks = Number(d.total) || 0;
+    renderFilters();
+    if (zmPath() === '/rank' && !isH5View()) {
+      renderRankTypePanel();
+      renderRankCatPanel();
+    }
+    renderCategorySelect();
   } catch { /* 统计失败不影响筛选 */ }
-  await loadScenes();   // 场景选项与计数（失败就是空数组：筛选条少一项，其余照常）
-  renderFilters();
-  if (zmPath() === '/rank' && !isH5View()) {   // 榜单下拉的数字与图标/选项补齐
-    renderRankTypePanel();
-    renderRankCatPanel();
-  }
-  renderCategorySelect();
 }
 
 async function loadTools() {
@@ -1064,8 +1047,8 @@ let AD_GATE_DAILY = { 'home-bottom': 1, footer: 5 };   // 每天最多展示次�
 // 2026-12-01 投放位重设计：rank 大槽拆成四个语义位后的各面同屏条数
 // （后台「广告位」页可配，/api/ads 的 display 下发，2026-11-16 起）：
 // rankTop = 星梦榜页头通栏 / rankSide = 星梦榜右栏竖排 / barSide = 酒馆右栏竖排 /
-// crSide = 造梦者书架右栏竖排 / barPostSide = 酒馆帖子页右栏竖排（12-01 新位）；拿不到就用这组默认值
-let AD_DISPLAY = { rankTop: 4, rankSide: 3, barSide: 2, crSide: 3, detailSide: 3, barPostSide: 2 };
+// crSide = 造梦者书架右栏竖排 / topicsSide = 合集页右栏竖排（12-24 新位）/ barPostSide = 酒馆帖子页右栏竖排（12-01 新位）；拿不到就用这组默认值
+let AD_DISPLAY = { rankTop: 4, rankSide: 3, barSide: 2, crSide: 3, topicsSide: 2, detailSide: 3, barPostSide: 2 };
 // 老 rank 合并单通配的四个面（与 server.js 的 LEGACY_RANK_SURFACES 同一口径）：
 // 老单数据不迁移，渲染到这四个面时任一面都把它纳入自己的池子，价值口径与拆分前一致。
 const LEGACY_RANK_SURFACES = ['rank-top', 'rank-side', 'bar-side', 'cr-side'];
@@ -1073,7 +1056,8 @@ const LEGACY_RANK_SURFACES = ['rank-top', 'rank-side', 'bar-side', 'cr-side'];
 // 站长同日二次收紧：一次展示只落五个面中的一个，不是五面同时铺。落点由服务端每次下发抽好，
 // 随广告带 randomLanding 字段过来；前端只认它，同一份数据里这张卡只进一个槽位池子。
 // 2026-12-07 随机面从五个扩到六个：并入每日之星右栏自荐位（stars-promo，SSR 页自己消费落点）
-const RANDOM_WEB_SURFACES = ['detail', 'rank-side', 'bar-side', 'cr-side', 'bar-post', 'stars-promo'];
+// 2026-12-24 再扩到七个：新开的合集页右栏 topics-side（2 盏档）同样进随机落点池
+const RANDOM_WEB_SURFACES = ['detail', 'rank-side', 'bar-side', 'cr-side', 'topics-side', 'bar-post', 'stars-promo'];
 // 一条广告是否属于某个展示面：精确 key 命中，或老 rank 命中通配面，或随机位命中本次落点。
 function adMatchesSlot(a, slot) {
   if (!a) return false;
@@ -1087,11 +1071,11 @@ function adMatchesSlot(a, slot) {
   }
   return false;
 }
-// 多人随机轮展的「横幅/竖排」位（沿用旧 rank 渲染分支）：含拆分后的四个面 + 新位 bar-post。
+// 多人随机轮展的「横幅/竖排」位（沿用旧 rank 渲染分支）：含拆分后的四个面 + 新位 bar-post + 合集右栏 topics-side。
 // rank-top 页头通栏单列出来只是因为条数走视口 4/3、不走竖排。
-const AD_RAIL_SLOTS = ['rank-top', 'rank-side', 'bar-side', 'cr-side', 'bar-post'];
+const AD_RAIL_SLOTS = ['rank-top', 'rank-side', 'bar-side', 'cr-side', 'topics-side', 'bar-post'];
 // 右栏竖排位的条数配置键（/api/ads display 下发）
-const AD_RAIL_DISPLAY_KEY = { 'rank-side': 'rankSide', 'bar-side': 'barSide', 'cr-side': 'crSide', 'bar-post': 'barPostSide' };
+const AD_RAIL_DISPLAY_KEY = { 'rank-side': 'rankSide', 'bar-side': 'barSide', 'cr-side': 'crSide', 'topics-side': 'topicsSide', 'bar-post': 'barPostSide' };
 // 投放者本机自验证（myAdPreview）适用的位：随机轮展位 + 一行位（12-01 起不再只限旧 rank）
 const AD_PREVIEW_SLOTS = AD_RAIL_SLOTS.concat(['discover-line']);
 const AD_GATE_GUEST_ONLY = ['home-bottom'];              // 只有这些位对游客设「到访满 3 天」门槛
@@ -1528,6 +1512,16 @@ function promoJoinHtml() {
     title="用灯火给自己的作品换个推荐位">✦ 我也想推荐自己的作品 ›</a></div>`;
 }
 
+// 2026-12-24 站长：侧栏 2 盏档自荐位整张统一成「梦友自荐」卡片——卡头写一次「梦友自荐」，
+// 行内不再每条前面都打「自荐」角标（整卡都是梦友自荐位，卡头替代逐行角标做广告可识别）。
+// 只给套了侧栏卡片壳的位（详情/榜单/酒馆/创作者右栏的产品位）出卡头；rank-top 页头通栏不套壳，
+// 也不出卡头（它另有并排布局，行内角标照旧）。行内角标由 style.css 同批规则隐藏
+// .ad-badge.is-redeem，运营广告的「广告」角标不受影响。
+const AD_CARD_HEAD_SLOTS = /^(detail|rank-side|bar-side|cr-side|topics-side|bar-post)$/;
+function adStackHeadHtml() {
+  return `<div class="ad-stack-head"><span class="ad-stack-eyebrow">梦友自荐</span></div>`;
+}
+
 // 推荐位空着（一条可展示的内容都没有）时的「虚位以待」示例条：
 // 明确标「示例」、虚线框，不冒充真推荐；点开同样跳 /promote。
 // 和页脚「招租」卡同一思路——位置空着，读者和想投的人都不知道这里能投，
@@ -1593,13 +1587,30 @@ function sendBeaconSafe(url) {
 // 同一个浏览器换网络也还是同一个访客（不会因为切 4G 重复扣投放者的灯火）。
 const VID_KEY = 'dm_vid';
 let vidMem = '';
+// cookie 里那份 dm_vid：2026-12-23 起服务端首页直出「随便逛逛」靠它认人（server-src 的 homeWanderBoot），
+// 直出的那一批才跟这个人自己取的是同一副牌。这里只读来对账，读不到返回空串。
+function vidCookie() {
+  try {
+    const m = document.cookie.match(/(?:^|;\s*)dm_vid=([A-Za-z0-9_-]{8,40})/);
+    return m ? m[1] : '';
+  } catch (e) { return ''; }
+}
 function visitorId() {
   if (vidMem) return vidMem;
   try {
     let v = localStorage.getItem(VID_KEY) || '';
+    const cv = vidCookie();
     if (!/^[A-Za-z0-9_-]{8,40}$/.test(v)) {
-      v = Date.now().toString(36) + Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10);
-      localStorage.setItem(VID_KEY, v);
+      if (cv) { v = cv; localStorage.setItem(VID_KEY, v); }   // 本机存储被清了但 cookie 还在：沿用同一个身份
+      else {
+        v = Date.now().toString(36) + Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10);
+        localStorage.setItem(VID_KEY, v);
+      }
+    }
+    // 把本机标识镜像进 cookie（一年）：老用户 localStorage 里已有老值就沿用老值写入，不换身份；
+    // 两边已一致时不再重复写。
+    if (cv !== v) {
+      try { document.cookie = VID_KEY + '=' + v + '; path=/; max-age=31536000; SameSite=Lax'; } catch (e2) {}
     }
     vidMem = v;
   } catch (e) {
@@ -1753,6 +1764,20 @@ function adLineHtml(a) {
     </${tag}>`;
 }
 
+// 2026-12-23 站长：全站右栏自荐位「等右边其它内容滚完再吸顶」。
+// 12-14 的吸顶规则（style.css 自荐位整块吸顶段）把自荐槽钉在右栏顶部，
+// 一滚动就浮住，盖住右栏下面的 AI 点评 / 相关专题 / 点亮作品 / 期刊架等内容。
+// 这里只把带自荐角标(.ad-badge.is-redeem)的槽排到所在右栏末尾：右栏其它卡片先正常滚过去，
+// 自荐槽滚到站头下方才吸顶固定，不再遮挡任何内容。只动 DOM 顺序，不改布局、计费与埋点。
+// 每日之星 /stars 是自荐卡本就排在 .st-side 末尾的 SSR 页，无需处理。
+function parkRedeemSlotLast(el) {
+  if (!el || !el.parentElement) return;
+  if (!el.querySelector('.ad-badge.is-redeem')) return;
+  const rail = el.closest('.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, .detail-aside');
+  if (!rail || rail !== el.parentElement) return;
+  if (rail.lastElementChild !== el) rail.appendChild(el);
+}
+
 function renderAdSlot(el, slot, opts = {}) {
   if (!el) return;
   // AdSense 固定广告单元（frontend/index.html 里的 .adsense-unit，2026-11-27）也要排除：
@@ -1883,14 +1908,16 @@ function renderAdSlot(el, slot, opts = {}) {
         }
         return pick;
       };
-      if (opts.stack && list.length > 1) {
+      // 2026-12-23 站长：详情右栏 2 盏自荐统一成「一张卡片」。哪怕只挑到 1 条也套 .ad-stack，
+      // 否则单条退回通栏宽卡，和三条时不是一套外观（壳样式见 style.css 侧边栏 2 盏段）。
+      if (opts.stack) {
         core = `<div class="ad-stack">${pickN().map(a => adHtml(a, { compact: true })).join('')}</div>`;
       } else if (list.length > 1 && window.innerWidth > 900) {
         core = `<div class="ad-row2">${pickN().map(a => adHtml(a, { compact: true })).join('')}</div>`;
       } else {
         core = adHtml(mine || weightedPick(list));
       }
-    } else if (isRail && list.length > 1 && window.innerWidth > 900) {
+    } else if (isRail && (opts.stack || (list.length > 1 && window.innerWidth > 900))) {
       // 轮展位（2026-12-01 起 = rank-top 页头通栏 + rank-side/bar-side/cr-side/bar-post 四个右栏；
       // 老 rank 单经 adMatchesSlot 进池）。条数策略沿用 2026-11-12 站长拍板口径：
       // 页头通栏 PC 宽屏一次并排 2-4 条（视口 ≥1180 放 4 条，900-1180 放 3 条，1 条退回通栏；
@@ -1905,14 +1932,13 @@ function renderAdSlot(el, slot, opts = {}) {
       while (pick.length < want && rest.length) {
       pick.push(weightedSplice(rest));
       }
-      if (pick.length > 1) {
-        // 竖排容器（酒馆右栏 / 榜单右栏）：.ad-stack 的 auto-fit（列宽下限 340px）在窄容器里天然退成单列，直接复用
-        if (opts.maxCols === 2 || opts.stack) {
-          core = `<div class="ad-stack">${pick.map(a => adHtml(a, { compact: true })).join('')}</div>`;
-        } else {
-          const cols = pick.length > 3 ? ' cols-4' : pick.length > 2 ? ' cols-3' : '';
-          core = `<div class="ad-row2${cols}">${pick.map(a => adHtml(a, { compact: true })).join('')}</div>`;
-        }
+      if (opts.maxCols === 2 || opts.stack) {
+        // 竖排容器（榜单/酒馆/创作者/帖子右栏）：.ad-stack 走统一卡片壳（style.css 块级竖排 + 行间分隔线）。
+        // 2026-12-23 站长：这五个侧边栏 2 盏自荐位统一成一张卡；只剩 1 条也套 .ad-stack（单条不再退回通栏宽卡）。
+        core = `<div class="ad-stack">${pick.map(a => adHtml(a, { compact: true })).join('')}</div>`;
+      } else if (pick.length > 1) {
+        const cols = pick.length > 3 ? ' cols-4' : pick.length > 2 ? ' cols-3' : '';
+        core = `<div class="ad-row2${cols}">${pick.map(a => adHtml(a, { compact: true })).join('')}</div>`;
       } else {
         core = adHtml(pick[0], { compact: true });   // 单条不套 .ad-row2（那是两列 grid，一张卡会缩在半宽里）
       }
@@ -1921,7 +1947,8 @@ function renderAdSlot(el, slot, opts = {}) {
     }
     // 条组下方带一行「我也想推荐自己的作品」小入口：看到别人上榜 → 自己也想排队，
     // 一路直达 /promote（未登录也能进、先看效果）。这行不是广告，不参与计费与关闭。
-    el.innerHTML = core + promoJoinHtml();
+    // 2026-12-24：侧栏卡片位整卡头顶先出一行「梦友自荐」卡头（行内自荐角标同步收起）。
+    el.innerHTML = (AD_CARD_HEAD_SLOTS.test(slot) ? adStackHeadHtml() : '') + core + promoJoinHtml();
   } else if (slot === 'discover-line') {
     // 发现页顶部一行文字（2026-12-01 新位，对齐小程序星梦榜/发现页两个一行文字位的形态）：
     // 一行 = 角标 + 标题 + 去向，多位投放随机一条；空池不占位（发现页顶部要干净）。
@@ -2017,6 +2044,7 @@ function renderAdSlot(el, slot, opts = {}) {
   }
   markTruncAds(el);   // 实测哪些广告的文字被截断，打上 hover 浮层的标记
   observeAds(el);
+  parkRedeemSlotLast(el);
 }
 
 function renderAllAdSlots() {
@@ -2099,20 +2127,28 @@ const SPOTLIGHT_MIN = 5;
 function spotlightAds() {
   const closed = adClosedMap();
   const blocked = state.blocked || [];
-  return (ADS || [])
-    .filter(x => x.slot === 'spotlight' && (x.source === 'redeem' || x.source === 'admin'))
+  const pool = (ADS || [])
+    .filter(x => x.slot === 'spotlight' && (x.source === 'redeem' || x.source === 'admin' || x.source === 'light'))
     .filter(a => !isAdClosed(a, closed))
     .filter(a => {
       const wid = a.workId || String(a.url || '').split('/w/')[1] || '';
       return !wid || !blocked.includes(wid);
-    })
-    .slice(0, SPOTLIGHT_MAX);
+    });
+  // 2026-12-23 站长：支付宝「点亮作品」（source=light）全部上、不排队也不被 5 席截掉；
+  // 其余付费条（灯火兑换 / 运营投放）照旧最多补满 5 席，顺序上点亮条排前面。
+  const lights = pool.filter(a => a.source === 'light');
+  const others = pool.filter(a => a.source !== 'light').slice(0, Math.max(0, SPOTLIGHT_MAX - lights.length));
+  return lights.concat(others);
 }
 function spotlightLeftText(a) {
   const end = Number(a.flatEndsAt || 0);
   if (!end) return '今日点亮';
-  const h = Math.ceil((end - Date.now()) / 3600000);
-  return h > 0 ? `今日点亮 · 剩 ${h} 小时` : '今日点亮';
+  const ms = end - Date.now();
+  if (ms <= 0) return '今日点亮';
+  const h = Math.ceil(ms / 3600000);
+  // 14 天档显示「剩 X 天」；48 小时以内仍显示小时（1 天档保持「剩 24 小时」口径）
+  if (h > 48) return `今日点亮 · 剩 ${Math.ceil(h / 24)} 天`;
+  return `今日点亮 · 剩 ${h} 小时`;
 }
 // 补位条（注册返佣产品）按自然日 24 小时轮换：优先用服务端下发的 fillEndsAt（北京时间次日 0 点），
 // 兜底按同一口径本地算（北京时间 00:00 = UTC 16:00）。
@@ -2210,7 +2246,7 @@ function mountSpotlight() {
   const sub = sec.querySelector('.spotlight-sub');
   if (sub) {
     sub.textContent = paidRows.length
-      ? (fillRows.length ? '被灯火点亮的作品优先展示' : '被灯火点亮的作品 · 展示 24 小时')
+      ? (fillRows.length ? '被点亮的作品优先展示' : '被点亮的作品 · 正在点亮中')
       : '梦友推荐的作品';
   }
   // 池子还不够（非首页直达 BOOT 没带补位数据）→ 兜底拉一次后端作品列表，回来重画。
@@ -2280,7 +2316,8 @@ function promoCardHtml(a, opts) {
   // 入口是原来推广卡就有的转化引导，伪装时不该一起删掉。
   // 没有 work 的情况（运营广告 / 外链单 / 老缓存没带快照）走下面原推广卡分支，保持旧行为。
   if (a.work && a.work.id) {
-    let html = isRowView() ? listHtml(a.work) : cardHtml(a.work, {});
+    // 2026-12-23：自荐卡常是首屏第一张（视觉首格），o.eager 时给它 fetchpriority=high、不懒加载
+    let html = isRowView() ? listHtml(a.work) : cardHtml(a.work, o.eager ? { eager: true } : {});
     // 11-18 恢复角标：自荐位虽伪装成正常作品（可赞可藏可点详情），但要一眼看出它是推荐位，
     // 否则第一格会被误当成「最新第一条」。后台投单（source=admin）标「广告」，别混写。
     // 2026-12-10 运营广告角标走后台可配 badge，留空回落「广告」；自荐仍固定「自荐」。
@@ -2583,7 +2620,7 @@ function mountListPromo() {
   if (!ad) return;
   const wrap = document.createElement('div');
   wrap.className = 'promo-slot';
-  wrap.innerHTML = promoCardHtml(ad);
+  wrap.innerHTML = promoCardHtml(ad, { eager: true });   // 首屏第一张（自荐卡）：高优先级加载封面
   wirePromoClick(wrap.firstElementChild);
   const first = gallery.querySelector('.card, .work-row');
   // 2026-12-13 站长：原来顺序是「自荐 → 广告 → 作品」，看完一张作品模样的自荐卡紧接着一块
@@ -2631,7 +2668,7 @@ function mountWanderPromo() {
   if (!a) return;
   const wrap = document.createElement('div');
   wrap.className = 'promo-slot';
-  wrap.innerHTML = promoCardHtml(a);
+  wrap.innerHTML = promoCardHtml(a, { eager: true });   // 首屏第一张：高优先级加载封面
   const node = wrap.firstElementChild;
   if (!node) return;
   wireWanderPromo(node, a);   // 去 data-id、接点击/曝光、记一次看过
@@ -2700,7 +2737,9 @@ function wanderPitPromoHtml(a) {
 // 分散而非堆在组尾：堆一起会像一串广告带，实测观感差、也违背「每隔5行挑几个位置」的本意。
 function buildWanderBatchHtml(works, allowPromos) {
   const isRow = isRowView();
-  const items = works.map(wanderCardHtml);
+  // 2026-12-23 首屏提速：随便逛逛首批只露 3 行（4 列 12 张 / 3 列 9 张），但以前整批 39 张全按 lazy 发，
+  // 第一张也没有 fetchpriority=high（loadWorks 分支有、wander 分支漏了）。前 8 张按 eager 发，首屏图优先拉。
+  const items = works.map((w, i) => wanderCardHtml(w, i < 8 ? { eager: true } : {}));
   if (!items.length) return '';
   // 「每隔 5 行」按 PC 网格 6 列×5 行≈30 张折算；手机列表一行一张，同样按 30 张分组，
   // 否则在投卡密度会爆到 60%，与「稀疏露出」的本意相反。
@@ -2867,115 +2906,3 @@ document.addEventListener('click', e => {
 
 
 // 形态由后台管理：从接口拿名称 + 图标，动态渲染投稿 chips 与筛选下拉
-// ---------- 实况图（2026-12-21）：列表卡片封面悬停 / 长按播放 ----------
-// 作品带 liveVideo 时封面里叠了一层 muted+loop 的静音 <video>（见 cardHtml / discCardHtml），
-// 默认 opacity:0、preload:none 不耗流量；只有交互才播：
-//   桌面：鼠标移到封面上播、移出走（mouseover/mouseout 委托，mouseenter 不冒泡没法委托）
-//   手机：按住封面 220ms 播、松手 / 开始滑动停；长按抬手后补发的 click 吞掉，别跳进详情
-// 没网 / 编码不支持时 video.play() reject 或 error：摘掉 is-live-playing 退回静态图，不报错。
-let liveCardEl = null;        // 桌面当前悬停的卡片
-let liveCardWrap = null;      // 桌面当前在播的封面
-let liveCardTouchWrap = null; // 手指按住中的封面
-let liveCardTouchAt = 0;      // 最近一次触摸时间：挡掉手机浏览器补发的 mouseover，免得点一下就播
-let liveCardPressAt = 0;      // 长按真的播出过：抬手后的 click 不算数
-let liveCardTimer = 0;
-let liveCardX = 0, liveCardY = 0;
-
-function playCardLive(wrap) {
-  const v = wrap && wrap.querySelector('video.card-live');
-  if (!v) return;
-  wrap.classList.add('is-live-playing');
-  try { if (v.currentTime > 0.05) v.currentTime = 0; } catch { /* 元数据未到忽略 */ }
-  const p = v.play();
-  if (p && p.catch) p.catch(() => wrap.classList.remove('is-live-playing'));
-}
-function stopCardLive(wrap) {
-  if (!wrap) return;
-  const v = wrap.querySelector('video.card-live');
-  if (v && !v.paused) {
-    v.pause();
-    try { v.currentTime = 0; } catch { /* 忽略 */ }
-  }
-  wrap.classList.remove('is-live-playing');
-}
-function liveCardWrapOfCard(t) {
-  const card = t && t.closest && t.closest('.card');
-  return card ? card.querySelector('.card-img-wrap[data-live]') : null;
-}
-
-// 桌面悬停：.card-link 绝对铺满整卡（z2）压着封面，命中目标通常是它而不是封面里的 <img>，
-// 所以按「整张卡片」判定悬停（鼠标进入卡片任意处就播，离开卡片才停）。
-document.addEventListener('mouseover', e => {
-  if (Date.now() - liveCardTouchAt < 800) return;
-  const t = e.target;
-  const card = t && t.closest ? t.closest('.card') : null;
-  if (card === liveCardEl) return;
-  if (liveCardWrap) stopCardLive(liveCardWrap);
-  liveCardEl = card;
-  liveCardWrap = card ? card.querySelector('.card-img-wrap[data-live]') : null;
-  if (liveCardWrap) playCardLive(liveCardWrap);
-});
-document.addEventListener('mouseout', e => {
-  if (!liveCardEl) return;
-  // 在同一张卡片内部子元素之间移动不算离开
-  if (e.relatedTarget && liveCardEl.contains(e.relatedTarget)) return;
-  if (liveCardWrap) stopCardLive(liveCardWrap);
-  liveCardEl = null;
-  liveCardWrap = null;
-});
-
-// 手机长按（按住封面或卡片任意处都算；.card-link 铺满整卡，触摸目标通常是它）
-document.addEventListener('touchstart', e => {
-  liveCardTouchAt = Date.now();
-  if (e.touches.length > 1) return;
-  const wrap = liveCardWrapOfCard(e.target);
-  if (liveCardWrap) { stopCardLive(liveCardWrap); liveCardWrap = null; }
-  clearTimeout(liveCardTimer);
-  liveCardTouchWrap = wrap;
-  if (!wrap) return;
-  const t = e.touches[0];
-  liveCardX = t.clientX; liveCardY = t.clientY;
-  liveCardTimer = setTimeout(() => {
-    if (liveCardTouchWrap !== wrap) return;
-    liveCardPressAt = Date.now();
-    playCardLive(wrap);
-  }, 220);
-}, { passive: true });
-document.addEventListener('touchmove', e => {
-  if (!liveCardTouchWrap) return;
-  const t = e.touches[0];
-  if (Math.abs(t.clientX - liveCardX) > 10 || Math.abs(t.clientY - liveCardY) > 10) {
-    clearTimeout(liveCardTimer);
-    const w = liveCardTouchWrap;
-    liveCardTouchWrap = null;
-    if (w.classList.contains('is-live-playing')) {
-      stopCardLive(w);
-      liveCardPressAt = Date.now(); // 滑动取消后浏览器也不会补 click，但留着无害
-    }
-  }
-}, { passive: true });
-function endCardLiveTouch() {
-  liveCardTouchAt = Date.now(); // 松手后浏览器补发的 mouseover 不触发桌面悬停播放
-  clearTimeout(liveCardTimer);
-  const w = liveCardTouchWrap;
-  liveCardTouchWrap = null;
-  if (w && w.classList.contains('is-live-playing')) {
-    stopCardLive(w);
-    liveCardPressAt = Date.now(); // 长按松手后补发的 click 不跳详情
-  }
-}
-document.addEventListener('touchend', endCardLiveTouch, { passive: true });
-document.addEventListener('touchcancel', endCardLiveTouch, { passive: true });
-// 长按链接在手机上会弹系统菜单 / 预览，长按实况期间压住
-document.addEventListener('contextmenu', e => {
-  if (liveCardTouchWrap && Date.now() - liveCardTouchAt < 1500) e.preventDefault();
-});
-// 长按播放后抬手那一下 click 吞在捕获阶段：卡片自己的跳转、点赞等一律不触发
-document.addEventListener('click', e => {
-  if (liveCardWrap) { stopCardLive(liveCardWrap); liveCardWrap = null; liveCardEl = null; }
-  if (Date.now() - liveCardPressAt < 600) {
-    liveCardPressAt = 0;
-    e.preventDefault();
-    e.stopPropagation();
-  }
-}, true);

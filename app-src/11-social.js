@@ -247,7 +247,7 @@ async function loadFollowTopics(wrap, box) {
           <span class="ftl-tt">${escapeHtml(it.title)}${it.subtitle ? `<em class="ftl-sub">${escapeHtml(it.subtitle)}</em>` : ''}</span>
           <span class="ftl-ms">${Number(it.followers) || 0} 人关注 · 热度 ${Number(it.heat) || 0}</span>
         </a>
-        <button type="button" class="tfol-btn is-on" data-topicfollow="${escapeHtml(it.slug)}" data-tfol-row="1" aria-pressed="true" title="再点一下取消关注这个专题"><i class="ico" data-ico="check"></i>已关注</button>
+        <button type="button" class="tfol-btn is-on" data-topicfollow="${escapeHtml(it.slug)}" data-tfol-row="1" aria-pressed="true" title="再点一下取消关注这份合集"><i class="ico" data-ico="check"></i>已关注</button>
       </div>`).join('');
     wrap.style.display = '';
     try { if (window.Icons && Icons.hydrate) Icons.hydrate(box); } catch (e) { /* 图标没加载就裸文字 */ }
@@ -879,16 +879,34 @@ function resetListFilters() {
   renderFilters();
 }
 
+// 地址栏 ?q= 与搜索态同步（replaceState，不往历史里堆记录；保留 full / lang 等其它参数）。
+// 2026-12-24：搜索态不再只活在内存 state.q 里——刷新、后退、分享链接、点 Logo 回首页
+// 都以地址栏为准，避免「URL 是 /、列表却停在搜索结果」的割裂感。
+function syncUrlQ(q) {
+  try {
+    const u = new URL(location.href);
+    if (q) u.searchParams.set('q', q);
+    else u.searchParams.delete('q');
+    history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+  } catch { /* 地址栏不可写（file:// 等）时不影响内存态 */ }
+}
+
 function applySearch(word) {
   const q = String(word || '').trim();
   state.q = q;
-  syncSearchClearBtn();   // 搜出结果就给「清空搜索」留出口，别让人困在「搜索「XX」共 N 件」里
+  syncSearchClearBtn();   // 搜出结果就给「退出搜索，看全部作品 ×」留出口
   // 搜索词同步回头部输入框：从酒馆热搜榜等外部入口发起的搜索不走输入框，
   // 不补这一下的话结果页搜着「多少度」、点开搜索层框里却是空的（手机端尤其明显）
   const searchInp = $('searchInput');
   if (searchInp && searchInp.value.trim() !== q) searchInp.value = q;
   if (q) { resetListFilters(); wanderBreakoutLatest(); }   // 搜索结果按最新排，随便逛逛不认识关键词
-  if (zmPath() !== '/') navigate('/'); else loadWorks();
+  if (zmPath() === '/') {
+    syncUrlQ(q);
+    loadWorks();
+  } else {
+    // 从内页发起搜索时把 ?q= 一起带去首页，route() 会按它对齐 state.q
+    navigate('/' + (q ? '?q=' + encodeURIComponent(q) : ''));
+  }
 }
 
 // 2026-12-12 站长：搜了一次「没结果」，页面上找不到能说「搜不准」的地方——
@@ -987,6 +1005,18 @@ function syncSearchClearBtn() {
   if (reset) reset.hidden = state.sort !== 'wander';
 }
 
+// 只复位搜索态，不重拉列表：给「清空搜索」和「SPA 点 Logo / 底部橱窗回首页」共用，
+// 避免回首页时先清一次再被 navigate()+route() 重拉一次（两趟请求）。
+function resetSearchState() {
+  const input = $('searchInput');
+  state.q = '';
+  if (input) input.value = '';
+  syncUrlQ('');   // ?q= 不清的话一刷新又回到搜索结果
+  syncSearchClearBtn();
+  setTitle('');
+  renderSearchDidYouMean(null);
+}
+
 // 2026-11-30 站长反馈：搜索结果页没法清空；下拉里「最近搜索·清空」又只清历史词条，
 // 下方列表还停在「搜索「女装试穿网站」共 1 件」。两个出口统一走这里——
 // 内存词、输入框、地址栏 ?q=、下方列表一起复位，少一处都会「看着清了其实没清」。
@@ -994,18 +1024,7 @@ function clearCurrentSearch(opts = {}) {
   const input = $('searchInput');
   const hadUrlQ = new URLSearchParams(location.search).has('q');
   if (!state.q && !(input && input.value.trim()) && !hadUrlQ) return;
-  state.q = '';
-  if (input) input.value = '';
-  if (hadUrlQ) {
-    try {
-      const u = new URL(location.href);
-      u.searchParams.delete('q');   // ?q= 不清的话一刷新又回到搜索结果
-      history.replaceState({}, '', u.pathname + u.search + u.hash);
-    } catch { /* 地址栏不可写（file:// 等）时不影响内存态 */ }
-  }
-  syncSearchClearBtn();
-  setTitle('');
-  renderSearchDidYouMean(null);
+  resetSearchState();
   if (zmPath() === '/') loadWorks();   // 排序/筛选留着用户当前的选择，只撤掉关键词
   if (opts.toast) showToast('已清空搜索，列表恢复全部作品');
 }
@@ -1528,6 +1547,9 @@ function setupSearchSuggest() {
       sgTotal = (d && d.total) || 0;
       // 有命中才给「查看全部结果」：0 件时这按钮点了也是空列表，白占一行
       if (viewAllBlock) viewAllBlock.hidden = sgTotal <= 0;
+      // 把件数写进按钮，明确「下拉只是预览、这颗是切到完整结果页」（英文由 i18n 正则翻）
+      const viewAllLabel = $('sgViewAllLabel');
+      if (viewAllLabel && sgTotal > 0) viewAllLabel.textContent = `查看全部 ${sgTotal} 件`;
       sgPage = page;
       sgMore = !!(d && d.hasMore) && items.length > 0;
       if (resultCount) resultCount.textContent = sgTotal ? `共 ${sgTotal} 件` : '';
@@ -2336,11 +2358,10 @@ function setupHeader() {
     scheduleHomeAutoMoreCheck();
   });
 
-  // 榜单五个下拉（形态/周期/排序/数量/分类）共用一套开合逻辑
+  // 榜单四个下拉（形态/周期/排序/分类）共用一套开合逻辑；数量下拉 2026-12-23 撤掉，改下拉续页
   [['rankTypeBtn', 'rankTypeDD', 'rankTypePanel', 'type'],
    ['rankPeriodBtn', 'rankPeriodDD', 'rankPeriodPanel', 'period'],
    ['rankByBtn', 'rankByDD', 'rankByPanel', 'by'],
-   ['rankLimitBtn', 'rankLimitDD', 'rankLimitPanel', 'limit'],
    ['rankCatBtn', 'rankCatDD', 'rankCatPanel', 'cat']].forEach(([btnId, ddId, panelId, attr]) => {
     // 2026-12-22 切榜提速：鼠标移到「周期 / 排序」胶囊、按下或打开下拉时，按当前其它条件预取其它选项，
     // 点下去直接命中缓存 / 等在飞请求（实现见 06-author-rank.js 的 prefetchRankPeriodsAround / prefetchRankBysAround）。
@@ -2375,19 +2396,18 @@ function setupHeader() {
       if (!t || !t.dataset[attr]) return;
       closeAllDD();
       loadRank(t.dataset.period || null, t.dataset.by || null,
-        t.dataset.limit ? Number(t.dataset.limit) : null, t.dataset.type || null,
-        t.dataset.cat || null);
+        t.dataset.type || null, t.dataset.cat || null);
       // Umami 榜单偏好（2026-12-18）：loadRank 开头同步更新 rankState，这里带上最终口径
       if (attr === 'period' || attr === 'by') {
         trackUmami('rank_period_click', {
           action: attr, period: rankState.period, by: rankState.by, surface: 'pc'
         });
       }
-      saveRankSel();   // 2026-12-10：只记用户亲手点的这五项，期刊跳转等程序改榜不写存档
+      saveRankSel();   // 2026-12-10：只记用户亲手点的这四项，期刊跳转等程序改榜不写存档
     });
   });
 
-  // 2026-12-10 榜单「记住」开关：勾选时连当前五项一起存，取消时清空存档；
+  // 2026-12-10 榜单「记住」开关：勾选时连当前四项一起存，取消时清空存档；
   // 同步态只在这里挂一次（onchange 赋值，setupHeader 重跑也不会叠事件）
   const rankRememberEl = $('rankRemember');
   if (rankRememberEl) {
@@ -2395,7 +2415,7 @@ function setupHeader() {
     rankRememberEl.onchange = () => setRankRemember(rankRememberEl.checked);
   }
 
-  // PC 榜单：形态 / 周期 / 排序 / 数量 四个下拉（移动端由 tab 栏承担，这套不显示）
+  // PC 榜单：形态 / 周期 / 排序 / 分类 四个下拉（移动端由 tab 栏承担，这套不显示）
   // 榜单规则弹窗：图例行里的按钮进出
   const rankRulesModal = $('rankRulesModal');
   $('rankRulesBtn').onclick = () => openRankRules();
@@ -2441,6 +2461,13 @@ function setupHeader() {
       // 否则英文页点作品会绕开 openWork、关详情回不到来源页（2026-12-04 /en）。
       const m = zmPathOf(a.pathname || '').match(/^\/w\/([A-Za-z0-9_-]+)\/?$/);
       if (m) { openWork(decodeURIComponent(m[1])); return; }
+      // 2026-12-24：点站头 Logo / 手机底部「橱窗」回首页 = 干净首页，顺手撤掉搜索态。
+      // 根因是 applySearch 只改内存 state.q、不写地址栏 ?q=，而 Logo 带 data-nav 走 SPA
+      // navigate('/') → route() 只按 URL 读 ?q，不会清内存词，于是列表一直停在「搜索「XX」」。
+      // 只在目标就是首页、且目标链接没带 ?q= 时复位，别误伤从别的页发起的 ?q= 深链。
+      if (zmPathOf(a.pathname || '') === '/' && !(new URLSearchParams(a.search || '').has('q'))) {
+        if (typeof resetSearchState === 'function') resetSearchState();
+      }
       // 详情里的限时任务入口带 ?lt=<作品id>：路由得把 query 一起带过去，
       // 否则 navigate 只 push pathname，任务中心收不到深链参数（2026-11-24）
       navigate(a.pathname + (a.search || ''));
@@ -2449,14 +2476,16 @@ function setupHeader() {
 
   // 浏览器后退键关闭详情：此时弹窗还开着、地址还是 /w/xxx，同样保留列表不重载
   window.addEventListener('popstate', () => {
-    const hadSkip = skipNextListReload;
     // 2026-12-21：详情弹窗开着退回列表（keepList）已有 dmDetailFrom 还原位置，先记下别跟下面的自愈打架
     const keepForDetail = !!(detailModal && detailModal.style.display === 'flex' && !zmPath().startsWith('/w/'));
     if (keepForDetail) skipNextListReload = true;
     route();
     // 2026-12-21 站长报「首页→短作者页→返回，首页落到底部」：普通回退到首页时首页列表会重建
     // （骨架/分批露出），浏览器自带的滚动恢复会被矮文档钳错；这里用离开前记下的位置盯帧还原。
-    if (!hadSkip && !keepForDetail && typeof zmRestoreHomeScrollAfterBack === 'function') zmRestoreHomeScrollAfterBack();
+    // 2026-12-23：不再因为「这一退保留着列表（skipNextListReload）」就跳过——从首页酒馆最热点进帖子
+    // 再退回首页也走保留列表（keepList），浏览器原生恢复万一被钳短，还得靠这里摁回离开时的位置；
+    // 目标不是首页时它自己会直接返回，不掺和其它页。
+    if (!keepForDetail && typeof zmRestoreHomeScrollAfterBack === 'function') zmRestoreHomeScrollAfterBack();
   });
 
   // 从详情竖排条跳的作者主页后退回来：还原背景页 + 弹窗内的滚动位置（2026-11-19 用户反馈）。
@@ -3428,6 +3457,37 @@ function setupFeedback() {
     openFeedback({ type: b.dataset.fb, hint: b.dataset.fbHint || '', title: b.dataset.fbTitle || '', tabText: b.dataset.fbTabText || '', content: b.dataset.fbContent || '' });
   });
 
+  // 商务投放入口（/ads 页各「留资」按钮，2026-12-25）：先弹站长微信二维码，客户扫码加好友直接聊；
+  // 弹窗里「不方便扫码」那颗带 data-fb，走上面的反馈委托填表，留在同一栈里可关回二维码。
+  const adwxModal = $('adwxModal');
+  if (adwxModal) {
+    const closeAdwx = () => hideModal(adwxModal);
+    $('closeAdwx').onclick = closeAdwx;
+    bindMaskClose(adwxModal, closeAdwx);
+    adwxModal.querySelectorAll('[data-fb]').forEach(b => b.addEventListener('click', () => hideModal(adwxModal)));
+    document.addEventListener('click', e => {
+      const b = e.target.closest && e.target.closest('[data-adwx]');
+      if (!b) return;
+      e.preventDefault();
+      showModal(adwxModal);
+    });
+  }
+
+  // 待审作品咨询弹窗（2026-12-25 站长）：「我的作品」待审行显示「待审核」，点开弹站长微信二维码；
+  // 二维码与 /ads 投放弹窗同源 /promo-icons/zm94-group-qr.jpg，备注「审核」。
+  const reviewWxModal = $('reviewWxModal');
+  if (reviewWxModal) {
+    const closeReviewWx = () => hideModal(reviewWxModal);
+    $('closeReviewWx').onclick = closeReviewWx;
+    bindMaskClose(reviewWxModal, closeReviewWx);
+    reviewWxModal.querySelectorAll('[data-fb]').forEach(b => b.addEventListener('click', closeReviewWx));
+    document.addEventListener('click', e => {
+      if (!(e.target.closest && e.target.closest('[data-review-wx]'))) return;
+      e.preventDefault();
+      showModal(reviewWxModal);
+    });
+  }
+
   form.addEventListener('submit', async e => {
     e.preventDefault();
     const btn = $('feedbackSubmit');
@@ -3475,9 +3535,9 @@ function setupFeedback() {
 // ---------- 安装到桌面（PWA） ----------
 // Chrome/Edge/安卓会派发 beforeinstallprompt，攒起来给「一键安装」按钮用；
 // iOS Safari 不派发，只能走扫码 + 手动添加到主屏幕的指引
-// 站头「更多」下拉（2026-11-26 参考图复刻）：小程序 / App / 公众号三项。
-// 菜单内容由服务端从 site-shell.html 注入，这里只管开合；小程序和公众号按钮的 onclick
-// 仍由 setupInstall 里的 .hero-mini-open / [data-gzh-open] 委托绑定，二者互不干扰。
+// 站头「更多」下拉（2026-11-26 参考图复刻）。
+// 菜单内容由服务端从 site-shell.html 注入，这里只管开合；小程序按钮的 onclick
+// 仍由 setupInstall 里的 .hero-mini-open 委托绑定，二者互不干扰。
 function setupNavMore() {
   const wrap = $('navMore'), btn = $('navMoreBtn'), menu = $('navMoreMenu');
   if (!wrap || !btn || !menu) return;
@@ -3792,21 +3852,8 @@ function setupInstall() {
     });
   }
 
-  // 造梦星选公众号：页脚「订阅」里的入口。用 document 委托而不是直接 onclick——
-  // 「关于本站」弹窗会克隆整块页脚，cloneNode 不复制 onclick，委托才能让克隆的那份也点得开。
-  const gzh = $('gzhModal');
-  if (gzh) {
-    const openGzh = () => { hideModal(modal); if (mini) hideModal(mini); showModal(gzh); };
-    const closeGzh = () => hideModal(gzh);
-    document.addEventListener('click', e => { if (e.target.closest('[data-gzh-open]')) openGzh(); });
-    $('closeGzh').onclick = closeGzh;
-    $('gzhKnow').onclick = closeGzh;
-    bindMaskClose(gzh, closeGzh);
-    // 独立页站头里的「公众号」是链接，落回首页带 ?gzh=1 时在这里把二维码弹窗打开。
-    if (new URLSearchParams(location.search).has('gzh')) setTimeout(openGzh, 0);
-  }
-
-  // 独立开发者产品交流村：站头「更多 → 开发者群」。和公众号同一套做法——
+  // 独立开发者产品交流村（?group=1 弹窗；2026-12-24 起站头「更多」已无「公众号」入口，
+  // 造梦星选公众号整体下线，改由 /promo-icons/zm94-group-qr.jpg 静态贴在首页/榜单/创造者/合集底部）。
   // document 委托照顾「关于本站」克隆的页脚/站头，?group=1 照顾不引 app.js 的独立页。
   const group = $('groupModal');
   if (group) {
@@ -3823,7 +3870,7 @@ function setupInstall() {
       }
     };
     const openGroup = () => {
-      hideModal(modal); if (mini) hideModal(mini); if (gzh) hideModal(gzh); showModal(group);
+      hideModal(modal); if (mini) hideModal(mini); showModal(group);
       if (!groupCfgP) groupCfgP = fetch('/api/group-config').then(r => r.ok ? r.json() : null).catch(() => null);
       groupCfgP.then(applyGroupCfg);
     };

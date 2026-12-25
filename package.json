@@ -4,7 +4,9 @@
   "description": "AI 作品聚合站",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node search-selftest.js --check",
+    "lint": "node --check server.js && node app-src/build.js --check && node server-src/build.js --check"
   },
   "engines": {
     "node": ">=18"

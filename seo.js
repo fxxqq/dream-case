@@ -458,6 +458,11 @@ function workArticle(base, w, trail, related = [], opts = {}) {
     <span class="seo-kw-title">关键词</span>
     ${kws.map(k => `<a href="/?q=${esc(encodeURIComponent(k))}">${esc(k)}</a>`).join('')}
   </div>` : '';
+  // 2026-12-24 需求长尾页内链：这件作品命中了哪些 /use/<slug>（server.js 按 content/uses.json 算好传入）
+  const useLinks = Array.isArray(opts.uses) ? opts.uses.filter(u => u && u.href && u.name) : [];
+  const usesInlineHtml = useLinks.length
+    ? `<p class="seo-more seo-uses">按需求找：${useLinks.map(u => `<a href="${esc(u.href)}">${esc(u.name)}</a>`).join(' · ')}</p>`
+    : '';
   // 关键词重合 + 协同过滤混排（见 server.js relatedWorksOf），标题不再写死「同类」
   const relatedHtml = related.length ? `<section class="seo-related">
     <h2>相关作品</h2>
@@ -565,6 +570,7 @@ function workArticle(base, w, trail, related = [], opts = {}) {
         <div class="chron-text">${esc(x.text || '')}</div></div></li>`).join('')}</ol>
     </div>` : ''}
     ${kwHtml}
+    ${usesInlineHtml}
     <!-- 2026-12-03 B 方案：作品页不再供搜索收录，但保留 follow；这里给真人/爬虫一条明确去原创内容的路。 -->
     <p class="seo-more">想看编辑实际用过的软件清单？<a class="btn-ghost" href="/column">去精选专栏 →</a>&nbsp;&nbsp;<a class="btn-ghost" href="/open">开源好物 →</a></p>
     <div class="seo-actions">
@@ -767,7 +773,7 @@ function collectionFaq({ kind, name, facts }) {
 }
 
 /** 独立列表页（/c/:cat、/t/:type），完全服务端渲染 */
-function listPage(base, { title, description, h1, activeName, kind = 'c', subtitle, intro = '', items, trail, page, hasMore, prevHref, nextHref, canonical, categories, types, noindex = false, facts = null, counts = null, image = '', imageAlt = '', extra = '' }) {
+function listPage(base, { title, description, h1, activeName, kind = 'c', subtitle, intro = '', items, trail, page, hasMore, prevHref, nextHref, canonical, categories, types, noindex = false, facts = null, counts = null, image = '', imageAlt = '', extra = '', useLinks = [] }) {
   const chipHref = c => '/' + kind + '/' + encodeURIComponent(c);
   // 筛选胶囊的图标：形态页用 TYPE_SVG，分类页用 CATEGORY_SVG，都没有就回退 other
   const chipIco = c => svgIco(kind === 't' ? (TYPE_SVG[c] || 'other') : (CATEGORY_SVG[c] || 'other'));
@@ -866,6 +872,7 @@ function listPage(base, { title, description, h1, activeName, kind = 'c', subtit
     </div>
     <div class="gallery">${items.map(w => cardHtml(w)).join('') || '<div class="empty"><p>该分类下暂无作品</p></div>'}</div>
     ${faq ? faq.html : ''}
+    ${useLinks && useLinks.length ? `<div class="seo-footer-links seo-use-links"><span>按需求找：</span>${useLinks.map(u => `<a href="${esc(u.href)}">${esc(u.name)}</a>`).join('')}</div>` : ''}
     <nav class="seo-pager">
       ${prevHref ? `<a class="btn-ghost" href="${esc(prevHref)}">← 上一页</a>` : ''}
       ${nextHref ? `<a class="btn-ghost" href="${esc(nextHref)}">下一页 →</a>` : ''}
@@ -887,8 +894,11 @@ function listPage(base, { title, description, h1, activeName, kind = 'c', subtit
         <span>本站开源在 <a href="https://github.com/fxxqq/dream-case" target="_blank" rel="noopener noreferrer">GitHub</a>，欢迎 Star / PR · 服务器部署在 <a href="https://www.aliyun.com/minisite/goods?userCode=tw6ffyfu" target="_blank" rel="nofollow sponsored noopener noreferrer">阿里云 <span aria-hidden="true">↗</span></a></span>
       </div>
       <a href="/sitemap.xml" class="footer-link">站点地图</a>
+      <a href="/use" class="footer-link">按需求找</a>
       <a href="/about" class="footer-link">关于本站</a>
       <a href="/privacy" class="footer-link">隐私政策</a>
+      <a href="/terms" class="footer-link">服务条款</a>
+      <a href="/pricing" class="footer-link">定价</a>
       <a href="/feed/${kind}/${encodeURIComponent(activeName)}.xml" class="footer-link">订阅这页的 RSS</a>
       <a href="/?feedback=1" class="footer-link">意见反馈</a>
     </div>
@@ -1175,13 +1185,207 @@ function altPage(base, { name, desc, items, notes, canonical, trail, lastmod = '
   return { head: headHtml, body };
 }
 
+// ---------- 需求长尾页（2026-12-24）----------
+// /use 索引 + /use/:slug 需求聚合页（例：记账工具推荐、PDF 工具推荐）。需求配置在 content/uses.json，
+// 匹配与排序由 server.js 算好后把作品列表传进来；这里只负责渲染。
+// 版式与分类聚合页（listPage）同一套 class（.page-head / .gallery / .seo-faq / .seo-footer-links），
+// 不新增 CSS、不改 style.css。两页都是整页 SSR（不进 SPA 壳），详情页里的链接是普通整页跳转。
+function docShell(headHtml, mainHtml) {
+  return `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  ${headHtml}
+  <link rel="stylesheet" href="/style.css" />
+  <script>
+    (function () {
+      var s = document.createElement('script');
+      s.async = true;
+      s.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5526491839331555';
+      s.crossOrigin = 'anonymous';
+      document.head.appendChild(s);
+    })();
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="logo" href="/">✦ ${SITE_NAME}</a>
+      <nav class="main-nav">
+        <a class="nav-btn" href="/">首页</a>
+        <a class="nav-btn" href="/use">按需求找</a>
+        <a class="nav-btn" href="/rank">榜单</a>
+        <a class="btn-primary" href="/">＋ 提交作品</a>
+      </nav>
+    </div>
+  </header>
+  <main class="container">
+${mainHtml}
+  </main>
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-meta">
+        <span>${SITE_NAME} · 收录大家的网站、个人站、小程序、桌面客户端、机器人等作品</span>
+      </div>
+      <a href="/sitemap.xml" class="footer-link">站点地图</a>
+      <a href="/use" class="footer-link">按需求找</a>
+      <a href="/about" class="footer-link">关于本站</a>
+      <a href="/privacy" class="footer-link">隐私政策</a>
+      <a href="/terms" class="footer-link">服务条款</a>
+      <a href="/pricing" class="footer-link">定价</a>
+      <a href="/?feedback=1" class="footer-link">意见反馈</a>
+    </div>
+    <div class="container footer-base">
+      <span class="fb-text">© 2026 ${SITE_NAME}</span>
+      <a class="footer-icp" href="https://beian.miit.gov.cn/" target="_blank" rel="nofollow noopener noreferrer">沪ICP备2026057999号-4</a>
+    </div>
+  </footer>
+</body>
+</html>`;
+}
+
+/** 需求聚合页（/use/:slug）：可索引；薄页由调用方传 noindex='follow' */
+function usePage(base, { slug, name, intro, works, others = [], categories = [], types = [], noindex = false }) {
+  const n = works.length;
+  const canonical = base + '/use/' + encodeURIComponent(slug);
+  const tool = /[A-Za-z0-9]$/.test(name) ? `${name} 工具` : `${name}工具`;
+  const h1 = `${tool}推荐`;
+  const trail = [{ name: '首页', href: '/' }, { name: '按需求找', href: '/use' }, { name: h1 }];
+  const paid = works.filter(w => !!w.paid).length;
+  const open = works.filter(w => w.openSource === true).length;
+  const web = works.filter(w => typesOf(w).includes('Web')).length;
+  const mini = works.filter(w => typesOf(w).includes('小程序')).length;
+  const title = `${h1} · ${n} 件可用的独立开发作品 - ${SITE_NAME}`;
+  const description = truncate(
+    `找${name}工具？这里收了 ${n} 件独立开发的相关作品：${works.slice(0, 3).map(w => w.title).join('、')} 等，` +
+    `${open ? open + ' 件开源，' : ''}卡片标了适用平台，点开就能看截图与入口。`, 150);
+  const qa = [
+    {
+      q: `${tool}免费吗？`,
+      a: (paid
+        ? `这 ${n} 件里有 ${paid} 件标注提供付费版本或增值内容，其余 ${n - paid} 件未标注付费`
+        : `这 ${n} 件都没有标注付费`) +
+        (open ? `；其中 ${open} 件开源，可看源码或自部署` : '') + '。具体收费以各作品详情页的作者说明为准。'
+    },
+    {
+      q: `手机上能用${tool}吗？`,
+      a: (mini ? `其中 ${mini} 件是小程序，微信扫码就能用；` : '') +
+        `${web} 件提供网页版，手机浏览器也能打开；其余按作品详情页标注的平台下载安装。`
+    },
+    {
+      q: `这些${name}作品怎么挑？`,
+      a: '先看卡片上的形态、开源与付费标注，再点开详情页看截图和「一眼看懂」速览；拿不准就收藏两三件各用几天，留下最顺手的。'
+    }
+  ];
+  const headHtml = head({
+    title,
+    description,
+    keywords: [h1, `${name}工具`, `${name}软件`, '独立开发', '工具推荐'].join(','),
+    canonical,
+    image: works[0] ? works[0].image : '',
+    imageAlt: works[0] ? `${works[0].title} 作品截图` : `${name}工具推荐`,
+    type: 'website',
+    noindex,
+    jsonLd: [
+      breadcrumbLd(base, trail),
+      {
+        '@context': 'https://schema.org',
+        '@type': 'FAQPage',
+        mainEntity: qa.map(x => ({ '@type': 'Question', name: x.q, acceptedAnswer: { '@type': 'Answer', text: x.a } }))
+      },
+      {
+        '@context': 'https://schema.org',
+        '@type': 'CollectionPage',
+        name: title,
+        description,
+        url: canonical,
+        isPartOf: { '@type': 'WebSite', name: SITE_NAME, url: base + '/' },
+        mainEntity: {
+          '@type': 'ItemList',
+          numberOfItems: n,
+          itemListElement: works.map((w, i) => ({
+            '@type': 'ListItem', position: i + 1, url: absolute(base, '/w/' + w.id), name: w.title
+          }))
+        }
+      }
+    ]
+  });
+  const mainHtml = `  <div class="page-head list-page-head">
+    ${breadcrumbHtml(base, trail)}
+    <h1 class="list-h1"><span class="ph-ico" aria-hidden="true">${svgIco('compass')}</span>${esc(h1)}</h1>
+    <p>共 ${n} 件与「${esc(name)}」相关的独立开发作品，按站内点赞、收藏与浏览热度排序；点开卡片看截图、介绍与体验入口。</p>
+    ${intro ? `<p class="page-intro">${esc(intro)}</p>` : ''}
+  </div>
+  <div class="gallery">${works.map(w => cardHtml(w)).join('') || '<div class="empty"><p>这个需求暂时没有匹配的作品</p></div>'}</div>
+  <section class="seo-faq">
+    <h2>关于${esc(tool)}，你可能想问</h2>
+    <dl>${qa.map(x => `<dt>${esc(x.q)}</dt><dd>${esc(x.a)}</dd>`).join('')}</dl>
+  </section>
+  ${others.length ? `<div class="seo-footer-links"><span>换个需求找：</span>${others.map(u => `<a href="/use/${esc(encodeURIComponent(u.slug))}">${esc(u.name)}</a>`).join('')}</div>` : ''}
+  ${categories.length ? `<div class="seo-footer-links"><span>按分类浏览：</span>${categories.map(c => `<a href="/c/${encodeURIComponent(c)}">${esc(c)}</a>`).join('')}</div>` : ''}
+  ${types.length ? `<div class="seo-footer-links"><span>按形态浏览：</span>${types.map(t => `<a href="/t/${encodeURIComponent(t)}">${svgIco(TYPE_SVG[t] || 'other')} ${esc(t)}</a>`).join('')}</div>` : ''}
+  ${adBannerHtml('adsListBar', true)}`;
+  return docShell(headHtml, mainHtml);
+}
+
+/** 需求索引页（/use）：一页列出全部可索引的需求页，给它们站内入口 */
+function usesIndex(base, { uses = [], noindex = false }) {
+  const n = uses.length;
+  const canonical = base + '/use';
+  const title = `按需求找作品 · ${n} 类需求的作品合集 - ${SITE_NAME}`;
+  const description = truncate(
+    `按具体要做的事找工具：${uses.slice(0, 6).map(u => u.name).join('、')} 等 ${n} 类需求，` +
+    '每类都从站内作品里挑出相关的独立开发作品，标注开源、平台与收费，点开就能用。', 150);
+  const trail = [{ name: '首页', href: '/' }, { name: '按需求找' }];
+  const headHtml = head({
+    title,
+    description,
+    keywords: ['按需求找工具', '工具推荐'].concat(uses.slice(0, 10).map(u => u.name + '工具')).join(','),
+    canonical,
+    noindex,
+    jsonLd: [
+      breadcrumbLd(base, trail),
+      {
+        '@context': 'https://schema.org',
+        '@type': 'CollectionPage',
+        name: title,
+        description,
+        url: canonical,
+        isPartOf: { '@type': 'WebSite', name: SITE_NAME, url: base + '/' },
+        mainEntity: {
+          '@type': 'ItemList',
+          numberOfItems: n,
+          itemListElement: uses.map((u, i) => ({
+            '@type': 'ListItem', position: i + 1, url: absolute(base, '/use/' + encodeURIComponent(u.slug)), name: /[A-Za-z0-9]$/.test(u.name) ? `${u.name} 工具推荐` : `${u.name}工具推荐`
+          }))
+        }
+      }
+    ]
+  });
+  const mainHtml = `  <div class="page-head list-page-head">
+    ${breadcrumbHtml(base, trail)}
+    <h1 class="list-h1"><span class="ph-ico" aria-hidden="true">${svgIco('compass')}</span>按需求找作品</h1>
+    <p>${n ? `想找一件能直接办成事的工具，从这里进：${n} 类需求，每类都按标题、关键词和分类把作品库里相关的作品挑出来。` : '需求清单正在整理中。'}</p>
+  </div>
+  ${n ? `<div class="type-bar">${uses.map(u => `<a class="chip" href="/use/${esc(encodeURIComponent(u.slug))}"><span class="chip-name">${esc(u.name)}</span><span class="chip-count">${u.count}</span></a>`).join('')}</div>
+  <section class="seo-related">
+    <h2>需求清单</h2>
+    <ul style="list-style:none;margin:0;padding:0">
+      ${uses.map(u => `<li style="padding:14px 0;border-bottom:1px solid var(--border)"><a href="/use/${esc(encodeURIComponent(u.slug))}" style="font-size:15px;font-weight:600;color:var(--primary);text-decoration:none">${esc(/[A-Za-z0-9]$/.test(u.name) ? u.name + ' 工具推荐' : u.name + '工具推荐')}（${u.count} 件）→</a><p style="margin:6px 0 0;font-size:13.5px;line-height:1.75;opacity:.82">${esc(u.intro)}</p></li>`).join('')}
+    </ul>
+  </section>` : ''}
+  ${adBannerHtml('adsListBar', true)}`;
+  return docShell(headHtml, mainHtml);
+}
+
 module.exports = {
   SITE_NAME, SITE_TAGLINE, SITE_SLOGAN, SITE_DESC, TYPE_ICONS, TYPE_SVG, APP_CATEGORY, OS_BY_TYPE, setTypeIcons,
   SITE_NAME_EN, SITE_TAGLINE_EN, SITE_DESC_EN,
   svgIco, esc, truncate, baseUrl, absolute, head,
   describeWork, isThinWork, nameOf, domainOf,
   breadcrumbHtml, breadcrumbLd, cardHtml,
-  workArticle, workLd, workFaq, homeBlock, listPage, altPage,
+  workArticle, workLd, workFaq, homeBlock, listPage, altPage, usePage, usesIndex,
   langAlternates, enTitleOf, enTopicTitle, enHomeBody, enColumnBody,
   sitemapXml, robotsTxt, rssXml, websiteLd
 };

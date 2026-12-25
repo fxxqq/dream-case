@@ -19,6 +19,18 @@ uploads/
 # 数据备份
 *.bak-*.json
 
+# 本地备份 / 历史副本 / 临时工作区（2026-12-23 仓库卫生）
+# 所有生成物统一挪出仓库，归档在 ../_archive/hygiene-20261223/，映射见其 MANIFEST.tsv
+*.bak-*
+.bak-*/
+.tmp/
+.tmp[.-]*/
+.review.tmp/
+*.orig
+*.patched.js
+_shots-*/
+_archive/
+
 # 含真实服务器地址与后台口令的部署脚本，用 deploy.example.sh 作模板
 deploy.sh
 

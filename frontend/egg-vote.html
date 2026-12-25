@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="noindex,follow" />
+<title>鸡腿打赏 · 作者投票 · 造梦橱窗</title>
+<meta name="description" content="造梦橱窗已上线「给作者加鸡腿」打赏，作者到手 95%、5% 为通道手续费与平台维护，作者可在余额页随时关闭；欢迎作者投票说说这套机制要不要保留、比例怎么定。" />
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<!-- 自建 Umami 基础统计（2026-11-28）；独立页不加载 recorder，回放/热图只在主应用壳采集 -->
+<link rel="preconnect" href="https://v5pc.com" crossorigin />
+<!-- 2026-12-13：只给真人加载；bot/headless UA 或 navigator.webdriver 为真时跳过 -->
+<script>
+(function () {
+  try {
+    if (navigator.webdriver || /bot|spider|crawl|slurp|headless|preview|lighthouse|chatgpt-user|perplexity-user|oai-searchbot|externalagent|facebookexternalhit/i.test(navigator.userAgent || '')) return;
+    var s = document.createElement('script');
+    s.src = 'https://v5pc.com/tongji/script.js';
+    s.setAttribute('data-website-id', 'c6bedb7a-6b8c-4e0b-b2b2-1c68ca7b78c7');
+    document.head.appendChild(s);
+  } catch (e) { /* 统计失败不影响页面 */ }
+})();
+</script>
+<!--
+  鸡腿打赏作者投票页（/egg-vote，2026-12-23）
+  - 独立静态页，不接 app.js / SPA 路由、不进 sitemap（noindex）；站头/页脚由服务端从 site-shell.html 注入。
+  - 背景：详情页「给作者加鸡腿 / 点亮作品」已上线开放，同步发站内信问所有有作品的作者意见（2026-12-24 文案从「入口先关着」改成「已上线」，与现状一致）。
+  - 接口：GET /api/egg-vote（状态）、POST /api/egg-vote（投票，需登录且名下有作品）；
+    只有站长能在后台 /api/admin/egg-vote 看到原因文字。见根目录 egg-vote.js。
+  - 一人一票、可改票；票数在投完票后才展示，免得先看结果再跟随。
+-->
+<style>
+:root{
+  --bg:#f7f7fb; --card:#fff; --text:#202333; --muted:#6d7387;
+  --primary:#6250d8; --primary-deep:#4938bd; --border:#e6e5ef; --soft:#f1efff;
+  --ok:#0b7a5c; --ok-bg:#e4f6ef; --no:#b8342a; --no-bg:#fdeceb;
+  --shadow:0 12px 34px rgba(48,39,105,.08);
+}
+*{box-sizing:border-box}
+body{
+  margin:0; color:var(--text); line-height:1.65; -webkit-font-smoothing:antialiased;
+  display:flex; flex-direction:column; min-height:100vh;
+  font-family:"PingFang SC","Microsoft YaHei",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  background:
+    radial-gradient(circle at 8% 0%, rgba(98,80,216,.07), transparent 26rem),
+    radial-gradient(circle at 96% 14%, rgba(20,184,166,.05), transparent 22rem),
+    var(--bg);
+}
+a{color:var(--primary);text-decoration:none}
+button{font:inherit;cursor:pointer}
+.wrap{max-width:800px;margin:0 auto;padding:26px 18px 64px;width:100%;flex:1 0 auto}
+
+/* 头图 */
+.hero{
+  position:relative;overflow:hidden;color:#fff;border-radius:24px;padding:38px 34px 32px;
+  background:linear-gradient(135deg,#2b2547 0%,#3a2d78 55%,#5a3fa8 100%);
+  box-shadow:0 20px 50px rgba(43,37,71,.24);
+}
+.hero:before{content:"";position:absolute;width:320px;height:320px;right:-110px;top:-160px;border-radius:50%;
+  background:radial-gradient(circle at 40% 45%,rgba(255,158,98,.95),rgba(235,94,55,.55) 55%,transparent 72%)}
+.hero:after{content:"";position:absolute;width:250px;height:250px;right:100px;bottom:-200px;border-radius:50%;
+  border:44px solid rgba(255,255,255,.08)}
+.eyebrow{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.14em;color:#c9bfff;margin-bottom:12px}
+.hero h1{position:relative;margin:0 0 14px;font-size:clamp(26px,4.4vw,38px);line-height:1.28;letter-spacing:-.02em}
+.hero p{position:relative;margin:0;max-width:560px;color:#d5d2e6;font-size:15px}
+.meta{position:relative;display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+.meta span{font-size:12px;padding:5px 11px;border-radius:999px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.1);color:#eceaf7}
+
+/* 通用卡片 */
+.card{background:var(--card);border:1px solid var(--border);border-radius:20px;box-shadow:var(--shadow);padding:26px 28px;margin-top:18px}
+.card h2{margin:0 0 4px;font-size:17px;letter-spacing:-.01em}
+.card .lead{margin:0 0 16px;font-size:13px;color:var(--muted)}
+
+/* 提案 */
+.prop-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.prop{background:#faf9fe;border:1px solid var(--border);border-radius:14px;padding:14px 15px}
+.prop b{display:block;font-size:13.5px;margin-bottom:4px}
+.prop span{display:block;font-size:12.5px;line-height:1.65;color:var(--muted)}
+.prop em{font-style:normal;color:var(--primary);font-weight:700}
+.prop.wide{grid-column:1 / -1}
+.prop-note{margin:14px 0 0;font-size:12px;line-height:1.7;color:var(--muted)}
+
+/* 投票区 */
+.vote-card{position:relative}
+.state{padding:10px 2px 6px}
+.state b{display:block;font-size:16px;margin-bottom:6px}
+.state p{margin:0 0 10px;font-size:13.5px;color:var(--muted)}
+.state .sub{font-size:12px;color:var(--muted);margin-top:12px}
+.btn{display:inline-block;margin-top:6px;padding:10px 20px;border-radius:11px;border:0;background:var(--primary);color:#fff;font-size:14px;font-weight:700}
+.btn:hover{background:var(--primary-deep);color:#fff}
+.btn.ghost{background:var(--soft);color:var(--primary-deep)}
+
+.q{border:0;padding:0;margin:0 0 20px;min-width:0}
+.q legend{padding:0;margin-bottom:10px;font-size:14.5px;font-weight:700}
+.q legend small{font-weight:400;font-size:12px;color:var(--muted);margin-left:6px}
+.opts{display:grid;gap:8px}
+.opts.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.opts.four{grid-template-columns:repeat(3,minmax(0,1fr))}
+.opt{position:relative;display:flex;align-items:flex-start;gap:9px;padding:11px 12px;border:1px solid var(--border);border-radius:12px;background:#fcfbff;cursor:pointer;transition:border-color .15s,background .15s}
+.opt:hover{border-color:#c6bcf5}
+.opt input{position:absolute;opacity:0;pointer-events:none}
+.opt .dot{flex:none;width:17px;height:17px;margin-top:2px;border-radius:50%;border:1.5px solid #c3bdd8;background:#fff;display:grid;place-items:center;transition:.15s}
+.opt input:checked + .dot{border-color:var(--primary);background:var(--primary)}
+.opt input:checked + .dot:after{content:"";width:6px;height:6px;border-radius:50%;background:#fff}
+.opt input:focus-visible + .dot{outline:3px solid rgba(98,80,216,.25);outline-offset:2px}
+.opt:has(input:checked){border-color:var(--primary);background:var(--soft)}
+.opt b{display:block;font-size:13.5px;line-height:1.4}
+.opt i{display:block;font-style:normal;font-size:11.5px;line-height:1.5;color:var(--muted);margin-top:1px}
+.opt.compact{align-items:center;padding:9px 12px}
+.opt.compact .dot{margin-top:0}
+.opt.compact b{font-size:13px;font-weight:600}
+
+.field-label{display:block;font-size:14.5px;font-weight:700;margin-bottom:9px}
+.field-label small{font-weight:400;font-size:12px;color:var(--muted);margin-left:6px}
+textarea{display:block;width:100%;min-height:96px;resize:vertical;padding:11px 13px;border-radius:12px;border:1px solid #d9d6e8;background:#fcfbff;color:var(--text);font:inherit;font-size:13.5px;line-height:1.6;outline:none;transition:.15s}
+textarea:focus{border-color:var(--primary);background:#fff;box-shadow:0 0 0 4px rgba(98,80,216,.1)}
+.cnt{margin-top:4px;text-align:right;font-size:11.5px;color:var(--muted)}
+.vf-act{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:16px}
+.submit{border:0;border-radius:12px;padding:12px 32px;background:var(--primary);color:#fff;font-weight:700;font-size:15px;box-shadow:0 8px 20px rgba(98,80,216,.24);transition:.15s}
+.submit:hover{background:var(--primary-deep)}
+.submit:disabled{opacity:.6;cursor:wait}
+.msg{font-size:12.5px;color:var(--no)}
+.fine{margin:12px 0 0;font-size:11.5px;line-height:1.7;color:var(--muted)}
+
+/* 结果 */
+.ok-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+.ok-head b{font-size:16px}
+.ok-head span{font-size:12px;color:var(--muted)}
+.tally{display:grid;gap:10px;margin-bottom:18px}
+.trow{display:grid;grid-template-columns:56px 1fr 108px;align-items:center;gap:10px;font-size:13px}
+.tname{font-weight:600}
+.tbar{height:9px;border-radius:999px;background:#efedf7;overflow:hidden}
+.tbar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#8f7ff0,var(--primary));transition:width .4s ease}
+.tnum{text-align:right;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.mine{border-top:1px dashed var(--border);padding-top:14px;font-size:13px}
+.mine > div{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px}
+.mine span{color:var(--muted);font-size:12px}
+.mine b{font-size:14px}
+.mine em{font-style:normal;font-size:12px;color:var(--muted)}
+.mine p{margin:8px 0 0;padding:9px 12px;border-radius:10px;background:#faf9fe;border:1px solid var(--border);font-size:12.5px;color:var(--muted);white-space:pre-wrap;word-break:break-word}
+.link{margin-top:10px;padding:0;border:0;background:none;color:var(--primary);font-size:12.5px;text-decoration:underline;text-underline-offset:2px}
+
+@media (max-width:640px){
+  .wrap{padding:16px 12px 48px}
+  .hero{padding:28px 22px 24px;border-radius:20px}
+  .hero p{font-size:13.5px}
+  .card{padding:20px 17px;border-radius:16px}
+  .prop-grid{grid-template-columns:1fr}
+  .opts.three, .opts.four{grid-template-columns:1fr}
+  .trow{grid-template-columns:46px 1fr 92px;gap:7px}
+  .vf-act .submit{width:100%}
+  .ft-inner{padding:26px 16px}
+  .ft-links{gap:22px}
+}
+
+/* 站尾（site-shell.html 注入的 footer 不带样式，各独立页自带一份同口径规则） */
+.site-footer{background:rgba(255,255,255,.82);border-top:1px solid var(--border);margin-top:auto;backdrop-filter:blur(10px)}
+.ft-inner{max-width:1180px;margin:0 auto;padding:30px 20px}
+.ft-grid{display:flex;flex-wrap:wrap;gap:34px;justify-content:space-between}
+.ft-brand{max-width:430px}
+.ft-name{font-size:15px}
+.ft-desc{display:block;font-size:12px;color:var(--muted);margin-top:6px;line-height:1.7}
+.ft-oss{display:flex;align-items:center;gap:6px;margin-top:10px;font-size:12px;color:var(--muted);line-height:1.7}
+.ft-links{display:flex;flex-wrap:wrap;gap:28px}
+.ft-group{display:flex;flex-direction:column;gap:6px;font-size:12px}
+.ft-group .ft-label{color:var(--text);font-weight:700;margin-bottom:2px}
+.ft-group a{color:var(--muted)}
+.ft-group a:hover{color:var(--primary)}
+.ft-base{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-top:24px;padding-top:17px;border-top:1px solid var(--border);font-size:12px;color:var(--muted)}
+.ft-base a{color:var(--muted)}
+</style>
+<!-- 站头图标（与其它独立页一致）：站头「更多」下拉靠 icons.js 水合成 SVG -->
+<script src="/icons.js"></script>
+</head>
+<body>
+<!-- 站头由服务端从 site-shell.html 注入，本页不手写 -->
+<!--SITE_HEADER-->
+
+<div class="wrap">
+  <section class="hero">
+    <span class="eyebrow">作者投票 · 2026-12-23</span>
+    <h1>给作品加个「鸡腿打赏」，<br />想听听你的想法</h1>
+    <p>作品对读者有帮助，读者可以请作者吃个鸡腿——这个小功能现在已经上线开放了。上线前没来得及听大家的意见，现在想补上这一问：把作品放在站里的作者，怎么看这件事？</p>
+    <div class="meta"><span>约 30 秒</span><span>仅作者可投 · 一人一票</span><span>可随时改票</span><span>原因选填</span></div>
+  </section>
+
+  <section class="card">
+    <h2>给作者加鸡腿：规则先说清</h2>
+    <p class="lead">先说清楚钱怎么走，再听你的意见。</p>
+    <div class="prop-grid">
+      <div class="prop"><b>读者怎么用</b><span>作品详情页右栏会出现「给作者加鸡腿」，四个档位 <em>¥1 / ¥5 / ¥10 / ¥20</em>，支付宝扫码付款，付款成功立刻到账。</span></div>
+      <div class="prop"><b>钱怎么分</b><span>读者打赏的 <em>95%</em> 计入作者余额，满 <em>¥5</em> 可申请提现（核对实名后支付宝转账）；另 5% 作为<em>通道手续费与平台维护</em>。</span></div>
+      <div class="prop"><b>什么时候算数</b><span>以支付宝到账为准，付款成功即计入余额；除平台原因外不退。作者自己的作品页不会显示鸡腿按钮，自己不能给自己打赏。</span></div>
+      <div class="prop"><b>现在是什么状态</b><span>入口<em>已经开放</em>，读者现在就能在作品详情页给作者加鸡腿。不想收的作者，可在「我的余额」里<em>随时关掉「接收打赏」</em>，作品页就不再出现鸡腿按钮。是否保留、比例怎么定，会结合这次投票和原因再调整。</span></div>
+      <div class="prop wide"><b>顺带一提：同时还上线了「点亮作品」</b><span>读者花 ¥1 可以让作品挂在首页右栏「梦友推荐」1 天，¥10 挂 14 天（从付款成功起算，多人点亮全部展示）。这部分是买曝光，收入 100% 留在平台覆盖服务器与带宽。对它有想法，也可以在下面的原因里一起写。</span></div>
+    </div>
+    <p class="prop-note">只有名下有作品的账号可以投票（和收到站内信的收件人一致）；原因文字只有站长能看到，不会公开是谁写的。</p>
+  </section>
+
+  <section class="card vote-card" id="voteCard" aria-live="polite">
+    <div id="stateBox" class="state"><b>正在加载…</b></div>
+
+    <form id="vf" hidden novalidate>
+      <h2 id="formTitle">你的选择</h2>
+      <p class="lead">投完就能看到目前的票数，之后想改也可以随时回来改。</p>
+
+      <fieldset class="q">
+        <legend>1. 「给作者加鸡腿」已上线，你支持保留吗？</legend>
+        <div class="opts three">
+          <label class="opt"><input type="radio" name="choice" value="support" /><span class="dot"></span><span><b>支持</b><i>留着吧，愿意收这份打赏</i></span></label>
+          <label class="opt"><input type="radio" name="choice" value="neutral" /><span class="dot"></span><span><b>无所谓</b><i>留着也行，关掉也行</i></span></label>
+          <label class="opt"><input type="radio" name="choice" value="oppose" /><span class="dot"></span><span><b>反对</b><i>不希望作品被打赏</i></span></label>
+        </div>
+      </fieldset>
+
+      <fieldset class="q">
+        <legend>2. 作者到手比例（发起投票时为 50%，12-24 起调整为 95%），你觉得怎么样？<small>选填</small></legend>
+        <div class="opts four">
+          <label class="opt compact"><input type="radio" name="ratio" value="ok" /><span class="dot"></span><b>合适</b></label>
+          <label class="opt compact"><input type="radio" name="ratio" value="low" /><span class="dot"></span><b>偏低，作者应得更多</b></label>
+          <label class="opt compact"><input type="radio" name="ratio" value="high" /><span class="dot"></span><b>偏高，平台留太多</b></label>
+          <label class="opt compact"><input type="radio" name="ratio" value="unsure" /><span class="dot"></span><b>说不好</b></label>
+          <label class="opt compact"><input type="radio" name="ratio" value="" checked /><span class="dot"></span><b>不评价</b></label>
+        </div>
+      </fieldset>
+
+      <div class="q">
+        <label class="field-label" for="reason">3. 想说的原因<small>选填，最多 200 字</small></label>
+        <textarea id="reason" maxlength="200" placeholder="比如：比例太低 / 不想作品被商业化 / 支持，多一个收入来源 / 担心收款和提现麻烦 / 对「点亮作品」的看法…"></textarea>
+        <div class="cnt"><span id="cnt">0</span>/200</div>
+      </div>
+
+      <div class="vf-act">
+        <button type="submit" class="submit" id="submitBtn">投一票</button>
+        <span class="msg" id="formMsg"></span>
+      </div>
+      <p class="fine">只有名下有作品的作者能投，一人一票、随时可改；已有 <b id="votedTotal">0</b> 位作者投了票。原因只在后台给站长看。</p>
+    </form>
+
+    <div id="resultBox" hidden></div>
+  </section>
+
+  <!--ADSENSE-->
+</div>
+
+<!--SITE_FOOTER-->
+
+<script>
+(function () {
+  var $ = function (s) { return document.querySelector(s); };
+  var CHOICE_LABEL = { support: '支持', neutral: '无所谓', oppose: '反对' };
+  var RATIO_LABEL = { ok: '比例合适', low: '偏低，作者应得更多', high: '偏高，平台留太多', unsure: '说不好' };
+  var data = null;
+  var submitting = false;
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function show(which) {
+    $('#stateBox').hidden = which !== 'state';
+    $('#vf').hidden = which !== 'form';
+    $('#resultBox').hidden = which !== 'result';
+  }
+  function setState(html) { $('#stateBox').innerHTML = html; show('state'); }
+  function setMsg(t) { $('#formMsg').textContent = t || ''; }
+
+  function fillForm(my) {
+    my = my || {};
+    var cs = document.querySelectorAll('input[name="choice"]');
+    for (var i = 0; i < cs.length; i++) cs[i].checked = cs[i].value === my.choice;
+    var rs = document.querySelectorAll('input[name="ratio"]');
+    for (var j = 0; j < rs.length; j++) rs[j].checked = rs[j].value === (my.ratio || '');
+    $('#reason').value = my.reason || '';
+    $('#cnt').textContent = String((my.reason || '').length);
+    $('#submitBtn').textContent = my.choice ? '更新我的投票' : '投一票';
+    $('#formTitle').textContent = my.choice ? '修改我的投票' : '你的选择';
+    setMsg('');
+  }
+
+  function renderResult(d) {
+    var t = d.tally || { support: 0, oppose: 0, neutral: 0, total: 0 };
+    var keys = ['support', 'neutral', 'oppose'];
+    var rows = keys.map(function (k) {
+      var n = t[k] || 0;
+      var pct = t.total ? Math.round(n * 100 / t.total) : 0;
+      return '<div class="trow"><span class="tname">' + CHOICE_LABEL[k] + '</span>'
+        + '<span class="tbar"><i style="width:' + pct + '%"></i></span>'
+        + '<span class="tnum">' + n + ' 票 · ' + pct + '%</span></div>';
+    }).join('');
+    var my = d.my || {};
+    var mine = '<div class="mine"><div><span>我的投票</span><b>' + (CHOICE_LABEL[my.choice] || '')
+      + '</b>' + (my.ratio && RATIO_LABEL[my.ratio] ? '<em>· ' + RATIO_LABEL[my.ratio] + '</em>' : '')
+      + '</div>'
+      + (my.reason ? '<p>“' + esc(my.reason) + '”</p>' : '')
+      + '<button type="button" class="link" id="editBtn">改一下我的投票</button></div>';
+    $('#resultBox').innerHTML = '<div class="ok-head"><b>已收到你的投票，谢谢</b><span>共 ' + (t.total || 0) + ' 位作者投了票</span></div>'
+      + '<div class="tally">' + rows + '</div>' + mine;
+    $('#editBtn').onclick = function () {
+      fillForm(my);
+      show('form');
+      try { $('#voteCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {}
+    };
+    show('result');
+  }
+
+  async function submit(ev) {
+    ev.preventDefault();
+    if (submitting) return;
+    var c = document.querySelector('input[name="choice"]:checked');
+    if (!c) { setMsg('先选一项：支持、反对，还是无所谓'); return; }
+    var r = document.querySelector('input[name="ratio"]:checked');
+    var body = { choice: c.value, ratio: r ? r.value : '', reason: $('#reason').value };
+    var btn = $('#submitBtn');
+    var oldTxt = btn.textContent;
+    submitting = true; btn.disabled = true; btn.textContent = '提交中…'; setMsg('');
+    try {
+      var res = await fetch('/api/egg-vote', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      var d = await res.json();
+      if (!res.ok || !d || !d.ok) {
+        setMsg((d && d.error) || '提交失败，请再试一次');
+        submitting = false; btn.disabled = false; btn.textContent = oldTxt;
+        return;
+      }
+      data = Object.assign({}, data || {}, d);
+      submitting = false; btn.disabled = false;
+      renderResult(d);
+    } catch (e) {
+      setMsg('网络不给力，请再试一次');
+      submitting = false; btn.disabled = false; btn.textContent = oldTxt;
+    }
+  }
+
+  async function load() {
+    var res, d;
+    try {
+      res = await fetch('/api/egg-vote', { credentials: 'same-origin', cache: 'no-store' });
+      d = await res.json();
+    } catch (e) { setState('<b>加载失败</b><p>刷新一下页面再试试。</p>'); return; }
+    if (!d || !d.ok) { setState('<b>加载失败</b><p>刷新一下页面再试试。</p>'); return; }
+    data = d;
+    if (!d.loggedIn) {
+      setState('<b>先登录，再来投票</b><p>这次投票只面向名下有作品的作者，一人一票。如果已经登录，可能是这台设备上的登录过期了。</p>'
+        + '<p><a class="btn" href="/">回首页登录</a></p>'
+        + (d.total ? '<p class="sub">已有 ' + d.total + ' 位作者投了票</p>' : ''));
+      return;
+    }
+    if (!d.author) {
+      setState('<b>这个投票面向作者</b><p>你的账号下还没有作品，所以这次不能投票。</p>'
+        + '<p><a class="btn ghost" href="/publish">去发布作品</a></p>'
+        + (d.total ? '<p class="sub">已有 ' + d.total + ' 位作者投了票</p>' : ''));
+      return;
+    }
+    $('#votedTotal').textContent = String(d.total || 0);
+    if (d.voted) { renderResult(d); }
+    else { fillForm(null); show('form'); }
+  }
+
+  $('#vf').addEventListener('submit', submit);
+  $('#reason').addEventListener('input', function () { $('#cnt').textContent = String(this.value.length); });
+  load();
+})();
+</script>
+</body>
+</html>

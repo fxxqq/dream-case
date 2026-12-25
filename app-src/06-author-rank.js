@@ -1820,8 +1820,7 @@ const SITE_THEMES = [
   { key: 'jade', name: '青绿', note: '清爽一些', sw: ['#3f7a6d', '#eef5f2'] },
   // 夜色（2026-12-14）：真·深色主题，深底浅字，护眼。区别于「熄灯」那层压暗滤镜。
   { key: 'dark', name: '夜色', note: '护眼', sw: ['#8577e8', '#1e1b2b'] },
-  // 圣诞（2026-12-16）：12/16–12/26 可手动开启，12/24–12/26 自动开启。
-  { key: 'christmas', name: '圣诞', note: '12/26 前限时', sw: ['#1f7a5a', '#fbfaf5'] },
+  // 圣诞（2026-12-16）：2026-12-24 站长反馈后下线，不再提供入口与自动窗口（样式保留未删，方便日后复用）。
   // 元旦（2026-12-16 设计）：12/30–1/3 可手动开启，12/31–1/3 自动开启（启新金）。
   { key: 'yuandan', name: '元旦', note: '1/3 前限时', sw: ['#9b680f', '#fdfaf2'] },
   // 新春（2026-12-16 设计）：2/1–2/20 可手动开启，2/4–2/20 自动开启（朱砂红 × 鎏金）。
@@ -1833,7 +1832,6 @@ function currentSiteTheme() {
 }
 function applySiteTheme(key, quiet) {
   const now = new Date();
-  if (key === 'christmas' && !(now.getMonth() === 11 && now.getDate() >= 16 && now.getDate() <= 26)) key = '';
   // 元旦/新春（2026-12-16）：只在各自可手动窗口内认选（本地日期，口径同 index.html head 脚本）：
   // 元旦 12/30–1/3（跨年：md>=1230 或 md<=103）；新春 2/1–2/20。窗口外选了也不生效，回落默认紫。
   const _fMd = (now.getMonth() + 1) * 100 + now.getDate();
@@ -1894,7 +1892,7 @@ function openThemeModal() {
   showModal(themeModalEl);
 }
 // 页脚那颗用 data 属性：openSiteInfo() 会克隆 .footer-inner，clone 不复制 onclick，
-// 跟公众号入口一样走 document 委托，弹窗里克隆的那份也点得开。
+// 跟站内其它按钮一样走 document 委托，弹窗里克隆的那份也点得开。
 document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('[data-theme-open]');
   if (b) openThemeModal();
@@ -2643,14 +2641,16 @@ async function loadRankListH5(reset) {
 }
 
 // ---------- 榜单（PC）----------
-// PC 保持原来的综合分排行榜：形态 / 周期 / 排序维度 / 数量 四个下拉 + 排行榜行。
+// PC 保持原来的综合分排行榜：周期 / 排序维度 / 形态 / 分类 四个下拉 + 排行榜行。
 // H5 移动端走上面那套小程序橱窗同款筛选栏（loadRankH5），两套互不影响，共用「今日动态」。
-// 默认周期与 H5 对齐为高光榜（2026-12-04 站长定）；URL ?period= 仍可覆盖。
-// 数量档位 50/100/200，默认 50（2026-12-12 站长定，原默认 30 档太小）
-const rankState = { period: 'month', by: 'hot', limit: 50, type: '全部', cat: '全部' };
+// 默认周期与 H5 对齐为近30日榜（2026-12-12 站长定）；URL ?period= 仍可覆盖。
+// 2026-12-23 站长定：撤掉「数量」下拉，默认先出 30 条，滚到底按 offset 下拉自动续页（每批 30 条）。
+const RANK_PC_PAGE = 30;
+const RANK_PC_MAX_OFFSET = 500;   // 与 /api/rank 的 offset 上限一致，到顶就不再请求
+const rankState = { period: 'month', by: 'hot', type: '全部', cat: '全部' };
 
 // ---------- PC 榜单筛选记忆（2026-12-10）----------
-// 这排五项（周期/排序/数量/形态/分类）与首页筛选行口径不同，记忆也分家存，互不覆盖。
+// 这排四项（周期/排序/形态/分类）与首页筛选行口径不同，记忆也分家存，互不覆盖。
 // 只有勾了「记住」才落盘；取消勾选就删掉存档，下次打开是真·默认。
 // 分享链接里的 ?period= / ?by= / ?category= 等优先于本机存档——否则站长发出去的带参链接
 // 会被访客自己的旧选择盖掉；存档只填 URL 没指定的那几项。
@@ -2673,7 +2673,7 @@ function restoreRankSaved() {
   const q = new URLSearchParams(location.search);
   if (!q.has('period') && Object.prototype.hasOwnProperty.call(PERIOD_SHORT, s.period)) rankState.period = s.period;
   if (!q.has('by') && RANK_BYS.some(b => b.value === s.by)) rankState.by = s.by;
-  if (!q.has('limit') && [50, 100, 200].includes(Number(s.limit))) rankState.limit = Number(s.limit);
+  // 旧存档里的 limit 字段忽略：数量下拉 12-23 撤掉，统一按 30 条起批 + 下拉续页
   // 形态/分类是后台下发的候选，跟首页 readSavedFilters 一样只挡脏值；显示时统一走 escapeHtml
   if (!q.has('type') && typeof s.type === 'string' && s.type.length && s.type.length <= 30 && TYPES.includes(s.type)) rankState.type = s.type;
   if (!q.has('category') && typeof s.cat === 'string' && s.cat.length && s.cat.length <= 30) rankState.cat = s.cat;
@@ -2683,7 +2683,7 @@ function saveRankSel() {
   try {
     localStorage.setItem(RANK_MEM_KEY, '1');
     localStorage.setItem(RANK_SEL_KEY, JSON.stringify({
-      period: rankState.period, by: rankState.by, limit: rankState.limit,
+      period: rankState.period, by: rankState.by,
       type: rankState.type, cat: rankState.cat
     }));
   } catch { /* 隐私模式存不了，本次会话内照样按当前选择生效 */ }
@@ -2884,18 +2884,19 @@ function rankTypeMeta(w) {
 // 最多 3 个并发；点下去命中 30 秒缓存，或直接在等同一趟在飞请求。下拉条数改到榜单渲染完再拉，
 // 不再和榜单请求抢同一个事件循环。缓存 TTL / 服务端口径都不动，名次新鲜度跟原来一致。
 const rankPcInflight = {};
-function rankPcApiUrl(period, by, limit, type, cat) {
+function rankPcApiUrl(period, by, offset, type, cat) {
   const tParam = type && type !== '全部' ? `&type=${encodeURIComponent(type)}` : '';
   const cParam = cat && cat !== '全部' ? `&category=${encodeURIComponent(cat)}` : '';
-  // brief=1：榜单行之外的字段（二维码、英文介绍、九宫格图等）一张榜都用不上
-  return `/api/rank?period=${period}&by=${by}&limit=${limit}&brief=1${tParam}${cParam}`;
+  // brief=1：榜单行之外的字段（二维码、英文介绍、九宫格图等）一张榜都用不上；
+  // offset 游标分页：每批固定 RANK_PC_PAGE 条，服务端按 offset+1 给真实名次
+  return `/api/rank?period=${period}&by=${by}&limit=${RANK_PC_PAGE}&offset=${offset}&brief=1${tParam}${cParam}`;
 }
-function fetchRankPc(period, by, limit, type, cat) {
-  const key = `${period}|${by}|${type}|${cat}|${limit}`;
+function fetchRankPc(period, by, offset, type, cat) {
+  const key = `${period}|${by}|${type}|${cat}|${offset}`;
   const hit = rankPcCache[key];
   if (hit && Date.now() - hit.at < RANK_CLIENT_TTL) return Promise.resolve(hit.data);
   if (rankPcInflight[key]) return rankPcInflight[key];
-  const p = fetch(rankPcApiUrl(period, by, limit, type, cat))
+  const p = fetch(rankPcApiUrl(period, by, offset, type, cat))
     .then(r => r.json())
     .then(data => { rankPcCache[key] = { at: Date.now(), data }; return data; })
     .finally(() => { delete rankPcInflight[key]; });
@@ -2911,33 +2912,33 @@ function pumpRankPrefetch() {
     const hit = rankPcCache[t.key];
     if ((hit && Date.now() - hit.at < RANK_CLIENT_TTL) || rankPcInflight[t.key]) continue;
     rankPrefetchRunning++;
-    fetchRankPc(t.period, t.by, t.limit, t.type, t.cat)
+    fetchRankPc(t.period, t.by, t.offset, t.type, t.cat)
       .catch(() => { /* 预取失败不打扰用户，真点下去 loadRank 会照常重试 */ })
       .finally(() => { rankPrefetchRunning--; pumpRankPrefetch(); });
   }
 }
-function prefetchRankPc(period, by, limit, type, cat) {
-  const key = `${period}|${by}|${type}|${cat}|${limit}`;
+function prefetchRankPc(period, by, offset, type, cat) {
+  const key = `${period}|${by}|${type}|${cat}|${offset}`;
   const hit = rankPcCache[key];
   if (hit && Date.now() - hit.at < RANK_CLIENT_TTL) return;
   if (rankPcInflight[key] || rankPrefetchQueue.some(t => t.key === key)) return;
-  rankPrefetchQueue.push({ key, period, by, limit, type, cat });
+  rankPrefetchQueue.push({ key, period, by, offset, type, cat });
   pumpRankPrefetch();
 }
-// 周期下拉：按当前排序/数量/形态/分类预取其它周期，下拉里排前面的先取
+// 周期下拉：按当前排序/形态/分类预取其它周期的首批 30 条，下拉里排前面的先取
 function prefetchRankPeriodsAround() {
   if (isH5View()) return;
-  const { period, by, limit, type, cat } = rankState;
+  const { period, by, type, cat } = rankState;
   ['month', 'week', 'weekhot', 'monthhot', 'day', 'all', 'peak']
     .filter(p => p !== period)
-    .forEach(p => prefetchRankPc(p, by, limit, type, cat));
+    .forEach(p => prefetchRankPc(p, by, 0, type, cat));
 }
-// 排序下拉：预取当前周期的其它排序维度
+// 排序下拉：预取当前周期的其它排序维度的首批 30 条
 function prefetchRankBysAround() {
   if (isH5View()) return;
-  const { period, by, limit, type, cat } = rankState;
+  const { period, by, type, cat } = rankState;
   RANK_BYS.map(b => b.value).filter(v => v !== by)
-    .forEach(v => prefetchRankPc(period, v, limit, type, cat));
+    .forEach(v => prefetchRankPc(period, v, 0, type, cat));
 }
 // 2026-12-22 切榜提速（补）：下拉胶囊上的悬停监听是 setupHeader 里挂的，而 setupHeader 平时要等用户
 // 第一次 pointerdown（见 ensureInteractiveSetups）才跑——刚进榜页第一次把鼠标移到「周期 / 排序」上时
@@ -2955,86 +2956,91 @@ document.addEventListener('pointerover', e => {
 
 // 2026-12-12 切榜竞态（同 H5）：PC 靠自增序号只认最后一次请求的响应。
 let rankReqSeq = 0;
-async function loadRank(period, by, limit, type, cat) {
-  if (period) rankState.period = period;
-  if (by) rankState.by = by;
-  if (limit) rankState.limit = limit;
-  if (type) rankState.type = type;
-  if (cat) rankState.cat = cat;
-  // 排序维度白名单兜底：2026-12-04 起灯火维度撤了，老分享链接 /rank?by=tips 打开时回落综合，别让下拉显示 undefined
-  if (!RANK_BYS.some(b => b.value === rankState.by)) rankState.by = 'hot';
-  // 周期/排序/数量都已收进下拉胶囊：同步面板勾选态与按钮上的当前值
-  document.querySelectorAll('#rankPeriodPanel .dd-opt').forEach(b =>
-    b.classList.toggle('active', b.dataset.period === rankState.period));
-  const periodVal = $('rankPeriodValue');
-  if (periodVal) periodVal.textContent = PERIOD_SHORT[rankState.period] || rankState.period;
-  document.querySelectorAll('#rankByPanel .dd-opt').forEach(b =>
-    b.classList.toggle('active', b.dataset.by === rankState.by));
-  const byVal = $('rankByValue');
-  if (byVal) byVal.textContent = BY_SHORT[rankState.by] || rankState.by;
-  const legendText = $('rankLegendText');
-  if (legendText) legendText.textContent = byLegend(rankState.by, rankState.period);
-  document.querySelectorAll('#rankLimitPanel .dd-opt').forEach(b =>
-    b.classList.toggle('active', Number(b.dataset.limit) === rankState.limit));
-  const limitVal = $('rankLimitValue');
-  if (limitVal) limitVal.textContent = rankState.limit + ' 条';
-  renderRankTypePanel();   // 形态下拉的勾选态与按钮当前值跟着变
-  renderRankCatPanel();    // 分类下拉同理
-  // 2026-12-22：条数（/api/rank/counts）改到榜单渲染完成后再拉（见下方成功分支）——
-  // 之前和 /api/rank 同时发出，高光榜冷聚合时条数请求先占住服务端事件循环，把榜单本身堵慢几百毫秒。
-  // 切榜过渡（同 H5）：数量档位变了但内容一样也算同一张榜，所以签名只认周期+维度+形态+分类
-  const pcSig = `${rankState.period}|${rankState.by}|${rankState.type}|${rankState.cat}`;
-  const pcBox = $('rankList');
-  let pcLabel = '榜单加载中…';
-  if (pcBox && pcBox.children.length) {
-    if (pcSig === rankPcShownSig) pcLabel = '正在刷新榜单…';
-    else pcLabel = `正在切换到「${PERIOD_SHORT[rankState.period] || rankState.period} · ${BY_SHORT[rankState.by] || rankState.by}」…`;
+// ---------- PC 榜单下拉加载（2026-12-23）----------
+// 默认只出 30 条；滚到底（IntersectionObserver，提前 240px）或点「加载更多」按 offset 续下一批 30 条。
+// 服务端 /api/rank 支持 offset 且按 offset+1 给真实名次，缓存键带 offset，切榜时以 sig + seq 双重防串台。
+let rankPcSig = '';
+let rankPcOffset = 0;          // 已加载条数，也是下一页的 offset
+let rankPcHasMore = false;
+let rankPcLoadingMore = false;
+let rankPcMoreIO = null;
+let rankPcMoreBtnBound = false;
+
+function rankPcAvgClause(period) {
+  return period === 'week'
+    ? '；本榜显示的是「日均」＝上面这个分数 ÷ 在站天数（不足 3 天按 3 天算）'
+    : period === 'month'
+      ? '；本榜显示的是「日均」＝上面这个分数 ÷ 在站天数（不足 7 天按 7 天算）'
+      : period === 'all'
+        ? '；总榜按累计分排序，行尾「日均」＝累计分 ÷ 在站天数（不足 7 天按 7 天算），只做参考、不参与排序'
+        : '';
+}
+function rankPcScoreLabel(cur, period) {
+  return cur === 'hot'
+    ? ({ peak: '高光', day: '今日', weekhot: '飙升', monthhot: '飙升', week: '日均', month: '日均' }[period] || '热度')
+    : (BY_SCORE_LABEL[cur] || '热度');
+}
+function rankPcScoreOf(w, cur) {
+  return cur === 'hot' ? (w.hotScore || 0)
+    : cur === 'likes' ? (w.likes || 0)
+    : cur === 'favs' ? (w.favs || 0)
+    : cur === 'pv' ? (w.pv || 0) : (w.uv || 0);
+}
+// 是否还有下一批：未满一页就是到顶；无筛选时再用 /api/rank/counts 的 total 提前收尾，省一次空请求
+function rankPcComputeHasMore(rows, loaded) {
+  if (rows.length < RANK_PC_PAGE || loaded > RANK_PC_MAX_OFFSET) return false;
+  const pc = rankCountsCache[rankState.period];
+  const unfiltered = rankState.type === '全部' && rankState.cat === '全部';
+  const total = unfiltered && pc && Number(pc.total) > 0 ? Number(pc.total) : 0;
+  return !total || loaded < total;
+}
+function paintRankPcMore(loading) {
+  const wrap = $('rankMoreWrap'), btn = $('rankMoreBtn'), tip = $('rankMoreTip');
+  if (!wrap) return;
+  if (!rankPcHasMore && rankPcOffset <= RANK_PC_PAGE) { wrap.hidden = true; return; }
+  wrap.hidden = false;
+  if (btn) {
+    btn.style.display = rankPcHasMore ? '' : 'none';
+    btn.disabled = !!loading;
+    btn.textContent = loading ? '加载中…' : '加载更多';
   }
-  rankSwapStart('rankList', pcLabel);
-  const seq = ++rankReqSeq;
-  try {
-    // 缓存 / 在飞去重 / 预取结果都收在 fetchRankPc 里：悬停预取已发出的请求，这里直接等同一趟，不重复发
-    const list = await fetchRankPc(rankState.period, rankState.by, rankState.limit, rankState.type, rankState.cat);
-    if (seq !== rankReqSeq) return;   // 期间又切了榜，这次的结果已经过期
-    const cur = rankState.by;
-    // 综合分 tooltip（2026-12-17 新权重）：日榜 / 飙升榜 / 近7日 / 近30日 / 总榜的分数里都含
-    // 跳转人数×0.1；只有高光榜是逐窗口回放，拿不到按人去重的跳转，不含这一项。
-    // 近7日 / 近30日两榜还要说清「日均」的分母下限，不然用户看到小分数会以为算错。
-    const clickInScore = rankState.period !== 'peak';
-    const avgClause = rankState.period === 'week'
-      ? '；本榜显示的是「日均」＝上面这个分数 ÷ 在站天数（不足 3 天按 3 天算）'
-      : rankState.period === 'month'
-        ? '；本榜显示的是「日均」＝上面这个分数 ÷ 在站天数（不足 7 天按 7 天算）'
-        : rankState.period === 'all'
-          // 总榜：分数是累计分（排序依据），日均只是旁边多一行参考，别让人以为排序按日均
-          ? '；总榜按累计分排序，行尾「日均」＝累计分 ÷ 在站天数（不足 7 天按 7 天算），只做参考、不参与排序'
-          : '';
-    // 窄屏行尾的大分数：只展示当前排序维度的那一个值（宽屏隐藏，改显示整排指标）
-    const scoreOf = w => cur === 'hot' ? (w.hotScore || 0)
-      : cur === 'likes' ? (w.likes || 0)
-      : cur === 'favs' ? (w.favs || 0)
-      : cur === 'pv' ? (w.pv || 0) : (w.uv || 0);
-    const scoreLabel = cur === 'hot' ? ({ peak: '高光', day: '今日', weekhot: '飙升', monthhot: '飙升', week: '日均', month: '日均' }[rankState.period] || '热度')
-      : (BY_SCORE_LABEL[cur] || '热度');
-    $('rankList').innerHTML = list.length ? list.map(w => {
-      // 与 H5 榜单行同口径：第一行名字（后缀上架天数，小字浅色），第二行一句话简介（小一号浅灰），第三行 meta 不动
-      const [rkName, rkIntro] = cardTitleLines(w);
-      const ageTxt = workAgeText(w);
-      // 2026-12-09：今日领先与今日上新统一缀在标题后，所有行的标题左边缘对齐
-      const starTag = w.isStar && rankState.period === 'day' ? '<span class="rk-star-tag is-tail">今日领先</span>' : '';
-      // 2026-12-14 站长：榜单指标顺序改成「访客 → 浏览 → 跳转」，符合大众先看人、再看次数、最后看外跳的习惯。
-      // 原来跳转放在浏览/访客前面（12-13 定的），这次只挪三者的显示顺序，数值口径与 title 说明一律不动。
-      // 跳转（2026-12-13 站长定，行尾改汉字）：两套数用单位分开，不混着说。
-      //   总榜 → 「N 次」＝累计跳出次数，点一次记一次，纯展示不进分（原因见 title：小程序跳不出去，算分不公平）；
-      //   计分榜 → 「N 人」＝同一人一个窗口只算 1 个、多形态合并，综合分里那一项就是 N×0.1，行上的数能对得上分数。
-      const clkSpan = rankState.period === 'all'
-        ? (w.outClicks ? `<span class="rank-outclicks" title="详情页里点「跳转产品主页 / 源码 / 下载」这类按钮、真的跳出本站去看了，累计 ${w.outClicks} 次：点一次记一次，同一个人点十次就是十次，同一件作品挂了两个链接各算一次。累计次数只做展示；综合分里计的是按人去重后的跳转人数×0.1（故意放轻：小程序不允许跳到站外、小程序作品天生拿不到这一项）。">↗ 跳转 ${w.outClicks} 次</span>` : '')
-        : (w.outClickUv ? `<span class="rank-outclicks" title="本周期有 ${w.outClickUv} 个人点开过这件作品的「跳转产品主页 / 源码 / 下载」按钮、真的跳出本站去看了：一个人只算 1 个，同一件作品的多个形态链接合并算 1 个。综合分里这一项就是 ${w.outClickUv}×0.1 = ${Math.round(w.outClickUv * 0.1 * 10) / 10} 分${rankState.period === 'week' || rankState.period === 'month' ? '（本榜显示的是它除以在站天数之后的日均）' : ''}">↗ 跳转 ${w.outClickUv} 人</span>` : '');
-      // 综合分那一格的标签跟着周期走（2026-12-13 改汉字后才需要）：以前只有一个 ⚡ 图标，
-      // 数字是什么分全靠图例解释；现在写成汉字，就得跟小程序一样说实话——
-      // 近7日 / 近30日行上是「日均」，日榜是「今日」，飙升榜是「飙升」，高光是「高光」，总榜才是「综合」。
-      const hotLabel = ({ all: '综合', day: '今日', weekhot: '飙升', monthhot: '飙升', week: '日均', month: '日均', peak: '高光' })[rankState.period] || '综合';
-      return `
+  if (tip) tip.textContent = rankPcHasMore
+    ? (loading ? `正在加载下 ${RANK_PC_PAGE} 条…` : `已显示 ${rankPcOffset} 条，继续下拉自动加载`)
+    : `已显示全部 ${rankPcOffset} 条 · 没有更多了`;
+}
+function ensureRankPcMoreObserver() {
+  const wrap = $('rankMoreWrap');
+  if (!wrap) return;
+  if (!rankPcMoreBtnBound) {
+    rankPcMoreBtnBound = true;
+    const btn = $('rankMoreBtn');
+    if (btn) btn.addEventListener('click', () => loadRankPcMore());
+  }
+  if (rankPcMoreIO || typeof IntersectionObserver !== 'function') return;
+  rankPcMoreIO = new IntersectionObserver(entries => {
+    if (!entries.some(e => e.isIntersecting)) return;
+    if (isH5View() || !rankPcHasMore || rankPcLoadingMore) return;
+    loadRankPcMore();
+  }, { rootMargin: '240px 0px' });
+  rankPcMoreIO.observe(wrap);
+}
+// PC 榜单行模板：首屏与续页共用一份，避免两处模板走偏
+function rankPcRowHtml(w, cur, clickInScore, avgClause, scoreLabel, scoreOf) {
+  // 与 H5 榜单行同口径：第一行名字（后缀上架天数，小字浅色），第二行一句话简介（小一号浅灰），第三行 meta 不动
+  const [rkName, rkIntro] = cardTitleLines(w);
+  const ageTxt = workAgeText(w);
+  // 2026-12-09：今日领先与今日上新统一缀在标题后，所有行的标题左边缘对齐
+  const starTag = w.isStar && rankState.period === 'day' ? '<span class="rk-star-tag is-tail">今日领先</span>' : '';
+  // 2026-12-14 站长：榜单指标顺序改成「访客 → 浏览 → 跳转」，符合大众先看人、再看次数、最后看外跳的习惯。
+  // 跳转（2026-12-13 站长定，行尾改汉字）：两套数用单位分开，不混着说。
+  //   总榜 → 「N 次」＝累计跳出次数，点一次记一次，纯展示不进分（原因见 title：小程序跳不出去，算分不公平）；
+  //   计分榜 → 「N 人」＝同一人一个窗口只算 1 个、多形态合并，综合分里那一项就是 N×0.1，行上的数能对得上分数。
+  const clkSpan = rankState.period === 'all'
+    ? (w.outClicks ? `<span class="rank-outclicks" title="详情页里点「跳转产品主页 / 源码 / 下载」这类按钮、真的跳出本站去看了，累计 ${w.outClicks} 次：点一次记一次，同一个人点十次就是十次，同一件作品挂了两个链接各算一次。累计次数只做展示；综合分里计的是按人去重后的跳转人数×0.1（故意放轻：小程序不允许跳到站外、小程序作品天生拿不到这一项）。">↗ 跳转 ${w.outClicks} 次</span>` : '')
+    : (w.outClickUv ? `<span class="rank-outclicks" title="本周期有 ${w.outClickUv} 个人点开过这件作品的「跳转产品主页 / 源码 / 下载」按钮、真的跳出本站去看了：一个人只算 1 个，同一件作品的多个形态链接合并算 1 个。综合分里这一项就是 ${w.outClickUv}×0.1 = ${Math.round(w.outClickUv * 0.1 * 10) / 10} 分${rankState.period === 'week' || rankState.period === 'month' ? '（本榜显示的是它除以在站天数之后的日均）' : ''}">↗ 跳转 ${w.outClickUv} 人</span>` : '');
+  // 综合分那一格的标签跟着周期走（2026-12-13 改汉字后才需要）：近7日 / 近30日行上是「日均」，日榜是「今日」，飙升榜是「飙升」，高光是「高光」，总榜才是「综合」。
+  const hotLabel = ({ all: '综合', day: '今日', weekhot: '飙升', monthhot: '飙升', week: '日均', month: '日均', peak: '高光' })[rankState.period] || '综合';
+  return `
       <div class="rank-item" data-id="${w.id}">
         <div class="rank-no rank-no-${w.rank <= 3 ? w.rank : 'n'}">${w.rank}</div>
         <img src="${imgUrl(w.thumb, 400)}" alt="" loading="lazy" />
@@ -3055,7 +3061,113 @@ async function loadRank(period, by, limit, type, cat) {
         <div class="rank-score-m" title="${escapeHtml(byLegend(cur, rankState.period))}"><span>${scoreLabel}</span><b>${scoreOf(w)}</b></div>
         <button class="rank-share" data-share-work="${w.id}" title="分享：生成带二维码的分享图，发朋友圈/小红书都行">${ic('sharecard')}<span>分享</span></button>
       </div>`;
-    }).join('') : `<div class="empty"><p>${rankState.cat !== '全部'
+}
+async function loadRankPcMore() {
+  if (rankPcLoadingMore || !rankPcHasMore || isH5View()) return;
+  const sig = `${rankState.period}|${rankState.by}|${rankState.type}|${rankState.cat}`;
+  if (sig !== rankPcSig) return;
+  const offset = rankPcOffset;
+  const seq = rankReqSeq;
+  rankPcLoadingMore = true;
+  paintRankPcMore(true);
+  try {
+    const list = await fetchRankPc(rankState.period, rankState.by, offset, rankState.type, rankState.cat);
+    if (seq !== rankReqSeq || sig !== rankPcSig) return;
+    const box = $('rankList');
+    if (!box) return;
+    const rows = Array.isArray(list) ? list : [];
+    const before = box.querySelectorAll('.rank-item');
+    const oldCount = before.length;
+    const seen = new Set(Array.from(before).map(el => el.dataset.id));
+    const fresh = rows.filter(w => !seen.has(w.id));
+    if (fresh.length) {
+      const cur = rankState.by;
+      const clickInScore = rankState.period !== 'peak';
+      const avgClause = rankPcAvgClause(rankState.period);
+      const scoreLabel = rankPcScoreLabel(cur, rankState.period);
+      const scoreOf = w => rankPcScoreOf(w, cur);
+      box.insertAdjacentHTML('beforeend', fresh.map(w => rankPcRowHtml(w, cur, clickInScore, avgClause, scoreLabel, scoreOf)).join(''));
+      const added = Array.from(box.querySelectorAll('.rank-item')).slice(oldCount);
+      revealCards(box);
+      // 只给新行补曝光观察与点击，不重跑 wsObserveRank（免得已曝光行重复计一次）
+      if (typeof wsObservers !== 'undefined' && wsObservers.rank && wsObservers.rank.observer) {
+        added.forEach(el => wsObservers.rank.observer.observe(el));
+      }
+      added.forEach(el => {
+        el.addEventListener('click', () => openWork(el.dataset.id));
+        el.querySelectorAll('[data-share-work]').forEach(btn =>
+          btn.addEventListener('click', e => {
+            e.stopPropagation();
+            e.preventDefault();
+            shareWorkDirect(btn.dataset.shareWork);
+          }));
+      });
+    }
+    rankPcOffset = offset + rows.length;
+    rankPcHasMore = rankPcComputeHasMore(rows, rankPcOffset);
+    paintRankPcMore(false);
+  } catch {
+    if (seq !== rankReqSeq || sig !== rankPcSig) return;
+    showToast('加载失败，稍后再试', undefined, 'err');
+    paintRankPcMore(false);
+  } finally {
+    rankPcLoadingMore = false;
+  }
+}
+
+async function loadRank(period, by, type, cat) {
+  if (period) rankState.period = period;
+  if (by) rankState.by = by;
+  if (type) rankState.type = type;
+  if (cat) rankState.cat = cat;
+  // 排序维度白名单兜底：2026-12-04 起灯火维度撤了，老分享链接 /rank?by=tips 打开时回落综合，别让下拉显示 undefined
+  if (!RANK_BYS.some(b => b.value === rankState.by)) rankState.by = 'hot';
+  // 周期 / 排序下拉胶囊：同步面板勾选态与按钮上的当前值
+  document.querySelectorAll('#rankPeriodPanel .dd-opt').forEach(b =>
+    b.classList.toggle('active', b.dataset.period === rankState.period));
+  const periodVal = $('rankPeriodValue');
+  if (periodVal) periodVal.textContent = PERIOD_SHORT[rankState.period] || rankState.period;
+  document.querySelectorAll('#rankByPanel .dd-opt').forEach(b =>
+    b.classList.toggle('active', b.dataset.by === rankState.by));
+  const byVal = $('rankByValue');
+  if (byVal) byVal.textContent = BY_SHORT[rankState.by] || rankState.by;
+  const legendText = $('rankLegendText');
+  if (legendText) legendText.textContent = byLegend(rankState.by, rankState.period);
+  renderRankTypePanel();   // 形态下拉的勾选态与按钮当前值跟着变
+  renderRankCatPanel();    // 分类下拉同理
+  // 2026-12-22：条数（/api/rank/counts）改到榜单渲染完成后再拉（见下方成功分支）——
+  // 之前和 /api/rank 同时发出，高光榜冷聚合时条数请求先占住服务端事件循环，把榜单本身堵慢几百毫秒。
+  const pcSig = `${rankState.period}|${rankState.by}|${rankState.type}|${rankState.cat}`;
+  const pcBox = $('rankList');
+  let pcLabel = '榜单加载中…';
+  if (pcBox && pcBox.children.length) {
+    if (pcSig === rankPcShownSig) pcLabel = '正在刷新榜单…';
+    else pcLabel = `正在切换到「${PERIOD_SHORT[rankState.period] || rankState.period} · ${BY_SHORT[rankState.by] || rankState.by}」…`;
+  }
+  rankSwapStart('rankList', pcLabel);
+  // 换榜先收起上一张榜的续页区，防止请求期间继续响应下拉
+  rankPcSig = pcSig;
+  rankPcOffset = 0;
+  rankPcHasMore = false;
+  rankPcLoadingMore = false;
+  paintRankPcMore(false);
+  const seq = ++rankReqSeq;
+  try {
+    // 缓存 / 在飞去重 / 预取结果都收在 fetchRankPc 里：悬停预取已发出的请求，这里直接等同一趟，不重复发
+    const list = await fetchRankPc(rankState.period, rankState.by, 0, rankState.type, rankState.cat);
+    if (seq !== rankReqSeq) return;   // 期间又切了榜，这次的结果已经过期
+    const rows = Array.isArray(list) ? list : [];
+    const cur = rankState.by;
+    // 综合分 tooltip（2026-12-17 新权重）：日榜 / 飙升榜 / 近7日 / 近30日 / 总榜的分数里都含
+    // 跳转人数×0.1；只有高光榜是逐窗口回放，拿不到按人去重的跳转，不含这一项。
+    // 近7日 / 近30日两榜还要说清「日均」的分母下限，不然用户看到小分数会以为算错。
+    const clickInScore = rankState.period !== 'peak';
+    const avgClause = rankPcAvgClause(rankState.period);
+    // 窄屏行尾的大分数：只展示当前排序维度的那一个值（宽屏隐藏，改显示整排指标）
+    const scoreOf = w => rankPcScoreOf(w, cur);
+    const scoreLabel = rankPcScoreLabel(cur, rankState.period);
+    $('rankList').innerHTML = rows.length ? rows.map(w => rankPcRowHtml(w, cur, clickInScore, avgClause, scoreLabel, scoreOf)).join('')
+      : `<div class="empty"><p>${rankState.cat !== '全部'
         ? `「${escapeHtml(rankState.cat)}」这个周期内还没有作品上榜，换个分类、周期或形态看看`
         : rankState.period === 'peak'
           ? '高光榜还在攒数据：作品最亮的 7 天里访客满 10 人、有真实互动才会留档'
@@ -3068,6 +3180,10 @@ async function loadRank(period, by, limit, type, cat) {
                 : '暂无上榜作品'}</p></div>`;
     // PC 榜单不是走 bindCards 的（每行自己接点击），渐显要在这里单独挂一次
     rankPcShownSig = pcSig;
+    rankPcOffset = rows.length;
+    rankPcHasMore = rankPcComputeHasMore(rows, rankPcOffset);
+    paintRankPcMore(false);
+    ensureRankPcMoreObserver();
     rankSwapEnd('rankList');      // 撤压暗 + 新榜淡入（在 revealCards 之前，行进场动画照常）
     loadRankTypeCounts();         // 2026-12-22：榜单先换完，再补形态/分类下拉条数（有缓存，切回来不请求）
     revealCards($('rankList'));
@@ -3237,7 +3353,9 @@ function renderJournalRack() {
   let html = (isMonth && !hasIssues) ? jrnPendingHtml(d) : (jrnLiveHtml(d) + jrnPastHtml(d));
   if (!html) html = '<div class="jrn-empty">期刊还在等第一批作品</div>';
   // 「更多」跳独立期刊页看全部往期（2026-12-02 站长要求）；带 type 是为了过去那侧也落在同一榜
-  html += `<div class="jrn-foot"><button type="button" class="jrn-help" data-jhelp="1">期刊怎么出 ›</button><span>${isMonth ? '每月 1 日' : '每周一'}出刊</span><a class="jrn-more" href="/journals?type=${type}">更多 ›</a></div>`;
+  // 2026-12-25：从脚注小胶囊提权为满宽主色按钮，文案写清去向，提升 /journals 入口可见度
+  html += `<div class="jrn-foot"><button type="button" class="jrn-help" data-jhelp="1">期刊怎么出 ›</button><span>${isMonth ? '每月 1 日' : '每周一'}出刊</span></div>`;
+  html += `<a class="jrn-more" href="/journals?type=${type}">查看全部${isMonth ? '月榜' : '周榜'}期刊 ›</a>`;
   // 邮箱订阅（2026-12-02）：周刊 + 月刊一起订，一个框一次填完。
   // 表单状态存 journalSubState，重绘时回填，别让切换周/月把用户打到一半的输入冲掉。
   html += journalSubHtml();
@@ -3488,7 +3606,7 @@ function bindJournalRack() {
     const go = e.target.closest('[data-jrank]');
     if (go) {
       hideModal(modal);
-      loadRank(go.dataset.jrank, null, null, '全部', '全部');
+      loadRank(go.dataset.jrank, null, '全部', '全部');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   });

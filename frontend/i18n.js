@@ -30,7 +30,7 @@
     // 「精选」保留给作品卡角标，「编辑精选」保留给 SSR 索引行，都不是导航文案。
     '酒馆': 'Tavern',
     '创作者': 'Creators',
-    '发现': 'Discover',
+    '专区': 'Discover',
     '主题': 'Topics',
     '更多': 'More',
     'App': 'App',
@@ -110,6 +110,8 @@
     '全部作品': 'All Works',
     '加载中…': 'Loading…',
     '清空搜索 ×': 'Clear search ×',
+    // 2026-12-24：结果页出口改成「退出搜索，看全部作品 ×」，把「退出搜索后回到全部作品」说透
+    '退出搜索，看全部作品 ×': 'Exit search · show all works ×',
     '大家在找': 'Trending now',
     '4 列': '4 columns',
     '5 列': '5 columns',
@@ -406,12 +408,13 @@
     '外宣指南': 'Outreach guide',
     '工具优惠': 'Tool deals',
     '合作洽谈': 'Partnerships',
-    '造梦星选公众号 ›': 'Dream Picks (WeChat) ›',
     '站点地图': 'Sitemap',
     '安装到桌面': 'Install to desktop',
     '小程序版体验更佳 ›': 'Better on Mini Program ›',
     'App 下载': 'Download App',
     '隐私政策': 'Privacy policy',
+    '服务条款': 'Terms of Service',
+    '定价': 'Pricing',
     '管理入口': 'Admin',
     '申请管理员': 'Apply as admin',
     '外观主题 ›': 'Appearance ›',
@@ -446,7 +449,7 @@
     '作品推广服务': 'Work promotion service',
     '先看真实成绩，再决定要不要投': 'See real results before deciding whether to promote',
     '查看投放效果 →': 'See campaign results →',
-    '登录后才能投放：选一件自己的作品，用灯火换首页第一格、榜单、发现页这些位置上的曝光。': 'Sign in to promote: pick one of your works and trade lanterns for impressions on the first homepage slot, rankings, Discover and more.',
+    '登录后才能投放：选一件自己的作品，用灯火换首页第一格、榜单、专区页这些位置上的曝光。': 'Sign in to promote: pick one of your works and trade lanterns for impressions on the first homepage slot, rankings, Discover and more.',
     '还没灯火？': 'No lanterns yet?',
     '注册送 100 盏': 'Get 100 lanterns on sign-up',
     '，签到、分享和开源作品的 star 也能攒。': '. You can also earn them by checking in, sharing, and getting GitHub stars on open-source works.',
@@ -530,9 +533,9 @@
     '酒馆 · 右栏': 'Tavern · Right column',
     '造梦者书架 · 右栏': 'Maker Bookshelf · Right column',
     '酒馆帖子 · 右栏': 'Tavern post · Right column',
-    '发现页 · 第一格': 'Discover · First slot',
+    '专区页 · 第一格': 'Discover · First slot',
     '极简版 · 随便看看第一格': 'Lite mode · First browsing card',
-    '一盏 · 发现第二排': 'One Lantern · Discover second row',
+    '一盏 · 专区第二排': 'One Lantern · Discover second row',
     '作品详情页 · 右栏': 'Work detail · Right column',
     '随机落点 · 六个网页端面': 'Random spot · Six web surfaces',
     '每日之星 · 右栏自荐': 'Star of the Day · Right column',
@@ -562,7 +565,7 @@
     '推荐自己作品': 'Promote your work',
     '搜作品': 'Search works',
     'AI 找工具': 'AI Finder',
-    '全部专题': 'All topics',
+    '全部合集': 'All topics',
     '顺手的小工具凑一堆': 'Handy little tools in one place',
     '把想法变成能动起来的画面': 'Turn ideas into moving pictures',
     '天天在用的开发周边': 'Developer essentials you use every day',
@@ -633,7 +636,7 @@
     'AI 找工具：说一句想要的，让 AI 帮你找': 'AI Finder: describe what you need and let AI help',
     '梦友推荐': 'Dreamer Pick',
     '花灯火把自己的作品点亮一天': 'Spend lanterns to light up your work for a day',
-    '每次展示换 3 个专题，按曝光次数轮流上：一轮里每个专题各上一次，不按天、不按热度偏袒': '3 topics rotate per display, fair by impressions: each appears once per round, with no bias toward recency or popularity',
+    '每次展示换 3 份合集，按曝光次数轮流上：一轮里每份合集各上一次，不按天、不按热度偏袒': '3 topics rotate per display, fair by impressions: each appears once per round, with no bias toward recency or popularity',
     '向左滑动': 'Swipe left',
     '向右滑动': 'Swipe right',
     '登录后管理自己的合集': 'Sign in to manage your collections',
@@ -656,7 +659,10 @@
     '按名字搜索创作者': 'Search makers by name',
     '书架分页': 'Bookshelf pagination',
     '最近上架的作品': 'Recently listed works',
-    '造梦星选公众号二维码': 'Dream Picks WeChat QR code',
+    '造梦橱窗交流群': 'DreamCase Community Group',
+    '造梦橱窗交流群微信二维码': 'DreamCase community WeChat QR code',
+    '微信扫码加站长好友，备注「进群」，拉你进交流群。': 'Scan with WeChat to add the site owner; note "join group" to get invited.',
+    '聊聊作品、提提建议，认识同路的独立开发者。': 'Talk about products, share feedback, and meet fellow indie makers.',
     '再看一批上榜作品': 'Load another batch of ranked works',
     '勾选后记住上方周期/排序/数量/形态/分类，下次打开榜单照旧；取消勾选会清掉已存的选择': 'Check to remember the period, sort, count, format and category above; unchecking clears your saved choices',
     '按类型看榜单': 'Filter ranking by type',
@@ -699,7 +705,7 @@
     '退出对比模式': 'Exit compare mode',
     '主题页侧栏': 'Topic page sidebar',
     '换个方式逛': 'Browse another way',
-    '其他专题': 'Other topics',
+    '其他合集': 'Other topics',
     '搜作品名或关键词，加入对比（最多 3 件）': 'Search by name or keyword to compare (up to 3 works)',
     '搜索要对比的作品': 'Search works to compare',
     '按时间范围看上新': 'Filter new works by time range',
@@ -947,6 +953,287 @@
     '知识库': 'Knowledge base',
     'IP查询': 'IP lookup',
     'DNS解析': 'DNS lookup',
+
+    /* ---------- 2026-12-24 /en/lamp-shop 与全站头部补漏 ---------- */
+    // 灯火小铺页头 / 游客态 / 空态（登录后正文由 10-grow.js 按语言直接输出英文，不走词典）
+    '灯火小铺': 'Lamp Shop',
+    '站内通用 · 投推荐位、送作品、解锁付费内容都能用，挑一包立刻到账': 'Site-wide use · promote works, tip makers and unlock paid content — credited instantly after purchase',
+    '合集': 'Topics',
+    '签到': 'Check in',
+    '个人菜单': 'Account menu',
+    '未读消息': 'Unread messages',
+    '每日签到领 5 盏灯火，越签越多 · 点开签到': 'Check in daily for 5 lanterns and more each day · click to check in',
+    '灯火余额，看明细走签到弹窗或头像菜单里的「灯光明细」': 'Lantern balance — see details in the check-in popup or "Lantern ledger" in the account menu',
+    '打开小住客（圣诞松树）': 'Open the little resident (Christmas tree)',
+
+    /* ---------- 2026-12-24 /en/promote 登录态全量补全（算价卡 / 档位 / 期限 / 汇总 / 预览盒 / 弹窗）---------- */
+    // 口径不变：仍只翻界面文案；作品标题、作者昵称、帖子正文、商家名不翻。
+    '可用灯火': 'Balance ',
+    '盏': ' lanterns',
+    '常见问题 →': 'FAQ →',
+    '看分享成绩与达人榜 →': 'Sharing stats & leaderboard →',
+    '算一算要花多少灯火': 'Work out the cost',
+    '按曝光': 'Per view',
+    '按位置固定': 'Fixed slot',
+    '固定档期': 'Fixed term',
+    '固定位置 + 固定档期，一档一价；页脚徽章位 / 站头通栏这类常驻、独占位': 'Fixed spot + fixed term at one price per tier — for always-on or exclusive spots such as the footer badge or header banner',
+    '投放作品': 'Work',
+    '投放位置': 'Placement',
+    '还没选 · 在下面点一张卡（不默认选中）': 'Not picked · tap a card below (nothing preselected)',
+    '网页端位置': 'Web placements',
+    '手机端位置 · 小程序': 'Mobile · Mini Program',
+    '/ 次曝光': '/ view',
+    '看效果 ↗': 'Preview ↗',
+    '预览': 'Preview',
+    '近7天': 'Last 7 days',
+    '曝光 ·': 'views ·',
+    '点击': 'clicks',
+    '每个位置每天': 'Daily per spot',
+    '六个 2 盏位随机落一个': 'One of six 2-lantern spots at random',
+    '热门': 'Hot',
+    '一盏·发现第二排': 'One Lantern · Discover row 2',
+    '随机·2 盏位': 'Random · 2-lantern spots',
+    '榜单·右栏': 'Ranking · Sidebar',
+    '酒馆·右栏': 'Tavern · Sidebar',
+    '创作者·右栏': 'Creators · Sidebar',
+    '作品详情页': 'Work detail page',
+    '酒馆·帖子右栏': 'Tavern post · Sidebar',
+    '每日之星·右栏自荐': 'Star of the Day · Sidebar promo',
+    '首页第一格': 'Homepage first slot',
+    '梦友推荐·点亮一天': 'Dreamer Pick · Lit for a day',
+    '发现·第一格': 'Discover · First slot',
+    '小程序·作品详情页': 'Mini Program · Work detail',
+    '小程序·酒馆': 'Mini Program · Tavern',
+    '小程序·榜单一行文字': 'Mini Program · Ranking text row',
+    '小程序·发现一行文字': 'Mini Program · Discover text row',
+    '小程序·首页第一格': 'Mini Program · Homepage first slot',
+    '页脚友链区·徽章位': 'Footer badges',
+    '站头横幅·全站通栏': 'Header banner · Site-wide',
+    '主要在电脑上用：': 'Mostly used on desktop: ',
+    '建议优先投网页端的位置': 'web placements are the better bet',
+    '计费方式与档位': 'Billing & packs',
+    '先选位置，再选方式和档位': 'Pick a placement first, then a pack',
+    '先在上面「投放位置」里点一张卡，这里才会出现这一位的计费方式与档位。': 'Tap a card under "Placement" above and this spot\'s packs and pricing will appear here.',
+    '投放给谁看': 'Who sees it',
+    '不限地区': 'All regions',
+    '近30天': '30d',
+    '次访问': 'visits',
+    '热门城市': 'Top cities',
+    '热门省份': 'Top provinces',
+    '海外及港澳台': 'Overseas, HK, Macao & Taiwan',
+    '北京': 'Beijing', '广州': 'Guangzhou', '上海': 'Shanghai', '深圳': 'Shenzhen',
+    '武汉': 'Wuhan', '杭州': 'Hangzhou', '广东': 'Guangdong', '湖北': 'Hubei',
+    '浙江': 'Zhejiang', '江苏': 'Jiangsu', '山东': 'Shandong', '陕西': 'Shaanxi',
+    '美国': 'United States', '日本': 'Japan', '新加坡': 'Singapore', '韩国': 'South Korea', '法国': 'France',
+    '不选就是全站所有访客，原价不变。下面的城市 / 省份 / 海外卡片可多选（再点一次取消），选了以后每次曝光多收': 'Leave it empty and the ad goes to all visitors at the base price. The city / province / overseas cards below can be multi-selected (tap again to clear); picking any region adds ',
+    // 灯火小铺入口卡（投放页底部，2026-12-14 版）
+    '灯火小铺 · 站内通用': 'Lamp Shop · Site-wide',
+    '给作品多添一把火，让对的人看见': 'Add fuel to your work and put it in front of the right people',
+    '投推荐位、送作品、解锁付费内容都能用；微信扫码或支付宝付款，灯火立刻到账。': 'Promote works, tip makers and unlock paid content — pay by WeChat QR or Alipay and lanterns arrive instantly.',
+    '单盏最低': 'Best unit price',
+    '去挑一包灯火 ›': 'Pick a lantern pack ›',
+    '付款秒到 · 灯火全站通用': 'Instant credit · usable site-wide',
+    '再补': 'Add ',
+    '盏，就能投出去': ' more lanterns to launch it',
+    // 投放预览示意图
+    '一次投放 · 六个位置随机落一个': 'One campaign · lands on one of six spots at random',
+    '作品详情': 'Work detail',
+    '酒馆帖子': 'Tavern post',
+    '↑ 你的作品卡每次展示时，在': '↑ On each display your work card lands in one of ',
+    '榜单右栏 / 酒馆右栏 / 创作者右栏 / 作品详情页 / 酒馆帖子右栏 / 每日之星右栏': 'Ranking sidebar / Tavern sidebar / Creators sidebar / Work detail / Tavern post sidebar / Star of the Day sidebar',
+    '这六个位置里随机落一个，': ' these six spots at random,',
+    '同一时刻只在一个面出现、刷新后可能换位置；只扣一份灯火，机会均等': 'shown on only one surface at a time and may move on refresh; only one charge, equal chance for all',
+    '↑ 你的作品会以一张原生卡片出现在': '↑ Your work appears as a native card in ',
+    '首页作品列表的第一个位置': 'the first slot of the homepage work list',
+    '↑ 你的作品会出现在首页右栏（作品列表右侧）的': '↑ Your work appears in the ',
+    '「梦友推荐」区域': '"Dreamer Pick" area',
+    '同时展示 5 席，带「今日点亮 · 剩 X 小时」角标 · 最多 24 小时，按曝光从余额扣 3 盏': '5 cards shown at once with a "Lit today · X h left" badge · up to 24 hours, 3 lanterns per view from your balance',
+    '↑ 你的作品出现在': '↑ Your work appears in ',
+    '页面最顶端那条全站通栏': 'the site-wide bar at the very top',
+    '（登录/游客都可见），带「作者自荐」眉标，': ' (visible to signed-in and guest visitors), with a "Self-pick" kicker,',
+    '和站内公告共用同一条；顶部只有一条，多人同投每次进页面随机展示一条，': 'sharing the bar with site notices; there is only one bar at the top, and with several campaigns one is shown at random per page load,',
+    '没人投时这里显示站内公告': 'when nobody is promoting, the site notice shows here',
+    '↑ 你的作品卡出现在': '↑ Your work card appears in ',
+    '页脚友链区': 'the footer friends area',
+    '，带「作者自荐」眉标，和新趣集 / CakeGrowth 徽章并排，': ', with a "Self-pick" kicker beside the Xinquji / CakeGrowth badges,',
+    '全站每个页面拉到底都能看到；多位投放每次随机展示一条': 'seen at the bottom of every page site-wide; with several campaigns one is shown at random',
+    '你的作品卡（第一格）': 'Your work card (first slot)',
+    '你的作品出现在页面最顶端': 'Your work appears at the very top of the page',
+    '小程序首页作品流的第一个位置（独占）': 'the first slot of the Mini Program home feed (exclusive)',
+    '推广合作': 'Promo partner',
+    '看看 →': 'View →',
+    // 设置 / 期限 / 口径 / 汇总 / 空态
+    '投放期限': 'Duration',
+    '我的投放': 'My campaigns',
+    '还没有投放记录。换一次推荐位，作品就会出现在你选的位置上。': 'No campaigns yet. Trade some lanterns for a spot and your work will show up where you picked.',
+    '本次投放': 'This campaign',
+    '作品': 'Work',
+    '方式': 'Plan',
+    '位置': 'Placement',
+    '计费': 'Billing',
+    '投放给谁': 'Audience',
+    '套餐': 'Pack',
+    '合计': 'Total',
+    '还没选 · 点上面的位置卡': 'Not picked · tap a spot card above',
+    '先选位置': 'Pick a placement',
+    '按曝光 · 按效果计费': 'Per view · pay for results',
+    '按位置固定 · 固定档期': 'Fixed slot · fixed term',
+    '全部访客（默认不限定）': 'All visitors (default)',
+    '灯火推广位为作者自荐，非站方背书。': 'Lantern-promoted spots are self-recommendations by makers, not site endorsements.',
+    '卡片会显示作者署名，方便你辨认信息来源；发现违规内容可在作品页底部投诉。': 'The card shows the maker\'s name so you know the source; report inappropriate content from the bottom of the work page.',
+    '防刷保护': 'Anti-fraud protection',
+    '不再扣你的灯火': 'no more lanterns are charged',
+    '同一个人（登录按账号，没登录按 IP），一天最多消耗你': 'One person (by account when signed in, by IP otherwise) can use up at most ',
+    '；超出后作品照常展示、点击照常记录，但': ' of yours per day; beyond that the work keeps showing and clicks are still counted, but ',
+    '。你买的次数只会被更多不同的人消耗。另外你自己点自己的作品，也一样不消耗灯火。': '. Your purchased views go to more different people instead. Your own clicks on your own work never cost lanterns either.',
+    '已切到「按位置固定」：只列固定档期位，一档一价': 'Switched to "Fixed slot": fixed-term spots only, one price per tier',
+    '已切到「按曝光」：只卖曝光包，可选投放城市定点': 'Switched to "Per view": impression packs only, with optional city targeting',
+    '先在上面选好投放位置，再选这单最多挂几天。': 'Pick a placement above first, then choose how many days this campaign can run at most.',
+    '先在上面选好投放位置，这里再讲这一单的计费口径。': 'Pick a placement above and the billing rules for this campaign will appear here.',
+    '按曝光扣费': 'Pay per view',
+    '从账户余额按次扣': 'charged per view from your balance',
+    '每次有效曝光': 'Each valid view costs ',
+    '，最多展示 24 小时；余额不足自动下线。': ', shown for up to 24 hours; it comes down automatically when your balance runs out.',
+    '点亮时长': 'Lit duration',
+    '最多 24 小时': 'Up to 24 hours',
+    '24 小时': '24 hours',
+    '展示最多': 'Shown for up to ',
+    '，到点自动下线。': ', then taken down automatically.',
+    '最多 24 小时 · 按次从余额扣费': 'Up to 24 hours · charged per view from balance',
+    '曝光包档位': 'Impression pack',
+    '点选档位；花费实时算': 'Pick a pack; cost updates live',
+    '曝光包：被看到一次扣一次，点开的人只计数、': 'Impression pack: charged once per view; clicks are counted but ',
+    '不另收费': 'not charged extra',
+    '；去向固定为作品详情页。': '; it always links to the work detail page.',
+    '包段位：': 'Term pack: ',
+    '两档可选，被看到一次扣一次；点开的人只计数、': ' two tiers, charged once per view; clicks are counted but ',
+    '，去向固定为作品详情页。': '; it always links to the work detail page.',
+    '这单最多挂几天 · 从开始投放那天算起': 'Max days for this campaign · counted from the day it starts',
+    '选天数 = 选套餐：': 'Choosing days picks the pack: ',
+    '，随时可以撤下，没用完的按原价退回；到期自动下线，剩下的灯火一起退回。': ', cancel any time and unused lanterns are refunded at the original price; when it expires it comes down automatically and the rest is refunded too.',
+    '按次算钱不变，随时可以撤下，没用完的按原价退回；': 'Pricing stays per view; cancel any time and unused lanterns are refunded at the original price; it comes down automatically after ',
+    '后自动下线，剩下的灯火一起退回。': ' and the rest is refunded too.',
+    '天数跟着档位：': 'Days follow the pack: ',
+
+    /* ---------- 2026-12-24 /en/promote 弹窗（分享成绩与达人榜 / 明细 / FAQ / 投放效果榜）与属性补漏 ---------- */
+    '分享成绩与达人榜': 'Sharing stats & leaderboard',
+    '分享带来访问': 'Share visits',
+    '扫码带来的人': 'Scan visitors',
+    '邀请注册': 'Invite signups',
+    '外宣带来来访': 'Outreach visits',
+    '灯火余额': 'Lantern balance',
+    '灯火': 'lanterns',
+    '开源作品奖励': 'Open-source rewards',
+    '标注「开源」自动送 50 盏': 'Marking a work as open source earns 50 lanterns automatically',
+    '：一件作品一次，同一个源码仓库只认第一次。灯火能直接拿去「推荐」换个推荐位。': ': once per work, and only the first work for a given repo counts. Lanterns can be spent on Promotion to buy a spot.',
+    'GitHub star 自己同步、自己领。': 'GitHub stars are synced and claimed by you.',
+    'star 涨了以后点下面的「同步 GitHub star 奖励」，系统按还没结算的部分 1:1 发灯火；': 'When stars grow, tap "Sync GitHub star rewards" below and the system pays 1:1 lanterns for the unsettled part; ',
+    '掉星不扣、回升不重发': 'lost stars are not deducted and recovered ones are not paid again',
+    '同一件作品每天只能同步一次': 'each work can be synced only once a day',
+    '（点入口时自动同步，当天再涨的 star 第二天再领），同一仓库每天最多 2000 盏。没绑 GitHub 的 100 star 以内当场到账、超过 100 由站长核定；绑定 GitHub 且仓库在自己名下的单次放宽到 500 star，再多也转站长抽查一次——归属验证证明仓库是你的，但 star 真假还得看一眼。': ' (auto-synced when you open this entry; stars gained later that day can be claimed the next day), up to 2000 lanterns per repo per day. Without GitHub linked, up to 100 stars are credited instantly and anything above 100 is reviewed by the site owner; with GitHub linked and the repo under your own account, a single sync can cover up to 500 stars, and beyond that it also goes to the owner for a spot check — ownership verification proves the repo is yours, but star authenticity still needs a look.',
+    '其他托管站走人工。': 'Other hosting sites are handled manually.',
+    'Gitee、GitLab、AtomGit 等平台读不到 star，同步后由站长人工核对发放。仓库链接打不开、或提交时归属存疑的，也会转人工核对。': 'Stars cannot be read from Gitee, GitLab, AtomGit and the like; after syncing, the site owner verifies and grants them manually. Works whose repo link does not open, or whose ownership is in doubt at submission, also go to manual review.',
+    '读取同步状态…': 'Reading sync status…',
+    '登录后可查看同步状态': 'Sign in to see sync status',
+    '名下还没有开源作品，提交一件并填好源码地址就能同步 star': 'No open-source works under your account yet — submit one with its repo URL to sync stars',
+    '同步状态加载失败，稍后再试': 'Failed to load sync status, please try again later',
+    '还没同步过 star': 'No star sync yet',
+    '点下面按钮同步一次，就能看到已结算多少': 'Tap the button below to sync once and see how much has been settled',
+    '还没同步过': 'Never synced',
+    '刚刚': 'Just now',
+    '正在同步 star…': 'Syncing stars…',
+    '同步失败，稍后再试': 'Sync failed, please try again later',
+    '没有新的 star 可结算': 'No new stars to settle',
+    '网络不给力，稍后再试': 'Network is slow, please try again later',
+    '同步 GitHub star 奖励': 'Sync GitHub star rewards',
+    'star 涨了点下面的按钮同步（': 'When stars grow, tap the button below to sync (',
+    '同一件作品每天一次': 'once per work per day',
+    '按还没结算的部分 1:1 发灯火': 'pays 1:1 lanterns for the unsettled part',
+    '；掉星不扣、回升不重发，同一仓库每天最多 2000 盏。超过 100 star（绑定 GitHub 且仓库在自己名下放宽到 500）转站长核定。': '; lost stars are not deducted and recovered ones are not paid again, up to 2000 lanterns per repo per day. Above 100 stars (up to 500 when GitHub is linked and the repo is yours) goes to the site owner for review.',
+    '用灯火换推荐位': 'Trade lanterns for a spotlight',
+    '用灯火换推荐位 →': 'Trade lanterns for a spotlight →',
+    '有兑换码？点这里领灯火': 'Have a gift code? Claim lanterns here',
+    '灯火达人榜': 'Lantern leaderboard',
+    '只统计': 'Counting only ',
+    '推广挣来的': 'lanterns earned from promoting',
+    '灯火（分享访问 / 扫码 / 邀请注册 / 外宣里程碑）——系统赠送、签到、兑换码都不算，这里比的是带来多少真实的人。': ' (share visits / scans / invite signups / outreach milestones) — system gifts, check-in and gift codes do not count; this board measures how many real people you brought.',
+    '微信里转发小程序，一样计灯火': 'Sharing the Mini Program in WeChat earns lanterns too',
+    '在小程序里打开作品 → 点底部「分享给朋友」→ 发给好友或群（也能发朋友圈）。好友点开就算一次分享访问': 'Open the work in the Mini Program → tap "Share with friends" at the bottom → send it to a friend or a group (Moments works too). When a friend opens it, that counts as a share visit',
+    '，和网页链接同一个账。': ', on the same ledger as web links.',
+    '小程序里先登录自己的账号，转发才记得上是你带来的': 'Sign in with your own account in the Mini Program first, so shares are credited to you',
+    '看小程序码 ›': 'View Mini Program code ›',
+    '常见问题': 'FAQ',
+    '近期投放效果': 'Recent campaign results',
+    '近 30 天还没有投放数据，等你来占第一个位置': 'No campaign data in the last 30 days — be the first to take a spot',
+    '我也想推荐自己的作品': 'I want to promote my own work too',
+    // 投放页属性（title / placeholder / aria-label）
+    '投放方式': 'Campaign type',
+    '新开页面，红框圈出这一位在哪儿露出；当前没人投就圈出空槽说明': 'Opens a new page with the spot outlined in red; if nobody is promoting it yet, an empty slot is outlined instead',
+    '这个位置最近 7 天的曝光与点击人次，口径与后台「各推广位数据」一致': 'Views and clicks for this spot over the last 7 days, same definition as the admin placement stats',
+    '扫码直达这个小程序页面，亲眼看看你的广告长什么样': 'Scan to open this Mini Program page and see what your ad looks like',
+    '自己填次数：1-1000 之间任意整数都行': 'Custom views: any whole number from 1 to 1000',
+    '自己填次数：1-500 之间任意整数都行': 'Custom views: any whole number from 1 to 500',
+    '自定义': 'Custom',
+    '自己填天数：1-14 之间任意整数都行': 'Custom days: any whole number from 1 to 14',
+    '页脚 3 枚徽章并排展示；这里是其中 1 枚近 7 天的日均曝光与点击人次。': 'Three badges sit side by side in the footer; here is the average daily views and clicks for one of them over the last 7 days.',
+    '站头横幅一天只挂 1 条；这里只统计横幅实际挂载期间的日均曝光与点击，空置天数不计入。': 'Only one banner runs on the header per day; this counts average daily views and clicks only while the banner was actually running — empty days are excluded.',
+    '看灯光明细：每笔从哪来、花到哪去': 'Lantern ledger: where every lantern came from and went',
+    '看造梦橱窗小程序码': 'View the Dream Window Mini Program code',
+    '对话框': 'Dialog',
+    '按合集逛作品：每份合集都有编号，从最热的开始排': 'Browse works by topic: each topic is numbered and sorted hottest first',
+    'CakeGrowth — 个人小站赚取高额可持续佣金': 'CakeGrowth — earn high, sustainable commissions for your small site',
+    // 每日签到弹窗 / 灯火明细 / star 提示
+    '每日签到': 'Daily check-in',
+    '今日已签 ✓': 'Checked in today ✓',
+    '本周签到': 'This week',
+    '本轮第': 'Day ',
+    '已签': 'Checked in',
+    '断签': 'Missed',
+    '暂无记录': 'No record',
+    '一轮': 'One round: ',
+    '天共': ' days, ',
+    '盏、断签从头记；攒的灯火可换「推荐」曝光位，也可送给喜欢的作品。': ' lanterns in total; a missed day restarts the round. Lanterns can buy a Promote spot or be tipped to works you like.',
+    '看视频领灯火': 'Watch videos for lanterns',
+    '不再显示': 'Hide this',
+    '已领完': 'All claimed',
+    '已领': 'Claimed',
+    '下一个': 'Next',
+    '最后一档': 'Last',
+    '待领': 'Pending',
+    '今日已领完': 'All claimed today',
+    '看完一整支视频才到账，中途放弃不算 · 扫码进小程序看，回来自动认账': 'Lanterns arrive only after watching the whole video — quitting early does not count · scan the code to watch in the Mini Program and it credits automatically when you return',
+    '「看视频领灯火」已隐藏': 'Watch videos for lanterns is hidden',
+    '显示回来': 'Show again',
+    '每天首次访问自动弹出签到框': 'Auto-show the check-in card on the first daily visit',
+    '开启后，每天第一次打开本站会自动弹出这张签到卡，不用再去点顶部「签到」入口；领灯火仍需点卡里的「签到 +N」；默认不弹。': 'When on, the first time you open the site each day this check-in card pops up automatically — no need to tap Check in in the header. You still tap "Check in +N" on the card to collect; off by default.',
+    '攒够了？给自己的作品换个推荐位': 'Saved up enough? Get your work a spotlight',
+    '看分享成绩与达人榜': 'Sharing stats & leaderboard',
+    '签到累计榜': 'Check-in leaderboard',
+    '按': 'Ranked by ',
+    '累计签到拿到的灯火': 'lanterns earned from check-ins',
+    '排名，断签只清连续天数、不清累计——每天点一下，累计就多一点。': '; a missed day resets only your streak, not your total — check in daily and it keeps adding up.',
+    '你': 'you',
+    '还没有人签到，今天签一次就是榜一': 'Nobody has checked in yet — check in today and you top the board',
+    '你目前第': 'You are ranked ',
+    '你还没签过到，今天签一次就能上榜（第 1 天 +2 盏）。': 'You have not checked in yet — check in today to get on the board (day 1 +2 lanterns).',
+    '当前可用灯火': 'Available lanterns',
+    '还没有灯火流水。': 'No lantern transactions yet.',
+    '每日签到、分享作品、邀请好友注册、上传作品都能攒灯火；攒到的每一笔都会记在这里。': 'Earn lanterns by checking in daily, sharing works, inviting friends and uploading works; every entry is recorded here.',
+    '这里只记「已经到账」的灯火，到账即有站内消息提醒。': 'Only credited lanterns are listed here; each credit also sends a site message.',
+    '刚同步过，24 小时后再试': 'Just synced — try again in 24 hours',
+    '开启后每天第一次打开造梦橱窗，会自动弹出签到卡；领灯火仍需点卡里的签到按钮；默认不弹': 'When on, the check-in card pops up the first time you open Dream Showcase each day; you still tap the check-in button on the card to collect; off by default',
+    '已开启：每天首次访问会自动弹出签到框': 'On: the check-in card will pop up automatically on your first daily visit',
+    '已关闭：不再自动弹出签到框': 'Off: the check-in card will no longer pop up automatically',
+    '这次没出来': 'Could not load this time',
+    '生成失败，点这里重试': 'Generation failed, tap to retry',
+    '小程序码': 'Mini Program code',
+    '重新生成中…': 'Regenerating…',
+    '小程序码生成中…': 'Mini Program code is being generated…',
+    '微信扫码直达对应页面': 'Scan with WeChat to open the page',
+    '你的作品卡在页面最底部友链区，和新趣集 / CakeGrowth 徽章并排（带「作者自荐」眉标）': 'Your work card is at the very bottom of the page in the friends area, beside the Xinquji / CakeGrowth badges (with a "Self-pick" kicker)',
+    '暂时没有其他作品可以看，稍后再试': 'No other works to preview right now, please try again later',
+    '详情页广告每次随机展示，多打开几个别人的作品就能刷到你的': 'Detail-page ads rotate randomly — open a few other works and you will run into yours',
+    '加载失败，请稍后再试': 'Failed to load, please try again later',
   };
 
   // 分类名（站头下拉与发现页筛选都用同一口径；与海外页 global.js 的分类表一致）
@@ -972,7 +1259,7 @@
     '居家生活': 'Home & Living', '职场办公': 'Work & Office', '学习充电': 'Learning',
     '休闲放松': 'Relaxation', '投资理财': 'Finance', '旅行户外': 'Travel & Outdoors',
     '阅读资讯': 'Reading & News', '兴趣社区': 'Interest Communities',
-    '发现好站': 'Great Sites', '求职应聘': 'Job Hunting',
+    '发现好站': 'Great Sites', '求职应聘': 'Job Hunting', '运动健康': 'Health & Fitness',
     '游戏': 'Games', '视频': 'Video', '人工智能': 'Artificial Intelligence'
   };
   Object.keys(CAT).forEach(function (k) { if (!(k in DICT)) DICT[k] = CAT[k]; });
@@ -999,8 +1286,7 @@
     '外观主题': 'Appearance theme',
     '装扮：落笔成画 / 整站壁纸': 'Decorate: ink painting / site wallpaper',
     '小程序：扫小程序码': 'Mini Program: scan the code',
-    '小程序：去小程序介绍页': 'Mini Program: learn more',
-    '公众号：扫二维码': 'WeChat Blog: scan the QR code'
+    '小程序：去小程序介绍页': 'Mini Program: learn more'
   };
   Object.keys(TIPS).forEach(function (k) { if (!(k in DICT)) DICT[k] = TIPS[k]; });
 
@@ -1012,11 +1298,11 @@
       'Tavern: ask for a project, share and chat',
     '创作者：认识认真造梦的创作者，看他们的作品与访客':
       'Creators: meet makers and see their works',
-    '主题：按主题逛作品，每个主题都有编号，从最热的开始排':
+    '合集：按合集逛作品，每份合集都有编号，从最热的开始排':
       'Topics: browse works by topic, each numbered, hottest first',
-    '← 回到主题': '← Back to topics',
+    '← 回到合集': '← Back to topics',
     '今天逛什么': 'What to browse today',
-    '发现：按平台和分类逛作品，iOS、安卓、小程序、游戏、效率工具都在这儿':
+    '专区：按平台和分类逛作品，iOS、安卓、小程序、游戏、效率工具都在这儿':
       'Discover: browse works by platform and category',
     '打开作品：': 'Open work: '
   };
@@ -1043,6 +1329,8 @@
     [/^点一下搜「.+$/, function (s) { return s.replace(/^点一下搜「(.+)」$/, 'Tap to search "$1"'); }],
     [/^看「.+$/, function (s) { return s.replace(/^看「(.+)」下的作品$/, 'Works under "$1"'); }],
     [/^共\s*\d+\s*件$/, function (s) { return s.replace(/^共\s*(\d+)\s*件$/, '$1 works'); }],
+    // 2026-12-24：下拉底部「查看全部 27 件」（动态件数，精确词典翻不到，走正则）
+    [/^查看全部\s*\d+\s*件$/, function (s) { return s.replace(/^查看全部\s*(\d+)\s*件$/, 'View all $1 works'); }],
     [/^赞\d+\s*藏\d+\s*评\d+\s*访\d+$/, function (s) {
       return s.replace(/^赞(\d+)\s*藏(\d+)\s*评(\d+)\s*访(\d+)$/, 'L$1 S$2 C$3 V$4');
     }],
@@ -1057,10 +1345,17 @@
     [/^(\d+) 次曝光$/, function (s) { return s.replace(/^(\d+) 次曝光$/, '$1 views'); }],
     [/^(\d+) 次点击(?: \/ (\d+) 次曝光)?$/, function (s) { return s.replace(/^(\d+) 次点击(?: \/ (\d+) 次曝光)?$/, function (_, a, b) { return b ? a + ' clicks / ' + b + ' views' : a + ' clicks'; }); }],
     [/^一次买好、按次扣减，投放期间不再额外扣灯火；/, function (s) {
-    return s.replace(/^一次买好、按次扣减，投放期间不再额外扣灯火；额度用完只计数、不再计费。每人同时最多 (\d+) 条在投（网页和小程序共用这个名额），同一件作品在同一个位置只能挂一条；花了多少、退多少都会列出来。$/,
-      'Buy once and deduct per impression — no extra lanterns are charged during the campaign; once the budget runs out, views are still counted but no longer billed. Each person can run up to $1 placements at a time (shared between web and Mini Program), and one work can hold only one spot per placement. Every spend and refund is itemized.');
+    var m = s.match(/^一次买好、按次扣减，投放期间不再额外扣灯火；额度用完只计数、不再计费。每人同时最多 (\d+) 条在投（网页和小程序共用这个名额），同一件作品在同一个位置只能挂一条；花了多少、退多少都会列出来。(?:位置价格不同：(.*))?$/);
+    if (!m) return s;
+    var base = 'Buy once and deduct per impression — no extra lanterns are charged during the campaign; once the budget runs out, views are still counted but no longer billed. Each person can run up to ' + m[1] + ' placements at a time (shared between web and Mini Program), and one work can hold only one spot per placement. Every spend and refund is itemized.';
+    if (!m[2]) return base;
+    var prices = m[2]
+      .replace(/极简版·随便看看第一格 (\d+) 盏\/次曝光/, 'Lite · Browse first slot $1 lanterns/view')
+      .replace(/一盏·发现第二排 (\d+) 盏\/次曝光/, 'One Lantern · Discover row 2 $1 lanterns/view')
+      .replace(/——位置越靠前、同屏同时可见的条数越多，曝光越值钱，贵的那部分换的就是位置。$/, ' — the more prominent the spot and the more spots visible on one screen, the more a view is worth; the premium buys placement.');
+    return base + ' Prices vary by placement: ' + prices;
   }],
-    [/^专题 \d+$/, function (s) { return s.replace(/^专题 (\d+)$/, 'Topic $1'); }],
+    [/^合集 \d+$/, function (s) { return s.replace(/^合集 (\d+)$/, 'Topic $1'); }],
     [/^热度 \d+$/, function (s) { return s.replace(/^热度 (\d+)$/, 'Heat $1'); }],
     [/^\d+ 款$/, function (s) { return s.replace(/^(\d+) 款$/, '$1 works'); }],
     [/^\d{2}-\d{2} 周[一二三四五六日] · \d+ 分$/, function (s) {
@@ -1099,7 +1394,7 @@
     return s.replace(/^近 (\d+) 天 (\d+) 人进过 · (\d+) 次进入（热度 = 人数 \+ 次数÷4）$/,
       'In the last $1 days: $2 visitors · $3 entries (heat = visitors + entries ÷ 4)');
   }],
-    [/^进专题：.+$/, function (s) { return s.replace(/^进专题：(.+)$/, function (_, k) { return 'Open topic: ' + (DICT[k] || k); }); }],
+    [/^进合集：.+$/, function (s) { return s.replace(/^进合集：(.+)$/, function (_, k) { return 'Open topic: ' + (DICT[k] || k); }); }],
     [/^.+(?: 即将上架)$/, function (s) { return s.replace(/^(.+) 即将上架$/, '$1 — coming soon'); }],
     [/^打开作品：(.+) · 高光榜第(\d+)$/, function (s) { return s.replace(/^打开作品：(.+) · 高光榜第(\d+)$/, 'Open work: $1 · Highlight #$2'); }],
     [/^打开作品：(.+) · 总榜第(\d+)$/, function (s) { return s.replace(/^打开作品：(.+) · 总榜第(\d+)$/, 'Open work: $1 · Overall #$2'); }],
@@ -1140,16 +1435,128 @@
   }],
     [/^打开作品：(.+)$/, function (s) { return s.replace(/^打开作品：(.+)$/, 'Open work: $1'); }],
     [/^上架于 \d{4}-\d{2}-\d{2}$/, function (s) { return s.replace(/^上架于 /, 'Listed '); }],
-    [/^\d+ 人觉得像站外推广、\d+ 人认为不像推广：推广票比反对票多 \d+ 票就下架整改。点这里参与众判$/, function (s) {
-    return s.replace(/^(\d+) 人觉得像站外推广、(\d+) 人认为不像推广：推广票比反对票多 (\d+) 票就下架整改。点这里参与众判$/,
-      '$1 think this is off-site promotion, $2 disagree: $3 more promotion votes than opposition votes trigger a review. Click to join the jury');
-  }],
     [/^(小程序|cli 命令行|Web|iOS|Android|Windows|macOS|Linux)( \/ (小程序|cli 命令行|Web|iOS|Android|Windows|macOS|Linux))+$/, function (s) {
     const map = { '小程序': 'Mini Program', 'cli 命令行': 'CLI', 'Web': 'Web', 'iOS': 'iOS', 'Android': 'Android', 'Windows': 'Windows', 'macOS': 'macOS', 'Linux': 'Linux' };
     return s.split(' / ').map(k => map[k] || k).join(' / ');
   }],
     [/^小程序 ·$/, function () { return 'Mini Program ·'; }],
-    [/^起）$/, function () { return ')'; }]
+    [/^起）$/, function () { return ')'; }],
+
+    /* ---------- 2026-12-24 /en/promote 登录态动态文案（整节点锚定，只认数字/固定词，不碰作者内容）---------- */
+    [/^\+(\d+) 盏$/, function (s) { return s.replace(/^\+(\d+) 盏$/, '+$1 lanterns'); }],
+    [/^\d+ 天$/, function (s) { return s.replace(/^(\d+) 天$/, function (_, n) { return n + (n === '1' ? ' day' : ' days'); }); }],
+    [/^1-(\d+) 天$/, function (s) { return s.replace(/^1-(\d+) 天$/, '1-$1 days'); }],
+    [/^1-(\d+) 次$/, function (s) { return s.replace(/^1-(\d+) 次$/, '1-$1 views'); }],
+    [/^限时\s*\d+(?:\.\d+)?\s*折$/, function (s) {
+      var m = s.match(/^限时\s*(\d+(?:\.\d+)?)\s*折$/);
+      return 'Limited: ' + Math.round(100 - Number(m[1]) * 10) + '% off';
+    }],
+    [/^\d+(?:\.\d+)?\s*折$/, function (s) {
+      var m = s.match(/^(\d+(?:\.\d+)?)\s*折$/);
+      return Math.round(100 - Number(m[1]) * 10) + '% off';
+    }],
+    [/^(\d+) 盏 \/ (\d+) 天$/, function (s) { return s.replace(/^(\d+) 盏 \/ (\d+) 天$/, '$1 lanterns / $2 days'); }],
+    [/^(\d+) 盏 \/ (\d+) 天 · (\d+) 盏 \/ (\d+) 天$/, function (s) { return s.replace(/^(\d+) 盏 \/ (\d+) 天 · (\d+) 盏 \/ (\d+) 天$/, '$1 lanterns / $2 days · $3 lanterns / $4 days'); }],
+    [/^\d+ 盏 \/ 次曝光$/, function (s) { return s.replace(/^(\d+) 盏 \/ 次曝光$/, function (_, n) { return n + (n === '1' ? ' lantern / view' : ' lanterns / view'); }); }],
+    [/^\d+ 盏 \/ 次曝光（按次扣）$/, function (s) { return s.replace(/^(\d+) 盏 \/ 次曝光（按次扣）$/, '$1 lanterns / view (from balance)'); }],
+    [/^\d+ 盏 \/ 次点击$/, function (s) { return s.replace(/^(\d+) 盏 \/ 次点击$/, '$1 lanterns / click'); }],
+    [/^\d+ 盏 \/ 点亮一天$/, function (s) { return s.replace(/^(\d+) 盏 \/ 点亮一天$/, '$1 lanterns / day lit'); }],
+    [/^\/ \d+ 天起$/, function (s) { return s.replace(/^\/ (\d+) 天起$/, '/ $1 days+'); }],
+    [/^当前：(.+)$/, function (s) { var m = s.match(/^当前：(.+)$/); return 'Selected: ' + (DICT[m[1]] || m[1]); }],
+    [/^默认 \d+ 天 · 单价 \d+ 盏\/次$/, function (s) { return s.replace(/^默认 (\d+) 天 · 单价 (\d+) 盏\/次$/, 'Default $1 days · $2 lanterns/view'); }],
+    [/^\d+ 灯火$/, function (s) { return s.replace(/^(\d+) 灯火$/, '$1 lanterns'); }],
+    [/^[\d,]+ 盏灯火$/, function (s) { return s.replace(/^([\d,]+) 盏灯火$/, '$1 lanterns'); }],
+    [/^原价 \d+$/, function (s) { return s.replace(/^原价 (\d+)$/, 'Was $1'); }],
+    [/^原价 \d+ 盏起$/, function (s) { return s.replace(/^原价 (\d+) 盏起$/, 'Was from $1'); }],
+    [/^\d+ 灯火 · 原价 \d+ 盏$/, function (s) { return s.replace(/^(\d+) 灯火 · 原价 (\d+) 盏$/, '$1 lanterns · was $2'); }],
+    [/^\d+ 盏 · 限时\d+(?:\.\d+)?折$/, function (s) {
+      return s.replace(/^(\d+) 盏 · 限时(\d+(?:\.\d+)?)折$/, function (_, n, d) { return n + ' lanterns · ' + Math.round(100 - Number(d) * 10) + '% off (limited)'; });
+    }],
+    [/^\d+ 次曝光 · 投 \d+ 天$/, function (s) { return s.replace(/^(\d+) 次曝光 · 投 (\d+) 天$/, '$1 views · runs $2 days'); }],
+    [/^\d+ 天 · \d+ 盏$/, function (s) { return s.replace(/^(\d+) 天 · (\d+) 盏$/, '$1 days · $2 lanterns'); }],
+    [/^可用灯火 \d+ 盏 · 够用$/, function (s) { return s.replace(/^可用灯火 (\d+) 盏 · 够用$/, 'Balance $1 lanterns · enough'); }],
+    [/^可用灯火 \d+ 盏 · 还差 \d+ 盏（第 3 步下面能补灯火）$/, function (s) { return s.replace(/^可用灯火 (\d+) 盏 · 还差 (\d+) 盏（第 3 步下面能补灯火）$/, 'Balance $1 lanterns · short by $2 (top up below)'); }],
+    [/^可用灯火 \d+ 盏 · 至少需 \d+ 盏才能开始$/, function (s) { return s.replace(/^可用灯火 (\d+) 盏 · 至少需 (\d+) 盏才能开始$/, 'Balance $1 lanterns · at least $2 needed to start'); }],
+    [/^可用灯火 \d+ 盏 · 够开始，按次扣$/, function (s) { return s.replace(/^可用灯火 (\d+) 盏 · 够开始，按次扣$/, 'Balance $1 lanterns · enough to start, billed per view'); }],
+    [/^按曝光从余额扣 · \d+ 盏\/次$/, function (s) { return s.replace(/^按曝光从余额扣 · (\d+) 盏\/次$/, 'Charged per view from balance · $1 lanterns/view'); }],
+    [/^每次曝光 \d+ 盏（从余额扣）$/, function (s) { return s.replace(/^每次曝光 (\d+) 盏（从余额扣）$/, '$1 lanterns per view (from balance)'); }],
+    [/^曝光包 · \d+ 盏\/次$/, function (s) { return s.replace(/^曝光包 · (\d+) 盏\/次$/, 'Impression pack · $1 lanterns/view'); }],
+    [/^固定档位 · \d+ 盏 \/ 次曝光$/, function (s) { return s.replace(/^固定档位 · (\d+) 盏 \/ 次曝光$/, 'Fixed pack · $1 lanterns/view'); }],
+    [/^(\d+) 人在投$/, function (s) { return s.replace(/^(\d+) 人在投$/, '$1 active'); }],
+    [/^(\d+) 人随机中$/, function (s) { return s.replace(/^(\d+) 人随机中$/, '$1 random'); }],
+    [/^你有 \d+ 条新消息，点右上角铃铛查看$/, function (s) { return s.replace(/^你有 (\d+) 条新消息，点右上角铃铛查看$/, 'You have $1 new messages — tap the bell at the top right'); }],
+    [/^\d+ 条未读消息$/, function (s) { return s.replace(/^(\d+) 条未读消息$/, '$1 unread messages'); }],
+    /* ---------- 2026-12-24 /en/promote 第三轮（投放页细节 + 弹窗动态句）---------- */
+    [/^灯火余额 · 分享第 (\d+) 名$/, function (s) { return s.replace(/^灯火余额 · 分享第 (\d+) 名$/, 'Lantern balance · #$1 in sharing'); }],
+    [/^灯火余额$/, function () { return 'Lantern balance'; }],
+    [/^(\d+) 访问 · (\d+) 邀请$/, function (s) { return s.replace(/^(\d+) 访问 · (\d+) 邀请$/, '$1 visits · $2 invites'); }],
+    [/^(\d+) 人看到$/, function (s) { return s.replace(/^(\d+) 人看到$/, '$1 views'); }],
+    [/^(.+) · (\d+) 人看到$/, function (s) { return s.replace(/^(.+) · (\d+) 人看到$/, '$1 · $2 views'); }],
+    [/^(\d+) 人看到 · (\d+) 次点击（(\d+(?:\.\d+)?)%）$/, function (s) { return s.replace(/^(\d+) 人看到 · (\d+) 次点击（(\d+(?:\.\d+)?)%）$/, '$1 views · $2 clicks ($3%)'); }],
+    [/^(\d+) 次点击（(\d+(?:\.\d+)?)%）$/, function (s) { return s.replace(/^(\d+) 次点击（(\d+(?:\.\d+)?)%）$/, '$1 clicks ($2%)'); }],
+    [/^(\d+) 人看到 · (\d+) 次点击$/, function (s) { return s.replace(/^(\d+) 人看到 · (\d+) 次点击$/, '$1 views · $2 clicks'); }],
+    [/^(\d+) 人看到 ·$/, function (s) { return s.replace(/^(\d+) 人看到 ·$/, '$1 views ·'); }],
+    [/^当前 (\d+) star$/, function (s) { return s.replace(/^当前 (\d+) star$/, 'Current $1 stars'); }],
+    [/^已结算 (\d+)$/, function (s) { return s.replace(/^已结算 (\d+)$/, '$1 settled'); }],
+    [/^待结算 (\d+)$/, function (s) { return s.replace(/^待结算 (\d+)$/, '$1 pending'); }],
+    [/^还没同步 · 已结算 (\d+)$/, function (s) { return s.replace(/^还没同步 · 已结算 (\d+)$/, 'Not synced · $1 settled'); }],
+    [/^归属已验证 · 单次 (\d+) 以内免人工$/, function (s) { return s.replace(/^归属已验证 · 单次 (\d+) 以内免人工$/, 'Ownership verified · up to $1 per sync without manual review'); }],
+    [/^已同步 (\d+) \/ (\d+) 个 star$/, function (s) { return s.replace(/^已同步 (\d+) \/ (\d+) 个 star$/, 'Synced $1 / $2 stars'); }],
+    [/^还有 (\d+) 个待结算$/, function (s) { return s.replace(/^还有 (\d+) 个待结算$/, '$1 pending settlement'); }],
+    [/^已到账 (\d+) 盏灯火$/, function (s) { return s.replace(/^已到账 (\d+) 盏灯火$/, '$1 lanterns credited'); }],
+    [/^(\d+) 件超过 100 star 或归属待核对，已提交站长核定$/, function (s) { return s.replace(/^(\d+) 件超过 100 star 或归属待核对，已提交站长核定$/, '$1 works above 100 stars or with pending ownership checks were sent to the site owner for review'); }],
+    [/^另有 (\d+) 件已提交站长核定$/, function (s) { return s.replace(/^另有 (\d+) 件已提交站长核定$/, 'Plus $1 works sent to the site owner for review'); }],
+    [/^已选 (\d+) 个地区：(.+) · 每次曝光 \+(\d+) 盏$/, function (s) {
+      return s.replace(/^已选 (\d+) 个地区：(.+) · 每次曝光 \+(\d+) 盏$/, '$1 regions selected: $2 · +$3 lanterns per view');
+    }],
+    [/^可多选 · 默认不选 = 全部访客 · 定点每次曝光多 (\d+) 盏$/, function (s) {
+      return s.replace(/^可多选 · 默认不选 = 全部访客 · 定点每次曝光多 (\d+) 盏$/, 'Multi-select · empty = all visitors · targeting adds $1 lanterns per view');
+    }],
+    [/^，只投给所选地区的访客；选多个地区也还是加 (\d+) 盏，不叠加。$/, function (s) {
+      return s.replace(/^，只投给所选地区的访客；选多个地区也还是加 (\d+) 盏，不叠加。$/, ', shown only to visitors in the selected regions; several regions still add just $1 lanterns, not stacked.');
+    }],
+    [/^按被看到扣费（点开不另收费），位置多；可挑城市定点投放（每次曝光 \+(\d+) 盏）$/, function (s) {
+      return s.replace(/^按被看到扣费（点开不另收费），位置多；可挑城市定点投放（每次曝光 \+(\d+) 盏）$/, 'Charged per view (clicks are free), many placements; optionally target cities (+$1 lanterns per view)');
+    }],
+    [/^近 30 天访问次数：按访问 IP 归属地统计的访问次数（同一访客多次访问重复计，非去重人数；数据截至 (.+?)（每 10 分钟自动更新），全站 ([\d,]+) 次访问中可识别归属地的部分），仅作选地区参考。$/, function (s) {
+      return s.replace(/^近 30 天访问次数：按访问 IP 归属地统计的访问次数（同一访客多次访问重复计，非去重人数；数据截至 (.+?)（每 10 分钟自动更新），全站 ([\d,]+) 次访问中可识别归属地的部分），仅作选地区参考。$/,
+        'Visits in the last 30 days: counted from visitor IP region (repeat visits count again, not unique people; data as of $1, auto-updated every 10 minutes, showing the geo-identifiable part of $2 site-wide visits), for region selection reference only.');
+    }],
+    [/^¥(\d+(?:\.\d+)?) 起 · ([\d,]+) 盏灯火$/, function (s) {
+      return s.replace(/^¥(\d+(?:\.\d+)?) 起 · ([\d,]+) 盏灯火$/, 'From ¥$1 · $2 lanterns');
+    }],
+    [/^天数跟着档位：(\d+) 盏 \/ (\d+) 天 · (\d+) 盏 \/ (\d+) 天$/, function (s) {
+      return s.replace(/^天数跟着档位：(\d+) 盏 \/ (\d+) 天 · (\d+) 盏 \/ (\d+) 天$/, 'Days follow the pack: $1 lanterns / $2 days · $3 lanterns / $4 days');
+    }],
+    [/^固定 (\d+) 天 · (\d+) 盏一档$/, function (s) {
+      return s.replace(/^固定 (\d+) 天 · (\d+) 盏一档$/, 'Fixed $1 days · $2 lanterns per pack');
+    }],
+    [/^第 (\d+) \/ (\d+) 页$/, function (s) { return s.replace(/^第 (\d+) \/ (\d+) 页$/, 'Page $1 / $2'); }],
+    [/^已选定点地区「(.+)」：只投给所选地区访客，每次曝光含 \+(\d+) 盏（多选不叠加）。$/, function (s) {
+      return s.replace(/^已选定点地区「(.+)」：只投给所选地区访客，每次曝光含 \+(\d+) 盏（多选不叠加）。$/, 'Targeting "$1": shown only to visitors there, each view includes +$2 lanterns (not stacked for multiple regions).');
+    }],
+    /* ---------- 2026-12-24 每日签到弹窗 / 灯火明细 ---------- */
+    [/^签到 \+(\d+)$/, function (s) { return s.replace(/^签到 \+(\d+)$/, 'Check in +$1'); }],
+    [/^已签 (\d+) 天$/, function (s) { return s.replace(/^已签 (\d+) 天$/, '$1 days checked in'); }],
+    [/^\/\s*(\d+) 天$/, function (s) { return s.replace(/^\/\s*(\d+) 天$/, '/ $1 days'); }],
+    [/^每天 ([\d\/]+) 盏$/, function (s) { return s.replace(/^每天 ([\d\/]+) 盏$/, 'Daily $1 lanterns'); }],
+    [/^(\d{4}-\d{2}-\d{2}) (已签到|断了|今天，点上方按钮签到|还没到|暂无记录)$/, function (s) {
+      var m = s.match(/^(\d{4}-\d{2}-\d{2}) (已签到|断了|今天，点上方按钮签到|还没到|暂无记录)$/);
+      var map = { '已签到': 'checked in', '断了': 'missed', '今天，点上方按钮签到': 'today — tap the button above to check in', '还没到': 'upcoming', '暂无记录': 'no record' };
+      return m[1] + ' ' + map[m[2]];
+    }],
+    [/^还剩 (\d+) 次$/, function (s) { return s.replace(/^还剩 (\d+) 次$/, '$1 left'); }],
+    [/^每天 (\d+) 次，单日最高 (\d+) 盏，0 点刷新$/, function (s) { return s.replace(/^每天 (\d+) 次，单日最高 (\d+) 盏，0 点刷新$/, '$1 times a day, up to $2 lanterns per day, resets at midnight'); }],
+    [/^每天 (\d+) 次都领完了，明天 0 点刷新$/, function (s) { return s.replace(/^每天 (\d+) 次都领完了，明天 0 点刷新$/, 'All $1 daily claims done — resets at midnight'); }],
+    [/^看视频 \+(\d+) 盏$/, function (s) { return s.replace(/^看视频 \+(\d+) 盏$/, 'Watch video +$1'); }],
+    [/^现在共 (\d+) 盏灯火 · 点这里看明细（每笔从哪来、花到哪去）$/, function (s) { return s.replace(/^现在共 (\d+) 盏灯火 · 点这里看明细（每笔从哪来、花到哪去）$/, 'You have $1 lanterns · tap to see the ledger (where each came from and went)'); }],
+    [/^累计签到 (\d+) 天$/, function (s) { return s.replace(/^累计签到 (\d+) 天$/, '$1 days checked in'); }],
+    [/^名 · 累计 (\d+) 盏(?:，共 (\d+) 人上榜)?$/, function (s) {
+      return s.replace(/^名 · 累计 (\d+) 盏(?:，共 (\d+) 人上榜)?$/, function (_, pts, tot) { return ' · ' + pts + ' lanterns total' + (tot ? ', ' + tot + ' on the board' : ''); });
+    }],
+    [/^连续 (\d+) 天$/, function (s) { return s.replace(/^连续 (\d+) 天$/, '$1-day streak'); }],
+    [/^梦蝶 ×([\d.]+)$/, function (s) { return s.replace(/^梦蝶 ×([\d.]+)$/, 'Butterfly ×$1'); }],
+    [/^一轮 (\d+) 天共$/, function (s) { return s.replace(/^一轮 (\d+) 天共$/, 'One round: $1 days,'); }],
   ];
   function lookup(key, fallback) {
     if (DICT[key]) return DICT[key];
@@ -1376,7 +1783,10 @@
     }
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
+  // 2026-12-23：i18n.js 改成 defer 加载（首屏瘦身）。defer 执行时 readyState 已是 interactive、
+  // DOMContentLoaded 还没 dispatch —— 此时也要等它，start 的时机才和原来的同步版一致
+  // （等 app.js 跑完首屏那一波再翻译/挂胶囊）。readyState 已是 complete 才直接 start。
+  if (document.readyState === 'loading' || document.readyState === 'interactive') document.addEventListener('DOMContentLoaded', start, { once: true });
   else start();
 
   // 给业务模块读当前语言用（只暴露只读入口，别让外部改 lang 绕过同步）

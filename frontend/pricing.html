@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="index,follow,max-snippet:-1" />
+<title>定价 - 造梦橱窗</title>
+<meta name="description" content="造梦橱窗定价一览：灯火包（¥1 / ¥6 / ¥30 / ¥100，国际卡 $0.99 / $2.99 / $4.99 / $13.99）、点亮作品（¥1 展示 1 天、¥10 展示 14 天）、加鸡腿打赏（¥1 / ¥5 / ¥10 / ¥20）的具体价格、计费周期与包含的功能权益。全部为一次性付费，无订阅、无自动续费。" />
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<link rel="canonical" href="https://zm94.com/pricing" />
+<!--
+  定价页（/pricing，2026-12-25）
+  - 独立静态页，不接 app.js / SPA 路由；服务端 app.get('/pricing') 走 sendStandalone 回本文件。
+  - 站头 / 站脚由服务端从 site-shell.html 注入（正文前后各留一个占位注释），本页不手写。
+  - 为什么要写：Waffo 国际收款 KYB 复审要求网站公示清晰、完整的定价页（各套餐具体价格、计费周期、
+    包含的功能权益），让用户在付款前直观了解实际费用。
+  - 口径必须跟真实实现一致（改价先改这里）：
+      灯火包四档 = server-src/14-ads-points-pay.js XPAY_GOODS（100/1000/10000/50000 盏，¥1/¥6/¥30/¥100），
+      国际卡 USD = waffo-pay.js USD_PRICE（$0.99 / $2.99 / $4.99 / $13.99），
+      点亮作品 = alipay-pay.js LIGHT_PLANS（¥1/1 天、¥10/14 天），
+      加鸡腿 = alipay-pay.js EGG_PRESETS_FEN（¥1/¥5/¥10/¥20，作者到手 95%，满 ¥5 可提现）。
+  - 中英双语：正文两块（#zhBody / #enBody），/en/pricing 由页内脚本切成英文块；未执行脚本时默认中文。
+  - 进 sitemap、可索引：给访客、付款用户与审核方看的公开价目页。
+-->
+<style>
+:root{
+  --bg:#f7f7fb; --card:#fff; --text:#1f2330; --muted:#6f768c;
+  --primary:#5b5bd6; --border:#e6e8f0; --soft:#f4f3ff;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scrollbar-gutter:stable}
+body{
+  font-family:"PingFang SC","Microsoft YaHei",-apple-system,sans-serif;
+  background:var(--bg); color:var(--text); line-height:1.75;
+  -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:900px;margin:0 auto;padding:30px 20px 70px}
+.head{padding:4px 0 22px;border-bottom:1px solid var(--border);margin-bottom:24px}
+.head h1{font-size:26px;font-weight:650;letter-spacing:.3px}
+.head .meta{font-size:13px;color:var(--muted);margin-top:6px}
+.lead{
+  background:var(--soft);border:1px solid var(--border);border-radius:12px;
+  padding:16px 18px;font-size:15px;margin-bottom:22px;
+}
+section{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:20px 22px;margin-bottom:14px}
+section h2{font-size:18px;font-weight:600;margin-bottom:10px;color:var(--primary)}
+section h3{font-size:15px;font-weight:600;margin:16px 0 6px}
+section p,section li{font-size:14.5px;color:#3b4050}
+section p{margin:8px 0}
+section ul{margin:8px 0 4px;padding-left:22px}
+section li{margin:5px 0}
+a{color:var(--primary);text-decoration:none}
+a:hover{text-decoration:underline}
+strong{font-weight:600;color:var(--text)}
+.note{font-size:13px;color:var(--muted);border-left:3px solid var(--border);padding-left:12px;margin-top:12px}
+.tbl-wrap{overflow-x:auto;margin:10px 0 4px}
+table.bill{width:100%;border-collapse:collapse;font-size:13.5px;line-height:1.6;min-width:640px}
+table.bill th,table.bill td{border:1px solid var(--border);padding:9px 10px;text-align:left;vertical-align:top}
+table.bill th{background:var(--soft);font-weight:600;color:var(--text);font-size:12.5px;white-space:nowrap}
+table.bill td strong{white-space:nowrap}
+table.bill td.price{font-weight:700;color:var(--primary);white-space:nowrap}
+.badge-once{display:inline-block;padding:1px 7px;border-radius:999px;background:var(--soft);color:var(--primary);font-size:12px;font-weight:600;white-space:nowrap}
+.badge-free{display:inline-block;padding:1px 7px;border-radius:999px;background:#e7f8ec;color:#1a7f45;font-size:12px;font-weight:600;white-space:nowrap}
+.faq dt{font-weight:600;margin-top:12px}
+.faq dd{margin:4px 0 0;font-size:14px;color:#3b4050}
+.foot{font-size:13px;color:var(--muted);margin-top:24px;text-align:center}
+@media(max-width:640px){
+  .wrap{padding:20px 14px 50px}
+  .head h1{font-size:22px}
+  section{padding:16px}
+}
+/* 站级页脚（2026-12-25）：由服务端从 site-shell.html 注入，结构和主站一致，这里补这套类名的样式 */
+.site-footer{background:var(--card);border-top:1px solid var(--border);margin-top:auto}
+.ft-inner{max-width:1260px;margin:0 auto;padding:34px 20px 22px}
+.ft-grid{display:grid;grid-template-columns:1.2fr 2.4fr;gap:32px}
+.ft-name{font-size:15px;font-weight:600}
+.ft-desc{display:block;font-size:12px;color:var(--muted);margin-top:6px;line-height:1.7}
+.ft-oss{display:flex;gap:6px;font-size:12px;color:var(--muted);margin-top:12px;line-height:1.7}
+.ft-oss a{color:var(--primary);text-decoration:none}
+.ft-links{display:grid;grid-template-columns:repeat(3,1fr);gap:16px 12px}
+.ft-group{display:flex;flex-direction:column;gap:8px}
+.ft-label{font-size:12px;color:var(--text);font-weight:500;margin-bottom:2px}
+.ft-group a{font-size:12px;color:var(--muted);text-decoration:none}
+.ft-group a:hover{color:var(--primary);text-decoration:none}
+.ft-base{border-top:1px solid var(--border);margin-top:26px;padding-top:16px;display:flex;gap:16px;font-size:12px;color:#9aa0b3}
+.ft-base a{color:#9aa0b3;text-decoration:none}
+@media(max-width:640px){
+  .ft-grid{grid-template-columns:1fr;gap:22px}
+  .ft-links{grid-template-columns:repeat(2,1fr)}
+}
+</style>
+</head>
+<body>
+<!--SITE_HEADER-->
+<main class="wrap">
+
+<!-- ============================== 中文正文 ============================== -->
+<div id="zhBody">
+  <div class="head">
+    <h1>定价</h1>
+    <div class="meta">最后更新：2026 年 12 月 25 日 · 生效范围：造梦橱窗（zm94.com）网站、极简版、App 与小程序</div>
+  </div>
+
+  <div class="lead">
+    造梦橱窗的浏览、搜索、投稿、评论、收藏等基础功能<strong>全部免费</strong>。需要付费的项目只有下面三类：<strong>灯火包</strong>、<strong>点亮作品</strong>、<strong>加鸡腿（作品打赏）</strong>。三类均为<strong>一次性付费</strong>，不是订阅、不会自动续费、没有隐藏费用；本页价格与站内收银台一致，最终扣款金额以结算页显示为准。
+  </div>
+
+  <section>
+    <h2>一、灯火包：购买站内灯火</h2>
+    <p>灯火是造梦橱窗的站内虚拟积分。购买后灯火即时计入账户余额，可用于兑换推荐位、解锁付费作品、给作品送灯火。</p>
+    <div class="tbl-wrap">
+      <table class="bill">
+        <thead>
+          <tr><th>套餐</th><th>灯火数量</th><th>人民币价<br />（微信支付 / 支付宝）</th><th>国际卡价<br />（Waffo，USD）</th><th>计费周期</th><th>包含的功能权益</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>试水包</strong></td>
+            <td>100 盏</td>
+            <td class="price">¥1.00</td>
+            <td class="price">$0.99</td>
+            <td><span class="badge-once">一次性</span></td>
+            <td>100 盏灯火，1 元 ≈ 100 盏（¥0.010/盏）；支付成功后即时到账，可用于兑换推荐位、解锁付费作品、给作品送灯火</td>
+          </tr>
+          <tr>
+            <td><strong>标准包</strong></td>
+            <td>1,000 盏</td>
+            <td class="price">¥6.00</td>
+            <td class="price">$2.99</td>
+            <td><span class="badge-once">一次性</span></td>
+            <td>1,000 盏灯火（¥0.006/盏），够投一轮推荐位；支付成功后即时到账，权益同上</td>
+          </tr>
+          <tr>
+            <td><strong>畅玩包</strong></td>
+            <td>10,000 盏</td>
+            <td class="price">¥30.00</td>
+            <td class="price">$4.99</td>
+            <td><span class="badge-once">一次性</span></td>
+            <td>10,000 盏灯火（¥0.003/盏）；支付成功后即时到账，权益同上</td>
+          </tr>
+          <tr>
+            <td><strong>尊享包</strong></td>
+            <td>50,000 盏</td>
+            <td class="price">¥100.00</td>
+            <td class="price">$13.99</td>
+            <td><span class="badge-once">一次性</span></td>
+            <td>50,000 盏灯火（¥0.002/盏，单盏最低）；支付成功后即时到账，权益同上</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>计费周期与到账</h3>
+    <ul>
+      <li><strong>计费周期：</strong>一次性购买（单次付费），<strong>不是订阅，不会自动续费</strong>，也不会产生任何后续扣款；需要更多灯火可随时再次购买，各档位独立计价。</li>
+      <li><strong>到账方式：</strong>支付成功后灯火自动计入账户余额，可在「灯火小铺」与「我的」页查看余额与明细。</li>
+      <li><strong>价格口径：</strong>人民币四档为 ¥1 / ¥6 / ¥30 / ¥100；国际卡四档为 $0.99 / $2.99 / $4.99 / $13.99，与人民币档位对应<strong>同一批灯火</strong>，不是额外赠送。</li>
+    </ul>
+
+    <h3>灯火能用来做什么（包含的功能权益）</h3>
+    <ul>
+      <li><strong>兑换站内推荐位：</strong>在「推荐」用自己的作品兑换站内各展示位的曝光包或点击包。曝光按位置计费，网页端 1–4 盏/次曝光不等、点击 30–120 盏/次不等，最低 20–50 次起兑，具体单价与档位以兑换页实时显示为准。</li>
+      <li><strong>解锁付费作品：</strong>标注「N 盏解锁」的作品，支付对应灯火后即可查看网站入口、下载链接或小程序入口（解锁价由作者设置，作品卡上明示）。</li>
+      <li><strong>给作品送灯火：</strong>在作品详情页把自己账户里的灯火送给喜欢的作者，表达支持。</li>
+    </ul>
+
+    <h3>支付方式</h3>
+    <ul>
+      <li><strong>人民币（CNY）：</strong>微信支付（在小程序内完成）或支付宝（网页端，新开窗口直达收银台）。</li>
+      <li><strong>国际卡（USD）：</strong>由 Waffo Pancake 托管收银台处理，支持 Visa / Mastercard / Apple Pay / Google Pay，按美元（USD）计价；你的发卡行可能另行收取货币转换费（由发卡行收取，本站不额外加价）。</li>
+    </ul>
+    <p class="note">灯火为站内虚拟道具：不可提现、不可转让、不可兑换法定货币；除平台原因（重复扣款、已扣款未到账等）外，到账后不支持退款。详见 <a href="/terms">服务条款</a> 第七条。</p>
+  </section>
+
+  <section>
+    <h2>二、点亮作品：首页「梦友推荐」展示</h2>
+    <p>点亮作品是一次性购买的展示服务，作品会在首页「梦友推荐」区域展示固定天数，不排队、不按曝光计费。</p>
+    <div class="tbl-wrap">
+      <table class="bill">
+        <thead>
+          <tr><th>方案</th><th>价格</th><th>计费周期</th><th>包含的功能权益</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>点亮 1 天</strong></td>
+            <td class="price">¥1.00</td>
+            <td><span class="badge-once">一次性</span></td>
+            <td>作品在首页「梦友推荐」展示 1 天；付款成功后立即生效，到期自动下线</td>
+          </tr>
+          <tr>
+            <td><strong>点亮 14 天</strong></td>
+            <td class="price">¥10.00</td>
+            <td><span class="badge-once">一次性</span></td>
+            <td>作品在首页「梦友推荐」展示 14 天（平均 ¥0.71/天，更划算）；付款成功后立即生效，到期自动下线</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <ul>
+      <li><strong>计费周期：</strong>一次性付费，展示期结束即自动结束，<strong>不会自动续费</strong>。</li>
+      <li><strong>支付方式：</strong>与灯火包人民币档相同，支持支付宝（网页端）与微信支付（小程序内）。</li>
+      <li><strong>说明：</strong>点亮作品为纯展示服务，不额外赠送灯火，展示期结束即自动下线。详见 <a href="/promote">推荐与投放</a> 页说明。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>三、加鸡腿：给作品打赏</h2>
+    <p>「加鸡腿」是读者对作品作者的自愿打赏，<strong>不是购买商品或服务</strong>，也不换取任何虚拟道具。</p>
+    <div class="tbl-wrap">
+      <table class="bill">
+        <thead>
+          <tr><th>面额</th><th>支付金额</th><th>计费周期</th><th>包含的功能权益</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>打赏 ¥1</strong></td><td class="price">¥1.00</td><td><span class="badge-once">一次性</span></td><td>¥1 全额记为作者的鸡腿收益，作者可提现 95%（平台收取 5% 通道服务费），付款后即时到账</td></tr>
+          <tr><td><strong>打赏 ¥5</strong></td><td class="price">¥5.00</td><td><span class="badge-once">一次性</span></td><td>¥5 全额记为作者的鸡腿收益，可提现 95%；权益同上</td></tr>
+          <tr><td><strong>打赏 ¥10</strong></td><td class="price">¥10.00</td><td><span class="badge-once">一次性</span></td><td>¥10 全额记为作者的鸡腿收益，可提现 95%；权益同上</td></tr>
+          <tr><td><strong>打赏 ¥20</strong></td><td class="price">¥20.00</td><td><span class="badge-once">一次性</span></td><td>¥20 全额记为作者的鸡腿收益，可提现 95%；权益同上</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <ul>
+      <li><strong>计费周期：</strong>一次性付费，可在作品详情页任选一档或多次打赏，<strong>不会自动续费</strong>。</li>
+      <li><strong>到账与提现：</strong>打赏金额付款后即时记为作者的鸡腿收益（在「我的余额」中可查看明细）；作者可按 95% 的比例申请提现，可提现余额满 ¥5 即可申请。</li>
+      <li><strong>退款：</strong>打赏属于自愿赠与，付款到账后除支付异常（重复扣款、未到账等）外不支持退款。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>四、免费功能与免费获取灯火</h2>
+    <ul>
+      <li><span class="badge-free">免费</span> 浏览、搜索、作品详情、分类与标签、合集、榜单、星梦期刊、评论、动态、收藏、点赞、关注、消息通知等站内基础功能全部免费，无需付费。</li>
+      <li><span class="badge-free">免费</span> 投稿收录免费；被收录、标注开源、分享邀请、每日签到、完成任务等都能获得灯火奖励，不动用现金也能用灯火兑换推荐位。详见 <a href="/tasks">灯火怎么来</a>。</li>
+      <li>站头横幅、品牌广告位等<strong>商务合作</strong>与自助套餐不同，按方案单独报价，见 <a href="/ads">投放合作</a> 页。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>五、常见问题</h2>
+    <dl class="faq">
+      <dt>会不会自动扣费或自动续费？</dt>
+      <dd>不会。本页所有项目都是一次性付费，买一次付一次，没有订阅，也不会保存卡号自动扣款。</dd>
+      <dt>国际卡和人民币价格为什么不一样？</dt>
+      <dd>国际卡以美元（USD）单独标价（$0.99 / $2.99 / $4.99 / $13.99），由 Waffo 托管收银台收取，对应同一批灯火；人民币档由微信支付或支付宝收取（¥1 / ¥6 / ¥30 / ¥100）。</dd>
+      <dt>付款后多久到账？没到账怎么办？</dt>
+      <dd>灯火包、点亮作品、加鸡腿均为付款成功后即时到账。若已扣款但未到账，请通过 <a href="/?feedback=1">意见建议</a> 告诉我们订单时间与支付方式，核实后会补发或原路退回。</dd>
+      <dt>灯火可以退吗？可以提现吗？</dt>
+      <dd>灯火是站内虚拟道具，不可提现、不可转让；购买到账后除平台原因外不支持退款。未成年人充值须事先取得监护人同意。</dd>
+      <dt>价格会变吗？</dt>
+      <dd>本站可能推出限时活动或调整价格，调整后以本页与收银台展示为准；已完成支付的订单按下单时的价格结算，不受影响。</dd>
+    </dl>
+  </section>
+
+  <section>
+    <h2>六、价格与条款说明</h2>
+    <ul>
+      <li>本页为造梦橱窗全部付费项目的统一价格公示页；如与其他页面文案有出入，以本页与收银台结算页为准。</li>
+      <li>本页价格以人民币（CNY）为基准标价，国际卡以美元（USD）单独标价；页面所示金额即应付金额，本站不另收平台服务费。</li>
+      <li>完整的用户权利与义务见 <a href="/terms">服务条款</a> 与 <a href="/privacy">隐私政策</a>；作品本身的收费（如第三方作品的会员、买断）由对应作者负责，不在本站收款范围内。</li>
+      <li>最后更新：2026 年 12 月 25 日。价格或计费方式如有调整，我们会同步更新本页与顶部日期。</li>
+    </ul>
+  </section>
+
+  <div class="foot">© 2026 造梦橱窗 · <a href="/privacy">隐私政策</a> · <a href="/terms">服务条款</a> · <a href="/about">关于本站</a> · <a href="/rules">作品规范</a></div>
+</div>
+
+<!-- ============================== English body (/en/pricing) ============================== -->
+<div id="enBody" hidden>
+  <div class="head">
+    <h1>Pricing</h1>
+    <div class="meta">Last updated: December 25, 2026 · Applies to zm94.com, its lite edition, app and WeChat Mini Program</div>
+  </div>
+
+  <div class="lead">
+    Browsing, search, submitting works, comments and favourites are <strong>free</strong> on Dream Showcase (zm94.com). Only three things cost money: <strong>Lantern Packs</strong>, <strong>Light Up a Work</strong> and <strong>Chicken Legs (tips to makers)</strong>. All of them are <strong>one-time purchases</strong> — no subscription, no auto-renewal, no hidden fees. Prices on this page match our checkout; the amount shown on the checkout page is what you pay.
+  </div>
+
+  <section>
+    <h2>1. Lantern Packs — buy in-site lanterns</h2>
+    <p>Lanterns are the site's virtual credit. They are credited to your balance right after payment and can be spent on promotion slots, unlocking paid works, and sending lanterns to works you like.</p>
+    <div class="tbl-wrap">
+      <table class="bill">
+        <thead>
+          <tr><th>Pack</th><th>Lanterns</th><th>Price in CNY<br />(WeChat Pay / Alipay)</th><th>Price by card<br />(Waffo, USD)</th><th>Billing cycle</th><th>What's included</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>Trial Pack</strong></td><td>100</td><td class="price">¥1.00</td><td class="price">$0.99</td><td><span class="badge-once">One-time</span></td><td>100 lanterns (¥0.010 each); credited instantly; spend on promotion slots, unlocking paid works, or sending lanterns</td></tr>
+          <tr><td><strong>Standard Pack</strong></td><td>1,000</td><td class="price">¥6.00</td><td class="price">$2.99</td><td><span class="badge-once">One-time</span></td><td>1,000 lanterns (¥0.006 each) — enough for a full promotion run; credited instantly; same benefits as above</td></tr>
+          <tr><td><strong>Pro Pack</strong></td><td>10,000</td><td class="price">¥30.00</td><td class="price">$4.99</td><td><span class="badge-once">One-time</span></td><td>10,000 lanterns (¥0.003 each); credited instantly; same benefits as above</td></tr>
+          <tr><td><strong>Ultimate Pack</strong></td><td>50,000</td><td class="price">¥100.00</td><td class="price">$13.99</td><td><span class="badge-once">One-time</span></td><td>50,000 lanterns (¥0.002 each, lowest unit price); credited instantly; same benefits as above</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Billing cycle &amp; delivery</h3>
+    <ul>
+      <li><strong>Billing cycle:</strong> one-time purchase. <strong>Not a subscription, no auto-renewal</strong>, and no further charges. Buy again any time; each pack is priced independently.</li>
+      <li><strong>Delivery:</strong> lanterns are credited to your account balance automatically once payment succeeds; you can check the balance and history in the Lamp Shop and on your profile page.</li>
+      <li><strong>Currencies:</strong> four CNY tiers (¥1 / ¥6 / ¥30 / ¥100) and four USD tiers ($0.99 / $2.99 / $4.99 / $13.99). Both give the <strong>same lanterns</strong> — the USD price is not an extra bonus.</li>
+    </ul>
+
+    <h3>What lanterns can be spent on (included benefits)</h3>
+    <ul>
+      <li><strong>Promotion slots on the site:</strong> redeem impressions or click packs for your own works on our promotion page. Impression prices are 1–4 lanterns per view depending on placement (clicks 30–120 lanterns), starting from 20–50 units; the live price is always shown on the redemption page.</li>
+      <li><strong>Unlock paid works:</strong> works marked "Unlock with N lanterns" open their website link, download or Mini Program entry once you pay the lantern price set by the maker (shown on the work card).</li>
+      <li><strong>Send lanterns to works:</strong> tip makers with lanterns from your balance on any work detail page.</li>
+    </ul>
+
+    <h3>Payment methods</h3>
+    <ul>
+      <li><strong>CNY:</strong> WeChat Pay (inside the Mini Program) or Alipay (on the web, opens the checkout in a new window).</li>
+      <li><strong>International cards (USD):</strong> processed by Waffo Pancake's hosted checkout; supports Visa / Mastercard / Apple Pay / Google Pay and is priced in USD. Your card issuer may charge a currency-conversion fee; we add no surcharge.</li>
+    </ul>
+    <p class="note">Lanterns are virtual items: non-withdrawable, non-transferable and not convertible to cash; except for platform errors (duplicate charge, paid but not credited), purchases are non-refundable once credited. See Section 7 of the <a href="/terms">Terms of Service</a>.</p>
+  </section>
+
+  <section>
+    <h2>2. Light Up a Work — featured in "Friends' Picks" on the home page</h2>
+    <p>A one-time featured placement on the home page for a fixed number of days — no queue, no per-impression billing.</p>
+    <div class="tbl-wrap">
+      <table class="bill">
+        <thead>
+          <tr><th>Plan</th><th>Price</th><th>Billing cycle</th><th>What's included</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>Light up 1 day</strong></td><td class="price">¥1.00</td><td><span class="badge-once">One-time</span></td><td>Your work is shown in "Friends' Picks" on the home page for 1 day, starts immediately after payment, ends automatically</td></tr>
+          <tr><td><strong>Light up 14 days</strong></td><td class="price">¥10.00</td><td><span class="badge-once">One-time</span></td><td>Shown in "Friends' Picks" for 14 days (about ¥0.71/day, better value); starts immediately after payment, ends automatically</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <ul>
+      <li><strong>Billing cycle:</strong> one-time payment; the placement ends automatically when the period is over and <strong>never auto-renews</strong>.</li>
+      <li><strong>Payment:</strong> same CNY channels as Lantern Packs — Alipay on the web and WeChat Pay in the Mini Program.</li>
+      <li><strong>Notes:</strong> this is a display service only and does not include bonus lanterns; buying again extends the placement.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>3. Chicken Legs — tips to makers</h2>
+    <p>"Add a chicken leg" is a voluntary tip to the maker of a work. It is <strong>not a purchase</strong> of goods or services and grants no virtual items.</p>
+    <div class="tbl-wrap">
+      <table class="bill">
+        <thead>
+          <tr><th>Tier</th><th>Amount</th><th>Billing cycle</th><th>What's included</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>Tip ¥1</strong></td><td class="price">¥1.00</td><td><span class="badge-once">One-time</span></td><td>¥1 is credited in full to the maker's tip earnings; makers can withdraw 95% (a 5% payment-channel fee applies); credited instantly</td></tr>
+          <tr><td><strong>Tip ¥5</strong></td><td class="price">¥5.00</td><td><span class="badge-once">One-time</span></td><td>¥5 credited in full to the maker's tip earnings, 95% withdrawable; same terms</td></tr>
+          <tr><td><strong>Tip ¥10</strong></td><td class="price">¥10.00</td><td><span class="badge-once">One-time</span></td><td>¥10 credited in full to the maker's tip earnings, 95% withdrawable; same terms</td></tr>
+          <tr><td><strong>Tip ¥20</strong></td><td class="price">¥20.00</td><td><span class="badge-once">One-time</span></td><td>¥20 credited in full to the maker's tip earnings, 95% withdrawable; same terms</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <ul>
+      <li><strong>Billing cycle:</strong> one-time payment; pick any tier (or several) on a work detail page. <strong>No auto-renewal.</strong></li>
+      <li><strong>Payouts:</strong> tips land in the maker's site balance immediately; makers may request withdrawal of 95% once the withdrawable balance reaches ¥5.</li>
+      <li><strong>Refunds:</strong> tips are voluntary gifts; once credited they are non-refundable except for payment errors (duplicate charge, not credited).</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>4. Free features &amp; earning lanterns for free</h2>
+    <ul>
+      <li><span class="badge-free">Free</span> Browsing, search, work pages, categories and tags, collections, rankings, journals, comments, posts, favourites, likes, follows and messages are all free of charge.</li>
+      <li><span class="badge-free">Free</span> Submitting works is free. You can also earn lanterns for free by getting listed, open-sourcing your work, inviting friends, daily check-ins and tasks — no cash needed to redeem promotion slots. See the <a href="/tasks">Task Center</a> for ways to earn lanterns.</li>
+      <li>Business placements such as the site header banner and brand ad slots are quoted separately under <a href="/ads">Advertise</a> and are not part of the self-serve packs above.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>5. FAQ</h2>
+    <dl class="faq">
+      <dt>Will I be charged automatically or renewed?</dt>
+      <dd>No. Every item is a one-time purchase. There is no subscription and we do not store card details for recurring charges.</dd>
+      <dt>Why are the card prices different from CNY prices?</dt>
+      <dd>International cards are priced separately in USD ($0.99 / $2.99 / $4.99 / $13.99) and collected by Waffo's hosted checkout for the same lanterns; CNY tiers are collected by WeChat Pay or Alipay (¥1 / ¥6 / ¥30 / ¥100).</dd>
+      <dt>How soon are lanterns credited? What if payment succeeded but lanterns are missing?</dt>
+      <dd>Lantern packs, Light Up placements and tips are credited immediately after successful payment. If you were charged but nothing arrived, contact us via Feedback with the order time and payment method; we will re-issue or refund to the original payment method.</dd>
+      <dt>Can lanterns be refunded or withdrawn?</dt>
+      <dd>Lanterns are virtual items: they cannot be withdrawn, transferred or converted to cash, and are non-refundable once credited except for platform errors. Minors must have guardian consent before any purchase.</dd>
+      <dt>Do prices change?</dt>
+      <dd>We may run promotions or adjust prices; the version shown on this page and at checkout applies. Completed orders are settled at the price shown when ordered.</dd>
+    </dl>
+  </section>
+
+  <section>
+    <h2>6. Price &amp; terms notes</h2>
+    <ul>
+      <li>This page is the single public price list for all paid items on the site. If any other page differs, this page and the checkout screen prevail.</li>
+      <li>Prices are quoted in CNY, with separate USD prices for international cards. The amount shown is the amount due; we charge no extra platform fee.</li>
+      <li>See the <a href="/terms">Terms of Service</a> and <a href="/privacy">Privacy Policy</a> for full rights and obligations. Fees charged by third-party works themselves (memberships, one-time purchases) are the maker's responsibility and are not collected by this site.</li>
+      <li>Last updated: December 25, 2026. Any change to prices or billing will be reflected here with an updated date.</li>
+    </ul>
+  </section>
+
+  <div class="foot">© 2026 Dream Showcase · <a href="/privacy">Privacy Policy</a> · <a href="/terms">Terms of Service</a> · <a href="/about">About</a> · <a href="/rules">Submission Rules</a></div>
+</div>
+
+<!-- 谷歌广告位（2026-12-25）：正文末尾，由 sendStandalone 注入 -->
+<!--ADSENSE-->
+
+</main>
+<!--SITE_FOOTER-->
+<script>
+/* 英文面（/en/pricing）：切成英文正文块；未走脚本时保持中文，不影响收录与阅读 */
+(function(){
+  try{
+    var p=(location.pathname||'');
+    if(!/^\/en(\/|$)/.test(p)) return;
+    var zh=document.getElementById('zhBody'), en=document.getElementById('enBody');
+    if(zh&&en){ zh.hidden=true; zh.style.display='none'; en.hidden=false; en.style.display=''; }
+    document.title='Pricing - Dream Showcase';
+  }catch(e){}
+})();
+</script>
+</body>
+</html>

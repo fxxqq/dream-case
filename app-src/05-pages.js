@@ -1,10 +1,26 @@
 const SITE_NAME = '造梦橱窗';
+const SITE_NAME_EN = 'Dream Showcase';
 const DEFAULT_TITLE = `${SITE_NAME} - 独立开发者作品收录榜 · 免费投稿网站/小程序/软件`;
+const ZM_BOOT_PATH = location.pathname;
+// 英文面 SPA 标题（2026-12-24）：服务端已按页写英文 <title>，首屏路由不再用中文标题覆盖；
+// 站内切到这些页时用英文名，别把中文标题写回英文站。
+const EN_TITLE_MAP = {
+  '推荐': 'Promote', '灯火小铺': 'Lamp Shop', '合集': 'Topics', '发现': 'Discover',
+  '逛一逛': 'Explore', '榜单': 'Ranking', '作品数据': 'Works data'
+};
 
 function setTitle(t) {
   // 2026-12-07：英文面首页的 <title> 由服务端 seo.head() 写成英文；route() 回首页再调
   // setTitle('') 会盖回中文站名（站长截图指出的标签页中文）。英文面空标题时不覆盖。
-  if (!t && typeof zmIsEnPath === 'function' && zmIsEnPath()) return;
+  if (typeof zmIsEnPath === 'function' && zmIsEnPath()) {
+    if (!t) return;
+    // 首屏：服务端标题已是英文就不动（保留完整 SEO 标题）
+    if (location.pathname === ZM_BOOT_PATH && !/[\u4e00-\u9fff]/.test(document.title || '')) return;
+    const en = EN_TITLE_MAP[t];
+    if (en) { document.title = `${en} - ${SITE_NAME_EN}`; return; }
+    // 其他未收录的标题：英文面下宁可不改，也别把中文写进 <title>
+    if (/[\u4e00-\u9fff]/.test(t)) return;
+  }
   document.title = t ? `${t} - ${SITE_NAME}` : DEFAULT_TITLE;
 }
 
@@ -275,7 +291,7 @@ function navigate(path) {
 // 「我的收藏 / 我的点赞」已收编成独立页面 /favs、/likes（2026-11-12），
 // 原先从其他页跳首页再滚到列表区的 scrollWorksHeadSoon 不再有使用场景，函数已删。
 
-const SPA_VIEW_IDS = ['homeView', 'rankView', 'wishView', 'barComposeView', 'miniView', 'guideView', 'howtoView', 'authorView', 'listView', 'promoteView', 'lampShopView', 'discoverView', 'findView', 'topicView', 'compareView', 'newView', 'annualView', 'creatorsView', 'meView', 'myWorksView', 'settingsView', 'affiliateView', 'worksDataView', 'tasksView', 'favView', 'likeView', 'followView', 'barPostView', 'tagsView', 'tagView'];
+const SPA_VIEW_IDS = ['homeView', 'rankView', 'wishView', 'barComposeView', 'miniView', 'guideView', 'howtoView', 'authorView', 'listView', 'promoteView', 'lampShopView', 'discoverView', 'findView', 'topicView', 'compareView', 'newView', 'annualView', 'creatorsView', 'meView', 'myWorksView', 'settingsView', 'walletView', 'affiliateView', 'worksDataView', 'tasksView', 'favView', 'likeView', 'followView', 'barPostView', 'tagsView', 'tagView'];
 // 关详情弹窗退回时「不藏、不重播进场动画」的视图 id。route() 在 keepList 时写入，
 // showView()/closeAllViews() 消费；非退回路由一律是 null，行为与从前完全一致（2026-11-27）
 let keptEnterViewId = null;
@@ -331,7 +347,7 @@ function updateNavActive() {
   // 2026-12-21：主题墙地址 /find → /topics
   // 2026-12-22：站长订正对外叫法统一为「专题」，顶导 .nav-topics 文案与 /topics、/topic/:slug 一致
   const onTopics = zmPath() === '/topics' || zmPath().startsWith('/topic/');
-  const onDiscover = zmPath() === '/discover';
+  const onDiscover = zmIsFindPath();
   const onCreators = zmPath() === '/creators';
   // 2026-12-13 每日之星 / 标签广场放出来到顶导，进这两个页要给新入口点亮（单标签页 /tag/:key 也算标签广场）
   const onStars = zmPath() === '/stars';
@@ -358,7 +374,7 @@ function updateNavActive() {
   if (miniLink) miniLink.classList.toggle('active', onMini);
   const guideLink = document.querySelector('.nav-btn[href="/guide"]');
   if (guideLink) guideLink.classList.toggle('active', onGuide);
-  const discoverLink = document.querySelector('.nav-btn[href="/discover"]');
+  const discoverLink = document.querySelector('.nav-btn[href="/find"], .nav-btn[href="/discover"]');
   if (discoverLink) discoverLink.classList.toggle('active', onDiscover);
   const topicsLink = document.querySelector('.nav-btn[href="/topics"]');
   if (topicsLink) topicsLink.classList.toggle('active', onTopics);
@@ -960,11 +976,10 @@ function discCardHtml(w, col) {
   return `
     <div class="card disc-card" data-id="${w.id}">
       <a class="card-link" href="/w/${w.id}" aria-label="查看《${escapeHtml(w.title)}》完整页面"></a>
-      <div class="card-img-wrap"${w.liveVideo ? ' data-live' : ''}>
+      <div class="card-img-wrap">
         <img class="card-img" src="${imgUrl(w.thumb, 400)}" srcset="${imgSet(w.thumb)}"
              sizes="(max-width: 640px) 45vw, (max-width: 1024px) 30vw, 260px"
              alt="${escapeHtml(w.title)}" width="800" height="600" loading="lazy" />
-        ${w.liveVideo ? `<video class="live-video card-live" muted loop playsinline preload="none" poster="${escapeHtml(imgUrl(w.thumb, 400))}" src="${escapeHtml(w.liveVideo)}" aria-hidden="true"></video><span class="live-badge" aria-hidden="true">实况</span>` : ''}
         ${col.key === '小程序' && scan ? '<span class="disc-scan-badge">可扫码</span>' : ''}
         ${limitedRewardHtml(w, 'card-lt')}
       </div>
@@ -1087,7 +1102,7 @@ const DISC_PC_CAT_ICO = {
   '学习充电': ['gradcap', '#4a7fd6'], '娱乐游戏': ['fire', '#d9582b'], '休闲放松': ['leaf', '#2f8c70'],
   '兴趣社区': ['chat', '#d24b8c'], '旅行户外': ['compass', '#2f9ece'], '求职应聘': ['idbadge', '#2e9e6b'],
   '发现好站': ['star', '#7a5cd6'], '编程开发': ['layers', '#5b5bd6'], '投资理财': ['coin', '#b57c15'],
-  '阅读资讯': ['journal', '#6a7fd6'],
+  '阅读资讯': ['journal', '#6a7fd6'], '运动健康': ['heart', '#2e9e6b'],
   // —— 以下为改版前的存量分类，保留映射，避免老作品图标丢失 ——
   '效率工具': ['bolt', '#5b5bd6'], '生活助手': ['bulb', '#f0a020'],
   '学习教育': ['journal', '#3b82f6'], '开发工具': ['api', '#2f9e7e'],
@@ -1300,6 +1315,46 @@ if (window.matchMedia) {
   else if (discPcMq.addListener) discPcMq.addListener(onDiscPcMq);
 }
 
+// ---------- /discover 老发现页 与 /find 新逛页 并存（2026-12-24 站长定）----------
+// /discover = 12-24 重设计前的老发现页（左分类侧栏 + 右网格，.disc-pc 不带 fp-walk）；
+// /find     = 12-24 重设计的新逛页（今日橱窗 + 门卡 + 货架，.disc-pc.fp-walk）。
+// 两页共用同一套数据层与大多数渲染函数，DOM id 也相同；index.html 里 #discoverView 默认放老骨架，
+// 新骨架在 <template id="findWalkTpl"> 里。按路由替换 .disc-pc 这一块（同 id 不会同时出现两份），
+// 替换后节点是新的 → 重新 bindDiscPcPage() / bindDiscHome() / setupCompare()。
+function discFindMode() { return zmPath() === '/find'; }
+let discLegacyPcHtml = '';   // 两套骨架各自的最后一次 DOM 快照（含已渲染的卡），切回原样还原，换过节点后不丢内容
+let discFindPcHtml = '';
+function mountDiscoverShell(mode) {
+  const v = $('discoverView');
+  if (!v) return false;
+  const curPc = v.querySelector('.disc-pc');
+  if (!curPc) return false;
+  // 以 DOM 实际形态判断当前骨架（首屏 /find 的 SSR 直接就是新骨架，未必带 data-dmode）
+  const cur = curPc.classList.contains('fp-walk') ? 'find' : 'legacy';
+  if (cur === mode) { v.dataset.dmode = mode; return false; }
+  if (cur === 'find') discFindPcHtml = curPc.outerHTML; else discLegacyPcHtml = curPc.outerHTML;
+  // 目标形态优先用快照；没有快照（本页直达的另一页，只 SSR 出了一种骨架）就用另一份 <template> 兜底
+  let next = mode === 'find' ? discFindPcHtml : discLegacyPcHtml;
+  if (!next) {
+    const tpl = $(mode === 'find' ? 'findWalkTpl' : 'legacyWalkTpl');
+    next = tpl ? tpl.innerHTML.trim() : '';
+  }
+  if (!next) return false;
+  curPc.outerHTML = next;
+  // outerHTML 会把 dataset.bound 这类的幂等标记也序列化出来，但事件监听不会跟着回来：
+  // 不清掉的话 bindDiscHome / bindCards 会以为「已绑过」直接跳过，新节点就是死的。
+  v.querySelectorAll('.disc-pc [data-bound]').forEach(el => { delete el.dataset.bound; });
+  v.dataset.dmode = mode;
+  discPcLoaded = false;        // 新骨架里的侧栏/网格是空的，逼 renderDiscoverPc() 走完整重画
+  // 两页共用同一份筛选状态（discPcState）：新骨架的搜索框/排序是静态默认值，按当前状态回填，别让界面和结果对不上
+  { const q = $('discPcSearch'); if (q) q.value = discPcState.q || '';
+    const so = $('discPcSort'); if (so) so.value = discPcState.sort || 'fair'; }
+  bindDiscPcPage();
+  if (mode === 'find') { try { bindDiscHome(); } catch (e) { /* 非致命 */ } }
+  try { if (typeof setupCompare === 'function') setupCompare(); } catch (e) { /* 非致命 */ }
+  return true;
+}
+
 // 侧栏（平台专区 / 分类）在数据回来前放几行占位：
 // 2026-11-25 站长嫌整列灰条太丑，改成与真入口同构的「小图标 + 文字 + 计数」行——
 // 不写假名字、不假装有序号数字，只站住真实行的高度和节奏。
@@ -1309,6 +1364,15 @@ function discPcSideLoading(on) {
 }
 function discPcSkeletonSide() {
   const z = $('discPcZones'), c = $('discPcCats');
+  if (discFindMode()) {
+    // 2026-12-24 重设计（/find 新逛页）：侧栏没了，骨架改成与「专区门卡 / 分类胶囊」同构的占位
+    if (z) z.innerHTML = Array.from({ length: 6 }, () =>
+      '<span class="fp-zone-sk" aria-hidden="true"><i class="sk-ico"></i><i class="sk-txt"></i><i class="sk-num"></i></span>').join('');
+    if (c) c.innerHTML = Array.from({ length: 8 }, () =>
+      '<span class="fp-cat-sk" aria-hidden="true"><i></i></span>').join('');
+    return;
+  }
+  // /discover 老发现页：侧栏「小图标 + 文字 + 计数」占位行（2026-11-25 版式）
   const widths = [68, 82, 56, 74, 62, 78];
   const rows = n => Array.from({ length: n }, (_, i) =>
     '<span class="cat-skel"><i class="sk-ico"></i><i class="sk-txt" style="width:' + widths[i % widths.length] + '%"></i><i class="sk-num"></i></span>'
@@ -1411,19 +1475,35 @@ async function discPcQuery(append = false) {
 
 function discPcRefreshFilter() {
   discPcVisibleLimit = 48;
+  if (discFindMode()) discPcSyncHome();   // 先切橱窗/货架显隐，别等查询回来才收（点了筛选像没反应）；/discover 老页没有橱窗货架
   discPcQuery();
 }
 
 function discPcRenderZones() {
   const el = $('discPcZones');
   if (!el) return;
+  if (!discFindMode()) {
+    // /discover 老发现页（2026-12-24 恢复）：侧栏平台专区小行（12px 图标 + 名称 + 件数）
+    el.innerHTML = DISC_PC_ZONES.map(z => {
+      const count = discPcZoneCount(z.type);
+      return '<button type="button" class="cat-item' + (discPcState.type === z.type ? ' active' : '') + '" data-dzone="' + escapeHtml(z.type) + '">' +
+        '<span class="cat-ico" style="background:' + z.color + '">' + ic(z.ico, 12) + '</span>' +
+        '<span class="nm">' + escapeHtml(z.label) + '</span><span class="cnt">' + (count == null ? '—' : count) + '</span></button>';
+    }).join('');
+    syncDiscPcScrollHint(el);
+    return;
+  }
+  // 2026-12-24 重设计（/find 新逛页）：平台专区从侧栏小行升级成 3×3 的门卡（标识色图标 + 名字 + 一句说明 + 件数）
   el.innerHTML = DISC_PC_ZONES.map(z => {
     const count = discPcZoneCount(z.type);
-    return '<button type="button" class="cat-item' + (discPcState.type === z.type ? ' active' : '') + '" data-dzone="' + escapeHtml(z.type) + '">' +
-      '<span class="cat-ico" style="background:' + z.color + '">' + ic(z.ico, 12) + '</span>' +
-      '<span class="nm">' + escapeHtml(z.label) + '</span><span class="cnt">' + (count == null ? '—' : count) + '</span></button>';
+    const on = discPcState.type === z.type;
+    return '<button type="button" class="cat-item fp-zone' + (on ? ' active' : '') + '" data-dzone="' + escapeHtml(z.type) + '" title="' + escapeHtml(z.desc) + '" aria-pressed="' + on + '">' +
+      '<span class="cat-ico" style="background:' + z.color + '">' + ic(z.ico, 21) + '</span>' +
+      '<span class="fp-zone-txt"><span class="nm">' + escapeHtml(z.title.replace(/专区$/, '')) + '</span>' +
+      '<span class="fp-zone-desc">' + escapeHtml(z.desc.replace(/。$/, '')) + '</span></span>' +
+      '<span class="fp-zone-cnt"><b>' + (count == null ? '—' : count) + '</b>件</span>' +
+      '<span class="fp-zone-arrow" aria-hidden="true">→</span></button>';
   }).join('');
-  syncDiscPcScrollHint(el);
 }
 
 // 横滑条「右边还有货」提示（2026-11-18）：≤900px 两条分类条（平台专区/分类）滚动条被藏掉，
@@ -1681,12 +1761,40 @@ function discPcFiltered() {
   return discPcState.q ? arr : preferOverseas(arr);
 }
 
+// 2026-12-24 站长：专区页卡片也贴「打开过」与榜单名次，和首页「随便逛逛」同一套文案与配色。
+// 名次由服务端随 BOOT.discover / /api/discover/query 下发（wanderRankMap，公开数据）；
+// 「打开过」走 /api/discover/revisited 的 work-visits 按人账（个人化，尊重「连标记一起清」）。
+let discRevisitedIds = null;
+function discRevisitedLoad() {
+  if (discRevisitedIds) return Promise.resolve(discRevisitedIds);
+  return fetch('/api/discover/revisited?vid=' + encodeURIComponent(visitorId()), { cache: 'no-store' })
+    .then(r => r.json())
+    .then(d => {
+      const ids = Array.isArray(d && d.ids) ? d.ids : [];
+      discRevisitedIds = new Set((discRevisitedIds ? Array.from(discRevisitedIds) : []).concat(ids));
+      return discRevisitedIds;
+    })
+    .catch(() => { discRevisitedIds = discRevisitedIds || new Set(); return discRevisitedIds; });
+}
+function decorateDiscCard(html, w) {
+  const rank = wanderRankOf(w);
+  const revisit = !!(w && w.revisit) || !!(discRevisitedIds && discRevisitedIds.has(w && w.id));
+  if (!rank && !revisit) return html;
+  const below = isComing(w) ? ' is-below' : '';
+  const rankHtml = rank ? `<span class="wander-rank rk-${rank.kind}">${rank.text}</span>` : '';
+  const badge = revisit ? `<span class="wander-re${below}">打开过</span>` : '';
+  return html.replace(/(<div class="card-img-wrap"[^>]*>)/, m => m + rankHtml + badge);
+}
+
 function discPcRenderList() {
   const gallery = $('discPcGallery'), empty = $('discPcEmpty');
   if (!gallery) return;
+  if (discRevisitedIds === null) {
+    discRevisitedLoad().then(() => { if ($('discPcGallery')) discPcRenderList(); });
+  }
   const arr = discPcSrvMode ? discPcSrvItems : discPcFiltered();
   const shown = arr.slice(0, discPcVisibleLimit);
-  gallery.innerHTML = shown.map(w => cardHtml(w, { compare: true })).join('');
+  gallery.innerHTML = shown.map(w => decorateDiscCard(cardHtml(w, { compare: true }), w)).join('');
   empty.innerHTML = '这个分类暂时没有作品';
   if (!arr.length && !discPcSrvMode && !discPcPoolReady && (discPcState.cat || discPcState.type || discPcState.q)) {
     empty.textContent = '正在加载更多作品，马上就能按这个条件筛选…';
@@ -1701,7 +1809,8 @@ function discPcRenderList() {
   }
   empty.style.display = arr.length ? 'none' : 'block';
   const zone = DISC_PC_ZONES.find(z => z.type === discPcState.type) || null;
-  $('discPcTitle').textContent = [zone && zone.title, discPcState.cat].filter(Boolean).join(' · ') || '全部作品';
+  const headParts = [zone && zone.title, discPcState.cat].filter(Boolean);
+  $('discPcTitle').textContent = headParts.join(' · ') || (discPcState.q ? '搜索「' + discPcState.q + '」' : '全部作品');
   const filtered = !!(discPcState.cat || discPcState.type || discPcState.q);
   // 2026-12-03：首屏只直出 24 件，iPhone 首次进发现页会被 UA 默认落到 App Store 专区，
   // 这 24 件里常常一件都没有，页面就写「共 0 件」——服务端其实已经把各专区准确计数放在
@@ -1716,6 +1825,8 @@ function discPcRenderList() {
     : zone ? zone.desc.replace(/。$/, '') + '（共 ' + n + ' 件）'
     : discPcState.cat ? '共 ' + n + ' 件作品 · 造梦橱窗里属于「' + discPcState.cat + '」的精选'
     : (fairHint ? fairHint + '（共 ' + n + ' 件）' : '按用途逛一逛，找到刚好能帮上忙的那一个（共 ' + n + ' 件）');
+  const totalEl = $('discPcTotal');
+  if (totalEl) totalEl.textContent = (filtered && discPcSrvMode ? discPcTotal : n) || '—';
   const more = $('discPcMore'), moreBtn = $('discPcMoreBtn');
   const hasMore = discPcSrvMode ? discPcSrvHasMore
     : (arr.length > shown.length || (!discPcPoolReady && discPcTotal > (discPcPool || []).length));
@@ -1726,9 +1837,208 @@ function discPcRenderList() {
       : (discPcPoolReady ? '再看 ' + Math.min(48, arr.length - shown.length) + ' 件' : '加载全部作品');
     moreBtn.disabled = false;
   }
+  if (discFindMode()) discPcSyncHome();       // /find：默认摆出「今日橱窗 + 专区货架」，筛选中收起只留结果（/discover 老页无此块）
   if (shown.length) { bindCards(gallery); revealCards(gallery); }
+  // 点开详情当场贴「打开过」：不重绘整页，跟首页随便逛逛的即时反馈一致
+  if (shown.length && !gallery.dataset.dcRevisitBound) {
+    gallery.dataset.dcRevisitBound = '1';
+    gallery.addEventListener('click', e => {
+      if (e.target.closest && e.target.closest('.card-actions, .cmp-pick, .fav-coll-pick')) return;
+      const card = e.target.closest && e.target.closest('.card[data-id]');
+      const wrap = card && card.querySelector('.card-img-wrap');
+      if (!wrap || wrap.querySelector('.wander-re')) return;
+      const id = card.dataset.id;
+      if (!discRevisitedIds) discRevisitedIds = new Set();
+      discRevisitedIds.add(id);
+      const below = !wrap.querySelector('.wander-rank') &&
+        wrap.querySelector('.card-stage, .card-updated, .pin-badge') ? ' is-below' : '';
+      wrap.insertAdjacentHTML('beforeend', `<span class="wander-re${below}">打开过</span>`);
+    });
+  }
   mountDiscoverPromo();   // 发现页第一格（discover-first）：网格重画后重插，筛选态下函数内部自己跳过
   mountDiscoverLamp();    // 一盏（discover-lamp）：第二排随机一格，必须在自荐卡插好之后再算列/落点
+}
+
+// ---------- 逛逛页默认逛法：今日橱窗 + 专区货架（2026-12-24 重设计） ----------
+// 只在「没有选平台 / 分类 / 搜索」时出现；所有卡片都来自真实作品（首屏池 + /api/discover/query），
+// 没有新接口：主卡从首屏池里按「访客 + 当天」轮换，货架每个专区按最多浏览取 4 件。
+let discHeroSeed = 0;           // 「换一批」只在本页会话内累加，刷新回当天默认那件
+const discShelfCache = {};      // type → items[]（成功才缓存）
+const discShelfLoading = {};    // type → Promise（并发去重）
+const DISC_SHELF_ZONES = ['Web', 'appstore', '小程序', 'oss'];
+function discPcHomeActive() { return !(discPcState.cat || discPcState.type || discPcState.q); }
+function discPcSyncHome() {
+  const root = $('discPc');
+  if (!root) return;
+  const home = discPcHomeActive();
+  root.classList.toggle('fp-filtered', !home);
+  const clr = $('discFilterClear');
+  if (clr) clr.hidden = home;
+  if (!home) return;
+  discPcRenderHero();
+  discPcRenderShelves();
+}
+function discHeroPick() {
+  const arr = (discPcPool || []).filter(w => w && w.id);
+  if (!arr.length) return null;
+  const withThumb = arr.filter(w => w.thumb);
+  const pool = withThumb.length ? withThumb : arr;
+  const main = pool[(fairHash(fairSeed() + '|hero') + discHeroSeed) % pool.length];
+  const rest = arr.filter(w => w.id !== main.id);
+  const picks = [], seenCat = {};
+  rest.forEach(w => {
+    if (picks.length >= 3 || !w.thumb) return;
+    const c = (Array.isArray(w.categories) && w.categories[0]) || w.category || '';
+    if (c && seenCat[c]) return;
+    if (c) seenCat[c] = 1;
+    picks.push(w);
+  });
+  rest.forEach(w => { if (picks.length < 3 && w.thumb && picks.indexOf(w) === -1) picks.push(w); });
+  return { main, picks };
+}
+function discHeroHtml() {
+  const p = discHeroPick();
+  if (!p) return '';
+  const w = p.main;
+  const [nm, tag] = cardTitleLines(w);
+  let lead = String(tag || '').trim();
+  if (lead.length < 18) {
+    const intro = String(w.cardDesc || w.intro || '').replace(/^#+\s*/gm, '').replace(/[>*`|]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (intro.length > lead.length) lead = intro;
+  }
+  lead = lead.length > 96 ? lead.slice(0, 96) + '…' : lead;
+  const rawThumb = String(w.thumb || '');
+  const fb = rawThumb.indexOf('/uploads/') === 0 ? ' onerror="this.onerror=null;this.src=\'' + escapeHtml(rawThumb) + '\'"' : '';
+  const age = cardAgeText(w.createdAt);
+  const byline = [w.authorName || w.author || '独立开发者', w.category, age].filter(Boolean).join(' · ');
+  const cover = w.thumb
+    ? '<img src="' + imgUrl(w.thumb, 800) + '" srcset="' + imgSet(w.thumb) + '" sizes="(max-width: 900px) 100vw, 700px" alt="' + escapeHtml(nm) + '" decoding="async"' + fb + ' />'
+    : '';
+  const minis = p.picks.map(x => {
+    const xnm = cardTitleLines(x)[0] || x.title || '';
+    const sub = [x.category || (Array.isArray(x.categories) && x.categories[0]) || '', cardAgeText(x.createdAt)].filter(Boolean).join(' · ');
+    const xfb = String(x.thumb || '').indexOf('/uploads/') === 0 ? ' onerror="this.onerror=null;this.src=\'' + escapeHtml(String(x.thumb)) + '\'"' : '';
+    return '<a class="fp-mini" href="/w/' + escapeHtml(x.id) + '" data-fp-work="' + escapeHtml(x.id) + '" title="' + escapeHtml(xnm) + '">' +
+      (x.thumb ? '<img src="' + imgUrl(x.thumb, 200) + '" alt="" loading="lazy" decoding="async"' + xfb + ' />' : '<span class="fp-mini-ph" aria-hidden="true"></span>') +
+      '<span class="fp-mini-txt"><b>' + escapeHtml(xnm) + '</b><i>' + escapeHtml(sub) + '</i></span></a>';
+  }).join('');
+  return '<div class="fp-hero-main"><a class="fp-hero-card" href="/w/' + escapeHtml(w.id) + '" data-fp-work="' + escapeHtml(w.id) + '">' +
+    '<div class="fp-hero-cover">' + cover + '<span class="fp-hero-flag">今日橱窗</span><span class="fp-hero-type">' + typeText(w) + '</span></div>' +
+    '<div class="fp-hero-body"><span class="fp-hero-kicker">TODAY’S PICK · 新鲜上架</span>' +
+    '<div class="fp-hero-title">' + escapeHtml(nm) + '</div>' +
+    (lead ? '<p class="fp-hero-lead">' + escapeHtml(lead) + '</p>' : '') +
+    '<div class="fp-hero-foot"><span class="fp-hero-by">' + avaChip(w) + '<span>' + escapeHtml(byline) + '</span></span>' +
+    '<span class="fp-hero-cta">进去看看 <i aria-hidden="true">→</i></span></div></div></a></div>' +
+    '<aside class="fp-hero-side"><div class="fp-side-head"><b>今天上新</b>' +
+    '<button type="button" class="fp-shuffle" id="discHeroNext" title="换一批橱窗作品">换一批 ↻</button></div>' +
+    '<div class="fp-side-list">' + minis + '</div>' +
+    '<div class="fp-side-foot"><span>没头绪？点右上角「手气不错」</span><a href="/rank" data-nav>看热度榜 →</a></div></aside>';
+}
+function discPcRenderHero() {
+  const el = $('discPcHero');
+  if (!el) return;
+  const html = discHeroHtml();
+  el.innerHTML = html;
+  el.style.display = html ? '' : 'none';
+}
+function discEnsureShelf(type) {
+  if (discShelfCache[type]) return Promise.resolve(discShelfCache[type]);
+  if (discShelfLoading[type]) return discShelfLoading[type];
+  const params = new URLSearchParams({ type, sort: 'hot', page: '1', pageSize: '4', vid: visitorId() });
+  const p = fetch('/api/discover/query?' + params.toString(), { cache: 'no-store' })
+    .then(r => r.json())
+    .then(d => {
+      const items = Array.isArray(d.items) ? d.items.filter(w => w && w.id) : [];
+      discShelfCache[type] = items;
+      delete discShelfLoading[type];
+      return items;
+    })
+    .catch(() => { delete discShelfLoading[type]; return []; });
+  discShelfLoading[type] = p;
+  return p;
+}
+function discPcRenderShelves() {
+  const host = $('discPcShelves');
+  if (!host || !discPcHomeActive()) return;
+  const defs = DISC_SHELF_ZONES.map(t => DISC_PC_ZONES.find(z => z.type === t)).filter(Boolean);
+  const ready = defs.filter(z => (discShelfCache[z.type] || []).length >= 3);
+  host.innerHTML = ready.map(z => {
+    const items = discShelfCache[z.type].slice(0, 4);
+    return '<section class="fp-shelf" data-shelf-zone="' + escapeHtml(z.type) + '">' +
+      '<div class="fp-shelf-head"><div class="fp-shelf-title">' +
+      '<span class="fp-shelf-ico" style="background:' + z.color + '">' + ic(z.ico, 17) + '</span>' +
+      '<div><h3>' + escapeHtml(z.title) + '</h3><p>' + escapeHtml(z.desc.replace(/。$/, '')) + '</p></div></div>' +
+      '<button type="button" class="fp-shelf-more" data-fp-zone="' + escapeHtml(z.type) + '">查看全部 <span aria-hidden="true">→</span></button></div>' +
+      '<div class="fp-shelf-cards">' + items.map(w => decorateDiscCard(cardHtml(w), w)).join('') + '</div></section>';
+  }).join('');
+  host.querySelectorAll('.fp-shelf-cards').forEach(g => bindCards(g));
+  // 还没取过的专区：在这里补拉，回来再按固定顺序重画（只画已就绪的，避免空行闪跳）
+  let pending = false;
+  defs.forEach(z => {
+    if (discShelfCache[z.type] || discShelfLoading[z.type]) return;
+    pending = true;
+    discEnsureShelf(z.type).then(() => {
+      if (discPcHomeActive() && $('discPcShelves')) discPcRenderShelves();
+    });
+  });
+  return pending;
+}
+function bindDiscHome() {
+  // 今日橱窗 & 货架都是局部重画，事件委托挂在固定容器上，重画不用重绑
+  const hero = $('discPcHero');
+  if (hero && !hero.dataset.bound) {
+    hero.dataset.bound = '1';
+    hero.addEventListener('click', e => {
+      if (e.target.closest('#discHeroNext')) { discHeroSeed++; discPcRenderHero(); return; }
+      const a = e.target.closest('[data-fp-work]');
+      if (!a) return;
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      if (typeof openWork === 'function') openWork(a.dataset.fpWork);
+    });
+  }
+  const shelves = $('discPcShelves');
+  if (shelves && !shelves.dataset.bound) {
+    shelves.dataset.bound = '1';
+    shelves.addEventListener('click', e => {
+      const b = e.target.closest('[data-fp-zone]');
+      if (!b) return;
+      discPcState.type = b.dataset.fpZone;
+      discPcState.cat = '';
+      discPcState.q = '';
+      const s = $('discPcSearch'); if (s) s.value = '';
+      trackUmami('discover_action', { action: 'zone', key: discPcState.type, surface: 'pc' });
+      saveDiscSel('pc');
+      syncDiscPcChips();
+      discPcRenderZones();
+      discPcRenderCats();
+      discPcRefreshFilter();
+      discPcScrollMainTop();
+    });
+  }
+  const lucky = $('discPcLucky');
+  if (lucky && !lucky.dataset.bound) {
+    lucky.dataset.bound = '1';
+    lucky.addEventListener('click', () => {
+      const arr = (discPcPool || []).filter(w => w && w.id);
+      if (!arr.length || typeof openWork !== 'function') return;
+      openWork(arr[Math.floor(Math.random() * arr.length)].id);
+    });
+  }
+  const clr = $('discFilterClear');
+  if (clr && !clr.dataset.bound) {
+    clr.dataset.bound = '1';
+    clr.addEventListener('click', () => {
+      discPcState.cat = ''; discPcState.type = ''; discPcState.q = '';
+      const s = $('discPcSearch'); if (s) s.value = '';
+      saveDiscSel('pc');
+      syncDiscPcChips();
+      discPcRenderZones();
+      discPcRenderCats();
+      discPcRefreshFilter();
+      discPcScrollMainTop();
+    });
+  }
 }
 
 // ---------- 「分类」可编辑的轻提示（2026-11-19） ----------
@@ -1810,7 +2120,8 @@ function renderDiscoverPc() {
     discPcRenderList();
     // 首次进来就带着筛选（iPhone UA 默认 App Store 专区、或「记住我的选择」）时，
     // 只有首屏 24 件切片可筛；2026-12-22 起改走服务端分页取当前筛选的第 1 页，不再拉全量池。
-    if (!discPcPoolReady && (discPcState.type || discPcState.cat || discPcState.q)) discPcQuery();
+    // 2026-12-24：/find 新逛页无筛选也补一次 query（橱窗/货架需要完整口径）；/discover 老页维持只在有筛选时补。
+    if (!discPcPoolReady && (discFindMode() || discPcState.type || discPcState.cat || discPcState.q)) discPcQuery();
     syncDiscPcScrollHints();   // 首屏渲染完先判一次溢出；字体晚到会改变胶囊宽度，补一次延迟校准
     setTimeout(syncDiscPcScrollHints, 600);
     syncDiscPcChips();     // 恢复出来的平台要亮在胶囊上，别让筛选生效了、高亮还停在「全部平台」
@@ -1842,8 +2153,10 @@ function discPcScrollMainTop() {
   const top = head.getBoundingClientRect().top + window.scrollY - 72;
   if (window.scrollY > top + 4) window.scrollTo({ top: Math.max(top, 0), behavior: 'smooth' });
 }
-// 侧栏/平台胶囊/排序/搜索的控件是静态骨架，绑一次就够（loadDiscover 那边每次重画才需要重绑）
-(function bindDiscPc() {
+// 侧栏/平台胶囊/排序/搜索的控件随骨架替换会换新节点，所以做成可重入：mountDiscoverShell 换完骨架再调一次。
+// 窗口级监听（resize / 滚动自动加载）只挂一次，免得每次换页叠加。
+let discWinBound = false;
+function bindDiscPcPage() {
   const cats = $('discPcCats');
   if (!cats) return;
   // 横滑条渐隐提示跟随滚动与窗口宽度变化（见 syncDiscPcScrollHint）
@@ -1851,7 +2164,21 @@ function discPcScrollMainTop() {
     const el = $(id);
     if (el) el.addEventListener('scroll', () => syncDiscPcScrollHint(el), { passive: true });
   });
-  window.addEventListener('resize', syncDiscPcScrollHints);
+  if (!discWinBound) {
+    discWinBound = true;
+    window.addEventListener('resize', syncDiscPcScrollHints);
+    let discAutoMoreTick = 0;
+    window.addEventListener('scroll', () => {
+      if (!zmAutoMoreOn() || !zmIsFindPath()) return;
+      const more = $('discPcMore');
+      if (!more || more.style.display === 'none' || discPcAppendBusy) return;
+      const now = Date.now();
+      if (now - discAutoMoreTick < 700) return;
+      if (!zmNearBottom(240)) return;
+      discAutoMoreTick = now;
+      if ($('discPcMoreBtn')) $('discPcMoreBtn').click();   // 节点随骨架替换会换，别攥着旧引用
+    }, { passive: true });
+  }
   cats.addEventListener('click', e => {
     const b = e.target.closest('[data-dcat]');
     if (!b) return;
@@ -1981,18 +2308,9 @@ function discPcScrollMainTop() {
   };
   // 2026-12-22：「下拉自动加载」开关（与首页共用本机状态，默认关，用户主动开才滚到底自动续页）
   zmBindAutoMore($('discPcAutoBtn'));
-  let discAutoMoreTick = 0;
-  window.addEventListener('scroll', () => {
-    if (!zmAutoMoreOn() || zmPath() !== '/discover') return;
-    const more = $('discPcMore');
-    if (!more || more.style.display === 'none' || discPcAppendBusy) return;
-    const now = Date.now();
-    if (now - discAutoMoreTick < 700) return;
-    if (!zmNearBottom(240)) return;
-    discAutoMoreTick = now;
-    if (moreBtn) moreBtn.click();
-  }, { passive: true });
-})();
+  bindDiscHome();   // 今日橱窗 / 货架 / 手气不错 / 清除筛选（都是委托，绑一次够）
+}
+bindDiscPcPage();   // 首屏默认骨架（index.html 里的老发现页）先绑上
 
 // ---------- 我的页（移动端 Tab）：深色版式——用户卡 + 数据条 + 四宫格 + 签到横幅 + 快捷入口 ----------
 // 手机端把右下角三颗浮标收进「我的」页快捷宫格：这里只做入口转发，
@@ -2026,7 +2344,7 @@ function wtagSettingRowHtml() {
   const hidden = wtagStripHidden();
   return '<div class="st-row st-row-static">'
     + '<span class="st-ico">' + ic('layers', 18) + '</span>'
-    + '<span class="st-main"><b>按标签逛逛</b><i>首页和发现页的标签导航，隐藏后可在这里恢复</i></span>'
+    + '<span class="st-main"><b>按标签逛逛</b><i>首页和专区页的标签导航，隐藏后可在这里恢复</i></span>'
     + '<span class="st-val' + (hidden ? '' : ' st-dim') + '">' + (hidden ? '已隐藏' : '展示中') + '</span>'
     + (hidden ? '<button type="button" class="st-mini-btn" id="stTagStripRestore">恢复展示</button>' : '')
     + '</div>';
@@ -2190,7 +2508,7 @@ function openRecentModal() {
   const paint = items => {
     if (seq !== recentSeq) return;
     if (!records.length) {
-      listBox.innerHTML = '<div class="recent-empty"><b>还没看过作品</b><span>打开任意作品后，就会记在这里，方便下次找回来</span><a class="recent-go" href="/discover" data-nav>去发现页逛逛 ›</a></div>';
+      listBox.innerHTML = '<div class="recent-empty"><b>还没看过作品</b><span>打开任意作品后，就会记在这里，方便下次找回来</span><a class="recent-go" href="/discover" data-nav>去专区页逛逛 ›</a></div>';
       clearBtn.style.display = 'none';
       return;
     }
@@ -2462,20 +2780,26 @@ function mwRowHtml(w) {
   const title = (typeof zmShowEn === 'function' && zmShowEn())
     ? (zmEnField(w, 'titleEn', 'titleName') || zmEnField(w, 'titleEn', 'title') || w.title)
     : (w.titleName || w.title || '');
+  // 2026-12-25 站长：待审件对作者本人可见，卡片挂「待审核」；待审详情他人 404，
+  // 因此待审行不跳 /w/:id，点整行（含「待审核」）弹站长微信二维码。
+  const pending = w.reviewStatus === 'pending';
   const meta = [];
   if (w.hidden) meta.push('已下架');
   if (w.category) meta.push(w.category);
   const likes = Number(w.likes || 0), views = Number(w.views || 0);
   if (likes) meta.push(`${likes} 赞`);
   if (views) meta.push(`${views} 次浏览`);
-  return `<a class="mw-row${w.hidden ? ' is-hidden' : ''}" href="/w/${w.id}" data-nav data-id="${escapeHtml(w.id)}">
-    <img class="mw-thumb" src="${imgUrl(w.thumb, 300)}" alt="" loading="lazy" onerror="this.classList.add('no-img')" />
+  const metaHtml = (pending ? '<span class="mw-pending">待审核</span>' : '')
+    + (meta.length ? (pending ? ' · ' : '') + meta.map(escapeHtml).join(' · ') : (pending ? '' : '查看详情'));
+  const inner = `<img class="mw-thumb" src="${imgUrl(w.thumb, 300)}" alt="" loading="lazy" onerror="this.classList.add('no-img')" />
     <span class="mw-main">
       <span class="mw-title">${escapeHtml(title)}</span>
-      <span class="mw-meta">${meta.map(escapeHtml).join(' · ') || '查看详情'}</span>
+      <span class="mw-meta">${metaHtml}</span>
     </span>
-    <i class="mw-go">›</i>
-  </a>`;
+    <i class="mw-go">›</i>`;
+  return pending
+    ? `<div class="mw-row is-pending" data-review-wx data-id="${escapeHtml(w.id)}" role="button" tabindex="0">${inner}</div>`
+    : `<a class="mw-row${w.hidden ? ' is-hidden' : ''}" href="/w/${w.id}" data-nav data-id="${escapeHtml(w.id)}">${inner}</a>`;
 }
 function paintMyWorks() {
   const list = $('mwList'), more = $('mwMore'), empty = $('mwEmpty'), sub = $('mwSub');
@@ -3310,7 +3634,9 @@ function route() {
   const _needBundle = (function (p) {
     if (p === '/bar' || p === '/bar/new' || /^\/bar\/[^/]+$/.test(p)) return 'bar';
     if (p === '/publish') return 'upload';
-    if (p === '/lamp-shop' || p === '/promote' || p === '/affiliate' || p === '/works-data') return 'grow';
+    // 2026-12-23：/mini 的 setupMiniColumn / loadMiniColumn 在 grow 分包里，深链直达时
+    // 分包还没到，原来裸调会 ReferenceError、列表永远空白（/en/mini 两条报错即此）。
+    if (p === '/lamp-shop' || p === '/promote' || p === '/affiliate' || p === '/wallet' || p === '/works-data' || p === '/mini') return 'grow';
     return '';
   })(zmPath());
   if (_needBundle && !ZMLazy.has(_needBundle) && !ZMLazy.failed(_needBundle)) {
@@ -3331,19 +3657,28 @@ function route() {
     const staleBar = document.body.querySelector(':scope > .promo-fixed-bar');
     if (staleBar) staleBar.remove();
   }
-  // 百度统计：hm.js 只自动记首次加载，站内 pushState 跳转要自己补一次 PV。
-  // _hmt 在 loader 里已建好数组（hm.js 加载后再消费队列），这里只是内存 push，零网络开销；
-  // 首次 route 不报——hm.js 加载时会按当前 URL 自动记一次，重复报会双计。
-  if (!initialRoute && window._hmt && typeof window._hmt.push === 'function') {
-    try { window._hmt.push(['_trackPageview', path + location.search]); } catch (e) { /* 统计失败不影响页面 */ }
-  }
+  // 百度统计已下线（2026-12-23）：原 hm.js 只记首屏加载，这里补报 SPA 路由 PV 的 _hmt.push 一并移除；
+  // 站内路由 PV 由 Umami 脚本自行拦截 history 记录，无需手写补报。
   syncSearchBoxPlacement(path);
   detailLeaving = false; // back() 已落地，防重入标记解除
   // 从详情弹窗退回：列表视图原样保留，不重新拉数据（分页、滚动位置、「展示更多」都不动）
   // 从酒馆帖子页跳去榜单/发现等别的页面不是「退回列表」，不能把帖子视图留在底下。
   // 只有回到 /bar 列表才允许保留原列表 DOM 与滚动位置。
   const wasBarPost = barPostActive();
-  const keepList = skipNextListReload && (!wasBarPost || path === '/bar');
+  // 2026-12-23 站长反馈：首页右栏「酒馆最热」点进帖子、按浏览器返回后，首页只剩「下拉自动加载 +
+  // 站点索引」那一截（列表像被清空）。根因：退回的是首页而不是 /bar，keepList 判假 → 首页走
+  // loadWorks 重拉，列表被重置成第一批（其余行 dm-deferred 藏起）、文档矮一大截，浏览器把滚动
+  // 位置钳到新的底部，就正好停在页尾那一截。点进帖子前记了来源 dmBarPostFrom：来源就是首页且
+  // 查询串一致，说明这是「退回首页」，与退回 /bar 一样保留列表 DOM + 滚动位置；从帖子页点导航
+  // 去别处（来源不是首页）仍照旧重新加载。
+  let barPostBackHome = false;
+  if (wasBarPost && skipNextListReload && path === '/') {
+    try {
+      const bf = JSON.parse(sessionStorage.getItem('dmBarPostFrom') || 'null');
+      if (bf && bf.path === '/' && (bf.search || '') === location.search) barPostBackHome = true;
+    } catch { /* 读不到按普通跳转 */ }
+  }
+  const keepList = skipNextListReload && (!wasBarPost || path === '/bar' || barPostBackHome);
   skipNextListReload = false;
   // 关详情弹窗退回（keepList）：目标视图此刻就显示在弹窗底下。记下它的 id：
   // closeAllViews 别藏它（藏了滚动位置被钳回顶部）、showView 别重播进场动画（整页会闪）。
@@ -3365,6 +3700,12 @@ function route() {
     try {
       const f = JSON.parse(sessionStorage.getItem('dmDetailFrom') || 'null');
       if (f && typeof f.y === 'number' && f.path === path) keepScrollY = f.y;
+      // 2026-12-23：从酒馆帖子退回来源页（首页 / 酒馆列表）时，此刻 window.scrollY 还是帖子页的
+      // 位置（进帖时已 scrollTo(0,0)），用点进帖子前记下的来源 y，别让 restoreScroll 先把页面拽回顶部
+      if (wasBarPost) {
+        const bf = JSON.parse(sessionStorage.getItem('dmBarPostFrom') || 'null');
+        if (bf && typeof bf.y === 'number' && bf.path === path && (bf.search || '') === location.search) keepScrollY = bf.y;
+      }
     } catch { /* 读不到就用当前位置 */ }
   }
   const restoreScroll = () => { if (keepList) requestAnimationFrame(() => window.scrollTo(0, keepScrollY)); };
@@ -3380,11 +3721,12 @@ function route() {
   if (path !== '/publish') leavePublishPage();
   // 对比只属于发现页：切走后连模式带选择一起作废，别让别处点「对比」弹出上一页挑的作品。
   // 走 setCompareMode 而不是手动 clear：保证 body 的 cmp-mode-on 也一起摘掉，勾选框不会残留在别的页。
-  if (path !== '/discover' && (compareIds.size || compareMode)) setCompareMode(false);
+  if (!zmIsFindPath(path) && (compareIds.size || compareMode)) setCompareMode(false);
   const isWorkPage = path.startsWith('/w/');
   // 2026-12-02：/bar/new 是独立写作页，不是 id 为 new 的帖子，别让它走帖子页那条路
   const isBarPost = /^\/bar\/[^/]+$/.test(path) && path !== '/bar/new';
-  if (!isWorkPage) detailScrollMemo.clear();   // 详情链路退出（关弹窗回列表）：滚动位置备忘作废，下次新开从头
+  // 2026-12-23 拆包：detailScrollMemo 跟着详情模块（detail 分包）走，包没到时备忘本来就是空的，跳过即可
+  if (!isWorkPage && ZMLazy.has('detail')) detailScrollMemo.clear();   // 详情链路退出（关弹窗回列表）：滚动位置备忘作废，下次新开从头
   // 服务端渲染整页的静态页：/chronicle（编年史）、/rules（作品规范）、/install（安装到桌面）、/invite（邀请收录）、/column（精选专栏）——SPA 只负责藏首页、给标题
   const isChronicle = path === '/chronicle';
   const isColumn = path === '/column' || path.startsWith('/column/');
@@ -3672,8 +4014,10 @@ function route() {
   // 专题墙（/topics，2026-12-21 从 /find 改名）：SPA 路由用新地址；旧 /find 由服务端 301 过来
   if (path === '/topics') {
     showView('findView');
-    setTitle('专题');
+    setTitle('合集');
     renderFindPage();
+    // 合集页右栏投放位 topics-side（2026-12-24 新位，2 盏档）：每次进入重抽，各家机会均等
+    renderAdSlot($('findView').querySelector('[data-ad-slot="topics-side"]'), 'topics-side');
     updateNavActive();
     restoreScroll();
     return;
@@ -3682,7 +4026,7 @@ function route() {
   if (path.startsWith('/topic/')) {
     const slug = decodeURIComponent(path.slice('/topic/'.length));
     showView('topicView');
-    setTitle('专题');
+    setTitle('合集');
     renderTopicPage(slug);
     updateNavActive();
     restoreScroll();
@@ -3715,10 +4059,12 @@ function route() {
     restoreScroll();
     return;
   }
-  if (path === '/discover') {
-
+  if (zmIsFindPath(path)) {
     showView('discoverView');
-    setTitle('发现');
+    const findMode = discFindMode();
+    setTitle(findMode ? '逛一逛' : '发现');
+    // 2026-12-24 站长定：/discover 恢复改版前的老发现页、/find 留新逛页，两套骨架按路由互换（见 mountDiscoverShell）
+    mountDiscoverShell(findMode ? 'find' : 'legacy');
     // 双版式（2026-11-18）：PC(≥641px) 走左分类侧栏 + 内容网格，移动端走专栏版式；
     // 断点跨越由 matchMedia 监听补渲染，两边各有缓存不重复拉数
     const pc = setDiscoverMode();
@@ -3777,6 +4123,15 @@ function route() {
     restoreScroll();
     return;
   }
+  // 我的余额（独立页面 /wallet，2026-12-23）：鸡腿打赏收益与提现申请，渲染在 10-grow.js（grow 分包）。
+  if (path === '/wallet') {
+    showView('walletView');
+    setTitle('我的余额');
+    renderWalletPage();
+    updateNavActive();
+    restoreScroll();
+    return;
+  }
   // 作品数据（独立页面 /works-data，2026-12-10）：原先是弹窗，内容越堆越多柜不下，
   // 改成整页。数据与渲染在 renderWorksDataPage()（10-grow.js），编辑器/分享卡走站内弹窗。
   // 未登录进来由 renderWorksDataPage 里弹登录并给「去登录」，不在这拦。
@@ -3822,6 +4177,17 @@ function route() {
   stripForeignSeoBlocks();   // 从 /u/ 等整页 SSR 页切回首页：清掉挂在列表下方的上一页副本
   ensureHomeH1();            // 从带 h1 的内页切回来时把被服务端摘掉的品类 H1 补回
   document.body.classList.add('on-home');   // 2026-12-14：配合 CSS 只在首页用右栏卡替代页脚统计行（见 route() 顶部）
+  // 2026-12-24：搜索态以地址栏 ?q= 为唯一事实来源（applySearch 已同步写入）。
+  // 点 Logo / 底部「橱窗」回首页、浏览器后退、分享 ?q= 链接进来都会走这里：
+  // 有词就恢复搜索态，没词就清掉内存旧词，避免「URL 是 /、列表却停在上一次搜索」。
+  const urlQ = (new URLSearchParams(location.search).get('q') || '').trim();
+  if (urlQ !== state.q) {
+    state.q = urlQ;
+    const inp = $('searchInput');
+    if (inp && inp.value.trim() !== urlQ) inp.value = urlQ;
+    if (typeof syncSearchClearBtn === 'function') syncSearchClearBtn();
+    if (typeof renderSearchDidYouMean === 'function') renderSearchDidYouMean(null);
+  }
   showView('homeView');
   setTitle(state.q ? `搜索「${state.q}」` : '');
   // 首屏叠层卡：初始化只在启动时跑一次。从搜索页 / 作品页等 SSR 页进来的那份 HTML
@@ -3841,9 +4207,8 @@ function route() {
   // 内页里 #homeView 是 display:none，setupFeatRail 量不到卡片高度；
   // 这里视图已可见，重量为 6 条/屏的高度并重建圆点，避免右栏只剩一条空壳。
   if (typeof setupFeatRail === 'function') setupFeatRail();
-  // 2026-12-07 修：右栏「酒馆最热」「昨日之星」只在首次 init 拉过，SPA 切走再切回没人重画，
-  // 卡片停留在旧数据/空壳。这里视图已可见，跟精选分页一起补拉（两个函数各自带并发标志/签名防抖）。
-  if (typeof loadHomeBarHot === 'function') loadHomeBarHot();
+  // 2026-12-07 修：右栏「昨日之星」只在首次 init 拉过，SPA 切走再切回没人重画，卡片停留在旧数据/空壳。
+  // 这里视图已可见，跟精选分页一起补拉（函数自带并发标志/签名防抖）。2026-12-23 酒馆最热下掉，不再补拉。
   if (typeof loadHomeStar === 'function') loadHomeStar();
   if (typeof loadHomeDailyTopics === 'function') loadHomeDailyTopics();   // 首页「今日三题」：从内页切回首页也要补画
   // 2026-12-10：站点数据条同理由这里补拉。它原来只在 init「首屏就是首页」时拉一次，
@@ -3911,11 +4276,11 @@ function fpRenderTopic(t) {
       <!-- 2026-12-21：操作区从文字流末尾挪到卡片右侧独立一列（窄屏回落成正文下方一行），
            进专题改实心主按钮——站长反馈原文字链太不显著、两个操作要顺手够到 -->
       <div class="fp-act">
-        <a class="fp-go" href="/topic/${encodeURIComponent(t.slug)}">进专题 · 看完整清单 <span aria-hidden="true">→</span></a>
+        <a class="fp-go" href="/topic/${encodeURIComponent(t.slug)}">进合集 · 看完整清单 <span aria-hidden="true">→</span></a>
         ${tfolBtnHtml(t.slug, !!t.following, t.followers)}
       </div>
     </div>
-    <div class="fp-wgrid">${works || '<div class="fp-empty">这个专题暂时还没有作品</div>'}</div>
+    <div class="fp-wgrid">${works || '<div class="fp-empty">这份合集暂时还没有作品</div>'}</div>
   </article>`;
 }
 
@@ -3924,7 +4289,7 @@ function fpRender() {
   if (!root || !fpState.data) return;
   const topics = fpState.data.topics || [];
   root.innerHTML = topics.length ? topics.map(fpRenderTopic).join('')
-    : '<div class="fp-empty">专题还没准备好，稍后再来看看</div>';
+    : '<div class="fp-empty">合集还没准备好，稍后再来看看</div>';
 }
 
 function fpEnsureData() {
@@ -3947,11 +4312,11 @@ async function renderFindPage() {
   if (!root) return;
   if (fpState.data) { fpRender(); return; }
   const list = $('fpList');
-  if (list && !list.children.length) list.innerHTML = '<div class="fp-loading">正在整理专题…</div>';
+  if (list && !list.children.length) list.innerHTML = '<div class="fp-loading">正在整理合集…</div>';
   const ok = await fpEnsureData();
   if (zmPath() !== '/topics') return;
   if (!ok) {
-    if (list) list.innerHTML = '<div class="fp-empty">专题没打开，刷新再试一次</div>';
+    if (list) list.innerHTML = '<div class="fp-empty">合集没打开，刷新再试一次</div>';
     return;
   }
   fpRender();
@@ -3987,7 +4352,7 @@ async function ftEnsureData(slug, sort, append = false) {
 }
 function ftSortBarHtml(sort) {
   const isNew = sort === 'new';
-  return `<div class="ft-sort" role="group" aria-label="专题作品排序">
+  return `<div class="ft-sort" role="group" aria-label="合集作品排序">
     <div class="sort-toggle">
       <button type="button" class="st-btn${isNew ? '' : ' active'}" data-topic-sort="hot" aria-pressed="${isNew ? 'false' : 'true'}"><i class="ico" data-ico="flame"></i><span>最热</span></button>
       <button type="button" class="st-btn${isNew ? ' active' : ''}" data-topic-sort="new" aria-pressed="${isNew ? 'true' : 'false'}"><i class="ico" data-ico="latest"></i><span>最新</span></button>
@@ -4000,7 +4365,7 @@ function ftPaintWorks(t) {
   if (!grid) return;
   const works = (t && t.works) || [];
   grid.innerHTML = works.length ? works.map(w => cardHtml(w, {})).join('')
-    : '<div class="fp-empty">这个专题暂时还没有作品</div>';
+    : '<div class="fp-empty">这份合集暂时还没有作品</div>';
   zmListMoreBtn(grid, 'ftMoreBtn', '加载更多', async () => {
     if (fpState.moreBusy || !fpState.hasMore) return;
     fpState.moreBusy = true;
@@ -4061,31 +4426,31 @@ async function renderTopicPage(slug) {
   if (!grid || !head) return;
   ftTrackHit(slug);
   const sort = ftSortOf();
-  head.innerHTML = '<div class="fp-loading">正在打开专题…</div>';
+  head.innerHTML = '<div class="fp-loading">正在打开合集…</div>';
   zmListMoreBtn(grid, 'ftMoreBtn', '加载更多', null, false);
   if (others) others.innerHTML = '';
   const t = await ftEnsureData(slug, sort);
   if (zmPath() !== '/topic/' + slug) return;
   if (!t) {
-    head.innerHTML = '<a class="ft-back" href="/topics" data-nav>← 回到专题</a><div class="fp-empty">这个专题不存在或还没有上线作品</div>';
+    head.innerHTML = '<a class="ft-back" href="/topics" data-nav>← 回到合集</a><div class="fp-empty">这份合集不存在或还没有上线作品</div>';
     grid.innerHTML = '';
     return;
   }
   const tags = (t.tags || []).slice(0, 6).map(x => `<span class="fp-tag">#${escapeHtml(x)}</span>`).join('');
   const heatTip = `近 30 天 ${Number(t.uv) || 0} 人进过 · ${Number(t.pv) || 0} 次进入（热度 = 人数 + 次数÷4）`;
   head.innerHTML = `
-    <a class="ft-back" href="/topics" data-nav>← 回到专题</a>
-    <span class="fp-en">TOPIC · 专题 ${String(t.no || 0).padStart(2, '0')}</span>
+    <a class="ft-back" href="/topics" data-nav>← 回到合集</a>
+    <span class="fp-en">TOPIC · 合集 ${String(t.no || 0).padStart(2, '0')}</span>
     <h1 class="ft-title">${escapeHtml(t.title)}</h1>
     ${t.subtitle ? `<p class="ft-sub">${escapeHtml(t.subtitle)}</p>` : ''}
     ${t.summary ? `<p class="ft-sum">${escapeHtml(t.summary)}</p>` : ''}
     ${tags ? `<div class="fp-tags">${tags}</div>` : ''}
-    <div class="ft-count">这一专题共 ${Number(t.count) || 0} 件<span class="fp-heat" title="${escapeHtml(heatTip)}">热度 ${Number(t.heat) || 0}</span>${tfolBtnHtml(t.slug, !!t.following, t.followers)}</div>
+    <div class="ft-count">这份合集共 ${Number(t.count) || 0} 件<span class="fp-heat" title="${escapeHtml(heatTip)}">热度 ${Number(t.heat) || 0}</span>${tfolBtnHtml(t.slug, !!t.following, t.followers)}</div>
     ${ftSortBarHtml(sort)}`;
   try { if (window.Icons && Icons.hydrate) Icons.hydrate(head); } catch (e) { /* 图标脚本没加载就裸文字 */ }
   ftPaintWorks(t);
   if (others && (fpState.others || []).length) {
-    others.innerHTML = '<div class="ft-others-h">换个专题逛</div><div class="ft-others-list">'
+    others.innerHTML = '<div class="ft-others-h">换个合集逛</div><div class="ft-others-list">'
       + fpState.others.map(x => `<a href="/topic/${encodeURIComponent(x.slug)}" data-nav><span>${String(x.no || 0).padStart(2, '0')}</span>${escapeHtml(x.title)}<em class="ft-oheat">热度 ${Number(x.heat) || 0}</em></a>`).join('')
       + '</div>';
   }
@@ -4098,14 +4463,14 @@ async function renderTopicPage(slug) {
 // 免得「专题墙点了关注、专题页里还是关注」两处各说各话。
 function tfolBtnHtml(slug, following, followers) {
   const n = Number(followers) || 0;
-  const tip = following ? '已关注：这个专题有新作品会站内消息提醒你，再点一下取消' : '关注后，这个专题有新作品时会站内消息提醒你';
+  const tip = following ? '已关注：这份合集有新作品会站内消息提醒你，再点一下取消' : '关注后，这份合集有新作品时会站内消息提醒你';
   return `<button type="button" class="tfol-btn${following ? ' is-on' : ''}" data-topicfollow="${escapeHtml(slug)}" aria-pressed="${following ? 'true' : 'false'}" title="${tip}"><i class="ico" data-ico="${following ? 'check' : 'plus'}"></i>${following ? '已关注' : '关注'}<span class="tfol-n">${n} 人</span></button>`;
 }
 function tfolPaint(btn, following, followers) {
   if (!btn) return;
   btn.classList.toggle('is-on', !!following);
   btn.setAttribute('aria-pressed', following ? 'true' : 'false');
-  btn.title = following ? '已关注：这个专题有新作品会站内消息提醒你，再点一下取消' : '关注后，这个专题有新作品时会站内消息提醒你';
+  btn.title = following ? '已关注：这份合集有新作品会站内消息提醒你，再点一下取消' : '关注后，这份合集有新作品时会站内消息提醒你';
   btn.innerHTML = `<i class="ico" data-ico="${following ? 'check' : 'plus'}"></i>${following ? '已关注' : '关注'}<span class="tfol-n">${Number(followers) || 0} 人</span>`;
   try { if (window.Icons && Icons.hydrate) Icons.hydrate(btn); } catch (e) { /* 图标脚本没加载就裸文字 */ }
 }
@@ -4118,7 +4483,7 @@ function tfolSyncLocal(slug, following, followers) {
 async function toggleTopicFollow(slug, btn) {
   if (!state.user) {
     openAuth('login');
-    showToast('登录后才能关注专题');
+    showToast('登录后才能关注合集');
     return null;
   }
   if (!slug || (btn && btn.dataset.busy === '1')) return null;
@@ -4143,7 +4508,7 @@ async function toggleTopicFollow(slug, btn) {
       const box = $('followTopicsList'), wrap = $('followTopicsWrap');
       if (box && !box.children.length && wrap) wrap.style.display = 'none';
     }
-    showToast(d.following ? '已关注这个专题，有新作品会提醒你' : '已取消关注这个专题');
+    showToast(d.following ? '已关注这份合集，有新作品会提醒你' : '已取消关注这份合集');
     return d;
   } catch (e) {
     showToast('网络不稳，稍后再试');

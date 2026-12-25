@@ -25,6 +25,43 @@
   } catch (e) {}
 })();
 </script>
+<!-- 2026-12-25 站长反馈极简版连点两下仍会放大整页：部分 iOS / 微信 WebView 不认 touch-action:manipulation（上一轮只靠 CSS 兜），
+     这里再补一层 JS：拦截 350ms 内在同一处（≤32px）的第二次单指轻点，preventDefault 掉它的 touchend → 浏览器不触发双击缩放；
+     双指捏合（touches.length>1）、拖动（位移>10px）、长按（单次按压>250ms）、输入框/可编辑区都不拦，保留捏合缩放与正常交互。 -->
+<script>
+(function () {
+  var lastT = 0, lastX = 0, lastY = 0, downX = 0, downY = 0, downT = 0, moved = false;
+  function editable(t) {
+    if (!t || !t.tagName) return false;
+    var n = t.tagName;
+    return n === 'INPUT' || n === 'TEXTAREA' || n === 'SELECT' || t.isContentEditable === true;
+  }
+  document.addEventListener('touchstart', function (e) {
+    moved = false;
+    if (e.touches.length !== 1) { moved = true; lastT = 0; return; }
+    downX = e.touches[0].clientX;
+    downY = e.touches[0].clientY;
+    downT = Date.now();
+    if (editable(e.target)) moved = true;
+  }, { passive: true, capture: true });
+  document.addEventListener('touchmove', function (e) {
+    if (e.touches.length !== 1) { moved = true; return; }
+    if (Math.abs(e.touches[0].clientX - downX) > 10 || Math.abs(e.touches[0].clientY - downY) > 10) moved = true;
+  }, { passive: true, capture: true });
+  document.addEventListener('touchcancel', function () { lastT = 0; }, { passive: true, capture: true });
+  document.addEventListener('touchend', function (e) {
+    if (moved || e.touches.length || !e.changedTouches || e.changedTouches.length !== 1) { lastT = 0; return; }
+    var now = Date.now(), x = e.changedTouches[0].clientX, y = e.changedTouches[0].clientY;
+    if (now - downT > 250) { lastT = 0; return; }   // 长按（选字/呼出菜单）不算一次轻点，也不当双击的第二下
+    if (lastT && now - lastT <= 350 && Math.abs(x - lastX) <= 32 && Math.abs(y - lastY) <= 32) {
+      if (e.cancelable) e.preventDefault();
+      lastT = 0;
+      return;
+    }
+    lastT = now; lastX = x; lastY = y;
+  }, { passive: false, capture: true });
+})();
+</script>
 <meta name="theme-color" content="#5b5bd6" />
 <meta name="robots" content="noindex,nofollow" />
 <title>造梦橱窗 - 发现独立开发者的好作品</title>
@@ -76,8 +113,10 @@ body{
   font-family:"PingFang SC","Microsoft YaHei",-apple-system,BlinkMacSystemFont,sans-serif;
   background:var(--bg);color:var(--text);line-height:1.6;font-size:16px;
   -webkit-font-smoothing:antialiased;
-  /* 上下左右都让开刘海/挖孔/手势条：顶部由安全区整体推下来，底部给固定 tabbar 留位（2026-12-20） */
-  padding:var(--safe-t) var(--safe-r) calc(64px + var(--safe-b)) var(--safe-l);
+  /* 上下左右都让开刘海/挖孔/手势条：顶部由安全区整体推下来，底部给固定 tabbar 留位（2026-12-20）
+     2026-12-24：--pan-t＝iOS 关弹层后 visualViewport 平移残留量（JS 只在残留时写入，正常为 0），
+     残留期间整页内容/吸顶栏/底栏一起下移这么多，重新对齐真实屏幕。 */
+  padding:calc(var(--safe-t) + var(--pan-t, 0px)) var(--safe-r) calc(64px + var(--safe-b)) var(--safe-l);
 }
 /* 2026-12-20 站长反馈 iOS 微信「有的页面比屏幕宽、底部 tabbar 浮在中间、下面还露着内容」：
    只要有一个元素横向溢出，iOS 会把布局视口撑到内容宽度，fixed 底栏就跟着停在错误位置。
@@ -113,8 +152,8 @@ a{color:var(--primary);text-decoration:none}
 
 /* 搜索 + 排序：只保留字面搜索与最新/热门两态，砍掉主站一整套筛选（2026-12-18） */
 /* 首页搜索+排序滚动吸顶：顶栏已去掉，直接贴顶；伪元素铺背景盖住滚过的内容（2026-12-19） */
-.searchrow{display:flex;flex-wrap:wrap;gap:8px 9px;margin-bottom:12px;position:sticky;top:var(--safe-t);z-index:29}
-.searchrow:before{content:"";position:absolute;inset:-10px -14px;z-index:-1;background:var(--bg);box-shadow:0 6px 12px -6px rgba(40,44,90,.12)}
+.searchrow{display:flex;flex-wrap:wrap;gap:8px 9px;margin-bottom:12px;position:sticky;top:calc(var(--safe-t) + var(--pan-t, 0px));z-index:29}
+.searchrow:before{content:"";position:absolute;inset:calc(-10px - var(--safe-t) - var(--pan-t, 0px)) -14px -10px;z-index:-1;background:var(--bg);box-shadow:0 6px 12px -6px rgba(40,44,90,.12)}
 .catchips{display:flex;gap:7px;width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:1px 0 2px}
 .catchips::-webkit-scrollbar{display:none}
 .catchip{flex:none;height:30px;padding:0 12px;border-radius:16px;border:1px solid var(--line);background:#fff;color:#6b7185;font-size:12.5px;font-weight:600;white-space:nowrap}
@@ -188,12 +227,15 @@ a{color:var(--primary);text-decoration:none}
 .sec h2:before{content:"";width:4px;height:15px;border-radius:3px;background:var(--primary)}
 .pos{font-size:15px;color:#454b60;line-height:1.7}
 .md{font-size:15px;color:#33394b;line-height:1.75;overflow-wrap:anywhere}
-.md ul,.md ol{padding-left:20px;margin:6px 0}
+.md ul,.md ol,ul.md,ol.md{padding-left:22px;margin:6px 0}
 .md li{margin:5px 0}
 .md p{margin:8px 0}
 .md strong{color:#22273a}
 .md a{color:var(--primary);text-decoration:underline}
-.steps li{background:#f7f7fc;border-radius:10px;padding:8px 11px;margin:7px 0;font-size:14px}
+/* 怎么上手：序号放在卡片内圆形徽章里（全局 *{padding:0} 会让 <ol class="md steps"> 的默认 marker 挤出白卡片） */
+.steps{list-style:none;counter-reset:step;padding:0;margin:6px 0}
+.steps li{position:relative;counter-increment:step;background:#f7f7fc;border-radius:10px;padding:8px 11px 8px 38px;margin:7px 0;font-size:14px}
+.steps li::before{content:counter(step);position:absolute;left:9px;top:8px;width:20px;height:20px;border-radius:50%;background:var(--primary);color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center}
 .cta{display:block;width:100%;height:52px;line-height:52px;text-align:center;background:var(--primary);color:#fff;border-radius:14px;font-size:16px;font-weight:700;margin-top:16px;box-shadow:0 8px 20px rgba(91,91,214,.28)}
 .cta:active{background:var(--primary-d)}
 .cta.ghost{background:#fff;color:var(--primary);border:1px solid var(--primary);box-shadow:none;margin-top:10px}
@@ -588,6 +630,11 @@ button.pc-stat:hover b{color:var(--primary)}
 /* 2026-12-21：「我的」页底部电脑版出口（手机点 /pc 只这一次看完整网页版，/?full=1，不种持久 cookie；回首页/重开仍是极简版） */
 .pc-ver{display:flex;align-items:center;justify-content:center;gap:8px;margin:14px 0 4px;font-size:13px;color:var(--muted)}
 .pc-ver a{font-weight:700;color:var(--primary)}
+/* 2026-12-25 极简版「我的」页底部合规入口：隐私政策 · 服务条款（极简版无全站页脚，这两条是审核要求的可见可点入口） */
+.lite-legal{display:flex;align-items:center;justify-content:center;gap:8px;margin:10px 0 4px;font-size:12.5px;color:var(--muted)}
+.lite-legal a{color:var(--muted);text-decoration:none}
+.lite-legal a:active{color:var(--primary)}
+.lite-legal-auth{margin:14px 0 2px}
 /* 提交作品弹层里的链接条 */
 .sub-link{background:#f6f6fb;border:1px solid var(--line);border-radius:11px;padding:10px 12px;margin:2px 0 12px;font-size:14px;font-weight:600;color:var(--text);word-break:break-all;user-select:all}
 /* 装到桌面 / 下载 App 弹层（按设备分流，2026-12-19）*/
@@ -679,23 +726,27 @@ button.pc-stat:hover b{color:var(--primary)}
 /* ===== 发现（微信朋友圈式动态流，2026-12-19 晚改版）=====
    照微信朋友圈：白底时间线，左头头像 + 蓝昵称，下方正文，再下面 3 列方图九宫格，
    底部灰色时间 + 右侧「··」小按钮；顶部一条浅灰导航栏居中「发现」，右侧齿轮进设置。 */
-body.on-discover{background:#fff;overscroll-behavior-y:contain}
+body.on-discover{background:#f5f6fa;overscroll-behavior-y:contain}
 body.on-discover .wrap{padding:0 0 24px}
-.feed-nav{position:sticky;top:var(--safe-t);z-index:35;height:48px;display:flex;align-items:center;justify-content:center;background:#f7f7f7;border-bottom:1px solid #e6e6e6}
+.feed-nav{position:sticky;top:calc(var(--safe-t) + var(--pan-t, 0px));z-index:35;height:48px;display:flex;align-items:center;justify-content:center;background:#fff;border-bottom:1px solid #efeff5}
 /* 吸顶时把上方安全区也刷成导航栏底色，别在状态栏下面露一条白边（2026-12-20） */
-.feed-nav:before{content:"";position:absolute;left:0;right:0;bottom:100%;height:var(--safe-t);background:#f7f7f7}
-.feed-nav b{font-size:17px;font-weight:600;color:#191919;letter-spacing:.5px}
-.fn-set{position:absolute;right:4px;top:0;width:44px;height:48px;display:flex;align-items:center;justify-content:center;color:#191919;padding:0}
+.feed-nav:before{content:"";position:absolute;left:0;right:0;bottom:100%;height:calc(var(--safe-t) + var(--pan-t, 0px));background:#fff}
+.feed-nav b{font-size:17px;font-weight:700;color:#191919;letter-spacing:1px}
+.fn-set{position:absolute;right:4px;top:0;width:44px;height:48px;display:flex;align-items:center;justify-content:center;color:#5c6378;padding:0}
 .fn-set:active{opacity:.5}
 .fn-set svg{width:21px;height:21px}
-/* 2026-12-21 站长：发现页筛选从左上角下拉改成顶部五格标签栏（全部动态/作品评论/生活瞬间/喜欢收藏/上传作品，统一 4 字）；
-   吸在「发现」栏正下方，选中主色 + 短下划线；五格等分，320 宽也放得下，极窄屏兜底可横滑。 */
-.feed-tabs{position:sticky;top:calc(var(--safe-t) + 48px);z-index:34;display:flex;align-items:stretch;gap:2px;padding:0 8px;background:#fff;border-bottom:1px solid #efefef;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+/* 2026-12-21 站长：发现页筛选从左上角下拉改成顶部标签栏；2026-12-24 重设计改成胶囊式，
+   吸在「发现」栏正下方，选中态浅主色底 + 主色字；六格等分，320 宽也放得下，极窄屏兜底可横滑。 */
+.feed-tabs{position:sticky;top:calc(var(--safe-t) + var(--pan-t, 0px) + 48px);z-index:34;display:flex;align-items:center;gap:4px;padding:5px 10px 6px;background:#fff;border-bottom:1px solid #efeff5;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 .feed-tabs::-webkit-scrollbar{display:none}
-.feed-tabs button{position:relative;flex:1 1 0;min-width:0;height:42px;padding:0 2px;font-size:13px;font-weight:500;color:#7f7f7f;white-space:nowrap;-webkit-tap-highlight-color:transparent}
-.feed-tabs button.on{color:var(--primary);font-weight:700}
-.feed-tabs button.on:after{content:"";position:absolute;left:50%;bottom:5px;width:18px;height:3px;border-radius:2px;background:var(--primary);transform:translateX(-50%)}
-.feed-tabs button:active{opacity:.6}
+.feed-tabs button{position:relative;flex:1 1 0;min-width:0;height:32px;padding:0 2px;border-radius:16px;font-size:12.5px;font-weight:500;color:#7c8296;white-space:nowrap;background:#f5f6fa;-webkit-tap-highlight-color:transparent;transition:background .16s,color .16s}
+.feed-tabs button.on{color:var(--primary);font-weight:700;background:#ececff}
+.feed-tabs button:active{opacity:.65}
+/* 320 窄屏：六格胶囊放不下会挤成纯文字，缩一点字号与间距保证胶囊形状不塌 */
+@media (max-width:340px){
+  .feed-tabs{padding-left:8px;padding-right:8px;gap:3px}
+  .feed-tabs button{font-size:11.5px;padding:0 1px;height:30px}
+}
 /* 空态（如还没有生活瞬间）时把内容区撑到一屏，别让底部露出页面灰底（2026-12-21） */
 body.on-discover #feedBox{min-height:calc(100vh - var(--safe-t) - var(--safe-b) - 160px)}
 /* 发现页设置开关行 */
@@ -721,6 +772,9 @@ body.on-discover #feedBox{min-height:calc(100vh - var(--safe-t) - var(--safe-b) 
 .f-body{flex:1;min-width:0}
 .f-name{display:flex;align-items:center;color:#576b95;font-size:15.5px;font-weight:600;line-height:1.35;margin-bottom:3px;min-width:0}
 .f-name-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+/* 2026-12-24 站长：访问动态里唯一实名访客的名字可点私信，给手型提示 */
+.f-name-dm{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.f-name-dm:active{opacity:.65}
 /* 私信标记（2026-12-20 站长）：发现页实名用户名字后挂一个小「私信」，点了直接开对话；不能私信的不显示 */
 .dm-mark{flex:none;height:20px;line-height:18px;padding:0 8px;border-radius:10px;font-size:11px;font-weight:700;color:var(--primary);background:#eef0ff;border:1px solid #dcdcf8;white-space:nowrap}
 .dm-mark:active{background:#e4e4ff}
@@ -827,17 +881,62 @@ body.on-discover #feedBox{min-height:calc(100vh - var(--safe-t) - var(--safe-b) 
 .feed-pull.busy .fp-ico{animation:fp-spin .8s linear infinite}
 @keyframes fp-spin{to{transform:rotate(360deg)}}
 
+/* ===== 发现页 · 逛感重设计（2026-12-24）=====
+   每条动态从「白底分割线时间线」改成「一屏一卡的白色圆角卡」，类型用淡色胶囊标出，
+   作品类动态配封面缩略卡；头像、私信、九宫格、评论块、··· 菜单、下拉刷新、分页全部保留原类名与事件。
+   2026-12-25 站长：撤掉顶部「今天从哪逛起」导览区（卡片跟下方动态流里的作品重复），进来直接是动态列表。 */
+body.on-discover #feedBox{background:#f5f6fa}
+.feed-list{padding:10px 12px 0}
+/* ---- 动态卡 ---- */
+.f-item{display:flex;gap:10px;padding:14px 13px 12px;margin-bottom:10px;background:#fff;border-radius:16px;box-shadow:0 3px 14px rgba(40,44,90,.045);position:relative}
+.f-item:after{display:none}
+.f-ava{width:38px;height:38px;border-radius:11px;font-size:15px}
+.f-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.f-head .f-name{margin-bottom:0;min-width:0;flex:1;font-size:14.5px}
+.f-kind{flex:none;height:20px;line-height:20px;padding:0 7px;border-radius:6px;font-size:10.5px;font-weight:700;color:#6a7088;background:#f1f2f8;letter-spacing:.2px;white-space:nowrap}
+.f-kind.k-new{color:#1f7a55;background:#e7f6ee}
+.f-kind.k-visit{color:#4653a8;background:#eceeff}
+.f-kind.k-rank{color:#9a6a16;background:#fdf1dc}
+.f-kind.k-comment{color:#3d6ea8;background:#e9f2fb}
+.f-kind.k-post{color:#7a4a9e;background:#f4ecfb}
+.f-kind.k-like{color:#b84a5e;background:#fdecef}
+.f-kind.k-fav{color:#a06a1a;background:#fbf0dc}
+.f-text{font-size:15px;color:#1f2330;line-height:1.55}
+.f-text .f-verb{color:#7c8296;font-weight:400}
+.f-workcard{display:flex;align-items:center;gap:10px;margin-top:7px;padding:8px;border-radius:12px;background:#f7f8fc;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.f-workcard:active{background:#eff0f8}
+.f-workcard img,.f-workcard .fw-ph{width:52px;height:52px;border-radius:9px;flex:none;background:#e9ebf5;display:flex;align-items:center;justify-content:center;color:#b9bfd6;font-size:18px}
+.f-workcard img{object-fit:contain;background:#fff;padding:5px}
+.fw-info{flex:1;min-width:0}
+.fw-info b{font-size:14px;line-height:1.4;color:#1f2330;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.fw-info span{display:block;margin-top:3px;font-size:11.5px;color:#8a90a2}
+.fw-go{flex:none;color:#b3b9cc;font-size:20px;line-height:1;padding:0 2px}
+.f-moment{font-size:15px;line-height:1.68;color:#1f2330;margin-top:4px}
+.f-grid{margin-top:9px;gap:4px}
+.f-grid img{border-radius:8px}
+.f-grid.n1 img{border-radius:10px}
+.f-foot{margin-top:9px}
+.f-time{font-size:12px;color:#a6abba}
+.f-dots{width:38px;height:26px;border-radius:13px;background:#f3f4f9;gap:3px}
+.f-dots i{width:3.5px;height:3.5px;background:#8b91a8}
+.f-dots:active{background:#e6e8f2}
+.fc-block{margin-top:9px;background:#f6f7fb;border-radius:10px}
+.fc-likes{color:#4d5f9e}
+.fc-line b{color:#4d5f9e}
+.f-more-link{color:var(--primary);font-size:13px;margin-top:4px}
+.feed-more{padding:14px 0 26px}
+
 /* 底部 tabbar */
 /* 底部 tabbar：和 .wrap 同宽居中（PC / 平板 / 横屏下不再整行拉满屏，2026-12-20） */
-.tabbar{position:fixed;left:0;right:0;bottom:0;max-width:520px;margin:0 auto;z-index:40;display:flex;height:calc(58px + var(--safe-b));padding:0 var(--safe-r) var(--safe-b) var(--safe-l);background:rgba(255,255,255,.96);backdrop-filter:blur(10px);border-top:1px solid var(--line)}
+.tabbar{position:fixed;left:0;right:0;bottom:calc(-1 * var(--pan-t, 0px));max-width:520px;margin:0 auto;z-index:40;display:flex;height:calc(58px + var(--safe-b));padding:0 var(--safe-r) var(--safe-b) var(--safe-l);background:rgba(255,255,255,.96);backdrop-filter:blur(10px);border-top:1px solid var(--line)}
 .tabbar button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:#9aa0b3;font-size:11px}
 .tabbar button.on{color:var(--primary);font-weight:700}
 .tabbar svg{width:22px;height:22px}
 
 /* 返回条（详情） */
 /* 返回条：吸顶固定（2026-12-21 站长：详情页往下滚，返回要固定在顶部）；背景 + 安全区伪元素防滚动内容透出/刘海露白 */
-.backbar{position:sticky;top:var(--safe-t);z-index:34;display:flex;align-items:center;gap:6px;color:var(--muted);font-size:14px;padding:2px 2px 12px;cursor:pointer;background:var(--bg)}
-.backbar:before{content:"";position:absolute;left:0;right:0;top:calc(-1 * var(--safe-t) - 14px);height:calc(var(--safe-t) + 14px);background:var(--bg)}
+.backbar{position:sticky;top:calc(var(--safe-t) + var(--pan-t, 0px));z-index:34;display:flex;align-items:center;gap:6px;color:var(--muted);font-size:14px;padding:2px 2px 12px;cursor:pointer;background:var(--bg)}
+.backbar:before{content:"";position:absolute;left:0;right:0;top:calc(-1 * (var(--safe-t) + var(--pan-t, 0px)) - 14px);height:calc(var(--safe-t) + var(--pan-t, 0px) + 14px);background:var(--bg)}
 .backbar svg{width:18px;height:18px}
 /* 2026-12-21 站长：作品详情「复制链接」挪到返回条同一行右侧，吸顶随时能点；转发给朋友留在卡片分享行 */
 .backbar.has-copy{cursor:default}
@@ -847,7 +946,7 @@ body.on-discover #feedBox{min-height:calc(100vh - var(--safe-t) - var(--safe-b) 
 .backbar-copy:active{background:#f4f4fa;transform:scale(.97)}
 
 /* 登录弹层 */
-.mask{position:fixed;inset:0;z-index:60;background:rgba(20,22,40,.45);display:flex;align-items:flex-end;justify-content:center}
+.mask{position:fixed;inset:calc(-1 * var(--pan-t, 0px)) 0;z-index:60;background:rgba(20,22,40,.45);display:flex;align-items:flex-end;justify-content:center}
 .sheet{background:#fff;width:100%;max-width:520px;max-height:calc(92vh - var(--safe-t));overflow-y:auto;border-radius:20px 20px 0 0;padding:20px calc(20px + var(--safe-r)) calc(24px + var(--safe-b)) calc(20px + var(--safe-l));animation:up .22s ease}
 @keyframes up{from{transform:translateY(30px);opacity:.6}to{transform:none;opacity:1}}
 .sheet .sh{font-size:18px;font-weight:800;text-align:center;margin-bottom:4px}
@@ -921,8 +1020,8 @@ body.on-dmchat .tabbar{display:none}
 body.on-dmchat .wrap{padding-top:0;padding-bottom:0}
 body.on-dmchat #toast{bottom:calc(76px + var(--safe-b))}
 .dm-view{display:flex;flex-direction:column;min-height:calc(100vh - var(--safe-t));padding-bottom:calc(70px + var(--safe-b))}
-.dm-top{position:sticky;top:var(--safe-t);z-index:30;display:flex;align-items:center;gap:10px;padding:14px 0 10px;background:var(--bg)}
-.dm-top:before{content:"";position:absolute;left:0;right:0;top:calc(-1 * var(--safe-t) - 14px);height:calc(var(--safe-t) + 14px);background:var(--bg)}
+.dm-top{position:sticky;top:calc(var(--safe-t) + var(--pan-t, 0px));z-index:30;display:flex;align-items:center;gap:10px;padding:14px 0 10px;background:var(--bg)}
+.dm-top:before{content:"";position:absolute;left:0;right:0;top:calc(-1 * (var(--safe-t) + var(--pan-t, 0px)) - 14px);height:calc(var(--safe-t) + var(--pan-t, 0px) + 14px);background:var(--bg)}
 .dm-back{flex:none;width:34px;height:34px;border-radius:50%;background:#fff;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;color:#5d6376;font-size:20px;line-height:1;padding-bottom:3px}
 .dm-top-txt{flex:1;min-width:0}
 .dm-top-txt b{display:block;font-size:16px;font-weight:700;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1024,6 +1123,10 @@ html,body{touch-action:manipulation}
   // 详情页浏览埋点去重：同一作品/帖子 2 秒内只记一次（防重渲染/反复进出虚增）
   var lastLiteWorkTrack = { id: '', at: 0 };
   var lastLiteBarTrack = { id: '', at: 0 };
+  // 2026-12-24 站长：发现页看到帖子也算一次访问（不再只认点进详情）。
+  // 本次会话内每个帖子只计一次，且与「极简版内打开帖子详情」共用这份标记，避免刷到再点进去算两次；
+  // 服务端按现有口径不做 IP/用户去重（每次真实打开都 +1），刷新页面后可再计。
+  var liteBarViewed = Object.create(null);
 
   // 随便逛逛计数 / 打开过标记（2026-12-20 复刻 PC）：/api/discover 已下发 total/unseen/revisit/state，
   // 这边补曝光上报（卡片在屏内停稳 1.5 秒才算看过）让「还有 N 件没逛过」跟着减，并在卡片上标「打开过」。
@@ -2717,14 +2820,13 @@ html,body{touch-action:manipulation}
     api('/api/bar/item/' + encodeURIComponent(id)).then(function (res) {
       if (!res.ok) { app.innerHTML = '<div class="empty"><div class="e-ico">😕</div><p>' + esc((res.data && res.data.error) || '帖子暂时打不开') + '</p></div>'; return; }
       var p = res.data.item || {}, kind = res.data.kind || 'chat';
-      // 浏览埋点：进帖子记一次访问（与主站 bumpBarPostViews 同口径），乐观 +1 让当场看到新数字。
+      // 浏览埋点：2026-12-24 与发现页共用 liteBarViewed——刷到已计过就不再重复 +1；
+      // 直接点进详情（没在发现页见过）仍按原口径记一次，乐观 +1 让当场看到新数字。
       var bpNow = Date.now();
-      if (!(lastLiteBarTrack.id === id && bpNow - lastLiteBarTrack.at < 2000)) {
+      if (!liteBarViewed[id] && !(lastLiteBarTrack.id === id && bpNow - lastLiteBarTrack.at < 2000)) {
         lastLiteBarTrack = { id: id, at: bpNow };
         p.views = (p.views || 0) + 1;
-        try {
-          fetch('/api/bar/posts/' + encodeURIComponent(id) + '/view', { method: 'POST', keepalive: true }).catch(function () {});
-        } catch (e) {}
+        markLiteBarViewed(id);
       }
       var title = p.title || (kind === 'idea' ? '一条想法' : '一条闲聊');
       var av = p.authorAvatar ? '<img class="d-av" src="' + esc(imgUrl(p.authorAvatar, 80)) + '" alt="" onerror="this.style.display=\'none\'" />' : '<span class="d-av ph">✦</span>';
@@ -2857,10 +2959,11 @@ html,body{touch-action:manipulation}
   // ---------- 发现：朋友圈式动态流（数据走 /api/lite/feed，只读聚合接口）----------
   // 类型 → 角标文案；榜单三类共用金色角标。时间显示跟微信朋友圈一致的口吻。
   var FEED_KIND = {
-    new: { tag: '上架', cls: 'k-new' }, like: { tag: '赞', cls: 'k-like' },
-    fav: { tag: '藏', cls: 'k-fav' }, visit: { tag: '访问', cls: 'k-visit' },
+    new: { tag: '刚上架', cls: 'k-new' }, like: { tag: '被赞', cls: 'k-like' },
+    fav: { tag: '被收藏', cls: 'k-fav' }, visit: { tag: '被访问', cls: 'k-visit' },
+    'guest-visit': { tag: '大家在逛', cls: 'k-visit' },
     post: { tag: '酒馆', cls: 'k-post' }, comment: { tag: '评论', cls: 'k-comment' },
-    moment: { tag: '动态', cls: 'k-post' },   // 2026-12-20：用户自己发的朋友圈式生活记录
+    moment: { tag: '生活瞬间', cls: 'k-post' },   // 2026-12-20：用户自己发的朋友圈式生活记录
     'rank-week': { tag: '周榜', cls: 'k-rank' }, 'rank-month': { tag: '月榜', cls: 'k-rank' },
     'rank-daystar': { tag: '昨日之星', cls: 'k-rank' }
   };
@@ -2884,17 +2987,33 @@ html,body{touch-action:manipulation}
     var k = FEED_KIND[it.kind] || { tag: '动态', cls: 'k-post' };
     // 2026-12-22 站长：发现流点头像直达私信，和名字后的「私信」标记同口径（自己 / 收口 / 匿名不给）
     var dmUid = feedDmUid(it);
+    // 2026-12-24 站长：多人并列的访问动态不给私信入口（后端已清 uid，这里再兜一层旧响应）
+    if (it.kind === 'visit' && Array.isArray(it.visitUsers) && it.visitUsers.length > 1) dmUid = '';
     var avAttr = dmUid ? ' data-dm="' + esc(dmUid) + '" role="button" aria-label="私信 ' + esc((it.actor && it.actor.name) || '') + '"' : '';
     var av = it.actor && it.actor.avatar
       ? '<img class="f-ava"' + avAttr + ' src="' + esc(imgUrl(it.actor.avatar, 120)) + '" alt="" onerror="this.className=\'f-ava ph\';this.textContent=\'✦\'" />'
       : '<span class="f-ava ph"' + avAttr + '>' + esc((it.actor && it.actor.name || '?').slice(0, 1)) + '</span>';
     var path = it.path || '';
     // 用户自己发的动态（2026-12-20）：正文是主角，黑字展示、保留换行，不挂在可点的「作品标题」上
-    var text = (it.verb || it.title)
+    // 2026-12-24 逛感重设计：新上架 / 被访问 / 被赞 / 被收藏这几类作品动态，把「动词+作品名」升级成作品卡（整块可点进详情）
+    // 2026-12-25 站长：作品卡左侧展示作品 icon（favicon），不再挂作品首图，避免跟作品区首图重复；无 icon 用首字占位，不拿首图顶替
+    var workEvent = it.kind === 'new' || it.kind === 'visit' || it.kind === 'guest-visit' || it.kind === 'like' || it.kind === 'fav';
+    var workCard = '';
+    if (workEvent && it.title && path.indexOf('/w/') === 0) {
+      var sub = it.verb || '';
+      if (it.extra) sub = sub ? sub + ' · ' + it.extra : it.extra;
+      workCard = '<div class="f-workcard" data-path="' + esc(path) + '">' +
+        (it.icon
+          ? '<img src="' + esc(imgUrl(it.icon, 400)) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'" />'
+          : '<span class="fw-ph">' + esc(String(it.title).slice(0, 1)) + '</span>') +
+        '<span class="fw-info"><b>' + esc(it.title) + '</b>' + (sub ? '<span>' + esc(sub) + '</span>' : '') + '</span>' +
+        '<span class="fw-go" aria-hidden="true">›</span></div>';
+    }
+    var text = workCard ? workCard : ((it.verb || it.title)
       ? '<div class="f-text" data-path="' + esc(path) + '">' +
         (it.verb ? '<span class="f-verb">' + esc(it.verb) + '</span>' : '') +
         (it.title ? '「' + esc(it.title) + '」' : '') + '</div>'
-      : '';
+      : '');
     // 2026-12-23：酒馆帖与极简版动态统一，正文过长时给「查看全文」直达 /bar/:id
     // 2026-12-23 站长：正文走 barPostTextHtml，[[b64:...]] 与酒馆帖详情同口径渲染成「密文 + 解密按钮」（document 级委托已绑），
     // 链接可点、#话题标色；换行由 barPostTextHtml 转成 <br>，f-moment 的 pre-wrap 下不会双倍换行。
@@ -2902,7 +3021,7 @@ html,body{touch-action:manipulation}
     if (it.body && /\…$/.test(it.body) && path.indexOf('/bar/') === 0) {
       selfBody += '<div class="f-more-link" data-path="' + esc(path) + '">查看全文 ›</div>';
     }
-    var quote = (it.extra && !it.body && (!it.cover && !(it.imgs && it.imgs.length)))
+    var quote = (it.extra && !it.body && !workCard && (!it.cover && !(it.imgs && it.imgs.length)))
       ? '<div class="f-quote">' + esc(it.extra) + '</div>' : '';
     var media = '';
     if (Array.isArray(it.ranks) && it.ranks.length) {
@@ -2915,7 +3034,12 @@ html,body{touch-action:manipulation}
       media = '<div class="f-ranklist"><div class="f-rank-hd"><b>' + esc(k.tag) + ' · 前 5</b>' +
         '<span>' + esc(it.extra || '') + '</span></div>' + rows + '</div>';
     } else {
-      var imgs = Array.isArray(it.imgs) && it.imgs.length ? it.imgs.slice(0, 9) : (it.cover ? [it.cover] : []);
+      var rawImgs = Array.isArray(it.imgs) ? it.imgs : [];
+      if (workCard) {
+        // 2026-12-24：配图最多给 3 张且去掉与作品首图重复那张，一屏能多刷几条；12-25 作品卡改展示 icon 后仍不重复放首图
+        rawImgs = rawImgs.filter(function (x) { return x && x !== it.cover; }).slice(0, 3);
+      }
+      var imgs = rawImgs.length ? rawImgs : ((it.cover && !workCard) ? [it.cover] : []);
       if (imgs.length) {
         var zoomable = it.kind === 'moment';   // 用户动态的图点开看大图（作品动态保持跳详情）
         var cells = imgs.map(function (im) {
@@ -2929,7 +3053,10 @@ html,body{touch-action:manipulation}
     // 2026-12-21 微信式互动：每条动态都有 fid（后端下发），卡片显示赞/评论计数 + 「···」菜单按钮。
     // 作品类动态正文/配图原本就带 data-path 可点进详情，这里把「查看」位换成「···」不丢功能。
     var fid = it.fid || '';
-    var liked = !!it.liked;
+    // 2026-12-24 站长：作品类动态的 ♥ 与作品详情/PC 同源；游客本机已赞态沿用 localStorage['liked:'+作品id]
+    var liked = (it.workId && !state.me.loggedIn)
+      ? (function () { try { return localStorage.getItem('liked:' + it.workId) === '1'; } catch (e) { return false; } })()
+      : !!it.liked;
     var mine = it.mid && it.muid && state.me && state.me.loggedIn && String(it.muid) === String(state.me.id);
     // 2026-12-21 站长：赞/评论为 0 时不展示计数（图标+数字一起藏），「···」入口保留；互动后由 syncFstat 即时显形
     var lk = it.likes || 0, cc = it.comments || 0;
@@ -2945,6 +3072,13 @@ html,body{touch-action:manipulation}
       '</span>' : '';
     // 私信标记（2026-12-20 站长）：这个人可以私信就在名字后面标一个「私信」，点它直接开聊
     var dmMark = dmUid ? '<button type="button" class="dm-mark" data-dm="' + esc(dmUid) + '" aria-label="私信 ' + esc((it.actor && it.actor.name) || '') + '">私信</button>' : '';
+    // 2026-12-24 站长：唯一实名访客的访问动态，名字本身也能点开私信；后缀「和 N 位未登录用户」保持纯文本
+    var nameHtml = esc((it.actor && it.actor.name) || '有人');
+    if (it.kind === 'visit' && dmUid && Array.isArray(it.visitUsers) && it.visitUsers.length === 1 && String(it.visitUsers[0].uid) === String(dmUid)) {
+      var vu = it.visitUsers[0], vanon = Number(it.visitAnon) || 0;
+      nameHtml = '<span class="f-name-dm" data-dm="' + esc(vu.uid) + '" role="button" aria-label="私信 ' + esc(vu.name) + '">' + esc(vu.name) + '</span>' +
+        esc(vanon ? ' 和 ' + vanon + ' 位未登录用户' : '');
+    }
     // 朋友圈式内联评论块（2026-12-21 站长）：有赞/评论就贴在动态下方，浅灰底，♥点赞行 + 蓝色名字:内容，随 feed 一次下发
     // 2026-12-21：作品收到的评论也塞进来（作品类动态 workComments），与动态自身评论分区展示。
     var workCmts = it.workComments || [];
@@ -2968,7 +3102,8 @@ html,body{touch-action:manipulation}
     // 2026-12-22 站长：瞬间（mid）按出口 IP 显示「来自 XX」城市标签，只到城市级；查不到就不显示。
     var placeTag = (it.mid && it.place) ? '<span class="f-place">来自' + esc(it.place) + '</span>' : '';
     return '<div class="f-item"' + (it.mid ? ' data-mid="' + esc(it.mid) + '"' : '') + '>' + av +
-      '<div class="f-body"><div class="f-name"><span class="f-name-t">' + esc((it.actor && it.actor.name) || '有人') + '</span>' + dmMark + '</div>' +
+      '<div class="f-body"><div class="f-head"><div class="f-name"><span class="f-name-t">' + nameHtml + '</span>' + dmMark + '</div>' +
+      '<span class="f-kind ' + k.cls + '">' + esc(k.tag) + '</span></div>' +
       text + selfBody + quote + media +
       '<div class="f-foot"><span class="f-left"><span class="f-time">' + feedAgo(it.at) + '</span>' + placeTag + '</span>' + acts + '</div>' +
       inlineCmt +
@@ -3259,8 +3394,11 @@ html,body{touch-action:manipulation}
     });
   }
   // 点赞 / 取消：乐观切换按钮态与计数，失败回滚
+  // 2026-12-24 站长：作品类动态的 ♥ 直接给作品点赞（/api/works/:id/like，与 PC / 极简详情同一份计数），
+  // 游客也能点；其余动态仍是登录实名给动态本身点赞（/api/lite/feed/:fid/like）。
   function feedLike(fid, btn) {
-    if (!state.me.loggedIn) { toast('登录后才能点赞'); openLoginSheet(); return; }
+    var fwid = btn && btn.getAttribute && btn.getAttribute('data-fwid') || '';
+    if (!fwid && !state.me.loggedIn) { toast('登录后才能点赞'); openLoginSheet(); return; }
     var on = btn.getAttribute('data-liked') !== '1';
     var likeEl = document.querySelector('[data-flikes="' + fid + '"]');
     var numEl = likeEl && likeEl.querySelector('b');
@@ -3272,22 +3410,27 @@ html,body{touch-action:manipulation}
     syncFstat(fid);
     var myName = (state.me && state.me.name) || '我';
     syncInlineCmt(fid, { likes: Math.max(0, oldNum + (on ? 1 : -1)), addName: on ? myName : null, removeName: on ? null : myName });
-    toast(on ? '已赞' : '已取消');
-    api('/api/lite/feed/' + encodeURIComponent(fid) + '/like', { method: 'POST', body: { on: on } }).then(function (r) {
-      if (!r.ok) {
+    toast(on ? (fwid ? '已喜欢' : '已赞') : (fwid ? '已取消喜欢' : '已取消'));
+    var url = fwid ? '/api/works/' + encodeURIComponent(fwid) + '/like'
+      : '/api/lite/feed/' + encodeURIComponent(fid) + '/like';
+    api(url, { method: 'POST', body: { on: on } }).then(function (r) {
+      if (!r.ok || (r.data && r.data.self)) {
         // 回滚
         btn.setAttribute('data-liked', on ? '0' : '1');
         if (likeEl) likeEl.className = on ? '' : 'fs-on';
         if (numEl) numEl.textContent = oldNum;
         syncFstat(fid);
         syncInlineCmt(fid, { likes: oldNum, addName: on ? null : myName, removeName: on ? myName : null });
-        toast((r.data && r.data.error) || '操作失败，稍后再试');
+        toast((r.data && r.data.self) ? '不能给自己的作品点喜欢' : ((r.data && r.data.error) || '操作失败，稍后再试'));
         return;
       }
       var now = r.data && r.data.liked === true;
       btn.setAttribute('data-liked', now ? '1' : '0');
       if (likeEl) likeEl.className = now ? 'fs-on' : '';
       if (numEl && typeof r.data.likes === 'number') numEl.textContent = r.data.likes;
+      if (fwid && !state.me.loggedIn) {
+        try { if (now) localStorage.setItem('liked:' + fwid, '1'); else localStorage.removeItem('liked:' + fwid); } catch (e) {}
+      }
       syncFstat(fid);
       var confirmLikes = (r.data && typeof r.data.likes === 'number') ? r.data.likes : ((numEl && parseInt(numEl.textContent, 10)) || 0);
       syncInlineCmt(fid, { likes: confirmLikes, addName: now ? myName : null, removeName: now ? null : myName });
@@ -3431,6 +3574,46 @@ html,body{touch-action:manipulation}
     }, { rootMargin: '300px' });
     feedState.io.observe(sentinel);
   }
+  // 2026-12-24 站长：发现页刷到帖子（生活瞬间/酒馆帖）也算一次访问，不再只认点进详情。
+  // 与「随便逛逛」曝光同口径：卡片在屏内停稳 1.5 秒且露出 ≥50% 才 POST /view；
+  // 本次会话每帖只记一次（liteBarViewed），与极简版内打开详情共用，避免刷到再点进去算两次。
+  var feedBarViewTimers = Object.create(null);
+  var feedBarViewObserver = null;
+  function markLiteBarViewed(id) {
+    if (!id || liteBarViewed[id]) return false;
+    liteBarViewed[id] = 1;
+    try {
+      fetch('/api/bar/posts/' + encodeURIComponent(id) + '/view', { method: 'POST', keepalive: true }).catch(function () {});
+    } catch (e) {}
+    return true;
+  }
+  function setupFeedBarViewObserver() {
+    if (feedBarViewObserver) { feedBarViewObserver.disconnect(); feedBarViewObserver = null; }
+    for (var k in feedBarViewTimers) { clearTimeout(feedBarViewTimers[k]); delete feedBarViewTimers[k]; }
+    if (typeof IntersectionObserver === 'undefined') return;
+    var box = document.getElementById('feedBox');
+    if (!box) return;
+    feedBarViewObserver = new IntersectionObserver(function (es) {
+      es.forEach(function (en) {
+        var id = en.target.getAttribute && en.target.getAttribute('data-mid');
+        if (!id || liteBarViewed[id]) return;
+        if (en.isIntersecting && en.intersectionRatio >= 0.5) {
+          if (feedBarViewTimers[id]) return;
+          feedBarViewTimers[id] = setTimeout(function () {
+            delete feedBarViewTimers[id];
+            var el = document.querySelector('.f-item[data-mid="' + id + '"]');
+            if (el && el.getBoundingClientRect().height > 0) markLiteBarViewed(id);
+          }, 1500);
+        } else if (feedBarViewTimers[id]) {
+          clearTimeout(feedBarViewTimers[id]);
+          delete feedBarViewTimers[id];
+        }
+      });
+    }, { threshold: [0, 0.5] });
+    Array.prototype.forEach.call(box.querySelectorAll('.f-item[data-mid]'), function (el) {
+      if (!liteBarViewed[el.getAttribute('data-mid')]) feedBarViewObserver.observe(el);
+    });
+  }
   // 下拉刷新：重置游标重取第一页；返回同一个 promise，避免连续拉触发多次（2026-12-20）
   function refreshFeed() {
     if (feedState.refreshing) return feedState.refreshing;
@@ -3445,8 +3628,9 @@ html,body{touch-action:manipulation}
     var seq = ++feedSeq;
     feedState.loading = true;
     var more = document.getElementById('feedMore');
-    if (!reset && more) { more.className = 'feed-more loading'; more.textContent = '正在加载…'; }
-    return api('/api/lite/feed?offset=' + (reset ? 0 : feedState.offset) + '&limit=10' + (feedState.only ? '&only=' + encodeURIComponent(feedState.only) : ''), { cache: 'no-store' }).then(function (res) {
+    if (!reset && more) { more.className = 'feed-more loading'; more.textContent = '正在翻下一页…'; }
+    // 首屏取 20 条（服务端上限 30），一屏内容更饱满
+    return api('/api/lite/feed?offset=' + (reset ? 0 : feedState.offset) + '&limit=20' + (feedState.only ? '&only=' + encodeURIComponent(feedState.only) : ''), { cache: 'no-store' }).then(function (res) {
       if (seq !== feedSeq) return;   // 已被更新的一轮顶掉（例如下拉刷新期间旧的加载更多回来了）
       feedState.loading = false;
       var box = document.getElementById('feedBox');
@@ -3463,8 +3647,8 @@ html,body{touch-action:manipulation}
         return;
       }
       feedState.offset = reset ? items.length : feedState.offset + items.length;
-      feedState.hasMore = typeof d.hasMore === 'boolean' ? d.hasMore : items.length >= 10;
-      var moreLabel = feedState.hasMore ? '上拉加载更多' : '没有更多动态了';
+      feedState.hasMore = typeof d.hasMore === 'boolean' ? d.hasMore : items.length >= 20;
+      var moreLabel = feedState.hasMore ? '继续往下逛 ›' : '逛到头啦，今天先到这儿';
       if (reset) {
         if (feedState.io) { feedState.io.disconnect(); feedState.io = null; }
         box.innerHTML = '<div class="feed-list">' + items.map(feedItemHtml).join('') + '</div>' +
@@ -3478,6 +3662,7 @@ html,body{touch-action:manipulation}
       }
       bindFeedPaths(box);
       setupFeedObserver();
+      setupFeedBarViewObserver();
     });
   }
   // ---------- 发动态（2026-12-20 站长：发现页可以像朋友圈一样发一条生活记录，文字 + 最多 9 张图）----------
@@ -3841,6 +4026,7 @@ html,body{touch-action:manipulation}
 
   function renderDiscover() {
     if (feedState.io) { feedState.io.disconnect(); feedState.io = null; }
+    if (feedBarViewObserver) { feedBarViewObserver.disconnect(); feedBarViewObserver = null; }
     feedState = { offset: 0, hasMore: true, loading: false, io: null, refreshing: null, only: '' };
     app.innerHTML =
       '<div class="feed-nav"><b>发现</b>' +
@@ -4797,7 +4983,9 @@ html,body{touch-action:manipulation}
         '</div>';
 
       app.innerHTML = '<div class="pc">' + hero + stats + signCard + submitBanner + dataCard + grid + shareCard +
-        '<div class="pc-ver"><a href="/pc">完整网页版 ›</a><span>功能更全，随时可切回极简版</span></div>' + '</div>';
+        '<div class="pc-ver"><a href="/pc">完整网页版 ›</a><span>功能更全，随时可切回极简版</span></div>' +
+        // 2026-12-25 合规入口：极简版没有全站页脚，在「我的」页底部补上隐私政策 / 服务条款两枚可点链接（Waffo KYB 审核要求任意页面可见可点）
+        '<div class="lite-legal"><a href="/privacy">隐私政策</a><span>·</span><a href="/terms">服务条款</a><span>·</span><a href="/pricing">定价</a></div>' + '</div>';
 
       bindSign(app);
       // 分享页面（2026-12-20）：分享站点首页，手机端 Nginx 会自动进极简版；登录态自动带 /r/<id> 归因
@@ -5129,7 +5317,8 @@ html,body{touch-action:manipulation}
       '<button class="auth-submit" id="authGo">' + (isReg ? '注册并登录' : '登录') + '</button>' +
       '<div class="wx-or">或用微信扫码登录</div>' +
       '<button class="wx-entry" id="wxEntry">微信扫码登录</button>' +
-      '<div class="auth-foot">账号密码与造梦橱窗主站通用<br />在这里登录不影响主站任何功能</div></div>';
+      '<div class="auth-foot">账号密码与造梦橱窗主站通用<br />在这里登录不影响主站任何功能</div>' +
+      '<div class="lite-legal lite-legal-auth"><a href="/privacy">隐私政策</a><span>·</span><a href="/terms">服务条款</a><span>·</span><a href="/pricing">定价</a></div></div>';
   }
   function bindAuth() {
     var wxb = document.getElementById('wxEntry');
@@ -5235,8 +5424,11 @@ html,body{touch-action:manipulation}
   // 立刻清一次并在收键盘动画（约 300~600ms）后补两次校准，确保 tabbar 内联补偿不残留。
   function closeSheet() {
     stopWxScan();
+    blurActiveEditable();          // 2026-12-24：先失焦再拆 DOM，别让 iOS 把 fixed 弹层的输入框焦点带成 visualViewport 平移残留
     modalRoot.innerHTML = '';
+    resetViewportPan();
     syncTabbarToViewport();
+    setTimeout(syncTabbarToViewport, 120);
     setTimeout(syncTabbarToViewport, 320);
     setTimeout(syncTabbarToViewport, 720);
   }
@@ -5583,11 +5775,66 @@ html,body{touch-action:manipulation}
   // 修法：scroll 也节流重算 + 动画落定后二次校准 + 放宽 scale 阈值。
   // 2026-12-22：看门狗改为「挂补偿期间持续复查」，不再需要 stable/key 两个采样计数变量。
   var tabbarSyncT = 0, tabbarWatchT = 0;
+  var curPan = 0, lastPanHealAt = 0, lastVvSig = '', panRetryT = 0;
   function clearTabbarInline() {
     tabbar.style.bottom = ''; tabbar.style.left = ''; tabbar.style.right = ''; tabbar.style.width = ''; tabbar.style.marginLeft = ''; tabbar.style.marginRight = '';
   }
 
-  // 量一次 visualViewport 相对布局视口的偏差，供校准与看门狗共用。
+  // ---------- 2026-12-24 治本：iOS 关弹层/换账号后 visualViewport 纵向平移残留 ----------
+  // 站长截图（退出登录→换账号登录后）：顶部搜索/分类钻到状态栏下发紫被切掉一截，底部 tabbar 又停在半空、下面露卡片。
+  // 根因不是吸顶坏了：iOS 在 fixed 弹层里聚焦输入框时会把 visualViewport 整体下移（offsetTop≈84px）把输入框顶出键盘；
+  // 关弹层、输入框随 DOM 移除后，iOS 常常不把这次平移归零（也不派 vv resize）。
+  // 旧补偿只算 dh = innerHeight - (vv.height + vv.offsetTop)：残留时 offsetTop+height 正好 ≈ innerHeight → dh=0，
+  // 被判成「一致」清掉补偿。结果整页内容在屏幕上整体上移：吸顶栏贴到 top:safe-t 后被状态栏盖住、fixed 底栏
+  // 停在布局视口底（悬空一段）、下面露出页面后续内容。
+  // 治本三点：① 非输入态却有 offsetTop>0 → 先失焦+真实滚动一次，逼 WebKit 自愈；
+  // ② 自愈没成就把残留量写进 --pan-t，CSS 用 body 上内边距 / 吸顶 top / 底栏与弹层 bottom 一起对齐回真实屏幕；
+  // ③ 常驻 400ms 轻量巡检（只比几个数字，iOS 不派事件也能发现变化），任何错位都会在 0.4s 内被拉回。
+  function editableFocused() {
+    var ae = document.activeElement;
+    if (!ae || ae === document.body || ae === document.documentElement) return false;
+    var tag = ae.tagName;
+    if (!(tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || ae.isContentEditable)) return false;
+    try { return !!(ae.getClientRects && ae.getClientRects().length); } catch (e) { return true; }
+  }
+  function blurActiveEditable() {
+    try {
+      var ae = document.activeElement;
+      if (ae && ae !== document.body && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && typeof ae.blur === 'function') ae.blur();
+    } catch (e) {}
+  }
+  function resetViewportPan() {
+    blurActiveEditable();
+    try { window.scrollTo(window.scrollX || 0, window.scrollY || 0); } catch (e) {}
+    try {
+      var vv = window.visualViewport;
+      if (vv && vv.offsetTop > 1) { window.scrollBy(0, 1); window.scrollBy(0, -1); }   // 一次真实滚动，逼 WebKit 重算可视区
+    } catch (e) {}
+  }
+  // 算 --pan-t 并返回当前残留（0=正常）。输入态下 iOS 的平移是正常现象（键盘要顶起输入框），不动。
+  function syncViewportPan() {
+    var vv = window.visualViewport, de = document.documentElement, pan = 0;
+    if (vv && Math.abs((vv.scale || 1) - 1) <= 0.01 && !editableFocused()) {
+      var off = Math.round(vv.offsetTop || 0);
+      if (off > 1) {
+        // 自愈重试：反复滚动安抚会循环触发 scroll → sync，这里节流 1.2s 一次，并在节流窗口结束时补一次重试
+        var now = Date.now();
+        clearTimeout(panRetryT);
+        if (now - lastPanHealAt > 1200) { lastPanHealAt = now; resetViewportPan(); }
+        if ((vv.offsetTop || 0) > 1) panRetryT = setTimeout(function () { if (!document.hidden) syncTabbarToViewport(); }, 1240);
+        pan = Math.round(vv.offsetTop || 0);   // 自愈立刻见效时这里已是 0；没成功先按残留对齐
+        if (pan < 2) pan = 0;
+      }
+    }
+    if (pan !== curPan) {
+      curPan = pan;
+      if (pan) de.style.setProperty('--pan-t', pan + 'px');
+      else de.style.removeProperty('--pan-t');
+    }
+    return pan;
+  }
+
+  // 量一次 visualViewport 相对布局视口的偏差，供校准与巡检共用。
   // 返回 null = 正在缩放 / 无 vv：清掉内联、交回浏览器自己处理（2026-12-21 输入框聚焦放大案）。
   function tabbarDelta() {
     var vv = window.visualViewport;
@@ -5617,10 +5864,11 @@ html,body{touch-action:manipulation}
   // 按偏差把 tabbar 钉回真正的视觉底边；vv 已与布局视口一致就清掉内联、完全交回 CSS。
   // 返回 true=当前挂着补偿，false=无补偿。
   function applyTabbarDelta(d) {
-    if (!d.dh && Math.abs(d.dw) <= 1 && !d.dl) { clearTabbarInline(); return false; }
-    // 2026-12-22：看门狗改为持续复查后会反复调到这里；样式值没变就不写，避免每 240ms 重复写同样的
-    // 内联样式触发无谓的样式重算（也可能打断 iOS 正在进行的 vv 过渡）。
-    if (tabbar.style.bottom !== d.dh + 'px') tabbar.style.bottom = d.dh + 'px';
+    // 2026-12-24：纵向平移残留由 --pan-t 抵消（CSS 底栏 bottom:-pan），内联 bottom 也要带上它
+    var wantB = d.dh - curPan;
+    if (!wantB && Math.abs(d.dw) <= 1 && !d.dl) { clearTabbarInline(); return false; }
+    // 2026-12-22：巡检会反复调到这里；样式值没变就不写，避免重复写内联样式触发无谓的样式重算。
+    if (tabbar.style.bottom !== wantB + 'px') tabbar.style.bottom = wantB + 'px';
     if (Math.abs(d.dw) > 1 || d.dl) {
       // 2026-12-22：横向补偿也按 520 容器在视觉视口内居中算左偏移（原来直接钉 dl=0 会在大屏贴左），
       // 窄屏（vw<=520）时 tl===dl，与旧行为完全一致。
@@ -5634,32 +5882,38 @@ html,body{touch-action:manipulation}
     return true;
   }
 
+  function vvSignature() {
+    var vv = window.visualViewport;
+    return [window.innerHeight, window.innerWidth, document.documentElement.clientWidth,
+      vv ? Math.round(vv.height) : -1, vv ? Math.round(vv.width) : -1,
+      vv ? Math.round(vv.offsetTop || 0) : -1, vv ? Math.round(vv.offsetLeft || 0) : -1,
+      vv ? Math.round((vv.scale || 1) * 1000) : 1000].join(',');
+  }
   function stopTabbarWatch() {
     if (tabbarWatchT) { clearInterval(tabbarWatchT); tabbarWatchT = 0; }
   }
-
-  // 2026-12-22 治本修复（站长反复反馈「点搜索框键盘弹出把 tabbar 顶上来，收起后底部不回到底、浮在半空」）：
-  // 旧逻辑：键盘弹出后 vv 连续 2 次采样一致就当作「动画已落定」把看门狗停掉（tabbarWatchStable>=2）。
-  // 问题就出在这里——停掉时 tabbar 还挂着内联 bottom:<键盘高度>px；而 iOS 微信收起键盘经常不派
-  // vv resize / focusout / touchend，兜底的 720ms 那次校准又常落在收起动画中间态，之后没有任何复查，
-  // tabbar 就永久停在半空。这就是反复加事件监听都治不好的根：唯一能兜底的看门狗自己提前停了。
-  // 新逻辑：只要还挂着内联补偿就一直复查（240ms），不再因「采样稳定」停止；键盘一收起，下次采样
-  // 必见 dh=0 → applyTabbarDelta 清掉内联、归位、停看门狗，与浏览器派不派事件完全无关。
-  // applyTabbarDelta 已做「值没变不写」，所以持续复查期间几乎零开销，也不会打断 vv 过渡。
+  // 2026-12-24：看门狗升级为「常驻轻量巡检」（400ms，只读几个数字）：iOS 经常不派 vv 事件（键盘/平移残留），
+  // 只在本页有补偿时才复查会漏掉「自以为是正常」的错位（正是这次 offsetTop 残留 dh=0 的情形）。
+  // 任何变化才真正重算，静止时零样式写入。
   function watchTabbar() {
-    stopTabbarWatch();
+    if (tabbarWatchT) return;
+    lastVvSig = vvSignature();
     tabbarWatchT = setInterval(function () {
-      var d = tabbarDelta();
-      if (!d) { clearTabbarInline(); stopTabbarWatch(); return; }   // 缩放/无 vv：交回浏览器，停看门狗
-      if (!applyTabbarDelta(d)) { stopTabbarWatch(); return; }      // 补偿已清（vv 一致）：归位完成，停看门狗
-    }, 240);
+      if (document.hidden) return;
+      var sig = vvSignature();
+      if (sig === lastVvSig) return;
+      lastVvSig = sig;
+      syncTabbarToViewport();
+    }, 400);
   }
 
-  // 同步校准一次（供 route/syncNav 直接调用）；挂上看门狗自愈。
+  // 同步校准一次（供 route/syncNav/closeSheet 直接调用）；常驻巡检自愈。
   function syncTabbarToViewport() {
+    watchTabbar();
+    syncViewportPan();
     var d = tabbarDelta();
-    if (!d) { clearTabbarInline(); stopTabbarWatch(); return; }
-    if (applyTabbarDelta(d)) watchTabbar(); else stopTabbarWatch();
+    if (!d) { clearTabbarInline(); return; }
+    applyTabbarDelta(d);
   }
   // 事件回调统一走节流，80ms 后校准
   function scheduleTabbarSync() {
@@ -5678,6 +5932,10 @@ html,body{touch-action:manipulation}
   // 任意点按也顺手校准一次，缩放回弹/键盘残留都能自愈。
   document.addEventListener('focusout', function () { setTimeout(scheduleTabbarSync, 320); setTimeout(scheduleTabbarSync, 720); }, true);
   document.addEventListener('touchend', scheduleTabbarSync, { passive: true });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) stopTabbarWatch();
+    else { lastVvSig = ''; scheduleTabbarSync(); }
+  });
 
   // 随便看看首屏闸门（2026-12-20，PC 同口径）：刚进来没滚动过不算「看过」，滚超过 8px 才放行曝光计时
   window.addEventListener('scroll', function () {
