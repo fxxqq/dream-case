@@ -1051,7 +1051,7 @@ function visibleAdsFor(req) {
   // 老 rank 单（LEGACY_RANK_SURFACES 通配）经 adMatchesSlot 计入这四个面的池子，口径与拆分前一致。
   // 别写死——站长把条数调小后，下发池也跟着收，免得前端随机时把该露脸的稀释掉。
   const need = {
-    'rank-top': disp.rankTop,
+    // 2026-12-26 站长定：rank-top（榜单页头通栏）撤掉，不再下发/补位，后台配置也一并移除
     'rank-side': disp.rankSide,
     'bar-side': disp.barSide,
     'cr-side': disp.crSide,
@@ -1168,23 +1168,38 @@ function trackAdShow(adId, req) {
       return;
     }
   }
+  // 2026-12-26 站长（曝光人数 > 曝光次数）：计费与统计共用同一道闸门，先把「这次能不能扣额度」判出来——
+  // 同访客 24h 只扣 1 次（ad-bill-pv）、同 IP 24h 最多扣 20 次（ad-bill-ip-pv，兜底清缓存换 vid 的脚本）。
+  // 以前闸门挡下时照记 PV 也照记新 UV：12-25 一个 AWS IP 换了 129 个 vid 报曝光，只扣到 20 次额度，
+  // 却给「N 人看到」注了 129 个人头，人数反超曝光次数。现在新访客被同 IP 上限挡下的只记 PV、不记新 UV；
+  // 同一访客 24h 内再看（访客闸门挡下）照旧记 UV（key 早就记过，不影响跨天并集与每日 UV）。
+  // billKind：'' = 不走计费（代投 / 老买断 / 纯点击包 / 已无额度）；'wallet' = 按次扣余额；'budget' = 扣曝光额度
+  let billKind = '';
+  if (wallet) billKind = 'wallet';
+  else if (ad && ad.source === 'redeem' && !(ad && ad.redemptionId && isLegacyFlatRedemption(rw)) && (ad.budget || 0) > 0) billKind = 'budget';
+  const k = adVisitorKey(req);
+  let visitorOk = true, ipOk = true;
+  if (billKind) {
+    visitorOk = adBillLimit('ad-bill-pv:' + k + ':' + adId, REDEEM_DAY_CAP_VIEWS, REDEEM_DAY_MS);
+    if (visitorOk) ipOk = adBillLimit('ad-bill-ip-pv:' + clientIp(req) + ':' + adId, REDEEM_IP_CAP_VIEWS, REDEEM_DAY_MS);
+  }
+  const ipBlockedNew = !!billKind && visitorOk && !ipOk;   // 新访客撞到同 IP 24h 上限：只记 PV 不记新 UV
   const day = dateKey();
   const bucket = adStats[day] || (adStats[day] = {});
   const st = bucket[adId] || (bucket[adId] = { pv: 0, uv: {} });
   st.pv = (st.pv || 0) + 1;
   if (!st.uv) st.uv = {};
-  const k = adVisitorKey(req);
-  if (!st.uv[k] && Object.keys(st.uv).length < AD_UV_MAX_PER_DAY) st.uv[k] = 1;
+  if (!ipBlockedNew && !st.uv[k] && Object.keys(st.uv).length < AD_UV_MAX_PER_DAY) st.uv[k] = 1;
   const days = Object.keys(adStats).sort();
   while (days.length > AD_STATS_RETENTION_DAYS) delete adStats[days.shift()];
   scheduleAdStatsSave();
   // 展示频控：给这条推广记一次当天曝光（用户投每访客 3 次、代投每 IP 7 次，到顶不再下发）。
   // 只记数、不影响 PV/UV 统计与计费；判定在下发接口 adViewCapReached 里做。
   if (adViewCapApplies(ad)) bumpAdViewCap(ad, req);
+  // 不走计费 / 被闸门挡下：超出的曝光照常展示、照记 PV，只是不扣这一单的额度
+  if (!billKind || !visitorOk || !ipOk) return;
   // 梦友推荐按次从余额扣：每有效曝光扣 unit 盏，余额扣完立刻下线并扶正队头。
   if (wallet) {
-    if (!adBillLimit('ad-bill-pv:' + adVisitorKey(req) + ':' + adId, REDEEM_DAY_CAP_VIEWS, REDEEM_DAY_MS)) return;
-    if (!adBillLimit('ad-bill-ip-pv:' + clientIp(req) + ':' + adId, REDEEM_IP_CAP_VIEWS, REDEEM_DAY_MS)) return;
     const unit = redeemUnitOf(rw, ad.slot);
     if (!redeemWalletCharge(rw, unit)) {
       ad.active = false;
@@ -1205,26 +1220,16 @@ function trackAdShow(adId, req) {
     }
     return;
   }
-  // 积分兑换的广告：每次有效曝光扣 1 次展示额度，扣完就下线（订单转 used_up）
-  // 纯点击包广告（views=0）展示不扣额度、只计数，点完点击额度后由点击接口统一下线
-  // 买断位（梦友推荐·点亮一天）24h 内不限曝光：照常记 PV/UV，但不扣展示额度、不因曝光下线，
-  // 只由到期时间结束（redeemAdAlive / expireRedemptions 认 endsAt）。
-  if (ad && ad.source === 'redeem' && !(ad && ad.redemptionId && isLegacyFlatRedemption(redemptions.find(x => x.id === ad.redemptionId))) && (ad.budget || 0) > 0) {
-    // 计费按「访客」去重：登录按账号、未登录按本机访客 ID，同一访客 24h 内最多扣 1 次曝光额度。
-    // 只按 IP 限 20 次时，换 IP 的代理池能把一单预算烧光；按访客去重后登录用户换 IP 无效，
-    // 未登录也要一个浏览器一个 ID 地换才扣得动。超出的曝光照常展示、照记 PV，只是不扣这一单的额度。
-    // 访客 ID 可清除，所以再按 IP 压一道兜底（REDEEM_IP_CAP_VIEWS）：
-    // 共享出口的正常用户各自有 ID、能各自扣一次，兜底值只用来挡住「清缓存换身份」的脚本。
-    // 两个桶都走 adBillLimit（落盘版）：以前用 rateLimit，重启即清零，同一访客当天被扣两次。
-    if (!adBillLimit('ad-bill-pv:' + adVisitorKey(req) + ':' + adId, REDEEM_DAY_CAP_VIEWS, REDEEM_DAY_MS)) return;
-    if (!adBillLimit('ad-bill-ip-pv:' + clientIp(req) + ':' + adId, REDEEM_IP_CAP_VIEWS, REDEEM_DAY_MS)) return;
-    ad.budget = Math.max(0, (ad.budget || 0) - 1);
-    if (ad.budget <= 0) {
-      ad.active = false;
-      finishRedemption(ad.redemptionId, 'used_up');
-    }
-    scheduleAdSave();
+  // 积分兑换的广告：每次有效曝光扣 1 次展示额度，扣完就下线（订单转 used_up）。
+  // 纯点击包广告（views=0）、买断位（梦友推荐·点亮一天）不走计费，上面已按 billKind 分流/return。
+  // 计费闸门（同访客 24h 1 次 + 同 IP 24h 20 次，adBillLimit 落盘版跨重启不丢）
+  // 已上移到记统计之前统一判，这里只扣曝光额度。
+  ad.budget = Math.max(0, (ad.budget || 0) - 1);
+  if (ad.budget <= 0) {
+    ad.active = false;
+    finishRedemption(ad.redemptionId, 'used_up');
   }
+  scheduleAdSave();
 }
 
 // 单支广告的统计：累计 PV / UV、今日 PV / UV，以及点击 UV（点击次数即 a.clicks，
@@ -1274,7 +1279,8 @@ app.get('/api/ads', (req, res) => {
 // 曝光上报：每次展示都记 PV，UV 由访客身份去重。
 // 只做一个很宽松的防刷（同一访客同广告 60 秒最多记 3 次），正常浏览完全不受影响。
 // 按访客而不是 IP：共享出口下一个 IP 后面有很多人，按 IP 限会让别人的正常浏览漏记。
-// 另外兑换广告还有一层「单访客 / 单 IP 每日计费上限」，见 trackAdShow（超出的照记 PV、不扣额度）。
+// 另外兑换广告还有一层「单访客 / 单 IP 每日计费上限」，见 trackAdShow：
+// 被上限挡下的照记 PV、不扣额度（2026-12-26 起新访客被同 IP 上限挡下也不再记新 UV，防止刷量 vid 虚增人数）。
 app.post('/api/ads/:id/impression', (req, res) => {
   // 2026-12-23：现金点亮条（light: 前缀）是固定时长买断、不按曝光计费，也不在 ads 表里；直接回 ok 不计账
   if (String(req.params.id || '').indexOf('light:') === 0) return res.json({ ok: true, counted: false });
@@ -3289,12 +3295,17 @@ function redeemSlotView(user) {
     // 不会被误算进那四个定点面（那四面的随机流量由下面的 randomUsers 单独标）。
     const activeMine = redemptions.filter(r => adMatchesSlot(r, c.key) && r.status === 'active');
     const activeCount = activeMine.length;
-    const activeUsers = new Set(activeMine.map(r => r.userId).filter(Boolean)).size;
+    // 2026-12-25 站长：无主 / 匿名作品（userId 为空）的站长代投单也得算进「N 人在投 / N 人随机中」。
+    // 以前 filter(Boolean) 把空 userId 直接丢掉：合集·右栏 16:24 明明挂着站长代投的「画地为牢」，
+    // 投放页胶囊却显示「虚位以待 · 4 人随机中」（activeCount=1 但 activeUsers=0）。
+    // 有账号的仍按 userId 去重（一位作者投多件只算 1 人）；没有账号的每条单各算 1 位（用 adId 做匿名键）。
+    const actorKey = r => r.userId || ('anon:' + (r.adId || r.id || ''));
+    const activeUsers = new Set(activeMine.map(actorKey)).size;
     // 随机位（2026-12-02）：统计有多少人的随机单可能落在本面，给这五个面的胶囊标「N 人随机中」。
     // 每次展示只落一个面，但这五个人都可能落到本面，作为潜在竞争者标出来是对的。
     // 只对随机位覆盖的五个面算，别的面恒 0——不是每个位都看得到随机流量。
     const randomUsers = RANDOM_WEB_SURFACES.includes(c.key)
-      ? new Set(redemptions.filter(r => r.slot === 'random-web' && r.status === 'active').map(r => r.userId).filter(Boolean)).size
+      ? new Set(redemptions.filter(r => r.slot === 'random-web' && r.status === 'active').map(actorKey)).size
       : 0;
     return {
       key: c.key, name: adSlot.name || c.key, where: c.where || adSlot.where || '',

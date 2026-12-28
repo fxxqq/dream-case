@@ -72,6 +72,22 @@ const ZMLazy = (function () {
   };
 })();
 
+// 2026-12-25：返佣作品的 Web 短链优先于产品主页。详情、投放候选与分享文案共用此口径，
+// 避免用户从任何站内入口绕开返佣直连主页。
+function isAffiliateUrl(url) {
+  try {
+    const host = new URL(String(url || '')).hostname.toLowerCase().replace(/\.$/, '');
+    return host === 'cgref.cn' || host.endsWith('.cgref.cn');
+  } catch { return false; }
+}
+function affiliateWebLinkOf(w) {
+  if (!w) return '';
+  const links = w.links && typeof w.links === 'object' ? w.links : {};
+  const types = Array.isArray(w.types) && w.types.length ? w.types : (w.type ? [w.type] : []);
+  const web = String(links.Web || (types.indexOf('Web') >= 0 ? w.link : '') || '').trim();
+  return isAffiliateUrl(web) ? web : '';
+}
+
 // ---------- 详情分包（detail）在主包里的门面（2026-12-23）----------
 // 背景：07-detail.js 已拆成惰性分包 frontend/app-detail.js（见 build.js 的 SPLIT），首页首屏
 // 不再下载/解析详情弹窗那 100KB 源码。分包延后加载，包没到时主包（以及酒馆/投稿/成长分包）

@@ -3392,11 +3392,7 @@ color: #7a5310; background: #fdf5e7; border: 1px solid #f2e2c6;
 margin: 8px 0 2px; padding: 10px 12px; border-radius: 10px;
 font-size: 13px; line-height: 1.65; color: #7a5310; background: #fdf5e7;
 border: 1px solid #f2e2c6;
-}.detail-crypto b { font-weight: 600; }.detail-crypto .ico { margin-right: 2px; }.detail-safety {
-margin: 8px 0 2px; padding: 9px 12px; border-radius: 10px;
-font-size: 12.5px; line-height: 1.6; color: #4a5568; background: #f2f5fb;
-border: 1px solid #e2e8f2;
-}.detail-safety .ico { margin-right: 3px; }.detail-active { color: #7a8296; }.btn-watch { background: var(--tk96); color: var(--tk48); border-color: var(--tk88); }.btn-watch:hover { background: var(--tk94); }.btn-watch.is-on { background: var(--tk48); color: #fff; border-color: var(--tk48); }.link-locked { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }.detail-links .lamp-lock { width: 100%; }.lamp-lock {
+}.detail-crypto b { font-weight: 600; }.detail-crypto .ico { margin-right: 2px; }.detail-safety .ico { margin-right: 3px; }.detail-active { color: #7a8296; }.btn-watch { background: var(--tk96); color: var(--tk48); border-color: var(--tk88); }.btn-watch:hover { background: var(--tk94); }.btn-watch.is-on { background: var(--tk48); color: #fff; border-color: var(--tk48); }.link-locked { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }.detail-links .lamp-lock { width: 100%; }.lamp-lock {
 display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
 padding: 10px 12px; border-radius: 12px;
 background: #fff8e6; border: 1px solid #f3dcae; max-width: 100%;

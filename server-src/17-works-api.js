@@ -3828,6 +3828,7 @@ app.post('/api/works', async (req, res) => {
     saveWorks();
     announceWorkVisible(work, 'new-work');
     autoFlagOverseas(work);   // 海外站自动判定（2026-12-15）：命中异步补 overseas 标记，不阻塞投稿响应
+    autoFillWorkFavicon(work);   // 作品图标（2026-12-26）：投稿没带图标就自动抓官网 icon 补上（异步，不阻塞响应）
     // 草稿转正完成：只删草稿记录，图片文件已经归作品了，一个都不能删
     if (draft) {
       drafts = drafts.filter(x => x.id !== draft.id);
@@ -4309,6 +4310,8 @@ app.put('/api/works/:id', (req, res) => {
     baiduPushWork(w, 'edit');   // 内容改了值得让百度重抓一次（24 小时内不重复推）
     // 产品主页 / 链接换了才重新自动判一次海外（2026-12-15）：作者编辑改不到 overseas 字段
     if (((w.site || '') + '|' + (w.link || '')) !== siteLinkBefore) autoFlagOverseas(w);
+    // 作品图标（2026-12-26）：保存后还没有图标、且这次没主动删图标 → 自动抓一张官网 icon 补上
+    if (!w.favicon && String(req.body.removeFavicon) !== '1') autoFillWorkFavicon(w);
     res.json({
       ...publicWork(w, user), osBonus: osBonusNow, osDowngraded: osWas === true && w.openSource === false,
       // 关键词回执（2026-12-09）：新词在等站长确认，不影响作品展示
@@ -4760,7 +4763,20 @@ const MOMENT_TEXT_MAX = 500;
 const MOMENT_IMG_MAX = 9;
 const MOMENT_DAILY_MAX = 20;
 const MOMENT_KEEP_MAX = 5000;
-const MOMENT_FEED_BODY_MAX = 600;   // 发现流内联正文上限，长文进 /bar/:id 看全文
+// 2026-12-26：发现流「瞬间」只给文字摘要（180 字），正文里的内嵌图片/作品卡/解密段
+// 统一留到 /bar/:id 详情页完整渲染，避免长帖在列表里撑爆且露出 [[img:]]/[[work:]] 原始标记。
+const MOMENT_FEED_BODY_MAX = 180;
+// 把帖子正文压成列表摘要：截断、剥离所有 [[...]] 内嵌标记与截断残片、收拢多余空行；
+// 返回 more 表示「详情里还有更多内容」（超长或含内嵌元素），前端据此出「查看全文 ›」。
+function momentFeedExcerpt(raw, limit) {
+  const s = String(raw || '');
+  const more = s.length > limit || /\[\[(?:img|work|b64):[^\]\n]*\]\]/.test(s);
+  let t = s.length > limit ? s.slice(0, limit) : s;
+  t = t.replace(/\[\[[^\]]*$/, '')                       // 截断点落在标记中间时去掉残片
+       .replace(/\[\[(?:img|work|b64):[^\]\n]*\]\]/g, '') // 完整标记整体剥离，列表不露原文
+       .replace(/\n{3,}/g, '\n\n').replace(/[ \t]+\n/g, '\n').replace(/[ \t]{2,}/g, ' ').trim();
+  return { body: more ? (t ? t + '…' : '…') : t, more };
+}
 const FEED_CMT_TEXT_MAX = 300;
 const FEED_LIKE_KEEP_MAX = 20000;
 const FEED_CMT_KEEP_MAX = 10000;
@@ -5344,22 +5360,24 @@ app.get('/api/lite/feed', (req, res) => {
     const u = uid && userById.get(uid);
     const showPlace = !(u && u.feedShowPlace === false);
     const rawText = String(p.text || '');
-    let body = rawText;
-    if (rawText.length > MOMENT_FEED_BODY_MAX) {
-      body = rawText.slice(0, MOMENT_FEED_BODY_MAX);
-      // 2026-12-23：截断点落在 [[b64:...]] 中间时去掉残片，别在卡片上留半个加密标记（完整内容点「查看全文」进详情）
-      body = body.replace(/\[\[(?:b64:)?[A-Za-z0-9+/=]*$/, '');
-      body += '…';
-    }
+    const ex = momentFeedExcerpt(rawText, MOMENT_FEED_BODY_MAX);
+    const body = ex.body;
     const title = String(p.title || '').trim();
+    // 2026-12-25 站长：酒馆帖带了关联作品时，移动端发现流也要挂出来（PC 酒馆已有「作品 · xxx」胶囊）。
+    // 用独立 barWork 字段，不占顶层 workId——moment 的赞/收藏对象是帖子本身，不能被作品态带偏。
+    // 2026-12-26：长帖 / 含内嵌元素的帖子，配图与作品卡一律留到详情页完整渲染，列表只给文字摘要。
+    const bw = ex.more ? null : (p.workId && workById.get(String(p.workId)));
+    const barWork = (bw && isVisible(bw))
+      ? { id: bw.id, title: String(bw.title || '未命名作品'), icon: bw.favicon || '', path: '/w/' + encodeURIComponent(bw.id), types: typesOf(bw) }
+      : null;
     push('moment', Date.parse(p.createdAt || 0),
       { name: displayNameOf(p.author || '') || '有人', avatar: avatarOf(uid), uid: u ? uid : '' },
       '', title, '', '/bar/' + encodeURIComponent(p.id), '', '',
       {
         mid: p.id, muid: uid, barId: p.id, liteMoment: !!p.liteMoment,
         job: barPostIsJob(p),   // 2026-12-23：招聘求职角标 / only=job 筛选用
-        body, imgs: normalizeBarImages(p.images, 9), place: showPlace ? (p.place || '') : '',
-        barTopic: p.topic || ''
+        body, imgs: ex.more ? [] : normalizeBarImages(p.images, 9), place: showPlace ? (p.place || '') : '',
+        barTopic: p.topic || '', barWork
       });
   }
 
@@ -5569,7 +5587,7 @@ app.get('/api/lite/feed', (req, res) => {
   // 时间上也不设 60 天回溯上限（各台账只有建站以来约两个月的数据，放开没有副作用）。
   const ACTOR_KINDS = { like: 1, fav: 1, visit: 1, comment: 1 };
   const seenKey = new Set();
-  const uniq = items.filter(it => {
+  let uniq = items.filter(it => {
     // 2026-12-20：行为类按行为人键去重（AID），不再拿显示名当身份——否则「有人」/撞昵称的不同人会并成一条
     const whoKey = ACTOR_KINDS[it.kind] ? '|' + (it[AID] || (it.actor && it.actor.name) || '') : '';
     // 2026-12-20：用户动态没有 path / title，按动态 id 去重；不然所有动态的 key 都是「moment|」，并成一条
@@ -5578,6 +5596,49 @@ app.get('/api/lite/feed', (req, res) => {
     seenKey.add(key);
     return true;
   });
+  // 2026-12-25 站长：「这个人看过的就沉下去，没看过的才该浮出来」——以访客为单位的已看降权。
+  // 全站统一屏蔽热门会错杀：A 看腻的作品，B 可能从没见过。这里改成个性化口径：
+  //   · 公共基线：最近 COOL=12 条内同作品只留一条，防「点赞+收藏 / 访问+上架」紧挨连刷；
+  //   · 个人已看：前端把本机最近 14 天看过的作品 id 经 seen= 传来（≤80 个），
+  //     登录用户再合并近 14 天行为日志里 view 过的作品（跨设备生效）；
+  //     在最近 POOL=60 条内把已看作品类动态退到 POOL 末尾，未看过的自然上浮。
+  // 纯排列，不删动态、不改 fid / total / hasMore / offset；只对「全部」视角生效，
+  // 筛选 tab 仍严格按时间倒序。已看记录 14 天自动过期，老作品过阵子还能回来。
+  const feedOnlyRaw = String(req.query.only || '');
+  const seenRaw = String(req.query.seen || '');
+  const seenWorks = new Set();
+  if (seenRaw) {
+    for (const part of seenRaw.split(',')) {
+      const id = String(part || '').trim();
+      if (/^[A-Za-z0-9_-]{1,40}$/.test(id)) seenWorks.add(id);
+      if (seenWorks.size >= 80) break;
+    }
+  }
+  if (feedUser) {
+    const viewFrom = now - 14 * 86400000;
+    for (const e of recentBehavior) {
+      if (e.a === 'view' && e.w && (Number(e.t) || 0) >= viewFrom && String(e.p || '') === 'u:' + feedUser.id) {
+        seenWorks.add(String(e.w));
+      }
+    }
+  }
+  if (!feedOnlyRaw) {
+    const POOL = 60, COOL = 12;
+    const pool = uniq.slice(0, POOL), rest = uniq.slice(POOL);
+    const main = [], deferred = [], recentPaths = [];
+    for (const it of pool) {
+      const p = (it.path && it.path.indexOf('/w/') === 0) ? it.path.slice(3) : '';
+      const coolHit = p && recentPaths.indexOf(p) >= 0;
+      const seenHit = p && seenWorks.has(p);
+      if (coolHit || seenHit) { deferred.push(it); continue; }
+      main.push(it);
+      if (p) {
+        recentPaths.push(p);
+        if (recentPaths.length > COOL) recentPaths.shift();
+      }
+    }
+    uniq = main.concat(deferred, rest);
+  }
   // 2026-12-20 站长反馈「发了好多优质评论的人在发现页找不到」：评论被访问/上架动态埋到十几页之后，
   // 加 only=comment 筛选，只留评论动态再分页（其余口径、去重、顺序完全不变）。
   // 2026-12-21 站长：筛选扩成五态——作品评论 / 瞬间 / 喜欢收藏（点赞+收藏）/ 上传作品（新上架）；其余口径不变。
@@ -5637,6 +5698,8 @@ app.get('/api/lite/feed', (req, res) => {
       if (workById.has(wid)) {
         it.workId = wid;
         workItem = workById.get(wid);
+        // 2026-12-26 站长：发现页作品卡标注作品形态（Web / 小程序 / Windows…），口径同首页卡片 typesOf
+        it.types = typesOf(workItem);
         it.faved = !!(feedUser && Array.isArray(feedUser.favs) && feedUser.favs.includes(wid));
         // 2026-12-24 站长：作品类动态的 ♥ 直接展示作品点赞数与我已赞态（与 PC / 作品详情同源），
         // 不再显示「动态本身」的赞；前端点 ♥ 相应改调 /api/works/:id/like。
@@ -5665,8 +5728,9 @@ app.get('/api/lite/feed', (req, res) => {
           .slice(-3)
           .map(c => shapeFeedComment(c, feedUser));
   }
-  // 下发了按用户区分的 liked，登录用户必须 no-store，否则公共缓存会把 A 的已赞态串给 B（游客仍 public）
-  res.set('Cache-Control', feedUser ? 'private, no-store' : 'public, max-age=60');
+  // 下发了按用户区分的 liked 与「这个人已看过」的降权排序：登录或带 seen 必须 no-store，
+  // 否则公共缓存会把 A 的已赞态 / 已看列表串给 B（无 seen 的游客仍 public）
+  res.set('Cache-Control', (feedUser || seenWorks.size) ? 'private, no-store' : 'public, max-age=60');
   res.json({ items: page, total: feedList.length, hasMore: offset + page.length < feedList.length });
 });
 

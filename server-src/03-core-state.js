@@ -81,6 +81,21 @@ function workPureName(w) {
   if (tag && t !== tag && t.endsWith(' ' + tag)) return t.slice(0, t.length - tag.length - 1).trim() || t;
   return t;
 }
+// 2026-12-25 站长：返佣作品不能让用户绕到直连主页。cgref 短链是站内登记的返佣入口，
+// 凡作品已有该入口，产品主页（site）只能作为资料字段，不能再作为对外跳转候选。
+function isAffiliateUrl(url) {
+  try {
+    const host = new URL(String(url || '')).hostname.toLowerCase().replace(/\.$/, '');
+    return host === 'cgref.cn' || host.endsWith('.cgref.cn');
+  } catch { return false; }
+}
+function affiliateWebLinkOf(w) {
+  if (!w) return '';
+  const links = w.links && typeof w.links === 'object' ? w.links : {};
+  const types = Array.isArray(w.types) && w.types.length ? w.types : (w.type ? [w.type] : []);
+  const web = String(links.Web || (types.includes('Web') ? w.link : '') || '').trim();
+  return isAffiliateUrl(web) ? web : '';
+}
 ads.forEach(a => {
   if (!a || a.source !== 'redeem' || !a.workId) return;
   const w = works.find(x => x.id === a.workId);
@@ -114,7 +129,7 @@ function adGateDaily() {
 const saveAdGate = () => writeJSON('ad-gate.json', adGateCfg);
 
 // 推荐位（灯火兑换）同屏条数（后台「广告位」页可改，存 data/ad-display.json，改完即生效不用重启）：
-//   rankTop  = 星梦榜页头通栏最多条数（PC 宽屏并排，900-1180 视口自动降到 3）
+//   2026-12-26 站长定：rankTop（星梦榜页头通栏）已撤，后台配置与榜单页头渲染一并下线。
 //   rankSide = 星梦榜页右栏竖排卡列最多条数
 //   barSide  = 造梦酒馆页右栏竖排最多条数
 //   crSide   = 造梦者书架页右栏竖排最多条数
@@ -124,13 +139,12 @@ const saveAdGate = () => writeJSON('ad-gate.json', adGateCfg);
 //   starsSide = 每日之星档案页 /stars 右栏自荐卡竖排最多条数（2026-12-07 新位，站长要求与右栏位同款后台可配）
 // 2026-12-01 起 rank 大槽拆成 rank-top / rank-side / bar-side / cr-side 四个语义位（各有各的条数），
 // 条数配置键沿用旧名，只是现在各管一个面；老的 rank 合并单在这四个面继续按旧口径通配展示。
-const AD_DISPLAY_DEFAULTS = { rankTop: 4, rankSide: 3, barSide: 2, crSide: 3, topicsSide: 2, detailSide: 3, barPostSide: 2, starsSide: 3 };
+const AD_DISPLAY_DEFAULTS = { rankSide: 3, barSide: 2, crSide: 3, topicsSide: 2, detailSide: 3, barPostSide: 2, starsSide: 3 };
 const AD_DISPLAY_MAX = 6;
 function readAdDisplay() {
   const raw = readJSON('ad-display.json', null) || {};
   const num = (v, def) => (Number.isInteger(v) && v >= 1 && v <= AD_DISPLAY_MAX ? v : def);
   return {
-    rankTop: num(raw.rankTop, AD_DISPLAY_DEFAULTS.rankTop),
     rankSide: num(raw.rankSide, AD_DISPLAY_DEFAULTS.rankSide),
     barSide: num(raw.barSide, AD_DISPLAY_DEFAULTS.barSide),
     crSide: num(raw.crSide, AD_DISPLAY_DEFAULTS.crSide),

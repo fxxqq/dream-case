@@ -53,6 +53,17 @@ const LOOSE_NAME_BOOST = 1.35;
 const LOOSE_MIN_WEIGHT = 5;
 // 第 6 层概念扩展：比滑窗更「近似」，折扣压得更低，绝不能盖过任何原文命中。
 const EXPAND_BOOST = 0.45;
+// 2026-12-25 站长「互动短剧作品库」：滑窗片段等权 + firstHit 认字面第一片「互动」，
+// 结果 16 件只沾「互动」的无关作品把「短剧」相关全挤出去（只含「短剧」的还因 !firstHit&&hits<2 被过滤）。
+// 按片段在全库实义字段里的区分度（dfStrong）分泛/稀：
+//   · 泛片段（dfStrong 达到泛词线，且 >0）：只加分，不能单独把作品送进兜底结果；
+//   · 稀有片段（dfStrong 低）：核心片段，命中它才算准入依据；且放宽到正文（weight≥2）也认
+//     ——「短剧」只在介绍里提到的影视工具也算短剧相关，但口水词（dfStrong=0）不算稀有。
+// 全查询都是泛词时退回旧规则（首片段或命中≥2 片段），不至于把整句全灭。
+const LOOSE_COMMON_RATIO = 0.006;  // 泛词线：实义命中该片段的作品数 ≥ max(下限, 全池 × 0.6%)
+const LOOSE_COMMON_MIN = 4;
+const LOOSE_PART_MIN_WEIGHT = 2;   // 稀有片段的命中口径：正文/介绍也算（weight≥2）
+const LOOSE_BODY_MIN_STRONG = 2;   // 实义只有 1 件命中的片段（多为跨词边界伪片，如「作品库」切出的「品库」）不放宽到正文
 
 // ---------- 1. 规范化 ----------
 // 全角！～ → 半角、顿号逗号分号当空格、连续空白合并。
@@ -427,7 +438,12 @@ function createSearcher({ fields }) {
           out.push({ tok: run.slice(i, i + 2), pos: out.length });
         }
       }
-      if (!split) out.push({ tok: t, pos: out.length });
+      if (!split) { out.push({ tok: t, pos: out.length }); continue; }
+      // 2026-12-25：混合串里的英数段（「我想制作ppt」的 ppt）别跟着切词一起丢掉
+      for (const en of (t.match(/[a-z0-9]{2,}/g) || [])) {
+        if (out.length >= LOOSE_MAX_PARTS) break;
+        out.push({ tok: en, pos: out.length });
+      }
     }
     return out;
   }
@@ -436,19 +452,26 @@ function createSearcher({ fields }) {
   // 命中片段越多说明越贴近整句，给一点叠加加成。任一片段命中即入结果，分数决定排序。
   // 2026-12-10：这里的片段得分单独走「只看实义字段」的口径（见 scoreWork 末参），
   // 别让「我想」这类只在简介正文里泛滥的口水词把不相干作品蹭进兜底结果。
+  // 2026-12-25：泛片段只按实义口径（weight≥5）计分、不算准入；稀有片段放宽到 weight≥2 并记 coreHit；
+  // 每片得分再乘 1/(1+dfStrong)（越稀有越值钱，泛词「互动」只剩零头）。
   function looseScore(w, parts) {
-    let total = 0, hits = 0, raw = false, firstHit = false, nameHit = false;
+    let total = 0, hits = 0, raw = false, firstHit = false, nameHit = false, coreHit = false;
     for (let i = 0; i < parts.length; i++) {
-      const r = scoreWork(w, [parts[i].tok], null, LOOSE_MIN_WEIGHT);
+      const p = parts[i];
+      const r = scoreWork(w, [p.tok], null, p.bodyOk ? LOOSE_PART_MIN_WEIGHT : LOOSE_MIN_WEIGHT);
       if (r.s <= 0) continue;
       hits++;
+      if (p.core) coreHit = true;
       if (r.bestWeight >= maxFieldWeight) nameHit = true;
-      if (i === 0) firstHit = true;   // 首个片段通常是品类核心词（短剧），不是「生成」这种泛词
+      if (i === 0) firstHit = true;   // 旧规则兜底用（全查询都是泛词时）
       if (r.raw) raw = true;
-      total += r.s / (1 + parts[i].pos * LOOSE_POS_DECAY);
+      total += (r.s * p.w) / (1 + p.pos * LOOSE_POS_DECAY);
     }
     if (!hits) return null;
-    return { s: total * (1 + 0.18 * (hits - 1)) * (nameHit ? LOOSE_NAME_BOOST : 1), raw, hits, firstHit };
+    return {
+      s: total * (1 + 0.18 * (hits - 1)) * (nameHit ? LOOSE_NAME_BOOST : 1),
+      raw, hits, firstHit, coreHit
+    };
   }
 
   // 一批作品跑一遍。
@@ -490,20 +513,50 @@ function createSearcher({ fields }) {
     // 不能只等 0 结果：库里只要有一件作品的 prompt 写了完整「短剧生成」，严格就有 1 条，
     // 那些在标签语里写「短剧」的工具就全被挡在外面。补充项一律打折，整词命中永远在前。
     const suggestRows = rows.slice();   // 「你是不是想搜」只看严格/容错的结果，不看补充项
+    let loose = false;                  // 这次结果里是否掺了滑窗补充项（前端据此让「找找」接手）
     if (tokens.length === 1 && rows.length < LOOSE_MAX_ROWS && !(opts && opts.strict)) {
       const parts = looseTokens(tokens);
       if (parts.length) {
+        // 2026-12-25：每片段的实义命中面（dfStrong，只数字面命中该片段的作品数）决定泛/稀。
+        // 泛词线随当前搜索池浮动（全站 997 件约 6 件），池子小有绝对下限 4 件。
+        const commonLimit = Math.max(LOOSE_COMMON_MIN, Math.ceil(list.length * LOOSE_COMMON_RATIO));
+        for (const p of parts) {
+          let strong = 0;
+          for (const w of list) {
+            for (const f of indexOf(w)) {
+              if (f.weight >= LOOSE_MIN_WEIGHT && f.raw && f.raw.indexOf(p.tok) >= 0) { strong++; break; }
+            }
+          }
+          p.dfStrong = strong;
+          p.rare = strong > 0 && strong < commonLimit;
+          p.w = 1 / (1 + strong);
+        }
+        if (parts.some(p => p.rare)) {
+          for (const p of parts) p.core = p.rare;
+        } else {
+          // 整个查询全是泛词/口水词（如「我想制作ppt」只剩制作/ppt）：挑实义面最小的片段当核心，
+          // 别退回「字面第一片」——那正好会把「我想」这类口水词又请回来。
+          let best = null;
+          for (const p of parts) if (p.dfStrong > 0 && (!best || p.dfStrong < best.dfStrong)) best = p;
+          if (best) best.core = true;
+        }
+        // 只给真稀有片段（且实义至少 2 件命中，防「作品库」切出的「品库」这类跨词伪片）放宽到正文
+        for (const p of parts) p.bodyOk = p.rare && p.dfStrong >= LOOSE_BODY_MIN_STRONG;
+        const hasCore = parts.some(p => p.core);
         const strict = rows.slice();
         const seen = new Set(strict.map(r => r.w));
         let maxLoose = 0;
         for (const w of list) {
           if (seen.has(w)) continue;
           const r = looseScore(w, parts);
-          // 只补命中核心片段的；单靠「生成」「工具」这种后位泛词命中会灌水
-          if (!r || (!r.firstHit && r.hits < 2)) continue;
+          if (!r) continue;
+          // 有核心片段时：必须命中至少一个稀有片段（只沾「互动」这种泛词的不要）；
+          // 全是泛词时退回旧规则：首片段命中或命中≥2 片段。
+          if (hasCore ? !r.coreHit : (!r.firstHit && r.hits < 2)) continue;
           const s = r.s * LOOSE_BOOST;
           maxLoose = Math.max(maxLoose, s);
           rows.push({ w, s, raw: r.raw, py: false, hits: r.hits });
+          loose = true;
         }
         // 整词命中的结果整体压在补充项前面（内部相对顺序不变）
         if (maxLoose > 0 && strict.length) {
@@ -549,8 +602,8 @@ function createSearcher({ fields }) {
     }
 
     // 全靠片段补充才命中 ≠ 打错字，别弹同音纠错提示
-    if (!suggestRows.length) return { rows, suggest: null, expanded };
-    return { rows, suggest: suggestOf(suggestRows, kw, { pureLetter, tokens, miss }), expanded };
+    if (!suggestRows.length) return { rows, suggest: null, expanded, loose };
+    return { rows, suggest: suggestOf(suggestRows, kw, { pureLetter, tokens, miss }), expanded, loose };
   }
 
   // 「你是不是想搜」：只在「用户明显打错/打偏」时给，别变成噪音。

@@ -1165,7 +1165,7 @@ function hotSearches(limit = 12) {
       if (!w || w.length < 2 || !/[\u4e00-\u9fa5a-zA-Z]/.test(w)) continue;
       if (catSet.has(w.toLowerCase())) continue;   // 分类词（效率工具/生活助手…）不进榜
       if (blocked.has(w.toLowerCase())) continue;  // 屏蔽名单：不进前台热搜榜（SEO 尾部同源同拦）
-      reals.push({ w, n: v.n, n7: v.n7, n30: v.n30, zero: v.zero, c7: v.c7 || 0, real: true });
+      reals.push({ w, n: v.n, n7: v.n7, n30: v.n30, zero: v.zero, c7: v.c7 || 0, last: v.last || '', real: true });
     }
     // 边打边搜的残留兜底：同一个人打字会留下「做程序的小」这类半截词。实时扣减只在 150 秒内
     // 同一 IP 生效（进程重启就丢），历史残留还会留在 search-log 里；人数都是 1 人并列时，
@@ -1199,9 +1199,11 @@ function hotSearches(limit = 12) {
       const used = new Set();
       const take = x => { board.push(x); used.add(String(x.w).toLowerCase()); };
 
-      // ① 种子补位：后台标了「置顶」的词先占座（11-22 站长要能管热词，不想只靠随机抽），
-      //    剩下的名额再从 search-seed.json 的 words 里随机抽；每条配一个 peopleMin..peopleMax
-      //    的随机人数。词要是已经在榜上、是分类词、被后台拉黑，一律跳过。
+      // ① 种子补位：后台标了「置顶」的词先占座（11-22 站长要能管热词），剩下的名额
+      //    按 search-seed.json 的 words 配置顺序取前几个（2026-12-26 站长：不要随机了，
+      //    直接按顺序来——要换词或换位置改这个文件的顺序即可，别再洗牌）；
+      //    每条配一个 peopleMin..peopleMax 的展示人数。词要是已经在榜上、是分类词、
+      //    被后台拉黑，一律跳过。
       const seedQuota = Math.max(0, Math.min(cfg.pick, TOTAL - cfg.newPick));
       const okSeed = w => w.length >= 2 && !used.has(w.toLowerCase())
         && !catSet.has(w.toLowerCase()) && !blocked.has(w.toLowerCase());
@@ -1209,12 +1211,11 @@ function hotSearches(limit = 12) {
         const n = cfg.peopleMin + Math.floor(Math.random() * (cfg.peopleMax - cfg.peopleMin + 1));
         return { w, n, n7: n, n30: n, zero: 0, seed: true };
       };
-      // 置顶词按配置顺序来，不随机；超过种子名额就只取前几个，别挤掉「新」那 3 条
+      // 置顶词按配置顺序来，不随机；超过种子名额就只取前几个，别挤掉「新」那几条
       const pinPool = cfg.pins.filter(okSeed).slice(0, seedQuota);
       pinPool.forEach(w => take(makeSeed(w)));
-      const seedPool = shuffleArray(cfg.words.filter(okSeed));
-      seedPool.slice(0, Math.max(0, seedQuota - pinPool.length)).map(makeSeed)
-        .sort((a, b) => b.n - a.n || a.w.localeCompare(b.w)).forEach(take);
+      const seedPool = cfg.words.filter(okSeed);
+      seedPool.slice(0, Math.max(0, seedQuota - pinPool.length)).map(makeSeed).forEach(take);
 
       // ② 新：真实搜索词贴「新」，人数照实（老记录认不出人就是 1 人——新词人少反而合理）。
       //    先取近 7 天被搜 ≥ newMin7 次的；小站这一档常常只有三四个词，剩下的名额
@@ -1226,8 +1227,12 @@ function hotSearches(limit = 12) {
       const realPool = items.filter(x => !x.zero && !used.has(x.w.toLowerCase()));
       const zhPool = realPool.filter(x => /[\u4e00-\u9fa5]/.test(x.w));
       const otherPool = realPool.filter(x => !/[\u4e00-\u9fa5]/.test(x.w));
-      const ranked = pool => shuffleArray(pool.filter(x => x.c7 >= cfg.newMin7))
-        .concat(shuffleArray(pool.filter(x => x.c7 < cfg.newMin7 && x.n30 > 0)));
+      // 2026-12-26 站长：新词也不随机了，按搜索顺序来——最近被搜的排前（last 倒序），
+      // 同一时刻再按近 7 天搜索次数、近 30 天人数，最后按词序兜底，刷新顺序稳定。
+      const bySearchOrder = (a, b) => String(b.last || '').localeCompare(String(a.last || ''))
+        || (b.c7 || 0) - (a.c7 || 0) || (b.n30 || 0) - (a.n30 || 0) || a.w.localeCompare(b.w);
+      const ranked = pool => pool.filter(x => x.c7 >= cfg.newMin7).sort(bySearchOrder)
+        .concat(pool.filter(x => x.c7 < cfg.newMin7 && x.n30 > 0).sort(bySearchOrder));
       ranked(zhPool).concat(ranked(otherPool)).slice(0, cfg.newPick)
         .forEach(x => take(Object.assign({}, x, { win7: true })));
 

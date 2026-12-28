@@ -957,6 +957,7 @@ function setupUploadForm() {
     // 移动端形态：宣传图缩略图按手机竖屏比例
     const mobile = isMobileTypes(types);
     $('galleryPreviews').classList.toggle('mobile', mobile);
+    scheduleFavAuto(250);   // 形态变了链接框跟着换 → 重判一次作品图标（要不要自动抓 / 露不露手动区）
   }
   applyTypeFieldsFn = applyTypeFields;
 
@@ -1317,15 +1318,255 @@ function setupUploadForm() {
     openImgZoom($('qrPreviewImg').getAttribute('src'), '二维码预览');
   };
 
-  // 作品图标（选填）：清空 / 点图放大
+  // ===== 作品图标（favicon，选填）：2026-12-26 站长改版 =====
+  // 站长口径：填好「网站地址 / 产品主页 / App Store 链接」就直接自动抓 icon；抓到了只露预览，抓不到
+  // （或压根没有可抓的链接，比如纯小程序）才露出「上传作品图标 + 抓取图标」这块手动区（图 2 那块）。
+  // 状态挂在 #faviconField[data-favstate]，显隐由 style.css 按状态切：
+  //   idle 整块收起（还没选形态、还在等填链接） / fetching 正在抓 / ok 有图标 / manual 该手动传了
+  let favState = 'idle';
+  let favManual = false;      // 作者自己上传 / 粘贴 / 删过图标：之后不再自动抓（换作品、续填、编辑回填时复位）
+  let favAutoOwned = false;   // 当前图标是自动抓来的：链接换了站能自动换新
+  let favAutoKey = '';        // 当前自动抓来的图标对应的来源 key（web:<host> / app:<id>）
+  let favTriedKey = '';       // 上次自动抓完（成了/没成）的来源 key：同一个链接不反复重试
+  let favAutoTimer = 0;
+  let favAutoGen = 0;         // 表单复位一次 +1：在途的自动抓取回来发现代数变了就作废
+  let favAutoPending = null;  // 在途的自动抓取 Promise（提交前等它一小会儿，刚贴的链接别白抓）
+  let favSettingAuto = false; // 正在把自动抓到的图塞进表单（change 处理器据此不算「作者手动选图」）
+
+  function setFavStatus(msg, kind) {
+    const el = $('favFetchStatus');
+    if (!el) return;
+    el.textContent = msg || '';
+    el.classList.toggle('is-err', kind === 'err');
+    el.classList.toggle('is-ok', kind === 'ok');
+  }
+  function hasFavIcon() {
+    return !!(form.favicon && form.favicon.files && form.favicon.files[0]) || !!favUrl;
+  }
+  function setFavState(next) {
+    favState = next;
+    const field = $('faviconField');
+    if (field) field.dataset.favstate = next;
+    const box = $('favPreviewBox');
+    if (box) box.style.display = next === 'ok' ? 'block' : 'none';
+  }
+  // 当前可用于抓图标的链接：优先 Web 形态链接，其次任意形态链接，最后产品主页
+  function favLinkRaw() {
+    const box = $('linkInputs');
+    const web = box && box.querySelector('input[data-ltype="Web"]');
+    const any = box && box.querySelector('input[data-ltype]');
+    return [web && web.value, any && any.value, form.site && form.site.value]
+      .map(v => String(v || '').trim()).find(Boolean) || '';
+  }
+  // 复位自动抓取相关的运行态（换作品 / 续填 / 编辑回填时调；在途请求按代数作废）
+  function resetFavAuto() {
+    favAutoGen++;
+    favAutoPending = null;
+    favTriedKey = '';
+    favAutoKey = '';
+    favAutoOwned = false;
+    favManual = false;
+    clearTimeout(favAutoTimer);
+  }
+  // 链接是不是「还没敲完的半截」：边打字边抓时先放过，别对 example. 这种半截地址打请求报错
+  function favLooksTyping(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return false;
+    // App Store 链接看 id 有没有敲出来
+    if (/^(https?:\/\/)?(www\.)?(apps|itunes)\.apple\.com\//i.test(s)) return !/id\d{6,12}/i.test(s);
+    if (/^https?:\/\//i.test(s)) {
+      try { return !/\.[a-z]{2,}/i.test(new URL(s).hostname); } catch { return true; }
+    }
+    return !/^[^\s/]+\.[a-z]{2,}/i.test(s);
+  }
+  const fetchWithTimeout = (url, ms, options) => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), ms);
+    const init = Object.assign({}, options || {}, { signal: ctrl.signal });
+    // 不用 Promise.finally：老一点的移动内核也能跑
+    return fetch(url, init).then(
+      r => { clearTimeout(timer); return r; },
+      e => { clearTimeout(timer); throw e; }
+    );
+  };
+  const parseIconSource = raw => {
+    const s = String(raw || '').trim();
+    if (!s) throw new Error('先填上面的「网站地址」或「产品主页」，再点抓取');
+    let u;
+    try { u = new URL(/^https?:\/\//i.test(s) ? s : 'https://' + s); }
+    catch (_) { throw new Error('链接不对，检查一下再抓'); }
+    if (!/^https?:$/.test(u.protocol)) throw new Error('只支持 http / https 链接');
+    if (!u.hostname || !/^[a-z0-9.-]+$/i.test(u.hostname)) throw new Error('链接里的域名不对，检查一下');
+    // apps.apple.com/<国家>/app/<名字>/id数字，以及 itunes.apple.com/<国家>/app/id数字
+    const m = String(u.href).match(/^https?:\/\/(?:apps|itunes)\.apple\.com\/([a-z]{2})\/(?:app\/)?(?:[^/]+\/)?id(\d{6,12})(?:[/?#].*)?$/i);
+    return m
+      ? { kind: 'app', id: m[2], country: m[1].toLowerCase(), label: 'App Store', url: u.href }
+      : { kind: 'web', host: u.hostname, label: u.hostname, url: u.href };
+  };
+  const favKeyOf = src => (src.kind === 'app' ? 'app:' + src.id : 'web:' + String(src.host || '').toLowerCase());
+  const appIconUrl = async src => {
+    const api = 'https://itunes.apple.com/lookup?id=' + encodeURIComponent(src.id)
+      + '&country=' + encodeURIComponent(src.country);
+    const r = await fetchWithTimeout(api, 12000, { headers: { Accept: 'application/json' } });
+    if (!r.ok) throw new Error('App Store 暂时没回应，稍后再试');
+    const j = await r.json().catch(() => ({}));
+    const app = j && Array.isArray(j.results) && j.results[0];
+    if (!app) throw new Error('没查到这个 App，链接对吗？');
+    const art = String(app.artworkUrl512 || app.artworkUrl100 || '');
+    if (!art) throw new Error('这个 App 没提供图标，请手动上传');
+    // Lookup 偶尔只给 100×100，换成 512 的同一张图，别让首页小方块糊掉
+    return { url: art.replace(/\/100x100bb\.(jpg|png)$/i, '/512x512bb.$1'), label: app.trackName || src.label };
+  };
+  const fileFromImageUrl = async url => {
+    const r = await fetchWithTimeout(url, 15000);
+    if (!r.ok) throw new Error('图标没下载下来（' + r.status + '）');
+    const blob = await r.blob();
+    if (!blob || !/^image\//.test(blob.type || '')) throw new Error('抓回来的不是图片，请手动上传');
+    const objectUrl = URL.createObjectURL(blob);
+    try {
+      const img = new Image();
+      await new Promise((resolve, reject) => {
+        img.onload = resolve;
+        img.onerror = () => reject(new Error('图标读不出来，请手动上传'));
+        img.src = objectUrl;
+      });
+      if (img.naturalWidth < 16 || img.naturalHeight < 16) throw new Error('抓到的图标太小，请手动上传');
+      const size = 256;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingEnabled = true;
+      if ('imageSmoothingQuality' in ctx) ctx.imageSmoothingQuality = 'high';
+      const scale = Math.min(size / img.naturalWidth, size / img.naturalHeight);
+      const w = img.naturalWidth * scale;
+      const h = img.naturalHeight * scale;
+      ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+      const png = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+      if (!png) throw new Error('图标转换失败，请手动上传');
+      return new File([png], 'favicon.png', { type: 'image/png' });
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  };
+  // 抓一张图标（只抓不落表单）：① 先走本站 /api/favicon（服务端代抓官网 icon / App Store 应用图标，带缓存）；
+  // ② 接口本身不通或没抓到时回落老的浏览器直连路子（第三方图标服务 / 苹果 Lookup）——只有「这个链接本来
+  // 就不该抓图标」（代码仓库等 exclued 422）才直接报错不回落，免得把 GitHub 通用图标当作品图标抓回来。
+  async function grabFavIcon(src) {
+    let apiSaid = '';
+    try {
+      const r = await fetchWithTimeout('/api/favicon?url=' + encodeURIComponent(src.url), 16000, { headers: { Accept: 'application/json' } });
+      const j = await r.json().catch(() => null);
+      if (r.ok && j && j.ok && j.icon) {
+        const file = await fileFromImageUrl(j.icon);
+        return { file, label: j.label || src.label };
+      }
+      if (r.status === 422 && j && j.code === 'excluded') {
+        const err = new Error(j.error || '这个链接抓不到作品自己的图标，请手动上传');
+        err.favExcluded = true;   // 这个链接本来就不该抓图标：不回落第三方，直接把原因报回去
+        throw err;
+      }
+      if (r.status >= 400 && r.status < 500 && j && j.error) apiSaid = j.error;
+    } catch (e) {
+      if (e && e.favExcluded) throw e;
+    }
+    try {
+      const picked = src.kind === 'app'
+        ? await appIconUrl(src)
+        : { url: 'https://icon.horse/icon/' + encodeURIComponent(src.host), label: src.label };
+      const file = await fileFromImageUrl(picked.url);
+      return { file, label: picked.label };
+    } catch (e) {
+      throw new Error(apiSaid || (e && e.message) || '没抓到图标，请手动上传');
+    }
+  }
+  // 自动抓取的状态机：链接 / 形态一变（防抖后）就按当前状态决定 收起 / 去抓 / 露手动区
+  function scheduleFavAuto(delay) {
+    if (!$('faviconField') || !form.favicon) return;
+    clearTimeout(favAutoTimer);
+    favAutoTimer = setTimeout(() => {
+      const p = autoGrabFav().catch(() => {});
+      favAutoPending = p;
+      p.then(() => { if (favAutoPending === p) favAutoPending = null; });
+    }, delay == null ? 350 : delay);
+  }
+  // 提交 / 存草稿前等一下在途的自动抓取（最多等 maxMs）：刚贴完链接就点提交也别漏图标
+  async function waitFavAuto(maxMs) {
+    const p = favAutoPending;
+    if (!p) return;
+    await Promise.race([p, new Promise(r => setTimeout(r, maxMs || 2500))]);
+  }
+  async function autoGrabFav() {
+    if (!form.favicon || favManual) return;
+    const types = selectedTypes();
+    const raw = favLinkRaw();
+    const owned = favAutoOwned && hasFavIcon();
+    if (!raw) {
+      // 没链接可抓：有图标就保持 ok；还没选形态（新投稿）整块收起；有链接框但还没填 → 也先收起等作者填
+      // （填好自动抓）；选了形态却压根没有链接框（纯小程序）→ 没得抓，露手动区
+      if (hasFavIcon() || owned) { setFavState('ok'); return; }
+      const box = $('linkInputs');
+      const hasLinkInput = !!(box && box.querySelector('input[data-ltype]'));
+      if (types.length && !hasLinkInput) { setFavState('manual'); setFavStatus('', ''); }
+      else { setFavState('idle'); setFavStatus('', ''); }
+      return;
+    }
+    if (!owned && hasFavIcon()) { setFavState('ok'); return; }   // 作者自己的 / 服务端已存的图标，不动
+    if (!owned && favLooksTyping(raw)) return;                   // 还在敲半截链接：等敲完（失焦 change 会立刻再判）
+    let src;
+    try { src = parseIconSource(raw); }
+    catch (e) {
+      if (hasFavIcon()) { setFavState('ok'); return; }
+      setFavState('manual'); setFavStatus(e.message, 'err');
+      return;
+    }
+    if (src.kind === 'web' && !owned && favLooksTyping(raw)) return;
+    const key = favKeyOf(src);
+    if (favTriedKey === key && !owned) return;                    // 这个来源刚试过，结果已经在界面上了
+    if (owned && favAutoKey === key && favState === 'ok') return; // 链接没换站，不重复抓
+    favTriedKey = key;
+    const gen = favAutoGen;
+    if (!owned) setFavStatus('正在从 ' + src.label + ' 自动抓取图标…');
+    setFavState('fetching');
+    const job = grabFavIcon(src);
+    try {
+      const got = await job;
+      if (gen !== favAutoGen) return;                             // 期间换作品 / 复位了：作废
+      if (favManual) return;                                      // 期间作者自己选 / 删了图标：别覆盖
+      favSettingAuto = true;
+      let ok = false;
+      try { ok = setFileInput(form.favicon, got.file); } finally { favSettingAuto = false; }
+      if (!ok) throw new Error('图标没能填进表单，请手动上传');
+      favCleared = false;
+      favAutoOwned = true;
+      favAutoKey = key;
+      setFavState('ok');
+      setFavStatus('已自动抓取「' + got.label + '」的图标；不满意可点图标右上角 ✕ 删掉后重传', 'ok');
+      scheduleDraftSave(300);
+    } catch (e) {
+      if (gen !== favAutoGen) return;
+      if (hasFavIcon() && favAutoOwned) {
+        // 之前自动抓的图标还在：留着旧的，嘴上说一声
+        setFavState('ok');
+        setFavStatus('新链接没抓到图标，先保留原来的；可点 ✕ 删掉后重传', 'err');
+      } else {
+        setFavState('manual');
+        setFavStatus((e && e.message) || '没抓到图标，请手动上传', 'err');
+      }
+    }
+  }
+
+  // 作品图标：清空 / 点图放大
   if ($('favClear')) $('favClear').onclick = e => {
     e.preventDefault();
     form.favicon.value = '';
     favUrl = '';
+    favManual = true;        // 作者主动删了：别马上又自动抓回来
+    favAutoOwned = false;
     $('favPreviewImg').removeAttribute('src');
-    $('favPreviewBox').style.display = 'none';
-    favCleared = true;   // 编辑模式下：提交时真正删除服务器上的图标
-    if ($('favFetchStatus')) { $('favFetchStatus').textContent = ''; $('favFetchStatus').className = 'form-hint fav-fetch-status'; }
+    favCleared = true;       // 编辑模式下：提交时真正删除服务器上的图标
+    setFavState('manual');   // 删掉后露出手动区：可点「抓取图标」重抓，或自己上传（也可以就不传）
+    setFavStatus('已删除作品图标；可点「抓取图标」重抓，或手动上传', 'ok');
     showToast('已删除作品图标', undefined, 'ok');
     scheduleDraftSave(300);
   };
@@ -1335,118 +1576,49 @@ function setupUploadForm() {
     if (src) openImgZoom(src, '图标预览');
   };
 
-  // 作品图标：从「网站地址 / 产品主页」抓 favicon，App Store 链接则抓应用图标。
-  // 浏览器不能跨域读任意站点 HTML，所以网站图标走带 CORS 的图标服务；App Store 走苹果官方 Lookup。
-  // 抓到的图统一压成 256 PNG 塞回 form.favicon，后面预览/草稿/提交链路一点不动。
+  // 「抓取图标」手动按钮：出错时露手动区并报原因；抓到就直接 ok（结果等同自动抓取）
   const favFetchBtn = $('favFetch');
-  const favFetchStatus = $('favFetchStatus');
   if (favFetchBtn && form.favicon) {
-    const setFavStatus = (msg, kind) => {
-      if (!favFetchStatus) return;
-      favFetchStatus.textContent = msg || '';
-      favFetchStatus.classList.toggle('is-err', kind === 'err');
-      favFetchStatus.classList.toggle('is-ok', kind === 'ok');
-    };
-    const fetchWithTimeout = (url, ms, options) => {
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), ms);
-      const init = Object.assign({}, options || {}, { signal: ctrl.signal });
-      // 不用 Promise.finally：老一点的移动内核也能跑
-      return fetch(url, init).then(
-        r => { clearTimeout(timer); return r; },
-        e => { clearTimeout(timer); throw e; }
-      );
-    };
-    const parseIconSource = raw => {
-      const s = String(raw || '').trim();
-      if (!s) throw new Error('先填上面的「网站地址」或「产品主页」，再点抓取');
-      let u;
-      try { u = new URL(/^https?:\/\//i.test(s) ? s : 'https://' + s); }
-      catch (_) { throw new Error('链接不对，检查一下再抓'); }
-      if (!/^https?:$/.test(u.protocol)) throw new Error('只支持 http / https 链接');
-      if (!u.hostname || !/^[a-z0-9.-]+$/i.test(u.hostname)) throw new Error('链接里的域名不对，检查一下');
-      // apps.apple.com/<国家>/app/<名字>/id数字，以及 itunes.apple.com/<国家>/app/id数字
-      const m = String(u.href).match(/^https?:\/\/(?:apps|itunes)\.apple\.com\/([a-z]{2})\/(?:app\/)?(?:[^/]+\/)?id(\d{6,12})(?:[/?#].*)?$/i);
-      return m
-        ? { kind: 'app', id: m[2], country: m[1].toLowerCase(), label: 'App Store' }
-        : { kind: 'web', host: u.hostname, label: u.hostname };
-    };
-    const appIconUrl = async src => {
-      const api = 'https://itunes.apple.com/lookup?id=' + encodeURIComponent(src.id)
-        + '&country=' + encodeURIComponent(src.country);
-      const r = await fetchWithTimeout(api, 12000, { headers: { Accept: 'application/json' } });
-      if (!r.ok) throw new Error('App Store 暂时没回应，稍后再试');
-      const j = await r.json().catch(() => ({}));
-      const app = j && Array.isArray(j.results) && j.results[0];
-      if (!app) throw new Error('没查到这个 App，链接对吗？');
-      const art = String(app.artworkUrl512 || app.artworkUrl100 || '');
-      if (!art) throw new Error('这个 App 没提供图标，请手动上传');
-      // Lookup 偶尔只给 100×100，换成 512 的同一张图，别让首页小方块糊掉
-      return { url: art.replace(/\/100x100bb\.(jpg|png)$/i, '/512x512bb.$1'), label: app.trackName || src.label };
-    };
-    const fileFromImageUrl = async url => {
-      const r = await fetchWithTimeout(url, 15000);
-      if (!r.ok) throw new Error('图标没下载下来（' + r.status + '）');
-      const blob = await r.blob();
-      if (!blob || !/^image\//.test(blob.type || '')) throw new Error('抓回来的不是图片，请手动上传');
-      const objectUrl = URL.createObjectURL(blob);
-      try {
-        const img = new Image();
-        await new Promise((resolve, reject) => {
-          img.onload = resolve;
-          img.onerror = () => reject(new Error('图标读不出来，请手动上传'));
-          img.src = objectUrl;
-        });
-        if (img.naturalWidth < 16 || img.naturalHeight < 16) throw new Error('抓到的图标太小，请手动上传');
-        const size = 256;
-        const canvas = document.createElement('canvas');
-        canvas.width = size;
-        canvas.height = size;
-        const ctx = canvas.getContext('2d');
-        ctx.imageSmoothingEnabled = true;
-        if ('imageSmoothingQuality' in ctx) ctx.imageSmoothingQuality = 'high';
-        const scale = Math.min(size / img.naturalWidth, size / img.naturalHeight);
-        const w = img.naturalWidth * scale;
-        const h = img.naturalHeight * scale;
-        ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
-        const png = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-        if (!png) throw new Error('图标转换失败，请手动上传');
-        return new File([png], 'favicon.png', { type: 'image/png' });
-      } finally {
-        URL.revokeObjectURL(objectUrl);
-      }
-    };
     favFetchBtn.addEventListener('click', async () => {
       setPasteTarget('favicon');   // 抓完紧接着按 Ctrl+V 就落到图标区，别被全局重置回图片列表
-      // 链接框是按作品形态动态渲染的（input[data-ltype]），不是固定的 form.url；
-      // 优先 Web，再取任意一个平台链接，最后才回落到「产品主页」。
-      const webLink = document.querySelector('#linkInputs input[data-ltype="Web"]');
-      const anyLink = document.querySelector('#linkInputs input[data-ltype]');
-      const raw = [webLink && webLink.value, anyLink && anyLink.value, form.site && form.site.value]
-        .map(v => String(v || '').trim()).find(Boolean);
       let src;
-      try { src = parseIconSource(raw); }
-      catch (e) { setFavStatus(e.message, 'err'); showToast(e.message, undefined, 'err'); return; }
+      try { src = parseIconSource(favLinkRaw()); }
+      catch (e) { setFavState(hasFavIcon() ? 'ok' : 'manual'); setFavStatus(e.message, 'err'); showToast(e.message, undefined, 'err'); return; }
       favFetchBtn.disabled = true;
       setFavStatus('正在从 ' + src.label + ' 抓取图标…');
       try {
-        const picked = src.kind === 'app'
-          ? await appIconUrl(src)
-          : { url: 'https://icon.horse/icon/' + encodeURIComponent(src.host), label: src.label };
-        const file = await fileFromImageUrl(picked.url);
-        if (!setFileInput(form.favicon, file)) throw new Error('图标没能填进表单，请手动上传');
+        const got = await grabFavIcon(src);
+        favSettingAuto = true;
+        let ok = false;
+        try { ok = setFileInput(form.favicon, got.file); } finally { favSettingAuto = false; }
+        if (!ok) throw new Error('图标没能填进表单，请手动上传');
         favCleared = false;
+        favManual = false;
+        favAutoOwned = true;
+        favAutoKey = favTriedKey = favKeyOf(src);
+        setFavState('ok');
+        setFavStatus('已抓取「' + got.label + '」的图标；不满意可删掉重抓', 'ok');
         scheduleDraftSave(300);
-        setFavStatus('已抓取「' + picked.label + '」的图标；不满意可删掉重抓', 'ok');
         showToast('作品图标已抓取', undefined, 'ok');
       } catch (e) {
         const msg = (e && e.message) ? e.message : '没抓到图标，请手动上传';
+        setFavState(hasFavIcon() ? 'ok' : 'manual');
         setFavStatus(msg, 'err');
         showToast(msg, undefined, 'err');
       } finally {
         favFetchBtn.disabled = false;
       }
     });
+  }
+  // 链接一改就重新评估自动抓取：打字防抖 600ms，失焦 / 粘贴触发的 change 立即
+  {
+    const onFavLinkEdit = e => {
+      if (!e.target || !e.target.matches || !e.target.matches('input[data-ltype], input[name="site"]')) return;
+      scheduleFavAuto(e.type === 'change' ? 0 : 600);
+    };
+    const linkBox = $('linkInputs');
+    if (linkBox) { linkBox.addEventListener('input', onFavLinkEdit); linkBox.addEventListener('change', onFavLinkEdit); }
+    if (form.site) { form.site.addEventListener('input', onFavLinkEdit); form.site.addEventListener('change', onFavLinkEdit); }
   }
 
   // 投稿承诺两套文案：新投稿完整承诺（服务端记 agreeAt），编辑轻量重申（服务端记 agreeAtEdited）。
@@ -1588,7 +1760,9 @@ function setupUploadForm() {
     if ($('favPreviewBox')) { $('favPreviewImg').removeAttribute('src'); $('favPreviewBox').style.display = 'none'; }
     favUrl = '';
     favCleared = false;
-    if ($('favFetchStatus')) { $('favFetchStatus').textContent = ''; $('favFetchStatus').className = 'form-hint fav-fetch-status'; }
+    resetFavAuto();
+    setFavState('idle');
+    setFavStatus('', '');   // 清掉上一件留下的抓取状态文案（含 is-err/is-ok 类）
     liveReset();   // 实况视频（选填）同样归零：预览、状态、已存地址全清
     hideQrTip();   // 换作品/清空表单时把上一张码的体检结论一起收掉
     $('submitBtn').textContent = '提交';
@@ -1796,7 +1970,11 @@ function setupUploadForm() {
         if (form.summaryEn) fd.set('summaryEn', form.summaryEn.value);
         if (form.introEn) fd.set('introEn', form.introEn.value);
       }
-      fd.set('site', form.site.value);
+      // 2026-12-25：纯 Web 作品没有独立的产品主页字段；提交空串，顺带清掉 12-08 前留下的旧 site。
+      // 多形态作品仍保留该字段，切回多形态时编辑页可继续使用原值。
+      const submitTypes = selectedTypes();
+      const submitWebOnly = submitTypes.length === 1 && submitTypes[0] === 'Web';
+      fd.set('site', submitWebOnly ? '' : form.site.value);
       // 小程序直达链接：#小程序:// 原样存，草稿续填不丢
       if (form.miniLink) fd.set('miniLink', form.miniLink.value.trim());
       // 「一眼看懂」五件套：steps 按原样传（一行一步），服务端统一拆成数组存
@@ -1852,6 +2030,7 @@ function setupUploadForm() {
       // 下一次自动存草稿服务端还会把旧地址回传回来 —— 用户看到的就是「码删不掉」。
       else if (qrCleared && draftId) fd.set('removeQrcode', '1');
       // 作品图标（选填）：选了就随草稿上传，删了就告诉服务端清掉，同一套口径
+      await waitFavAuto(1200);   // 自动抓取在途时多等一小会儿，别让草稿把刚抓到的图标漏了
       const favFile = form.favicon && form.favicon.files[0];
       if (favFile && favFile.type && favFile.type.startsWith('image/')) {
         const fav = await resizeImage(favFile, 256, 0.92, 'image/png');   // 图标留透明底，统一出 PNG
@@ -1905,6 +2084,9 @@ function setupUploadForm() {
           $('favPreviewImg').removeAttribute('src');
           $('favPreviewBox').style.display = 'none';
         }
+        // 2026-12-26：服务端已有图标 → 预览态；清掉的就保持手动区（别把状态留在 fetching）
+        if (favUrl) setFavState('ok');
+        else if (favState !== 'manual' && favState !== 'idle') setFavState(hasFavIcon() ? 'ok' : 'manual');
       }
       // 实况视频回写：本地 File 已变成服务端文件，清掉 input 免得下次重复上传；删掉的保持空
       if (data.liveVideo !== undefined) {
@@ -1987,6 +2169,10 @@ function setupUploadForm() {
       if (favUrl) { $('favPreviewImg').src = favUrl; $('favPreviewBox').style.display = 'block'; }
       else { $('favPreviewImg').removeAttribute('src'); $('favPreviewBox').style.display = 'none'; }
     }
+    // 2026-12-26：草稿带了图标直接 ok；没带的按草稿里已填的链接自动抓一次（抓不到再露手动区）
+    resetFavAuto();
+    setFavState(favUrl ? 'ok' : 'idle');
+    scheduleFavAuto(300);
     // 实况图视频（选填）：续填时把草稿里已存的视频挂回预览
     liveUrl = d.liveVideo || '';
     liveCleared = false;
@@ -2212,6 +2398,10 @@ function setupUploadForm() {
       if (favUrl) { $('favPreviewImg').src = favUrl; $('favPreviewBox').style.display = 'block'; }
       else { $('favPreviewImg').removeAttribute('src'); $('favPreviewBox').style.display = 'none'; }
     }
+    // 2026-12-26：已有图标直接 ok；没有图标的旧作品按当前链接自动抓一次（抓不到再露手动区）
+    resetFavAuto();
+    setFavState(favUrl ? 'ok' : 'idle');
+    scheduleFavAuto(300);
     // 实况图视频（选填）回填：编辑已有作品时把已存的视频显示出来，方便换 / 删
     liveUrl = w.liveVideo || '';
     liveCleared = false;
@@ -3108,12 +3298,19 @@ function setupUploadForm() {
     inspectQr(file);   // 本地体检：这图里到底有没有码
   });
   // 作品图标（选填）：选了就预览，跟二维码同一套（不做体检，图标不看内容）
+  // 2026-12-26：自动抓到的图标走这里时 favSettingAuto=true（不算作者手动选，不关自动换新）；
+  // 作者自己选 / 粘的图标 → favManual=true，之后不再被自动抓取覆盖，手动区收起只露预览。
   if (form.favicon) form.favicon.addEventListener('change', e => {
     const file = e.target.files[0];
     if (!file) return;
     favCleared = false;
     $('favPreviewImg').src = URL.createObjectURL(file);
-    $('favPreviewBox').style.display = 'block';
+    if (!favSettingAuto) {
+      favManual = true;
+      favAutoOwned = false;
+      setFavStatus('已选好作品图标；点右上角 ✕ 删掉可重选', 'ok');
+    }
+    setFavState('ok');
   });
   // 实况图视频（选填）：格式 / 体积 / 时长前端先把关，不合格就退回原状态并说清原因；
   // 通过就立刻循环预览（静音），选中的原文件在提交 / 存草稿时原样上传
@@ -3718,6 +3915,7 @@ function setupUploadForm() {
       }
 
       // 作品图标（选填）：方图压到 256 足够（首页那排只显示 26px），不传就不影响提交
+      await waitFavAuto(2500);   // 刚贴完链接就点提交：等自动抓取一小会儿（最多 2.5 秒），抓到就一起带上
       const favFile = form.favicon && form.favicon.files[0];
       if (favFile && favFile.type && favFile.type.startsWith('image/')) {
         const fav = await resizeImage(favFile, 256, 0.92, 'image/png');
@@ -3778,10 +3976,11 @@ function setupUploadForm() {
       // 别让作者以为自己填的词被吞了；被系统归一的（记账工具→记账）也告知一句。
       const kwPending = Array.isArray(data.keywordsPending) ? data.keywordsPending : [];
       const kwAliased = Array.isArray(data.keywordsAliased) ? data.keywordsAliased : [];
+      const kwNames = kwPending.slice(0, 2).join('、') + (kwPending.length > 2 ? '…' : '');
       const kwHint = kwPending.length
-        ? ` ${kwPending.length} 个新关键词（${kwPending.slice(0, 2).join('、')}${kwPending.length > 2 ? '…' : ''}）会先请站长看一眼——作品照常展示、也能被搜到。`
+        ? `新关键词「${kwNames}」${kwPending.length > 2 ? `（共 ${kwPending.length} 个）` : ''}暂未进入标签广场，待站长确认；作品照常展示，也能被搜到。`
         : kwAliased.length
-          ? ` 已把「${kwAliased[0].from}」归到「${kwAliased[0].to}」。`
+          ? `已把「${kwAliased[0].from}」归到「${kwAliased[0].to}」。`
           : '';
       const baseMsg = schedHint ? schedHint
         : wasEdit
@@ -3790,7 +3989,9 @@ function setupUploadForm() {
             : data.needReview ? '提交成功，AI 初审未通过，等待人工审核后展示'
               : bonus > 0 ? `提交成功，开源奖励 +50 盏灯火已到账 ·${rewardHint}作品页可点「外宣包」做宣传`
                 : `提交成功 ·${rewardHint}作品页可点「外宣包」做宣传`;
-      showToast(baseMsg + kwHint, schedHint ? 8000 : (instantLive ? 5000 : undefined), 'ok', schedAction);
+      // 关键词回执独立成句，别和「修改已保存」黏成「修改已保存 1 个新关键词…」
+      const baseSep = kwHint && !/[。！？.!?]$/.test(baseMsg) ? '。' : '';
+      showToast(baseMsg + baseSep + kwHint, schedHint ? 8000 : (instantLive ? 5000 : undefined), 'ok', schedAction);
       // Umami 转化事件（2026-12-18）：投稿成功是「访问→注册→投稿」漏斗的终点，
       // 属性区分即时上线/待审/匿名/定时，方便看哪类投稿真正沉淀成作品；编辑保存不重复记。
       if (!wasEdit) trackUmami('work_submit', {

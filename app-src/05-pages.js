@@ -271,6 +271,16 @@ function ensureHomeH1() {
   ex.type = 'button'; ex.className = 'hero-expand'; ex.id = 'heroExpandBtn';
   ex.textContent = '展开介绍'; ex.title = '展开首页完整介绍';
   h.appendChild(ex);
+  // 2026-12-26 站长反馈「胶囊按钮有时在右、有时在左」：12-23 起 H1 与「独立作品 · 持续更新」胶囊
+  // 同包在 .hero-title-row（flex 行 space-between：H1 左、胶囊右）。服务端 shell() 给内页摘 H1 时，
+  // 是把 title-row 里的 H1 摘走、只剩胶囊一颗；这里补回若还插到 hero 直接子级，title-row 永远只有
+  // 胶囊，被 space-between 顶到行首最左、H1 反而跑到下一行——表现为「胶囊在标题上方左侧」。
+  // 有 .hero-title-row 时必须插回行首（H1 左、胶囊右），和首页直出 HTML 的结构一致。
+  const titleRow = hero.querySelector('.hero-title-row');
+  if (titleRow) {
+    titleRow.insertBefore(h, titleRow.firstChild);
+    return;
+  }
   // 2026-12-16：原插入锚点 .hero-title（副标题口号）已按站长要求删除，改用紧随 H1 之后、常驻的 .hero-brand-m 作锚点，
   // 保证「内页整页进来→切回首页」补回 H1 时仍落在 hero 顶部原位，不会掉到 firstChild 前面压住装饰层。
   const title = hero.querySelector('.hero-brand-m');
@@ -3898,10 +3908,8 @@ function route() {
       const curList = isH5View() ? $('rankListH5') : $('rankList');
       if (!curList || !curList.children.length) loadRankView();
     }
-    // 榜单页投放位（2026-12-01 rank 拆分后）：页头通栏 rank-top + PC 宽屏右栏 rank-side 两个容器，
-    // 同屏只显一处（CSS ≥1100px 显右栏、页头那条让位），藏着的容器不参与曝光计费（IntersectionObserver 不命中）。
+    // 榜单页投放位（2026-12-26 撤掉页头通栏 rank-top 后）：只留 PC 宽屏右栏 rank-side 一个容器。
     // 投放者本机的自验证优先级在 renderAdSlot 内处理，这里不额外判断
-    document.querySelectorAll('#rankView [data-ad-slot="rank-top"]').forEach(el => renderAdSlot(el, 'rank-top'));
     document.querySelectorAll('#rankView [data-ad-slot="rank-side"]').forEach(el => renderAdSlot(el, 'rank-side'));
     // 右栏期刊架：keepList（返回上一层/详情关掉）时也刷一次，1 分钟内走缓存不会重复请求；H5 没有右栏不请求
     if (!isH5View()) loadJournalRack();

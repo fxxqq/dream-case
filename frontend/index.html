@@ -379,9 +379,18 @@
             <div class="sg-head"><span>最近搜索</span><button type="button" class="sg-clear" id="sgClearHist">清空</button></div>
             <div class="sg-chips" id="sgHist"></div>
           </div>
+          <!-- 2026-12-26 站长：热词不随机，按搜索顺序给；「热门 / 最新」拆两段各最多 2 行，不再混排。
+               每段由 app-src/11-social.js paintHot() 量高度裁到前两行（胶囊宽度随字数变，按条数裁不齐）。 -->
           <div class="sg-block" id="sgHotBlock">
             <div class="sg-head"><span>大家都在搜这些</span></div>
-            <div class="sg-chips" id="sgHot"></div>
+            <div class="sg-sub" id="sgHotHot">
+              <div class="sg-sub-head"><span class="sg-sub-dot is-hot" aria-hidden="true"></span>热门</div>
+              <div class="sg-chips" id="sgHot"></div>
+            </div>
+            <div class="sg-sub" id="sgHotNew" hidden>
+              <div class="sg-sub-head"><span class="sg-sub-dot is-new" aria-hidden="true"></span>最新</div>
+              <div class="sg-chips" id="sgHotNewList"></div>
+            </div>
           </div>
           <!-- 搜索框只认字面命中：说不出名字的东西搜不到。这一行把「描述需求」接给找找 -->
           <div class="sg-block sg-ask">
@@ -729,7 +738,7 @@
             <!-- 2026-12-21 站长：梦友推荐功能放开，撤掉 12-17 的「功能内测中」拦截；恢复跳 /promote（data-join-promote → openRedeem） -->
             <a class="spotlight-more" href="/promote" data-join-promote title="花灯火把自己的作品点亮一天">点亮我的作品 ›</a>
           </div>
-          <p class="spotlight-sub">被灯火点亮的作品 · 展示 24 小时</p>
+          <p class="spotlight-sub">只展示梦友点亮的作品</p>
           <div class="spotlight-grid" id="spotlightGrid"></div>
         </section>
         <!-- 首页「今日三题」板块（2026-12-20）：/api/work-topics/daily 按曝光次数公平轮转——首页每展示一次就往下一组 3 个专题，
@@ -1130,11 +1139,8 @@
 
     <!-- 榜单 -->
     <section id="rankView" style="display:none">
-      <!-- 投放位（灯火兑换）：星梦榜页头通栏 rank-top（2026-12-01 从旧 rank 合并位拆出）。
+      <!-- 2026-12-26 站长定：撤掉榜单页头通栏 rank-top（榜单上方再并排 4 条太怪），推荐位只在右栏露面。
            不放大标题：顶部导航「榜单」已高亮定位（酒馆页同理没有大标题），H5 端也从未有过标题。 -->
-      <div class="rank-top">
-        <div class="ad-slot" data-ad-slot="rank-top"></div>
-      </div>
       <!-- H5 移动端榜单（参考小程序榜单页样式）：周期分段器在最上，下面才是今日动态 -->
       <div class="rk-head h5-only">
         <div class="rk-seg" id="rankPeriodRow"></div>
@@ -2689,6 +2695,7 @@
           <div class="fgroup">
             <span class="fg-label">订阅</span>
             <a href="/feed.xml" class="footer-link">RSS</a>
+            <a href="/journals" class="footer-link">往期周刊月刊</a>
             <a href="/sitemap.xml" class="footer-link">站点地图</a>
           </div>
           <div class="fgroup">
@@ -2901,11 +2908,13 @@
         <div class="gallery-previews" id="galleryPreviews"></div>
 
         <!-- 作品图标（favicon，选填）：2026-12-10 站长要的——首页「即将上架」那排小方块用的就是它。
-             不传也行，没有就跳过、不拿封面凑数。 -->
-        <div id="faviconField" style="margin-top:18px">
+             不传也行，没有就跳过、不拿封面凑数。
+             2026-12-26 站长：填了链接就自动抓 icon，抓到只露预览；抓不到才露出这块手动区
+             （#faviconField[data-favstate] 由 08-upload.js 切：idle 整块收起 / fetching 正在抓 / ok 有图标 / manual 露手动区）。 -->
+        <div id="faviconField" style="margin-top:18px" data-favstate="idle">
           <label>作品图标（选填）</label>
-          <p class="form-hint">一张正方形小图标（建议 256×256），会出现在首页「即将上架」那排。不传也没关系，不影响投稿。填好上方「网站地址」或「产品主页」后点「抓取图标」，可自动取网站 favicon 或 App Store 应用图标。图标区支持 Ctrl+V 粘贴图片；鼠标停在预览图上时按 Ctrl+C 可复制图标。</p>
-          <div class="upload-row">
+          <p class="form-hint" id="faviconHint">一张正方形小图标（建议 256×256），会出现在首页「即将上架」那排。不传也没关系，不影响投稿。填好上方「网站地址」或「产品主页」后会自动抓取网站 favicon 或 App Store 应用图标；没抓到可以在这里手动上传。图标区支持 Ctrl+V 粘贴图片；鼠标停在预览图上时按 Ctrl+C 可复制图标。</p>
+          <div class="upload-row" id="faviconManualRow">
             <label class="upload-dropzone small" id="faviconDrop" data-paste="favicon">
               <input type="file" name="favicon" accept="image/*" />
               <span class="dropzone-icon">✦</span>

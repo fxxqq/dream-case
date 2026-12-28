@@ -72,6 +72,22 @@ const ZMLazy = (function () {
   };
 })();
 
+// 2026-12-25：返佣作品的 Web 短链优先于产品主页。详情、投放候选与分享文案共用此口径，
+// 避免用户从任何站内入口绕开返佣直连主页。
+function isAffiliateUrl(url) {
+  try {
+    const host = new URL(String(url || '')).hostname.toLowerCase().replace(/\.$/, '');
+    return host === 'cgref.cn' || host.endsWith('.cgref.cn');
+  } catch { return false; }
+}
+function affiliateWebLinkOf(w) {
+  if (!w) return '';
+  const links = w.links && typeof w.links === 'object' ? w.links : {};
+  const types = Array.isArray(w.types) && w.types.length ? w.types : (w.type ? [w.type] : []);
+  const web = String(links.Web || (types.indexOf('Web') >= 0 ? w.link : '') || '').trim();
+  return isAffiliateUrl(web) ? web : '';
+}
+
 // ---------- 详情分包（detail）在主包里的门面（2026-12-23）----------
 // 背景：07-detail.js 已拆成惰性分包 frontend/app-detail.js（见 build.js 的 SPLIT），首页首屏
 // 不再下载/解析详情弹窗那 100KB 源码。分包延后加载，包没到时主包（以及酒馆/投稿/成长分包）
@@ -6426,12 +6442,13 @@ const AD_GATE_GUEST_DAYS = 3;   // 游客累计到访满 3 天
 let AD_GATE_DAILY = { 'home-bottom': 1, footer: 5 };   // 每天最多展示次数，按槽位分开记；会被 /api/ads 的 gate 覆盖
 // 2026-12-01 投放位重设计：rank 大槽拆成四个语义位后的各面同屏条数
 // （后台「广告位」页可配，/api/ads 的 display 下发，2026-11-16 起）：
-// rankTop = 星梦榜页头通栏 / rankSide = 星梦榜右栏竖排 / barSide = 酒馆右栏竖排 /
+// 2026-12-26 站长定：rankTop（星梦榜页头通栏）撤掉，后台配置与榜单页头渲染一并下线。
+// rankSide = 星梦榜右栏竖排 / barSide = 酒馆右栏竖排 /
 // crSide = 造梦者书架右栏竖排 / topicsSide = 合集页右栏竖排（12-24 新位）/ barPostSide = 酒馆帖子页右栏竖排（12-01 新位）；拿不到就用这组默认值
-let AD_DISPLAY = { rankTop: 4, rankSide: 3, barSide: 2, crSide: 3, topicsSide: 2, detailSide: 3, barPostSide: 2 };
-// 老 rank 合并单通配的四个面（与 server.js 的 LEGACY_RANK_SURFACES 同一口径）：
-// 老单数据不迁移，渲染到这四个面时任一面都把它纳入自己的池子，价值口径与拆分前一致。
-const LEGACY_RANK_SURFACES = ['rank-top', 'rank-side', 'bar-side', 'cr-side'];
+let AD_DISPLAY = { rankSide: 3, barSide: 2, crSide: 3, topicsSide: 2, detailSide: 3, barPostSide: 2 };
+// 老 rank 合并单通配的面（与 server.js 的 LEGACY_RANK_SURFACES 同一口径）：
+// 老单数据不迁移，渲染到这三个面时任一面都把它纳入自己的池子，价值口径与拆分前一致。
+const LEGACY_RANK_SURFACES = ['rank-side', 'bar-side', 'cr-side'];
 // 随机位（2026-12-02）覆盖的五个网页端面，与 server.js 的 RANDOM_WEB_SURFACES 同口径。
 // 站长同日二次收紧：一次展示只落五个面中的一个，不是五面同时铺。落点由服务端每次下发抽好，
 // 随广告带 randomLanding 字段过来；前端只认它，同一份数据里这张卡只进一个槽位池子。
@@ -6451,9 +6468,9 @@ function adMatchesSlot(a, slot) {
   }
   return false;
 }
-// 多人随机轮展的「横幅/竖排」位（沿用旧 rank 渲染分支）：含拆分后的四个面 + 新位 bar-post + 合集右栏 topics-side。
-// rank-top 页头通栏单列出来只是因为条数走视口 4/3、不走竖排。
-const AD_RAIL_SLOTS = ['rank-top', 'rank-side', 'bar-side', 'cr-side', 'topics-side', 'bar-post'];
+// 多人随机轮展的「竖排」位（沿用旧 rank 渲染分支）：含拆分后的三个右栏面 + 新位 bar-post + 合集右栏 topics-side。
+// 2026-12-26 站长定：rank-top 页头通栏已撤，不再进轮展池。
+const AD_RAIL_SLOTS = ['rank-side', 'bar-side', 'cr-side', 'topics-side', 'bar-post'];
 // 右栏竖排位的条数配置键（/api/ads display 下发）
 const AD_RAIL_DISPLAY_KEY = { 'rank-side': 'rankSide', 'bar-side': 'barSide', 'cr-side': 'crSide', 'topics-side': 'topicsSide', 'bar-post': 'barPostSide' };
 // 投放者本机自验证（myAdPreview）适用的位：随机轮展位 + 一行位（12-01 起不再只限旧 rank）
@@ -6786,13 +6803,20 @@ function adHtml(a, opts) {
   const hasImg = !isText && a.image;
   // compact = 半宽并排时用（标题一行、描述铺满第二行），见 style.css 的 .ad-compact
   const compact = !!(opts && opts.compact);
+  // 2026-12-26 站长：侧栏「梦友自荐作品」提点击率——每条带作品首图 + icon 徽记，
+  // 没图就补首字/星标兜底，不出现空框；只在 promoCard 模式渲染，其它投放位完全不受影响。
+  const promoCard = !!(opts && opts.promoCard);
   // 2026-12-21 站长：跳转链接可以不填（节日祝福 / 站内公告这类纯展示卡）——
   // 没链接就渲染成 <div>：不出按钮、不跳转、不记点击，曝光照常走 data-ad 埋点。
   const noLink = !String(a.url || '').trim();
   // 页脚徽章位（2026-12-03 站长）：改成左侧方形作品图标，不再用铺底淡纹。
   // 图标仍落在 .ad-card 这个 <a> 里，点击照常走原来的曝光/点击计费链路。
   const footerIcon = !!(opts && opts.footerIcon);
-  const img = hasImg && !footerIcon
+  // 2026-12-26 事故修复：promoCard 模式不再输出铺底大图 .ad-bg，也不加 has-img 类。
+  // 自荐卡已用 48px 首图（.ad-thumb）表达封面，.ad-bg（/t/1200/ 原比例大图）+ has-img 的
+  // 白渐变遮罩 ::after 原本靠 style.css 里 :has(> .ad-join) 的隐藏规则兜着；那条规则一旦没命中
+  // （旧 CSS 缓存 / 规则被覆盖），大图就按原比例把整张卡片撑爆。这里从源头不渲染，永绝后患。
+  const img = hasImg && !footerIcon && !promoCard
     ? `<img class="ad-bg" src="${escapeHtml(imgUrl(a.image, 1200))}" alt="" loading="lazy" />`
     : '';
   const iconHtml = footerIcon
@@ -6800,6 +6824,23 @@ function adHtml(a, opts) {
       ? `<img class="ad-icon" src="${escapeHtml(imgUrl(a.image, 400))}" alt="" loading="lazy" />`
       : `<span class="ad-icon ad-icon-empty">${escapeHtml((String(a.title || '').trim().slice(0, 1) || '作'))}</span>`)
     : '';
+  const promoThumbHtml = promoCard ? (() => {
+    const cover = a.image || (a.work && (a.work.thumb || a.work.image)) || '';
+    const initial = escapeHtml(String(a.title || '').trim().slice(0, 1) || '作');
+    const raw = cover.indexOf('/uploads/') === 0 ? cover : '';
+    const err = raw ? ` onerror="this.onerror=null;this.removeAttribute('onerror');this.src='${escapeHtml(raw)}'"` : ' onerror="this.remove()"';
+    // width/height 写死 48：CSS 在（width:100%/height:100%）时以 CSS 为准（窄屏 40px 也照旧），
+    // 万一 CSS 缺失/被缓存成旧版，图片也只按 48px 渲染，不会还原成原图尺寸撑爆卡片。
+    return `<span class="ad-thumb${cover ? '' : ' is-fallback'}" aria-hidden="true">${cover
+      ? `<img src="${escapeHtml(imgUrl(cover, 400))}" alt="" width="48" height="48" decoding="async"${err} />`
+      : ''}<span class="ad-thumb-char">${initial}</span><span class="ad-thumb-ico"><svg viewBox="0 0 16 16" focusable="false"><path d="M8 1.4l1.85 4.75L14.6 8l-4.75 1.85L8 14.6l-1.85-4.75L1.4 8l4.75-1.85z"/></svg></span></span>`;
+  })() : '';
+  // 2026-12-26 站长反馈：自荐卡简介只该是作品的一句话介绍（titleTag，20 字内）。
+  // 旧单的 ad.desc 是下单时兜底截的 prompt 长文（可达 60 字带「…」），不是一句话；
+  // 随广告下发的作品快照带 titleTag，自荐单优先用它覆盖展示文案（作者改一句话也实时同步），没有才退回 ad.desc。
+  const promoDesc = (promoCard && a.work && String(a.work.titleTag || '').trim()) || a.desc || '';
+  // 2026-12-26 站长二次反馈：梦友自荐作品行去掉「看看这个作品 →」按钮——整行（首图/标题/简介）都可点跳转，
+  // 按钮多余且挤占简介宽度；简介本来只有二十来字，放开到完整展示不截断，行内留白同步放大。
   // 站内作品的推荐位（url = /w/xxx）不新开标签：点了原地弹详情、关掉回到原页面。
   // 原来一律 target=_blank 整页打开 /w/xxx，新标签里没有任何 history 来源，
   // 点 ✕ 只能走兜底回首页（2026-11-14 用户报「榜单页点上面那条推荐，关了跳首页」）。
@@ -6820,22 +6861,22 @@ function adHtml(a, opts) {
     ? ''
     : ` href="${escapeHtml(a.url)}"${newTab ? ' target="_blank"' : ''} rel="noopener nofollow sponsored"`;
   return `<div class="ad-card-wrap">
-    <${tag} class="ad-card${hasImg ? ' has-img' : ''}${isText ? ' ad-text-card' : ''}${compact ? ' ad-compact' : ''}${noLink ? ' ad-nolink' : ''}"${linkAttrs} data-ad="${escapeHtml(a.id)}"${adWorkId ? ` data-ad-work="${escapeHtml(adWorkId)}"` : ''}>
+    <${tag} class="ad-card${hasImg && !promoCard ? ' has-img' : ''}${isText ? ' ad-text-card' : ''}${compact ? ' ad-compact' : ''}${noLink ? ' ad-nolink' : ''}"${linkAttrs} data-ad="${escapeHtml(a.id)}"${adWorkId ? ` data-ad-work="${escapeHtml(adWorkId)}"` : ''}>
       ${img}
       <span class="ad-body">
-        ${iconHtml}
+        ${promoThumbHtml}${iconHtml}
         <span class="ad-badge${a.source === 'redeem' ? ' is-redeem' : ''}">${badgeText}</span>
         ${a.title ? `<b class="ad-title">${escapeHtml(a.title)}</b>` : ''}
         ${adAuthor ? `<span class="ad-author">作者 ${escapeHtml(adAuthor)}</span>` : ''}
-        ${a.desc ? `<span class="ad-desc">${escapeHtml(a.desc)}</span>` : ''}
-        ${noLink ? '' : `<span class="ad-cta">${escapeHtml(a.cta || '了解更多')} →</span>`}
+        ${promoDesc ? `<span class="ad-desc">${escapeHtml(promoDesc)}</span>` : ''}
+        ${noLink || promoCard ? '' : `<span class="ad-cta">${escapeHtml(String(a.cta || '了解更多').replace(/\s*[→↗]\s*$/, ''))} →</span>`}
       </span>
     </${tag}>
     <button class="ad-close" type="button" data-ad-close="${escapeHtml(a.id)}"
       aria-label="关闭这条广告" title="不想看，关掉">
       <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" /></svg>
     </button>
-    ${adTipHtml(a)}
+    ${adTipHtml(promoCard ? Object.assign({}, a, { desc: promoDesc }) : a)}
   </div>`;
 }
 
@@ -6894,12 +6935,14 @@ function promoJoinHtml() {
 
 // 2026-12-24 站长：侧栏 2 盏档自荐位整张统一成「梦友自荐」卡片——卡头写一次「梦友自荐」，
 // 行内不再每条前面都打「自荐」角标（整卡都是梦友自荐位，卡头替代逐行角标做广告可识别）。
-// 只给套了侧栏卡片壳的位（详情/榜单/酒馆/创作者右栏的产品位）出卡头；rank-top 页头通栏不套壳，
-// 也不出卡头（它另有并排布局，行内角标照旧）。行内角标由 style.css 同批规则隐藏
+// 只给套了侧栏卡片壳的位（详情/榜单/酒馆/创作者右栏的产品位）出卡头；
+// 行内角标由 style.css 同批规则隐藏
 // .ad-badge.is-redeem，运营广告的「广告」角标不受影响。
+// 2026-12-26 站长：卡头改名「梦友自荐作品」，并重新设计整卡（浅色眉栏 + 星标 + 推荐位小签、
+// 行内菱形作品标、胶囊按钮悬停态、卡脚入口按钮化）；/stars 的 SSR 页内样式同口径同步。
 const AD_CARD_HEAD_SLOTS = /^(detail|rank-side|bar-side|cr-side|topics-side|bar-post)$/;
 function adStackHeadHtml() {
-  return `<div class="ad-stack-head"><span class="ad-stack-eyebrow">梦友自荐</span></div>`;
+  return `<div class="ad-stack-head"><span class="ad-stack-mark" aria-hidden="true"><svg viewBox="0 0 16 16" focusable="false"><path d="M8 1.4l1.85 4.75L14.6 8l-4.75 1.85L8 14.6l-1.85-4.75L1.4 8l4.75-1.85z"/></svg></span><span class="ad-stack-eyebrow">梦友自荐作品</span><span class="ad-stack-note">推荐位</span></div>`;
 }
 
 // 推荐位空着（一条可展示的内容都没有）时的「虚位以待」示例条：
@@ -7160,6 +7203,8 @@ function parkRedeemSlotLast(el) {
 
 function renderAdSlot(el, slot, opts = {}) {
   if (!el) return;
+  // 2026-12-26 站长定：榜单页头通栏 rank-top 已下线（旧 HTML 缓存/直接调用也不再出卡）
+  if (slot === 'rank-top') { el.innerHTML = ''; el.style.display = 'none'; return; }
   // AdSense 固定广告单元（frontend/index.html 里的 .adsense-unit，2026-11-27）也要排除：
   // ins 天然带 data-ad-slot（Google 的属性名），会被 renderAllAdSlots 的全局扫描误捞进来，
   // 走到下面按 ADS 过滤必然是空池子 → 位置被清空/隐藏，广告就没了。
@@ -7174,20 +7219,13 @@ function renderAdSlot(el, slot, opts = {}) {
   if (opts.maxCols != null || opts.stack) el._adOpts = { maxCols: opts.maxCols, stack: opts.stack };
   else if (el._adOpts) opts = el._adOpts;
   // 2026-12-01 投放位重设计：条数直接按槽位 key 取，不再靠 data-ad-rail 容器身份猜。
-  // 右栏竖排位（rank-side / bar-side / cr-side / bar-post）：后台配几条就竖排几条；
-  // rank-top 页头通栏按视口收条数（≥1180 宽 4 条，900-1180 降 3）。右栏容器窄，一律竖排。
+  // 右栏竖排位（rank-side / bar-side / cr-side / bar-post / topics-side）：后台配几条就竖排几条，一律竖排。
   if (AD_RAIL_DISPLAY_KEY[slot]) {
     const conf = Math.round(Number(AD_DISPLAY[AD_RAIL_DISPLAY_KEY[slot]]));
     if (conf >= 1) {
       opts.maxCols = conf;
       opts.stack = true;
       el._adOpts = { maxCols: opts.maxCols, stack: true };
-    }
-  } else if (slot === 'rank-top') {
-    const conf = Math.round(Number(AD_DISPLAY.rankTop));
-    if (conf >= 1) {
-      opts.maxCols = Math.min(conf, window.innerWidth >= 1180 ? 4 : 3);
-      el._adOpts = { maxCols: opts.maxCols, stack: false };
     }
   }
   clearInterval(el._adTimer);           // 重新渲染前先停掉旧的轮播
@@ -7290,18 +7328,18 @@ function renderAdSlot(el, slot, opts = {}) {
       };
       // 2026-12-23 站长：详情右栏 2 盏自荐统一成「一张卡片」。哪怕只挑到 1 条也套 .ad-stack，
       // 否则单条退回通栏宽卡，和三条时不是一套外观（壳样式见 style.css 侧边栏 2 盏段）。
+      // 2026-12-26 站长：三种分支都开 promoCard（首图 + icon 徽记），别漏掉窄屏单条。
       if (opts.stack) {
-        core = `<div class="ad-stack">${pickN().map(a => adHtml(a, { compact: true })).join('')}</div>`;
+        core = `<div class="ad-stack">${pickN().map(a => adHtml(a, { compact: true, promoCard: true })).join('')}</div>`;
       } else if (list.length > 1 && window.innerWidth > 900) {
-        core = `<div class="ad-row2">${pickN().map(a => adHtml(a, { compact: true })).join('')}</div>`;
+        core = `<div class="ad-row2">${pickN().map(a => adHtml(a, { compact: true, promoCard: true })).join('')}</div>`;
       } else {
-        core = adHtml(mine || weightedPick(list));
+        core = adHtml(mine || weightedPick(list), { promoCard: true });
       }
     } else if (isRail && (opts.stack || (list.length > 1 && window.innerWidth > 900))) {
-      // 轮展位（2026-12-01 起 = rank-top 页头通栏 + rank-side/bar-side/cr-side/bar-post 四个右栏；
+      // 轮展位（2026-12-26 起 = rank-side/bar-side/cr-side/topics-side/bar-post 右栏；
       // 老 rank 单经 adMatchesSlot 进池）。条数策略沿用 2026-11-12 站长拍板口径：
-      // 页头通栏 PC 宽屏一次并排 2-4 条（视口 ≥1180 放 4 条，900-1180 放 3 条，1 条退回通栏；
-      // 窄屏仍是单条，避免撑高首屏）；右栏（stack）竖排最多 N 条（后台可配）。
+      // 右栏（stack）竖排最多 N 条（后台可配），页头通栏已撤。
       // 并排/竖排的每条都真实可见 → 一次浏览给 N 家各扣一次额度，同屏条数就是消耗倍率。
       // 竖排：窄容器里并排会把标题挤碎，改走 .ad-stack，每条仍各自独立曝光/关闭；
       // 页头主容器宽，照旧并排。
@@ -7312,15 +7350,17 @@ function renderAdSlot(el, slot, opts = {}) {
       while (pick.length < want && rest.length) {
       pick.push(weightedSplice(rest));
       }
+      // 2026-12-26 站长：侧栏 2 盏自荐位（无论单条/多条）都开 promoCard，渲染作品首图 + icon 徽记提点击率。
+      const promoCard = AD_CARD_HEAD_SLOTS.test(slot);
       if (opts.maxCols === 2 || opts.stack) {
         // 竖排容器（榜单/酒馆/创作者/帖子右栏）：.ad-stack 走统一卡片壳（style.css 块级竖排 + 行间分隔线）。
         // 2026-12-23 站长：这五个侧边栏 2 盏自荐位统一成一张卡；只剩 1 条也套 .ad-stack（单条不再退回通栏宽卡）。
-        core = `<div class="ad-stack">${pick.map(a => adHtml(a, { compact: true })).join('')}</div>`;
+        core = `<div class="ad-stack">${pick.map(a => adHtml(a, { compact: true, promoCard })).join('')}</div>`;
       } else if (pick.length > 1) {
         const cols = pick.length > 3 ? ' cols-4' : pick.length > 2 ? ' cols-3' : '';
-        core = `<div class="ad-row2${cols}">${pick.map(a => adHtml(a, { compact: true })).join('')}</div>`;
+        core = `<div class="ad-row2${cols}">${pick.map(a => adHtml(a, { compact: true, promoCard })).join('')}</div>`;
       } else {
-        core = adHtml(pick[0], { compact: true });   // 单条不套 .ad-row2（那是两列 grid，一张卡会缩在半宽里）
+        core = adHtml(pick[0], { compact: true, promoCard });   // 单条不套 .ad-row2（那是两列 grid，一张卡会缩在半宽里）
       }
     } else {
       core = adHtml(mine || weightedPick(list));
@@ -7499,11 +7539,13 @@ function isPlainListView() {
 // 改成紧凑作品条（左封面 + 右标题/简介/作者·浏览）；
 // 仍保留「今日点亮 · 剩 X 小时」角标——买断位必须能看出是付费推广且有时效（《互联网广告可识别性执法指南》）。
 // 没有 in 广告单元：付费条曝光/点击走 adTrack 埋点，和首格自荐卡同一套。
-// 2026-12-19 站长：这一块固定补齐 5 条。付费点亮优先；不足 5 条时从后端「注册就有返佣」的产品
+// 2026-12-19 站长：付费点亮优先；不足时从后端「注册就有返佣」的产品
 // （CPA / CPA+CPS，commissionType='CPA'/'mixed'）里补位——补位条就是普通作品条（不挂角标、
 // 不带 data-ad / data-native-promo），绝不冒充付费位或吃广告埋点。
+// 2026-12-26 站长：不再固定补齐 5 条。只补 1 条返佣作品，即展示总数 = 在投点亮数 + 1，
+// 上限仍为 5 席；满 5 席（及以上）时不补位。例：2 个在投 → 展示 3 条（2 付费 + 1 补位）。
 const SPOTLIGHT_MAX = 5;
-const SPOTLIGHT_MIN = 5;
+const SPOTLIGHT_FILL_SLOTS = 1;
 function spotlightAds() {
   const closed = adClosedMap();
   const blocked = state.blocked || [];
@@ -7615,20 +7657,19 @@ function mountSpotlight() {
   const ads = spotlightAds();
   const paidRows = ads.filter(a => a.work && a.work.id).map(a => spotlightRow(a.work, spotlightLeftText(a), a.id)).filter(Boolean);
   const used = new Set(ads.map(a => a.work && a.work.id).filter(Boolean));
-  const need = Math.max(0, SPOTLIGHT_MIN - paidRows.length);
+  // 2026-12-26 站长：补位只补 1 条，满 5 席不补位（展示数 = 在投点亮数 + 1，最多 5 条）。
+  const need = paidRows.length >= SPOTLIGHT_MAX ? 0 : Math.min(SPOTLIGHT_FILL_SLOTS, SPOTLIGHT_MAX - paidRows.length);
   const fills = spotlightFillWorks(used, need);
   const fillRows = fills.map(w => spotlightRow(w, spotlightFillLeftText(w), ''));
   const rows = paidRows.concat(fillRows);
   if (!rows.length) { sec.hidden = true; grid.innerHTML = ''; return; }
   grid.innerHTML = rows.join('');
   sec.hidden = false;
-  // 2026-12-21 站长：付费条与补位条角标统一「今日点亮 · 剩 X 小时」，不向访客暴露返佣补位机制；副标题按有没有付费条说清楚。
+  // 2026-12-21 站长：付费条与补位条角标统一「今日点亮 · 剩 X 小时」，不向访客暴露返佣补位机制；
+  // 2026-12-28 站长：副标题话术统一为「只展示梦友点亮的作品」——去掉「优先展示」的歧义，
+  // 不再按是否有补位条切换措辞，与「点亮我的作品」入口口径一致。
   const sub = sec.querySelector('.spotlight-sub');
-  if (sub) {
-    sub.textContent = paidRows.length
-      ? (fillRows.length ? '被点亮的作品优先展示' : '被点亮的作品 · 正在点亮中')
-      : '梦友推荐的作品';
-  }
+  if (sub) sub.textContent = '只展示梦友点亮的作品';
   // 池子还不够（非首页直达 BOOT 没带补位数据）→ 兜底拉一次后端作品列表，回来重画。
   if (fills.length < need) ensureSpotlightFillPool();
   // 整条点击 / 回车开详情（与本周精选卡同口径）；付费条曝光按 50% 可见记一次。
@@ -12005,6 +12046,16 @@ function ensureHomeH1() {
   ex.type = 'button'; ex.className = 'hero-expand'; ex.id = 'heroExpandBtn';
   ex.textContent = '展开介绍'; ex.title = '展开首页完整介绍';
   h.appendChild(ex);
+  // 2026-12-26 站长反馈「胶囊按钮有时在右、有时在左」：12-23 起 H1 与「独立作品 · 持续更新」胶囊
+  // 同包在 .hero-title-row（flex 行 space-between：H1 左、胶囊右）。服务端 shell() 给内页摘 H1 时，
+  // 是把 title-row 里的 H1 摘走、只剩胶囊一颗；这里补回若还插到 hero 直接子级，title-row 永远只有
+  // 胶囊，被 space-between 顶到行首最左、H1 反而跑到下一行——表现为「胶囊在标题上方左侧」。
+  // 有 .hero-title-row 时必须插回行首（H1 左、胶囊右），和首页直出 HTML 的结构一致。
+  const titleRow = hero.querySelector('.hero-title-row');
+  if (titleRow) {
+    titleRow.insertBefore(h, titleRow.firstChild);
+    return;
+  }
   // 2026-12-16：原插入锚点 .hero-title（副标题口号）已按站长要求删除，改用紧随 H1 之后、常驻的 .hero-brand-m 作锚点，
   // 保证「内页整页进来→切回首页」补回 H1 时仍落在 hero 顶部原位，不会掉到 firstChild 前面压住装饰层。
   const title = hero.querySelector('.hero-brand-m');
@@ -15632,10 +15683,8 @@ function route() {
       const curList = isH5View() ? $('rankListH5') : $('rankList');
       if (!curList || !curList.children.length) loadRankView();
     }
-    // 榜单页投放位（2026-12-01 rank 拆分后）：页头通栏 rank-top + PC 宽屏右栏 rank-side 两个容器，
-    // 同屏只显一处（CSS ≥1100px 显右栏、页头那条让位），藏着的容器不参与曝光计费（IntersectionObserver 不命中）。
+    // 榜单页投放位（2026-12-26 撤掉页头通栏 rank-top 后）：只留 PC 宽屏右栏 rank-side 一个容器。
     // 投放者本机的自验证优先级在 renderAdSlot 内处理，这里不额外判断
-    document.querySelectorAll('#rankView [data-ad-slot="rank-top"]').forEach(el => renderAdSlot(el, 'rank-top'));
     document.querySelectorAll('#rankView [data-ad-slot="rank-side"]').forEach(el => renderAdSlot(el, 'rank-side'));
     // 右栏期刊架：keepList（返回上一层/详情关掉）时也刷一次，1 分钟内走缓存不会重复请求；H5 没有右栏不请求
     if (!isH5View()) loadJournalRack();
@@ -21574,16 +21623,49 @@ function setupSearchSuggest() {
     return b;
   };
 
-  // 「在搜这些」：真实热词到货就摆 22 枚 热/新 词；没到/拉失败先拿分类兜底，绝不空着
+  // 2026-12-26 站长：热词不随机（服务端按搜索顺序给：热在前、新在后），并把「热门 / 最新」
+  // 拆成两段各最多 2 行。胶囊宽随字数变，写死条数在不同屏宽下对不齐，所以渲染完按实际行高裁：
+  // 超过第二行顶边的全隐藏（从第一个越界起后面都在更下面，一并收掉）。
+  const clampTwoRows = box => {
+    if (!box) return;
+    const kids = Array.from(box.children);
+    kids.forEach(k => { k.style.display = ''; });
+    if (kids.length < 2) return;
+    const firstTop = kids[0].offsetTop;
+    const rowH = kids[0].offsetHeight;
+    if (!rowH) return;   // 面板还不可见时量不到高度，先不裁，下次打开重画再量
+    const cutFrom = firstTop + rowH * 2 + 8;   // 第三行顶边；gap 与 .sg-chips 的 8px 对齐
+    let cut = false;
+    kids.forEach(k => {
+      if (cut || k.offsetTop >= cutFrom - 1) { cut = true; k.style.display = 'none'; }
+    });
+  };
+  const paintHotGroup = (box, list, withBadge) => {
+    if (!box) return;
+    box.textContent = '';
+    list.forEach(x => box.appendChild(typeof x === 'string' ? chip(x, true) : chip(x.w, true, withBadge ? x.badge : '')));
+  };
+  // 「在搜这些」：真实热词到货就分「热门（热）/ 最新（新）」两段摆；没到/拉失败先拿分类兜底，绝不空着
   const paintHot = () => {
-    const hotBox = $('sgHot');
+    const hotBox = $('sgHot'), newBox = $('sgHotNewList');
+    const hotSub = $('sgHotHot'), newSub = $('sgHotNew');
     if (!hotBox) return;
-    hotBox.textContent = '';
     if (sgHotWords && sgHotWords.length) {
-      sgHotWords.forEach(x => hotBox.appendChild(chip(x.w, true, x.badge)));
+      const hots = sgHotWords.filter(x => x.badge === '热');
+      const news = sgHotWords.filter(x => x.badge !== '热');
+      paintHotGroup(hotBox, hots, true);
+      paintHotGroup(newBox, news, true);
+      if (hotSub) hotSub.hidden = !hots.length;
+      if (newSub) newSub.hidden = !news.length;
     } else {
-      hotSearchWords().forEach(w => hotBox.appendChild(chip(w, true)));
+      // 兜底分类词只进「热门」段；「最新」没数据就整段收起，不摆空标题
+      paintHotGroup(hotBox, hotSearchWords(), false);
+      paintHotGroup(newBox, [], true);
+      if (hotSub) hotSub.hidden = false;
+      if (newSub) newSub.hidden = true;
     }
+    clampTwoRows(hotBox);
+    clampTwoRows(newBox);
   };
 
   // 空框默认态：最近搜索 + 在搜这些（热词），不占位置给结果
@@ -21815,7 +21897,9 @@ function setupSearchSuggest() {
       // 短关键词本来不发找找；字面结果弱（0 件 / 概念词近似 / 只有一两件）时补一次。
       // 截图里「我想制作ppt」正是「共 2 件但都不对」这一档 —— 原有兜底全挂在零命中上，
       // 这种「假命中」反而最该让找找接手。findKey 防同一句重复发。
-      if (!append && (sgTotal <= 2 || d.expanded) && findKey !== q) startFind(q);
+      // 2026-12-25：d.loose（长词切片兜底，如「互动短剧作品库」→ 只剩「短剧」片段命中）也算字面弱，
+      // 让「找找」补一遍；否则片段兜底出十几件时找找完全不触发。
+      if (!append && (sgTotal <= 2 || d.expanded || d.loose) && findKey !== q) startFind(q);
       clearSgFoot();
       if (!append) {
         resultsBox.textContent = '';

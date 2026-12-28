@@ -227,9 +227,20 @@ function barKindOf(p, topicStart) {
   }
   return BAR_KIND_FALLBACK.chat;
 }
+// 2026-12-26：正文内嵌产品卡 [[work:作品ID]] → 跟详情底部 .cp-work-card 同版式（缩略图 + 名字 + 一句话 + 跳转），
+// 位置由正文 token 决定；作品数据由服务端随帖下发（inlineWorks），下架/隐藏的作品传不到，token 直接不画。
+function barInlineWorkHtml(w) {
+  if (!w || !w.id) return '';
+  const [wName, wTag] = detailTitleParts(w);
+  const wImg = w.thumb || w.image || '';
+  const wThumb = wImg
+    ? `<img class="cp-work-thumb" src="${escapeHtml(imgUrl(wImg, 400))}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'" />`
+    : `<span class="cp-work-thumb cp-work-thumb-ph" aria-hidden="true">${ic('globe', 18)}</span>`;
+  return `<a class="cp-work-card br-work-inline" href="/w/${encodeURIComponent(w.id)}?full=1" target="_blank" rel="noopener" title="打开《${escapeHtml(wName || w.title || '')}》作品页">${wThumb}<span class="cp-work-main"><b class="cp-work-name">${escapeHtml(wName || w.title || '')}</b>${wTag ? `<span class="cp-work-tag">${escapeHtml(wTag)}</span>` : ''}</span><span class="cp-work-go" aria-hidden="true">${ic('arrowout', 15)}</span></a>`;
+}
 // 正文 → 带话题标签的 HTML：标签是可点的胶囊，点了看这个话题下的所有闲聊。
 // 第 4 个起不再解析，原样当文字，免得有人拿标签刷屏。
-function barTextHtml(text, limit = 0, workLinks = null) {
+function barTextHtml(text, limit = 0, workLinks = null, inlineWorks = null) {
   const raw = String(text || '');
   // 2026-12-02：只给信息流传 limit；帖子独立页不传，保持全文。
   // 先截再解析话题，避免截到半个 #xxx 还生成一个点不动的胶囊。
@@ -240,7 +251,10 @@ function barTextHtml(text, limit = 0, workLinks = null) {
   // 2026-12-23：正文支持两类「带语义的段落」，先切出来，避免被话题解析误伤：
   //   · http(s) 链接 → 直接可点新开（顺带修掉 URL 里 #/xxx 被当成 #话题 胶囊的问题）
   //   · [[b64:BASE64]] → 显示密文 + 「解密」按钮，点击后前端 base64 解出明文并可复制
-  const segRe = /(https?:\/\/[^\s<>"'）)】\]]+)|\[\[b64:([A-Za-z0-9+/=]{4,400})\]\]/g;
+  // 2026-12-26：再加两类内嵌元素（与服务端 barPostTextHtml 同口径）：
+  //   · [[img:/uploads/x.png|图注]] → 整行大图（点开走现有 data-bar-img 放大），可选图注
+  //   · [[work:作品ID]] → 内嵌产品卡（数据取 inlineWorks，没有就吞掉 token）
+  const segRe = /(https?:\/\/[^\s<>"'）)】\]]+)|\[\[b64:([A-Za-z0-9+/=]{4,400})\]\]|\[\[img:(\/uploads\/[A-Za-z0-9][A-Za-z0-9._-]*)(?:\|([^\]\n]{1,60}))?\]\]|\[\[work:([A-Za-z0-9_-]{1,40})\]\]/g;
   const plain = str => {
     let h = '', p = 0, t;
     re.lastIndex = 0;
@@ -267,6 +281,12 @@ function barTextHtml(text, limit = 0, workLinks = null) {
       const b64 = m[2];
       html += `<span class="br-b64" data-b64="${b64}" style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;color:var(--muted)">${b64}</span>`
         + `<button type="button" class="br-decrypt" data-b64="${b64}" title="点击解密查看" style="display:inline-block;margin-left:6px;padding:1px 8px;border:1px solid var(--tk88);border-radius:999px;background:var(--tk96);color:var(--primary);font-size:12px;line-height:1.6;cursor:pointer;vertical-align:middle">解密</button>`;
+    } else if (m[3]) {
+      const cap = m[4] || '';
+      html += `<span class="br-fig"><button type="button" class="br-fig-btn" data-bar-img="${escapeHtml(m[3])}" title="点开看大图"><img src="${escapeHtml(m[3])}" alt="${escapeHtml(cap || '文章配图')}" loading="lazy" decoding="async" /></button>${cap ? `<span class="br-fig-cap">${escapeHtml(cap)}</span>` : ''}</span>`;
+    } else if (m[5]) {
+      const w = inlineWorks && inlineWorks[m[5]];
+      if (w) html += barInlineWorkHtml(w);
     }
     last = m.index + m[0].length;
   }
@@ -1888,9 +1908,10 @@ function renderChatPost() {
             <button type="button" class="cc-send" data-edit-save="${id}">保存</button>
             <button type="button" class="cc-act" data-edit-cancel="${id}">取消</button>
           </div>
-        </div>` : `${p.title ? `<h1 class="cp-post-title">${escapeHtml(p.title)}</h1>` : ''}<p class="cp-text">${barTextHtml(p.text, 0, p.workLinks)}</p>`;
+        </div>` : `${p.title ? `<h1 class="cp-post-title">${escapeHtml(p.title)}</h1>` : ''}<p class="cp-text">${barTextHtml(p.text, 0, p.workLinks, p.inlineWorks)}</p>`;
   let workHtml = '';
-  if (p.work) {
+  // 2026-12-26：正文里已经用 [[work:ID]] 在同一件作品的位置内嵌了卡片，底部就不再重复画一张
+  if (p.work && !String(p.text || '').includes('[[work:' + p.work.id + ']]')) {
     // 2026-12-01 站长要求闲聊详情里的作品入口「带上图片、更直观」：
     // 从一行纯文字标签改成带封面的小卡片（缩略图 + 名字 + 一句话 + 跳转箭头）。
     // 文案沿用 detailTitleParts 的口径（后台手切的 titleName/titleTag 优先），

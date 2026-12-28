@@ -191,6 +191,21 @@ function register(deps) {
   const SUPPORT_PAY_ON = process.env.SUPPORT_PAY_ON !== '0';
   function supportOn() { return SUPPORT_PAY_ON && enabled(); }
 
+  // 2026-12-25：其他支付通道（Waffo 国际卡）的已发货支持单来源。
+  // 只并入「作者余额」与「首页梦友推荐点亮状态」的统一口径，不进支付宝订单表与验签流程。
+  const supportOrderSources = [];
+  function registerSupportOrdersSource(fn) {
+    if (typeof fn === 'function' && supportOrderSources.indexOf(fn) < 0) supportOrderSources.push(fn);
+  }
+  function externalSupportOrders() {
+    let out = [];
+    for (const fn of supportOrderSources) {
+      try { const list = fn(); if (Array.isArray(list)) out = out.concat(list); }
+      catch (e) { console.error('[supportOrderSources]', e && e.message); }
+    }
+    return out;
+  }
+
   // ---- 订单持久化：与 xpay 同样同步落盘，钱的事不做合并写 ----
   let alipayOrders = readJSON('alipay-orders.json', []);
   if (!Array.isArray(alipayOrders)) alipayOrders = [];
@@ -221,7 +236,7 @@ function register(deps) {
     if (!supportOn()) return [];
     const now = Date.now();
     const out = [];
-    for (const o of alipayOrders.concat(extraLights())) {
+    for (const o of alipayOrders.concat(extraLights(), externalSupportOrders())) {
       if (!o || o.kind !== 'light' || o.status !== 'delivered' || !o.lightEndsAt || o.lightEndsAt <= now) continue;
       const w = getWork(o.workId);
       if (!w || !isWorkPublic(w)) continue;
@@ -232,7 +247,7 @@ function register(deps) {
   function lightActiveOf(workId) {
     const now = Date.now();
     let hit = null;
-    for (const o of alipayOrders.concat(extraLights())) {
+    for (const o of alipayOrders.concat(extraLights(), externalSupportOrders())) {
       if (!o || o.kind !== 'light' || o.status !== 'delivered' || !o.lightEndsAt || o.lightEndsAt <= now) continue;
       if (o.workId !== workId) continue;
       if (!hit || (o.lightEndsAt || 0) > (hit.lightEndsAt || 0)) hit = o;
@@ -240,7 +255,7 @@ function register(deps) {
     return hit;
   }
   function tipOrdersOf(authorId) {
-    return alipayOrders.filter(o => {
+    return alipayOrders.concat(externalSupportOrders()).filter(o => {
       if (!o || o.kind !== 'tip' || o.status !== 'delivered') return false;
       if (o.authorId) return o.authorId === authorId;
       const w = getWork(o.workId);
@@ -1062,7 +1077,7 @@ body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:c
       if (x.status === 'paid') sum.paidFen += x.amountFen || 0;
       if (x.status === 'rejected') sum.rejectedFen += x.amountFen || 0;
     }
-    const tips = alipayOrders.filter(o => o && o.kind === 'tip' && o.status === 'delivered');
+    const tips = alipayOrders.concat(externalSupportOrders()).filter(o => o && o.kind === 'tip' && o.status === 'delivered');
     const tipSum = { count: tips.length, grossFen: 0, netFen: 0, feeFen: 0 };
     for (const o of tips) {
       tipSum.grossFen += Number(o.priceFen) || 0;
@@ -1115,5 +1130,13 @@ body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:c
   }
 
   // 2026-12-23：首页「梦友推荐」注入在投点亮条用（14-ads-points-pay.js 读 lightPayApi.activeLights()）
-  return { activeLights, lightActiveOf, supportOn };
+  // 2026-12-25：Waffo 国际卡复用同一套支持档位与作者余额/点亮口径，避免两处价源与权益分家
+  return {
+    activeLights, lightActiveOf, supportOn,
+    registerSupportOrdersSource,
+    supportConfig: {
+      LIGHT_PLANS, EGG_PRESETS_FEN, EGG_AUTHOR_RATE, EGG_MIN_WITHDRAW_FEN,
+      lightPlanOf, supportWork, supportSubject, ymt, supportOn
+    }
+  };
 }

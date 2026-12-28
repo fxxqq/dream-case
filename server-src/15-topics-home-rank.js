@@ -693,13 +693,16 @@ app.get('/api/works', (req, res) => {
   // 打分细节见 search-rank.js：拼音（jz / jizhang）+ 匹配质量（完全/前缀/中间）+ 长度惩罚，
   // 外加错字容错（记帐→记账、jizhangg→jizhang）—— 容错只在「这个词全站 0 命中」时才启用，
   // 所以有结果的查询排序跟改造前完全一致。
-  let ranked = null, suggest = null, expanded = false;
+  let ranked = null, suggest = null, expanded = false, loose = false;
   if (q) {
     // expand 只在零结果时由 search-rank 内部启用，不改有结果查询的排序（见该层注释）。
     const r = SEARCH.rank(list, q, { expand: SEARCH_EXPAND });
     ranked = r.rows;
     suggest = r.suggest;
     expanded = !!r.expanded;
+    // 2026-12-25：loose=true 表示结果里掺了「长词切 2 字片段」的补充项（字面假命中），
+    // 前端据此让「找找」也翻一遍，而不是把 10+ 件片段兜底当成完整答案。
+    loose = !!r.loose;
   }
 
   if (ranked) {
@@ -811,6 +814,8 @@ app.get('/api/works', (req, res) => {
     items, total, page, pageSize, hasMore: page * pageSize < total, suggest,
     // expanded=true 表示原文零命中、是按概念词近似找到的，前端据此提示「按同类词为你找到」。
     expanded,
+    // loose=true：结果含长词切片兜底补充项（见 search-rank.js 第 5 层），字面不算严格命中。
+    loose,
     // 替代品对照（2026-12-08）：只在查询命中映射表里的产品名时下发，普通搜索一个字节不变。
     alt: altViewOf(altMatchOf(q), allVisible, user),
     ...(discCountsList ? { zoneCounts: discZoneCountsOf(discCountsList), catCounts: discCatCountsOf(discCountsList) } : {})

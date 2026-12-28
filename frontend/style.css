@@ -4140,6 +4140,15 @@ body.on-work #detailModal .modal.detail.is-mobile .gal-arrow { top: var(--gal-ar
 .sg-chips button:hover { border-color: var(--primary); color: var(--primary); background: var(--tk96); }
 /* 2026-11-25 收敛：热词不再用紫色高亮，跟「最近搜索」统一成中性胶囊，少一处花哨 */
 .sg-chips button.sg-hot { background: var(--tk96); color: #4a4f63; border-color: var(--border); }
+/* 2026-12-26 站长：下拉热词拆「热门 / 最新」两段，各最多两行（越界胶囊由 app-src/11-social.js 量高隐藏） */
+.sg-sub + .sg-sub { margin-top: 8px; }
+.sg-sub-head {
+  display: flex; align-items: center; gap: 5px;
+  margin-bottom: 6px; font-size: 11.5px; line-height: 1; color: var(--muted);
+}
+.sg-sub-dot { width: 6px; height: 6px; border-radius: 50%; flex: none; }
+.sg-sub-dot.is-hot { background: #d8434f; }
+.sg-sub-dot.is-new { background: #0d9463; }
 
 /* 下拉底部的「让找找帮你翻」入口：弱化成一行淡字，功能保留、视觉不再抢 */
 .sg-ask { margin-top: 8px; padding-top: 6px; }
@@ -12049,18 +12058,27 @@ html[data-theme="dark"] .pub-bar-warn { color: #fcd98a; }
 }
 .detail-crypto b { font-weight: 600; }
 .detail-crypto .ico { margin-right: 2px; }
-/* 安全提示（2026-12-07）：比涉币提示更轻的灰蓝底，第三方作品通用声明 */
+/* 安全提示（2026-12-07 加，2026-12-26 降级为外链脚注）：
+   普通作品的免责声明不再做成独立灰蓝警示卡，去底框/去图标，一行浅灰小字贴在外链卡下；
+   付费作品才保留轻底色 + 警告图标，风险提示仍前置可见。 */
 .detail-safety {
-  margin: 8px 0 2px; padding: 9px 12px; border-radius: 10px;
-  font-size: 12.5px; line-height: 1.6; color: #4a5568; background: #f2f5fb;
-  border: 1px solid #e2e8f2;
+  margin: 6px 0 2px; padding: 0 4px; border: 0; border-radius: 0;
+  font-size: 12px; line-height: 1.5; color: var(--muted); background: none;
 }
 .detail-safety .ico { margin-right: 3px; }
+.detail-safety.is-paid {
+  padding: 7px 10px; border-radius: 8px;
+  background: var(--tk94); border: 1px solid var(--border);
+  font-size: 12px;
+}
 /* 2026-12-07 站长：安全提示从标题卡挪到右栏「打开网站」下方，紧贴外链成一组。
-   右栏是 flex 列、gap 16px，负 margin 把 16px 收成 10px，别像另一张独立卡那样散开。 */
+   右栏是 flex 列、gap 16px，负 margin 把脚注收到外链卡下约 6px，像卡片的一部分。 */
 body.on-work #detailModal .detail-aside > .detail-safety {
-  width: 100%; flex: none; margin: -6px 0 0; padding: 8px 10px;
-  font-size: 12px; line-height: 1.55;
+  width: 100%; flex: none; margin: -10px 0 0; padding: 0 4px;
+  font-size: 12px; line-height: 1.5;
+}
+body.on-work #detailModal .detail-aside > .detail-safety.is-paid {
+  margin: -6px 0 0; padding: 7px 10px;
 }
 .detail-active { color: #7a8296; }
 .btn-watch { background: var(--tk96); color: var(--tk48); border-color: var(--tk88); }
@@ -17636,7 +17654,6 @@ html[data-theme="dark"] .slug-suggest-chip:hover,
   html[data-theme="dark"] .coming-bar,
   html[data-theme="dark"] .detail-stage.is-wip,
   html[data-theme="dark"] .detail-stage.is-hidden,
-  html[data-theme="dark"] .detail-safety,
   html[data-theme="dark"] .sw-badge.is-bad { background-color: var(--card); }
 html[data-theme="dark"] .sw-badge.is-hidden,
   html[data-theme="dark"] .tool-card,
@@ -17809,7 +17826,9 @@ html[data-theme="dark"] .fav-post-foot .br-fav.is-on { background-color: rgba(13
 html[data-theme="dark"] .detail-aitake,
   html[data-theme="dark"] body.on-work #detailModal .detail-aside > .detail-aitake { background-color: var(--card); border-color: var(--border); }
 html[data-theme="dark"] .detail-safety,
-  html[data-theme="dark"] body.on-work #detailModal .detail-aside > .detail-safety { background-color: var(--tk94); border-color: var(--border); color: var(--muted); }
+  html[data-theme="dark"] body.on-work #detailModal .detail-aside > .detail-safety { background: none; border: 0; color: var(--muted); }
+html[data-theme="dark"] .detail-safety.is-paid,
+  html[data-theme="dark"] body.on-work #detailModal .detail-aside > .detail-safety.is-paid { background-color: var(--tk94); border-color: var(--border); }
 html[data-theme="dark"] .at-badge { color: var(--primary); }
 
 /* 夜色：默认主题里 tk86/tk92 各有一处当纯文字色，深色下压暗看不见，单独提亮。 */
@@ -25335,4 +25354,204 @@ a.wg-row-title:hover { color: var(--primary); }
   }
   .hero-content-first ~ .home-main-layout #homeFeatSide .featured-row { padding-left: 0; padding-right: 0; }
   .hero-content-first ~ .home-main-layout #homeFeatSide .live-list { padding-left: 0; padding-right: 0; }
+}
+
+/* ============ 2026-12-26 站长：侧栏「梦友自荐作品」提点击率重设计 ============
+   卡头由「梦友自荐」改名「梦友自荐作品」，并升级视觉层级：
+   · 浅色主题渐变眉栏 + 星标徽记 + 右侧「推荐位」小签（广告可识别性由卡头承担，行内不再打「自荐」标）；
+   · 每条作品带 48px 作品首图 + 右下角 icon 徽记，无图自动补首字兜底（adHtml 的 promoCard 模式）；
+   · 标题 / 简介 / 带箭头 CTA 三行竖排，按钮悬停转实心主色，首图轻放大，整行轻悬浮；
+   · 行间分隔线左右内缩，× 轻量化，卡脚「我也想推荐自己的作品」做成虚线描边按钮；
+   · 全色值走 --tk42~--tk98 / --card / --muted / --border 主题变量，夜色与三套浅色主题同步适配。
+   仅作用于套了侧栏卡片壳的位（详情/榜单/酒馆/创作者/合集/帖子右栏），其它投放位不受影响。
+   /stars 是 SSR 页，同口径样式在 server-src/20-ssr-pages.js 的页内样式块，两处改要一起改。
+   2026-12-26 事故修复补充：首图 .ad-thumb 的基础尺寸给一份「不依赖 :has() 外壳」的兜底规则——
+   原先 .ad-thumb 的全部样式都挂在 :has(> .ad-join) 的长选择器上，一旦那条链没命中（旧 CSS 缓存等），
+   首图就按原图尺寸铺满整张卡。这里 4 条低特异性规则只作用于 .ad-thumb 专用类名，其余样式照旧由下面覆盖。 */
+.ad-thumb { display: flex; align-items: center; justify-content: center; position: relative; width: 48px; height: 48px; border-radius: 11px; overflow: hidden; background: linear-gradient(135deg, var(--tk92), var(--tk96)); border: 1px solid var(--border); }
+.ad-thumb img { width: 100%; height: 100%; max-width: 100%; max-height: 100%; object-fit: cover; display: block; }
+.ad-thumb-ico { position: absolute; right: 0; bottom: 0; }
+.ad-thumb-char { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; }
+.ad-thumb.is-fallback .ad-thumb-char { display: flex; }
+body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: 0 4px 18px rgba(var(--tk58-rgb), .06), 0 1px 2px rgba(31, 35, 48, .03);
+  padding: 0 14px 14px;
+}
+/* 12-25 详情页取消吸顶时刷的 padding-bottom:0 !important 会让卡脚贴住下边框：
+   那条规则的选择器是 `> .ad-slot:has(.ad-badge.is-redeem)`，权重比原先这里写的
+   `:has(> .ad-join)` 高，两边都是 !important 时 0 会赢（实测 computed padding-bottom:0px、
+   卡脚离下边框只有 1px 边线）。这里补上 [data-ad-slot] 且用同一 :has(.ad-badge.is-redeem)，
+   权重严格高于 12-25 那条，底部留白才真正落到 14px。 */
+@media (min-width: 901px) {
+  body.on-work #detailModal .detail-aside > .ad-slot[data-ad-slot]:has(.ad-badge.is-redeem) { padding-bottom: 14px !important; }
+}
+body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) .ad-stack { display: block; padding-top: 8px; }
+body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) > .ad-stack-head {
+  gap: 7px;
+  margin: 0 -14px;
+  padding: 12px 16px 11px;
+  background: linear-gradient(100deg, var(--tk98), var(--tk96));
+  border-bottom: 1px solid var(--border);
+  border-radius: 15px 15px 0 0;
+}
+body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) > .ad-stack-head::before { content: none; }
+body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) > .ad-stack-head .ad-stack-mark {
+  flex: none; width: 18px; height: 18px; border-radius: 6px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, var(--tk58), var(--tk68));
+  color: #fff; box-shadow: 0 2px 6px rgba(var(--tk58-rgb), .24);
+}
+body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) > .ad-stack-head .ad-stack-mark svg { width: 12px; height: 12px; fill: currentColor; }
+html[data-theme="dark"] body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) > .ad-stack-head .ad-stack-mark { color: var(--tk98); }
+body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) > .ad-stack-head .ad-stack-eyebrow {
+  font-size: 13px; font-weight: 700; line-height: 1.4; letter-spacing: .01em; color: var(--text);
+}
+body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) > .ad-stack-head .ad-stack-note {
+  margin-left: auto; padding: 2px 7px; border-radius: 999px;
+  background: var(--tk92); color: var(--tk52);
+  font-size: 10.5px; font-weight: 600; line-height: 1.4; white-space: nowrap;
+}
+html[data-theme="dark"] body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) > .ad-stack-head .ad-stack-note { color: var(--tk78); }
+/* 行卡：整行轻悬浮，行间细线左右内缩 */
+body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) .ad-stack > .ad-card-wrap {
+  border-radius: 10px; transition: background .18s ease;
+}
+body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) .ad-stack > .ad-card-wrap:hover { background: rgba(var(--tk58-rgb), .05); }
+body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) .ad-stack > .ad-card-wrap + .ad-card-wrap {
+  border-top: 0; margin-top: 4px; padding-top: 11px;
+}
+body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) .ad-stack > .ad-card-wrap + .ad-card-wrap::before {
+  content: ""; position: absolute; top: 0; left: 8px; right: 8px;
+  height: 1px; background: var(--border); pointer-events: none;
+}
+/* 2026-12-26 二次反馈：行内去掉 CTA 按钮（首图/标题/简介整行可点），简介完整展示不截断，四周留白放大 */
+body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) .ad-card.ad-compact .ad-body {
+  grid-template-columns: 48px minmax(0, 1fr);
+  grid-template-areas: "thumb title" "thumb desc";
+  align-items: center; column-gap: 12px; row-gap: 3px;
+  padding: 11px 30px 11px 10px;
+}
+body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) .ad-card.ad-compact:focus-visible {
+  outline: 2px solid var(--primary); outline-offset: -2px;
+}
+/* 作品首图 + icon 徽记：没有图时 .is-fallback 露出首字，永远不空白 */
+body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) .ad-thumb {
+  grid-area: thumb; position: relative;
+  width: 48px; height: 48px; border-radius: 11px; overflow: hidden;
+  background: linear-gradient(135deg, var(--tk92), var(--tk96));
+  border: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: center;
+}
+body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) .ad-thumb img {
+  width: 100%; height: 100%; object-fit: cover; display: block;
+  transition: transform .28s ease;
+}
+body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) .ad-card.ad-compact:hover .ad-thumb img { transform: scale(1.06); }
+body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) .ad-thumb-char {
+  position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+  font-size: 17px; font-weight: 700; color: var(--tk52);
+}
+html[data-theme="dark"] body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) .ad-thumb-char { color: var(--tk78); }
+body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) .ad-thumb.is-fallback .ad-thumb-char { display: flex; }
+body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) .ad-thumb-ico {
+  position: absolute; right: 0; bottom: 0;
+  width: 18px; height: 18px; border-radius: 6px 0 10px 0;
+  display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, var(--tk58), var(--tk68));
+  color: #fff; box-shadow: 0 1px 4px rgba(var(--tk58-rgb), .3);
+}
+html[data-theme="dark"] body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) .ad-thumb-ico { color: var(--tk98); }
+body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) .ad-thumb-ico svg { width: 11px; height: 11px; fill: currentColor; }
+body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) .ad-card.ad-compact .ad-title {
+  grid-area: title; max-width: 100%; font-size: 13px; font-weight: 700; line-height: 1.4; align-self: end;
+  transition: color .18s ease;
+}
+body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) .ad-card.ad-compact:hover .ad-title {
+  color: var(--tk52);
+}
+html[data-theme="dark"] body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) .ad-card.ad-compact:hover .ad-title { color: var(--tk78); }
+/* 简介不再单行截断：自荐简介本就二十来字，允许自然换行完整展示 */
+body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) .ad-card.ad-compact .ad-desc {
+  grid-area: desc; font-size: 11.5px; line-height: 1.5; color: var(--muted); opacity: .92; align-self: start;
+  white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere;
+}
+body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) .ad-card-wrap .ad-close {
+  top: 8px; right: 6px; width: 22px; height: 22px;
+  background: transparent; color: var(--ink-400); opacity: .6;
+}
+body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) .ad-card-wrap .ad-close:hover,
+body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) .ad-card-wrap .ad-close:focus-visible {
+  background: rgba(var(--tk58-rgb), .12); color: var(--tk52); opacity: 1;
+}
+html[data-theme="dark"] body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) .ad-card-wrap .ad-close:hover,
+html[data-theme="dark"] body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) .ad-card-wrap .ad-close:focus-visible { color: var(--tk78); }
+/* 卡脚入口：虚线描边按钮化，对比度可达 4.5:1 以上 */
+body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) > .ad-join {
+  margin: 8px 0 0; padding: 0; border-top: 0; text-align: center;
+}
+body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) > .ad-join a {
+  display: block; padding: 8px 10px; border: 1px dashed var(--tk90); border-radius: 10px;
+  background: var(--tk98); color: var(--tk52);
+  font-size: 12px; font-weight: 600; white-space: normal;
+  transition: background .18s ease, border-color .18s ease, color .18s ease;
+}
+body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) > .ad-join a:hover,
+body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) > .ad-join a:focus-visible {
+  background: var(--tk96); border-color: var(--tk68); color: var(--tk48);
+}
+html[data-theme="dark"] body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) > .ad-join a { color: var(--tk78); }
+html[data-theme="dark"] body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) > .ad-join a:hover,
+html[data-theme="dark"] body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) > .ad-join a:focus-visible { background: var(--tk96); border-color: var(--tk62); color: var(--tk70); }
+/* 窄屏弹性文本：首图收紧，标题单行省略、简介自然换行完整展示 */
+@media (max-width: 360px) {
+  body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) .ad-thumb { width: 40px; height: 40px; }
+  body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) .ad-card.ad-compact .ad-body { column-gap: 10px; padding: 10px 28px 10px 8px; }
+  body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) .ad-thumb-char { font-size: 15px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) *,
+  body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, body.on-work #detailModal .detail-aside) > .ad-slot[data-ad-slot]:has(> .ad-join) .ad-stack > .ad-card-wrap { transition: none !important; }
+}
+
+/* ========== 2026-12-26 站长：投放过的商家有作品 icon 优先露 icon + 投稿页作品图标自动抓 ========== */
+/* 1) 投放页「投放过的商家」：有作品图标（favicon）就露方形小图标；没图标 / 加载失败时 onerror 换回原 logo / 截图
+      （换回时 class 被清掉，自动走上面 .promo-merchant img 的老样式 92×28）。 */
+.promo-merchant img.pm-ico { width: 28px; height: 28px; border-radius: 7px; object-fit: contain; }
+/* 2) 投稿页作品图标（#faviconField[data-favstate] 由 08-upload.js 切）：还没到抓的时候整块收起；
+     抓到只露预览 + 状态行（藏提示长文和上传 / 抓取按钮）；抓不到（manual）才露出手动区。 */
+#faviconField[data-favstate="idle"] { display: none; }
+#faviconField[data-favstate="fetching"] #faviconHint,
+#faviconField[data-favstate="fetching"] #faviconManualRow,
+#faviconField[data-favstate="ok"] #faviconHint,
+#faviconField[data-favstate="ok"] #faviconManualRow { display: none; }
+@media (max-width: 640px) {
+  .promo-merchant img.pm-ico { width: 26px; height: 26px; border-radius: 6px; }
+}
+
+/* ========== 2026-12-26 站长：酒馆文章正文内嵌配图 / 产品卡（[[img:/uploads/x|图注]] / [[work:作品ID]]） ========== */
+/* 以前图只能堆在正文末尾（118×88 缩略图）、作品卡只能挂一张在底部；现在 token 写在哪，图/卡就出现在哪一段。
+   span / a 都是行内标签，靠 display:block/flex 撑成整行，放在 <p class="cp-text"> 里 HTML 仍合法。 */
+.cp-text .br-fig, .seo-post-text .br-fig { display: block; margin: 4px 0 16px; }
+.cp-text .br-fig-btn, .seo-post-text .br-fig-btn {
+  display: block; width: 100%; padding: 0; border: 1px solid var(--border); border-radius: 12px;
+  overflow: hidden; background: var(--tk98); cursor: zoom-in; line-height: 0;
+  transition: border-color .18s ease;
+}
+.cp-text .br-fig-btn:hover, .seo-post-text .br-fig-btn:hover { border-color: var(--tk88); }
+.cp-text .br-fig-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.cp-text .br-fig-btn img, .seo-post-text .br-fig-btn img { display: block; width: 100%; height: auto; }
+.cp-text .br-fig-cap, .seo-post-text .br-fig-cap {
+  display: block; margin-top: 7px; font-size: 12.5px; line-height: 1.55; color: var(--muted); text-align: center;
+}
+/* 内嵌产品卡：复用 .cp-work-card 的版式，只改上下间距（段落里当块级卡片用）与 pre-wrap 的空白处理 */
+.cp-text .br-work-inline, .seo-post-text .br-work-inline { margin: 6px 0 16px; white-space: normal; }
+@media (max-width: 640px) {
+  .cp-text .br-fig, .seo-post-text .br-fig { margin: 2px 0 14px; }
+  .cp-text .br-work-inline, .seo-post-text .br-work-inline { margin: 4px 0 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cp-text .br-fig-btn, .seo-post-text .br-fig-btn { transition: none; }
 }

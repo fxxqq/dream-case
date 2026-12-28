@@ -150,6 +150,92 @@
       "kws": ["剪辑"],
       "ex": ["剪贴"],
       "intro": "剪辑相关：长视频（播客、访谈、课程）自动切成短视频并配字幕封面（AutoClip）、文稿自动拆镜配素材（花生AI）、专业级 AI 视频创作（LibTV）、一句话替换视频人物（Genjutsu AI）、自动清理口播录音（Cleanvoice）、延时摄影生成（TimeLapse Studio）。多数偏 AI 自动成片，适合一个人做内容又要量产。"
+    },
+    {
+      "slug": "daiban",
+      "name": "待办清单",
+      "kws": ["待办", "todo", "任务清单"],
+      "intro": "把要做的事记下来：小草计划清单、任务清单小工具、极简待办、TodoList 这类专门管清单，知己 everme、Lunatask 把待办和日程、习惯放到一起，DSticky 便签、PastePlus 偏轻量随记。想要极简就挑只管清单的，想把所有计划收在一处就挑一体式的。"
+    },
+    {
+      "slug": "zimu",
+      "name": "视频字幕",
+      "kws": ["字幕", "subtitle"],
+      "intro": "和字幕相关的作品覆盖生成、翻译与学习：Media-AI AI 字幕音视、SoundView 声动视界、花生AI 偏视频配音与字幕制作，youtube双语字幕学习工具、听幕 Tingmu 适合边看边学外语，录音章节、Twinline 也在标签里标了字幕能力。做视频和学语言挑的方向不一样，先看卡片上的定位。"
+    },
+    {
+      "slug": "rili",
+      "name": "日历日程",
+      "kws": ["日历", "日程", "calendar"],
+      "intro": "安排时间与日程：日影、Daytrove 小确幸、朝暮集、JotFest 都带日历或日期记录，知己 everme、待办清单把日历与任务配合着用。需要多人协作还是只记自己的日程，点开详情页看形态和作者说明就能分清。"
+    },
+    {
+      "slug": "shuqian",
+      "name": "书签与稍后读",
+      "kws": ["书签", "收藏夹", "bookmark", "稍后读", "稍后阅读"],
+      "intro": "存网址、管收藏夹或稍后读：Jabler、minica 围绕书签与收藏管理，wallabag 是把网页存下来稍后读的自托管工具。数量不多但方向明确，在意数据自持可以先看详情页的开源与部署说明。"
+    },
+    {
+      "slug": "ocr",
+      "name": "图片文字识别",
+      "kws": ["ocr", "文字识别", "图片转文字"],
+      "intro": "把图片里的文字提出来：Fotilo、绘影 HuiYing、Leafable、拾趣 Magpie、knovum 本地优先的 AI 都带识别或图像处理能力，简历喵、智谱开放平台也在关键词里标了 OCR。涉及证件、合同这类敏感内容，优先挑标注本地处理的。"
+    },
+    {
+      "slug": "markdown",
+      "name": "Markdown",
+      "kws": ["markdown"],
+      "ex": ["公众号", "排版"],
+      "intro": "用 Markdown 写文档和笔记：vibeoffice 浏览器运行doc/ppt/md文件、常青笔记 ivy、MaikNote 便签、Zpad、极简智库、ProcessOn 都在关键词里标了 Markdown，Ralph Loop 面向开发者流程。想边写边预览还是并入笔记库，看卡片上的形态挑就行。"
+    },
+    {
+      "slug": "jietu",
+      "name": "截图",
+      "kws": ["截图", "截屏", "screenshot"],
+      "intro": "截图与截后处理：帧遇、任意裁剪、Scrollie 偏截图与裁剪，题伴 Tiban、Pi Edge、Fotilo、Retypit 也在关键词里标了截图能力。要长图滚动截图还是截图后直接标注，点开详情页看作者说明更快。"
+    },
+    {
+      "slug": "biji",
+      "name": "笔记",
+      "kws": ["笔记"],
+      "ex": ["笔记本"],
+      "intro": "记笔记、整理资料的一批作品：常青笔记 ivy、MaikNote 便签、wx2md、问书、极简智库、knovum 本地优先的 AI、拾趣 Magpie 各有侧重，知己 everme、Pi Edge 把笔记和待办或浏览结合起来。先定好是随手记还是长期知识库，再按开源与平台挑。"
+    },
+    {
+      "slug": "mianshi",
+      "name": "面试准备",
+      "kws": ["面试", "interview"],
+      "intro": "准备技术面与求职面试：袋码刷题带 AI 模拟面试，欧八面试陪练、面试小助手、HuiShen 专做面试练习与提示，力扣加加、UP 求职、熊猫简历则从刷题、求职进度到简历一起覆盖。练表达、刷题和改简历可以分开挑。"
+    },
+    {
+      "slug": "geshizhuanhuan",
+      "name": "格式转换",
+      "kws": ["格式转换", "转格式"],
+      "intro": "图片、文档和音视频的格式转换：Global Tools Hub、PDFCraft、Captae、BulkPicTools、L1 图片编辑器、小鹿 Image（DeerImag）、小鹿 Video、小康文件管家都在关键词里标了格式转换。涉及批量或敏感文件，优先看标注本地处理的。"
+    },
+    {
+      "slug": "jianzhieban",
+      "name": "剪贴板",
+      "kws": ["剪贴板", "粘贴板", "clipboard"],
+      "intro": "复制粘贴也可以更好用：Tapaste、PastePlus、Maccy、ClipHub、PopClip 围绕剪贴板历史与快捷操作，Text2Card、花式字体 Fancy font、DejaRead 则在处理剪贴板里的文字。Mac 用户和跨平台用户按详情页标注的平台挑。"
+    },
+    {
+      "slug": "ppt",
+      "name": "PPT 制作",
+      "kws": ["ppt", "幻灯片", "演示文稿"],
+      "intro": "做演示文稿和幻灯片：讯飞智文、二狗PPT、咔片、超级麦吉、创客贴偏 AI 生成与模板排版，vibeoffice 浏览器运行doc/ppt/md文件、vibeknow 支持直接在浏览器里打开或处理 doc/ppt/md。要快速出稿还是自己精修，先在详情页确认导出格式。"
+    },
+    {
+      "slug": "dingyue",
+      "name": "RSS 阅读",
+      "kws": ["rss", "订阅器", "阅读器"],
+      "intro": "用 RSS 订阅信息源：拾阅 Readly、Folo、彩读、yuyue 语阅、漫阅 ManYue、FeedCraft 是阅读器或订阅处理工具，智识志 AIPEDIAS、AI情报局本身也提供 RSS 订阅。想自建订阅服务还是找个顺手的阅读器，按卡片上的形态分。"
+    },
+    {
+      "slug": "yuyinshuru",
+      "name": "语音输入",
+      "kws": ["语音输入", "听写"],
+      "intro": "不想打字就用嘴说：耳语输入法、声忆 VoiceInput、VoxtMini、Auralink、taqt、Keebye、Leise、Superwhisper 都在关键词里标了语音输入或听写。注重离线与隐私的话，优先看详情页写有本地处理的产品。"
     }
   ]
 }

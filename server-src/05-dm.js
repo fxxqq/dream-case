@@ -91,6 +91,30 @@ function dmPeerOut(u) {
     path: authorPathOf(u)
   };
 }
+// 2026-12-26 站长：私信窗顶部展示「TA 的作品」。数据只随 /api/dm/with 下发一次，不放进
+// 6 秒轮询的会话接口（别每轮都扫一遍作品表）。口径＝访客真看得见的公开作品：非匿名、
+// 已上线、不在站内排除名单、未被访客屏蔽；作者把主页作品收起来了（hideWorks）就尊重
+// 本人意思不摆；带 ctxId（正在聊的那件）时把它提到第一张，其余按最新排。只带前 4 件，
+// 更多件前端点「全部 N 件」再按需拉 /api/authors 全量。
+const DM_PEER_WORKS_LIMIT = 4;
+function dmPeerWorksOut(peer, viewer, ctxId) {
+  if (!peer || !peer.id || (viewer && viewer.id === peer.id) || peer.hideWorks === true) return { total: 0, items: [] };
+  const vis = works.filter(w => w && w.userId === peer.id && isVisible(w) && !isAnonWork(w)
+    && !listExcluded(w.id) && (!isEnNow() || isEnWork(w)));
+  const list = filterBlocked(vis, viewer).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  const ctx = ctxId ? String(ctxId) : '';
+  if (ctx && list.some(w => w.id === ctx)) list.sort((a, b) => (a.id === ctx ? 0 : 1) - (b.id === ctx ? 0 : 1));
+  return {
+    total: list.length,
+    items: list.slice(0, DM_PEER_WORKS_LIMIT).map(w => ({
+      id: w.id,
+      slug: workSlugOf(w),
+      title: w.title || '未命名作品',
+      thumb: w.thumb || w.image || '',
+      likes: w.likes || 0
+    }))
+  };
+}
 // 2026-12-09：作品详情发起的私信带上作品上下文。只认公开且确属收信人的作品，
 // 避免把作品 id 当成「能给任意人私信」的通行证；快照随会话保存，作品后来下架也不丢聊天语境。
 function dmWorkContextFor(workId, peerId) {

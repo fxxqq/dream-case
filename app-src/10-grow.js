@@ -155,7 +155,7 @@ function promoBase(w) {
   const one = sentencesOf(w.introText || (window.MiniMd ? MiniMd.plain(w.intro || '') : (w.intro || '')));
   const page = location.origin + '/w/' + w.id;
   const links = w.links || {};
-  const firstLink = w.site || Object.values(links).filter(Boolean)[0] || w.link || page;
+  const firstLink = affiliateWebLinkOf(w) || links.Web || w.site || Object.values(links).filter(Boolean)[0] || w.link || page;
   return {
     name: w.title,
     types,
@@ -566,7 +566,8 @@ function curRedeemWork() {
 function curRedeemLinks() {
   const w = curRedeemWork();
   if (!w) return [];
-  const list = Array.isArray(w.links) && w.links.length ? w.links : (w.site ? [{ t: '', url: w.site }] : []);
+  const fallback = affiliateWebLinkOf(w) || (w.links && w.links.Web) || w.site;
+  const list = Array.isArray(w.links) && w.links.length ? w.links : (fallback ? [{ t: '', url: fallback }] : []);
   return list.filter(e => e && e.url);
 }
 
@@ -723,15 +724,19 @@ const slotIsPending = s => !!s && (s.onSale === false || PENDING_SLOT_KEYS.has(s
 // 2026-12-14 站长：这份名录要和独立页 /advertisers 的企业组同步；之前 12-11 加进名录页的 Seko、码上飞
 //   没同步过来，导致两处数量/文案对不上。以后新增企业投放者，两处一起加；字段（名称/简介/配图/落地链接）
 //   逐字照抄 advertisers.html 企业 panel，cgref.cn 返佣短链的参数原样保留，别改成裸域。
+// 2026-12-26 站长：有 icon 优先展示 icon——icon 用对应作品的 favicon（首页 icon 墙同一个文件），
+//   logo 退居兜底：icon 没配 / 加载失败时 onerror 换回原来的 logo / 封面截图（cover:true 时按封面裁）。
 const PROMO_MERCHANTS = [
   {
     name: 'CakeGrowth',
+    icon: '/uploads/1798160364724-fjppeu.png',   // 作品 cgmwopzkj7fc61 的 favicon
     logo: '/cakegrowth.png',
     desc: '连接 AI 产品与流量主：选产品推广拿佣金，小站流量也能变现。',
     url: 'https://cakegrowth.cn/?partner=A8D0C5ED88F6'
   },
   {
     name: 'Seko',
+    icon: '/uploads/1798160367953-15p5mv.png',   // 作品 k4kpdwkjnfcp 的 favicon
     logo: '/uploads/1795490197617-e4m3io.jpg',
     desc: '商汤做的 AI 短剧工具，从剧本到成片一条龙；接了 Seedance 2.0，真人效果拉满、无需排队，新用户还送免费算力。',
     url: 'https://seko.cgref.cn/s/ogewjpwnp2',
@@ -739,19 +744,27 @@ const PROMO_MERCHANTS = [
   },
   {
     name: '码上飞',
+    icon: '/uploads/1798160367995-ysgqk4.png',   // 作品 rnxnazmtnzab 的 favicon
     logo: '/uploads/1795291332866-w9u7gs.jpg',
     desc: '一句话生成小程序、APP 和网站的 AI 应用开发智能体，不用写代码；一键发布到多平台，还带独立后台，方便后续运营管理。',
     url: 'https://codeflying.cgref.cn/s/41ev1jdev8',
     sponsored: true, cover: true
   }
 ];
+function promoMerchantImgHtml(m) {
+  const fb = escapeHtml(m.logo || '');
+  if (!m.icon) return `<img src="${fb}" alt="" loading="lazy"${m.cover ? ' style="object-fit:cover"' : ''} />`;
+  // 优先方形 icon（.pm-ico 28×28）；加载失败换回 logo / 截图（class 清掉后走 .promo-merchant img 老样式）
+  const fbCss = m.cover ? ";this.style.objectFit='cover'" : '';
+  return `<img class="pm-ico" src="${escapeHtml(m.icon)}" alt="" loading="lazy" onerror="this.onerror=null;this.className='';this.src='${fb}'${fbCss}" />`;
+}
 function promoMerchantsHtml() {
   if (!PROMO_MERCHANTS.length) return '';
   return `<div class="redeem-sec promo-merchants">
     <div class="redeem-sec-head">投放过的商家<span>和这些产品一起出现过</span></div>
     <div class="promo-merchant-list">${PROMO_MERCHANTS.map(m => `
       <a class="promo-merchant" href="${escapeHtml(m.url)}" target="_blank" rel="noopener noreferrer${m.sponsored ? ' sponsored' : ''}">
-        <img src="${escapeHtml(m.logo)}" alt="" loading="lazy"${m.cover ? ' style="object-fit:cover"' : ''} />
+        ${promoMerchantImgHtml(m)}
         <span class="pm-text"><b>${escapeHtml(m.name)}</b><small>${escapeHtml(m.desc)}</small></span>
         <span class="pm-go" aria-hidden="true">›</span>
       </a>`).join('')}</div>
@@ -2574,7 +2587,7 @@ function renderRedeem() {
   // 示意图下方的说明文案：key → 文案（<br /> 手动断行是锦上添花，自然换行也读得通）。
   // 右栏位的「最多 N 条」按后台实时配置写，别让买家看到的数字和前台对不上。
   const PREVIEW_NOTE = {
-    'spotlight': '↑ 你的作品会出现在首页右栏（作品列表右侧）的<b>「梦友推荐」区域</b>，<br />同时展示 5 席，带「今日点亮 · 剩 X 小时」角标 · 最多 24 小时，按曝光从余额扣 3 盏',
+    'spotlight': '↑ 你的作品会出现在首页右栏（作品列表右侧）的<b>「梦友推荐」区域</b>，<br />与在投点亮作品同屏展示，另补 1 条推荐作品（最多 5 席），带「今日点亮 · 剩 X 小时」角标 · 最多 24 小时，按曝光从余额扣 3 盏',
     'random-web': '↑ 你的作品卡每次展示时，在<b>榜单右栏 / 酒馆右栏 / 创作者右栏 / 合集右栏 / 作品详情页 / 酒馆帖子右栏 / 每日之星右栏</b>这七个位置里随机落一个，<br />同一时刻只在一个面出现、刷新后可能换位置；只扣一份灯火，机会均等',
     'detail': `↑ 作品卡出现在<b>详情弹窗右栏</b>，和作者名片同列，<br />PC 宽屏最多 ${rpDisp.detailSide || 3} 条竖排轮展；它只出现在<b>别人的</b>作品详情页，<br />投出去后用「我的投放 → 看效果」亲眼确认`,
     'list-first': '↑ 你的作品会以一张原生卡片出现在<br />首页作品列表的第一个位置',
@@ -2589,7 +2602,8 @@ function renderRedeem() {
     'mini-feat-line': '↑ 一行文字出现在小程序发现页顶部、平台/分类筛选下方，<br />多位投放时每次随机展示一条（只投这一处）',
     'mini-detail': '↑ 一行文字出现在小程序作品详情页，<br />评论区上方；点开作品的人才看得到，曝光少但都是真在挑作品的人',
     'discover-line': '↑ 一行文字出现在专区页顶部：移动端在专栏条下方、<br />PC 在筛选工具栏下方，两处都展示，多位投放每次随机一条',
-    'rank-top': `↑ 横幅出现在榜单页头下方、榜单列表之外，<br />不占名次；PC 宽屏一次并排最多 ${rpDisp.rankTop || 4} 条同时可见，手机一条`,
+    // 2026-12-26 站长定：榜单位已撤，文案留作历史单口径，不引用已下线的 rankTop 配置
+    'rank-top': '↑ 榜单页头通栏已于 2026-12-26 下线，老单由榜单/酒馆/创作者右栏承接',
     'rank-side': `↑ 竖排卡在榜单页右栏，<br />PC 宽屏最多 ${rpDisp.rankSide || 3} 条同屏，各家机会均等`,
     'bar-side': `↑ 竖排卡在酒馆页右栏、近7日热门上方，<br />PC 宽屏最多 ${rpDisp.barSide || 2} 条同屏`,
     'cr-side': `↑ 竖排卡在创作者页右栏，<br />PC 宽屏最多 ${rpDisp.crSide || 3} 条同屏`,
@@ -3637,7 +3651,7 @@ async function submitRedeem(btn, opts) {
   if (!redeemSel.workId) { showToast('先选一件作品', undefined, 'err'); return; }
   const w = curRedeemWork();
   // 外链去向：传面板上选中的那个登记地址（服务端会再核一遍，不是登记地址直接拒单）
-  const link = redeemSel.ext ? (redeemSel.link || (w && w.site) || '') : '';
+  const link = redeemSel.ext ? (redeemSel.link || affiliateWebLinkOf(w) || (w && w.links && w.links.Web) || (w && w.site) || '') : '';
   if (redeemSel.ext && !link) { showToast('这件作品还没填产品主页 / 下载链接，换回「作品详情页」或先去补链接', undefined, 'err'); return; }
   // 外链必须按点击买：曝光包没有点击额度，服务端会拒单，这里先拦一道给出人话
   const { views: buyViews, clicks: buyClicks } = redeemTotal();

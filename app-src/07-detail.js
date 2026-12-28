@@ -375,10 +375,15 @@ function paintRelatedTopic(w) {
 // 每 2.5 秒 POST /api/support/confirm 主动查单，delivered 即切成功态并刷新卡片（点亮中 / 余额）。
 let supportWork = null;    // 当前详情里的作品 { id, title }
 let supportInfo = null;    // /api/support/info 最近一次结果
+let supportIntl = null;    // /api/waffo/support-info 最近一次结果（国际卡打赏/点亮）
+let supportPayMethod = ''; // 'dom' 支付宝 / 'intl' Waffo 国际卡；按语言默认（英文国际卡优先）
 let supportToken = 0;      // 防串台：快速切换作品时旧响应作废
 let supportPollTimer = 0;
 let supportPollSeq = 0;
 let supportPayState = null;
+
+// 与灯火小铺同一口径：/en 前缀或点胶囊切到英文后，国际卡排第一并默认选中
+const supportIsEn = () => (/^\/en(\/|$)/.test(location.pathname)) || !!(window.ZMI18n && window.ZMI18n.isEn && window.ZMI18n.isEn());
 
 function supportTimeLeft(end) {
   const ms = Math.max(0, Number(end || 0) - Date.now());
@@ -390,46 +395,107 @@ function supportTimeLeft(end) {
 function paintDetailSupportBox(box, w, info) {
   if (!box) return;
   if (!info) { box.hidden = true; box.innerHTML = ''; return; }
+  const en = supportIsEn();
+  const intlOn = !!(supportIntl && supportIntl.enabled);
+  if (intlOn && supportPayMethod !== 'dom' && supportPayMethod !== 'intl') supportPayMethod = en ? 'intl' : 'dom';
+  if (!intlOn) supportPayMethod = 'dom';
+  const method = intlOn && supportPayMethod === 'intl' ? 'intl' : 'dom';
+  const sym = method === 'intl' ? '$' : '¥';
   const owned = !!(w && w.owned) || !!(info && info.wallet);
   const plans = (info.light && info.light.plans) || [];
   const presets = (info.egg && info.egg.presets) || [];
+  const intlPresets = (supportIntl && supportIntl.egg && supportIntl.egg.presets) || [];
+  const intlPlans = (supportIntl && supportIntl.light && supportIntl.light.plans) || [];
   const ratePct = Number(info.egg && info.egg.ratePct) || 95;
   const minWdYuan = Math.round((Number(info.egg && info.egg.minWithdrawFen) || 500) / 100);
   const eggOn = !owned && presets.length > 0 && !(info.egg && info.egg.disabled);   // 作者关了打赏就不显示鸡腿块
   if (!plans.length && !eggOn) { box.hidden = true; box.innerHTML = ''; return; }
+  const T = en ? {
+    eyebrow: 'Like this work?', warm: 'Let the maker know',
+    active: 'Lit up on the homepage · ', wallet: 'My balance', walletAvail: 'Available ¥', withdraw: 'Withdraw ›',
+    eggTitle: 'Buy the maker a coffee', eggTag: `${ratePct}% goes to the author`,
+    eggDesc: 'Found this useful? Send a tip to support the maker.',
+    eggFineDom: `${ratePct}% of your tip goes to the author's withdrawable balance (min ¥${minWdYuan} withdrawal); the rest covers payment processing and platform maintenance. Authors can turn tips off anytime.`,
+    eggFineIntl: 'Paid in USD by international card (Visa / Mastercard / Apple Pay / Google Pay). 95% of the converted amount goes to the author\'s withdrawable balance; your card issuer may charge a currency-conversion fee.',
+    lightTitle: 'Light up this work', lightTag: 'On the homepage',
+    lightDesc: 'Feature this work in "Maker Picks" on the homepage so more visitors discover it.',
+    lightFineDom: 'Your work stays in the homepage "Maker Picks" section for the selected number of days from payment, then goes offline automatically.',
+    lightFineIntl: 'Paid in USD by international card. Your work stays in the homepage "Maker Picks" section for the selected number of days from payment, then goes offline automatically.',
+    tabDom: 'Alipay / WeChat · CNY', tabIntl: 'International card · USD', tabLabel: 'Payment method',
+    eggGroup: 'Choose a tip amount', lightGroup: 'Choose how long to light up',
+  } : {
+    eyebrow: '喜欢这件作品？', warm: '让作者知道',
+    active: '正在首页「梦友推荐」点亮中 · ', wallet: '我的余额', walletAvail: '可提现 ¥', withdraw: '去提现 ›',
+    eggTitle: '给作者加个鸡腿', eggTag: `${ratePct}% 直接到作者账下`,
+    eggDesc: '这件作品对你有帮助？给作者加个鸡腿，让 TA 更有动力继续更新。',
+    eggFineDom: `打赏的 ${ratePct}% 计入作者可提现余额（满 ¥${minWdYuan} 可提现），其余用于支付通道手续费、平台扣费与服务器维护；作者可在余额页随时关闭打赏。`,
+    eggFineIntl: '国际卡按美元扣款，95% 折算后计入作者可提现余额（满 ¥' + minWdYuan + ' 可提现）；发卡行可能另收货币转换费，作者可在余额页随时关闭打赏。',
+    lightTitle: '点亮这件作品', lightTag: '挂在首页',
+    lightDesc: method === 'intl' ? '用国际卡点亮，作品会出现在首页右栏「梦友推荐」，让更多逛客看到它。' : '扫码点亮，作品会出现在首页右栏「梦友推荐」，让更多逛客看到它。',
+    lightFineDom: '点亮期间作品挂在首页「梦友推荐」区，从付款成功起算，到点自动下线。',
+    lightFineIntl: '国际卡按美元扣款；点亮期间作品挂在首页「梦友推荐」区，从付款成功起算，到点自动下线。',
+    tabDom: '支付宝 / 微信', tabIntl: '国际卡 · USD', tabLabel: '付款方式',
+    eggGroup: '选择鸡腿金额', lightGroup: '选择点亮时长',
+  };
   const act = info.light && info.light.active;
   const actHtml = act
-    ? `<div class="dsp-active"><i class="ico">${ic('sparkle')}</i><span>正在首页「梦友推荐」点亮中 · ${escapeHtml(supportTimeLeft(act.endsAt))}</span></div>`
+    ? `<div class="dsp-active"><i class="ico">${ic('sparkle')}</i><span>${T.active}${escapeHtml(supportTimeLeft(act.endsAt))}</span></div>`
     : '';
   const wallet = info.wallet;
   const walletHtml = wallet
-    ? `<a class="dsp-wallet" href="/wallet" data-nav title="查看鸡腿收益明细与提现申请"><span>我的余额</span><b>可提现 ¥${(Number(wallet.availableFen || 0) / 100).toFixed(2)}</b><em>去提现 ›</em></a>`
+    ? `<a class="dsp-wallet" href="/wallet" data-nav title="${en ? 'View tips and withdrawals' : '查看鸡腿收益明细与提现申请'}"><span>${T.wallet}</span><b>${T.walletAvail}${(Number(wallet.availableFen || 0) / 100).toFixed(2)}</b><em>${T.withdraw}</em></a>`
     : '';
+  const tabsHtml = intlOn ? `<div class="lp-tabs dsp-tabs" role="tablist" aria-label="${T.tabLabel}">
+    ${en
+      ? `<button type="button" class="lp-tab${method === 'intl' ? ' is-on' : ''}" data-dsp-tab="intl" role="tab" aria-selected="${method === 'intl'}">${T.tabIntl}</button><button type="button" class="lp-tab${method === 'dom' ? ' is-on' : ''}" data-dsp-tab="dom" role="tab" aria-selected="${method === 'dom'}">${T.tabDom}</button>`
+      : `<button type="button" class="lp-tab${method === 'dom' ? ' is-on' : ''}" data-dsp-tab="dom" role="tab" aria-selected="${method === 'dom'}">${T.tabDom}</button><button type="button" class="lp-tab${method === 'intl' ? ' is-on' : ''}" data-dsp-tab="intl" role="tab" aria-selected="${method === 'intl'}">${T.tabIntl}</button>`}
+  </div>` : '';
+  const intlPresetOf = (fen) => intlPresets.find(x => x.fen === fen) || null;
   const eggHtml = eggOn ? `
     <div class="dsp-block">
-      <div class="dsp-head"><span class="dsp-title"><i class="ico">${ic('fire')}</i> 给作者加个鸡腿</span><span class="dsp-tag">95% 直接到作者账下</span></div>
-      <p class="dsp-desc">这件作品对你有帮助？给作者加个鸡腿，让 TA 更有动力继续更新。</p>
-      <div class="dsp-eggs" role="group" aria-label="选择鸡腿金额">
-        ${presets.map(p => `<button type="button" class="dsp-egg" data-utag="ui_btn_鸡腿${Math.round(Number(p.fen) / 100)}元" data-egg-fen="${p.fen}" title="付 ¥${escapeHtml(p.amountText)}，其中 ¥${escapeHtml(p.netText)} 直接到作者账下"><b>¥${escapeHtml(p.amountText)}</b></button>`).join('')}
+      <div class="dsp-head"><span class="dsp-title"><i class="ico">${ic('fire')}</i> ${T.eggTitle}</span><span class="dsp-tag">${T.eggTag}</span></div>
+      <p class="dsp-desc">${T.eggDesc}</p>
+      <div class="dsp-eggs" role="group" aria-label="${T.eggGroup}">
+        ${presets.map(p => {
+          const ip = method === 'intl' ? intlPresetOf(p.fen) : null;
+          const amt = ip ? ip.amountText : p.amountText;
+          const title = en
+            ? `${sym}${amt} · ${ratePct}% to the author`
+            : (ip ? `付 $${amt}（约 ¥${(Number(ip.netFen || 0) / 100 / (ratePct / 100)).toFixed(2)}），其中 ¥${escapeHtml(ip.netText)} 直接到作者账下` : `付 ¥${escapeHtml(p.amountText)}，其中 ¥${escapeHtml(p.netText)} 直接到作者账下`);
+          return `<button type="button" class="dsp-egg" data-utag="ui_btn_鸡腿${Math.round(Number(p.fen) / 100)}元" data-egg-fen="${p.fen}" title="${escapeHtml(title)}"><b>${sym}${escapeHtml(amt)}</b></button>`;
+        }).join('')}
       </div>
-      <p class="dsp-fine">打赏的 ${ratePct}% 计入作者可提现余额（满 ¥${minWdYuan} 可提现），其余用于支付通道手续费、平台扣费与服务器维护；作者可在余额页随时关闭打赏。</p>
+      <p class="dsp-fine">${method === 'intl' ? T.eggFineIntl : T.eggFineDom}</p>
     </div>` : '';
+  const intlPlanOf = (id) => intlPlans.find(x => x.id === id) || null;
   const lightHtml = plans.length ? `
     <div class="dsp-block">
-      <div class="dsp-head"><span class="dsp-title"><i class="ico">${ic('sparkle')}</i> 点亮这件作品</span><span class="dsp-tag">挂在首页</span></div>
-      <p class="dsp-desc">扫码点亮，作品会出现在首页右栏「梦友推荐」，让更多逛客看到它。</p>
-      <div class="dsp-plans" role="group" aria-label="选择点亮时长">
-        ${plans.map((p, i) => `<button type="button" class="dsp-plan${i ? ' is-pro' : ''}" data-utag="ui_btn_点亮${Number(p.days) || 1}天" data-light-plan="${escapeHtml(p.id)}"><b>¥${escapeHtml(p.amountText)}</b><span>${escapeHtml(p.name)}</span>${p.tag ? `<em>${escapeHtml(p.tag)}</em>` : ''}</button>`).join('')}
+      <div class="dsp-head"><span class="dsp-title"><i class="ico">${ic('sparkle')}</i> ${T.lightTitle}</span><span class="dsp-tag">${T.lightTag}</span></div>
+      <p class="dsp-desc">${T.lightDesc}</p>
+      <div class="dsp-plans" role="group" aria-label="${T.lightGroup}">
+        ${plans.map((p, i) => {
+          const ip = method === 'intl' ? intlPlanOf(p.id) : null;
+          const amt = ip ? ip.amountText : p.amountText;
+          const name = en ? `${Number(p.days) || 1} day${Number(p.days) > 1 ? 's' : ''}` : p.name;
+          const tag = ip ? (p.tag === '更划算' ? (en ? 'Better value' : '更划算') : p.tag) : p.tag;
+          return `<button type="button" class="dsp-plan${i ? ' is-pro' : ''}" data-utag="ui_btn_点亮${Number(p.days) || 1}天" data-light-plan="${escapeHtml(p.id)}"><b>${sym}${escapeHtml(amt)}</b><span>${escapeHtml(name)}</span>${tag ? `<em>${escapeHtml(tag)}</em>` : ''}</button>`;
+        }).join('')}
       </div>
-      <p class="dsp-fine">点亮期间作品挂在首页「梦友推荐」区，从付款成功起算，到点自动下线。</p>
+      <p class="dsp-fine">${method === 'intl' ? T.lightFineIntl : T.lightFineDom}</p>
     </div>` : '';
-  box.innerHTML = `<div class="dsp-head-main"><span class="dsp-eyebrow">喜欢这件作品？</span><span class="dsp-warm">让作者知道</span></div>${actHtml}${eggHtml}${lightHtml}${walletHtml}`;
+  box.innerHTML = `<div class="dsp-head-main"><span class="dsp-eyebrow">${T.eyebrow}</span><span class="dsp-warm">${T.warm}</span></div>${tabsHtml}${actHtml}${eggHtml}${lightHtml}${walletHtml}`;
   box.hidden = false;
+  box.querySelectorAll('[data-dsp-tab]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      supportPayMethod = btn.getAttribute('data-dsp-tab');
+      paintDetailSupportBox(box, w, info);
+    });
+  });
   box.querySelectorAll('[data-egg-fen]').forEach(btn => {
-    btn.addEventListener('click', () => openSupportPay({ type: 'egg', amountFen: Number(btn.dataset.eggFen) }));
+    btn.addEventListener('click', () => openSupportPay({ type: 'egg', amountFen: Number(btn.dataset.eggFen), method }));
   });
   box.querySelectorAll('[data-light-plan]').forEach(btn => {
-    btn.addEventListener('click', () => openSupportPay({ type: 'light', planId: btn.dataset.lightPlan }));
+    btn.addEventListener('click', () => openSupportPay({ type: 'light', planId: btn.dataset.lightPlan, method }));
   });
 }
 function paintDetailSupport(w) {
@@ -438,17 +504,20 @@ function paintDetailSupport(w) {
   const token = ++supportToken;
   supportWork = { id: w.id, title: w.title || '', owned: !!w.owned };
   supportInfo = null;
+  supportIntl = null;
+  if (supportIsEn()) supportPayMethod = 'intl'; else if (!supportPayMethod) supportPayMethod = 'dom';
   box.hidden = true;
   box.innerHTML = '';
-  fetch('/api/support/info?workId=' + encodeURIComponent(w.id), { cache: 'no-store' })
-    .then(r => r.json())
-    .then(d => {
-      if (token !== supportToken) return;
-      if (!d || !d.ok || !d.enabled) { box.hidden = true; box.innerHTML = ''; return; }
-      supportInfo = d;
-      paintDetailSupportBox(box, w, d);
-    })
-    .catch(() => {});
+  Promise.all([
+    fetch('/api/support/info?workId=' + encodeURIComponent(w.id), { cache: 'no-store' }).then(r => r.json()),
+    fetch('/api/waffo/support-info', { cache: 'no-store' }).then(r => r.json()).catch(() => null),
+  ]).then(([d, wf]) => {
+    if (token !== supportToken) return;
+    if (!d || !d.ok || !d.enabled) { box.hidden = true; box.innerHTML = ''; return; }
+    supportInfo = d;
+    supportIntl = wf;
+    paintDetailSupportBox(box, supportWork, d);
+  }).catch(() => {});
 }
 function stopSupportPoll() {
   if (supportPollTimer) { clearInterval(supportPollTimer); supportPollTimer = 0; }
@@ -463,6 +532,8 @@ function supportModalEls() {
     pay: $('spPay'), done: $('spDone'),
     amount: $('spAmount'), plan: $('spPlan'), qr: $('spQr'), qrWait: $('spQrWait'),
     openCashier: $('spOpenCashier'), cancel: $('spCancel'), status: $('spStatus'), note: $('spNote'),
+    guideTip: modal.querySelector('.sp-guide-tip'), qrAlt: $('spQrAlt'),
+    qrAltSummary: modal.querySelector('#spQrAlt summary'), qrTip: modal.querySelector('.sp-qr-tip'),
     doneTitle: $('spDoneTitle'), doneText: $('spDoneText'), doneBtn: $('spDoneBtn'), close: $('spClose')
   };
   if (!modal._spBound) {
@@ -495,44 +566,84 @@ function trackSupport(action, kind, amountText, days) {
 async function openSupportPay(opts) {
   if (!supportWork || !supportWork.id) return;
   const info = supportInfo || {};
+  const en = supportIsEn();
+  const intlOn = !!(supportIntl && supportIntl.enabled);
+  const method = opts.method === 'intl' && intlOn ? 'intl' : 'dom';
+  const sym = method === 'intl' ? '$' : '¥';
   const presets = (info.egg && info.egg.presets) || [];
   const plans = (info.light && info.light.plans) || [];
+  const intlPresets = (supportIntl && supportIntl.egg && supportIntl.egg.presets) || [];
+  const intlPlans = (supportIntl && supportIntl.light && supportIntl.light.plans) || [];
   const ratePct = Number(info.egg && info.egg.ratePct) || 95;
   const minWdYuan = Math.round((Number(info.egg && info.egg.minWithdrawFen) || 500) / 100);
   let amountText = '', planText = '', note = '', title = '', eyebrow = '';
   if (opts.type === 'egg') {
     const p = presets.find(x => x.fen === opts.amountFen);
     if (!p) return;
-    amountText = p.amountText;
-    planText = '其中 ¥' + p.netText + ' 直接到作者账下';
-    title = '给作者加个鸡腿';
-    eyebrow = '请作者吃鸡腿';
-    note = '¥' + p.amountText + ' 中有 ' + ratePct + '% 直接到作者账下（满 ¥' + minWdYuan + ' 可提现），其余用于支付通道手续费、平台扣费与服务器维护；付款后立即到账，除平台原因外不退款。';
+    const ip = method === 'intl' ? (intlPresets.find(x => x.fen === p.fen) || null) : null;
+    amountText = ip ? ip.amountText : p.amountText;
+    if (en) {
+      planText = `${ratePct}% goes to the author`;
+      title = 'Buy the maker a coffee';
+      eyebrow = 'Send a tip';
+      note = method === 'intl'
+        ? `Paid in USD by international card (Visa / Mastercard / Apple Pay / Google Pay). ${ratePct}% of the converted amount goes to the author's withdrawable balance; your card issuer may charge a conversion fee. Non-refundable except for platform errors.`
+        : `${ratePct}% of ¥${p.amountText} goes directly to the author's withdrawable balance (min ¥${minWdYuan} withdrawal); the rest covers payment processing and platform maintenance. Credited immediately; non-refundable except for platform errors.`;
+    } else {
+      planText = ip ? `$${ip.amountText} · 其中 ¥${ip.netText} 直接到作者账下` : ('其中 ¥' + p.netText + ' 直接到作者账下');
+      title = '给作者加个鸡腿';
+      eyebrow = '请作者吃鸡腿';
+      note = method === 'intl'
+        ? `$${ip ? ip.amountText : amountText} 通过国际卡支付，${ratePct}% 折算后计入作者可提现余额（满 ¥${minWdYuan} 可提现）；发卡行可能另收货币转换费；付款后立即到账，除平台原因外不退款。`
+        : `¥${p.amountText} 中有 ${ratePct}% 直接到作者账下（满 ¥${minWdYuan} 可提现），其余用于支付通道手续费、平台扣费与服务器维护；付款后立即到账，除平台原因外不退款。`;
+    }
   } else {
     const p = plans.find(x => x.id === opts.planId);
     if (!p) return;
-    amountText = p.amountText;
-    planText = p.name + ' · 挂在首页「梦友推荐」';
-    title = '点亮这件作品';
-    eyebrow = '让更多人看到它';
-    note = '付款成功后作品立即出现在首页右栏「梦友推荐」，展示 ' + p.days + ' 天（从付款成功起算），到点自动下线；除平台原因外不退款。';
+    const ip = method === 'intl' ? (intlPlans.find(x => x.id === p.id) || null) : null;
+    amountText = ip ? ip.amountText : p.amountText;
+    if (en) {
+      planText = `Featured on the homepage for ${Number(p.days) || 1} day${Number(p.days) > 1 ? 's' : ''}`;
+      title = 'Light up this work';
+      eyebrow = 'Help more people find it';
+      note = method === 'intl'
+        ? `Paid in USD by international card. Your work appears in "Maker Picks" on the homepage for ${p.days} day${Number(p.days) > 1 ? 's' : ''} from payment, then goes offline automatically. Non-refundable except for platform errors.`
+        : `Your work appears in "Maker Picks" on the homepage for ${p.days} day${Number(p.days) > 1 ? 's' : ''} from payment, then goes offline automatically. Non-refundable except for platform errors.`;
+    } else {
+      planText = (method === 'intl' ? '国际卡 · ' : '') + p.name + ' · 挂在首页「梦友推荐」';
+      title = '点亮这件作品';
+      eyebrow = '让更多人看到它';
+      note = (method === 'intl' ? '国际卡按美元扣款；' : '') + '付款成功后作品立即出现在首页右栏「梦友推荐」，展示 ' + p.days + ' 天（从付款成功起算），到点自动下线；除平台原因外不退款。';
+    }
   }
   const els = supportModalEls();
   if (!els) return;
   // 先开弹窗、再创建订单：慢请求期间也有明确反馈
   els.eyebrow.textContent = eyebrow;
   els.title.textContent = title;
-  els.work.textContent = '《' + (supportWork.title || '作品') + '》';
-  els.amount.textContent = '¥' + amountText;
+  els.work.textContent = en ? (supportWork.title || 'Work') : ('《' + (supportWork.title || '作品') + '》');
+  els.amount.textContent = sym + amountText;
   els.plan.textContent = planText;
   els.note.textContent = note;
-  const cashierText = '点此打开支付宝收银台，手机扫收银台二维码直接付款 ↗';
-  els.status.textContent = '正在创建订单…';
+  const cashierText = method === 'intl'
+    ? (en ? 'Continue to Waffo checkout ›' : '点此打开 Waffo 国际卡收银台 ↗')
+    : (en ? 'Open Alipay checkout, then scan the QR code on your phone ↗' : '点此打开支付宝收银台，手机扫收银台二维码直接付款 ↗');
+  els.status.textContent = en ? 'Creating order…' : '正在创建订单…';
+  if (els.guideTip) els.guideTip.textContent = method === 'intl'
+    ? (en ? 'Waffo hosted checkout accepts Visa / Mastercard / Apple Pay / Google Pay. Sign in to your site account first; delivery is automatic after payment.'
+      : 'Waffo 托管收银台支持 Visa / Mastercard / Apple Pay / Google Pay；需先登录本站账号，付款后权益自动生效。')
+    : (en ? 'Opens the official Alipay checkout. Scan its QR code with the Alipay app on your phone; payment never goes through this site.'
+      : '打开后是支付宝官方收银台，手机支付宝「扫一扫」扫收银台上的二维码即可付款，不经过本站跳转。');
+  if (els.qrAlt) els.qrAlt.style.display = method === 'intl' ? 'none' : '';
+  if (els.qrAltSummary) els.qrAltSummary.textContent = en
+    ? 'Alternative: site QR code (opens this site first, then redirects to checkout)'
+    : '备用：改用站内网址码（扫码会先打开本站，再跳收银台）';
+  if (els.qrTip) els.qrTip.textContent = en ? 'Scan with the Alipay app to pay' : '打开支付宝「扫一扫」扫码付款';
   els.qr.removeAttribute('src');
   els.qr.style.visibility = 'hidden';
   els.qrWait.style.display = '';
   els.openCashier.disabled = true;
-  els.openCashier.textContent = '正在生成订单…';
+  els.openCashier.textContent = en ? 'Creating order…' : '正在生成订单…';
   els.openCashier.onclick = null;
   els.pay.style.display = '';
   els.done.style.display = 'none';
@@ -542,35 +653,47 @@ async function openSupportPay(opts) {
   const workId = supportWork.id, workTitle = supportWork.title || '';
   let d;
   try {
-    const r = await fetch('/api/support/create', {
+    const r = await fetch(method === 'intl' ? '/api/waffo/support-create' : '/api/support/create', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ type: opts.type, workId: workId, planId: opts.planId || '', amountFen: opts.amountFen || 0 })
+      body: JSON.stringify({
+        type: opts.type, workId: workId, planId: opts.planId || '', amountFen: opts.amountFen || 0,
+        ...(method === 'intl' ? { currency: 'USD' } : {})
+      })
     });
     d = await r.json().catch(() => ({}));
-    if (!r.ok || !d.ok) {
-      els.openCashier.textContent = '订单生成失败，请关闭后重试';
-      els.status.textContent = (d && d.error) || '下单失败，请稍后重试';
+    if (!r.ok || !d.ok || (method === 'intl' && !d.checkoutUrl)) {
+      els.openCashier.textContent = en ? 'Could not create the order. Please retry.' : '订单生成失败，请关闭后重试';
+      els.status.textContent = (d && d.error) || (en ? 'Checkout failed, please retry.' : '下单失败，请稍后重试');
       return;
     }
   } catch (e) {
-    els.openCashier.textContent = '网络异常，请关闭后重试';
-    els.status.textContent = '网络异常，请稍后重试';
+    els.openCashier.textContent = en ? 'Network error. Please retry.' : '网络异常，请关闭后重试';
+    els.status.textContent = en ? 'Network error, please retry.' : '网络异常，请稍后重试';
     return;
   }
   if (seq !== supportPollSeq) return;   // 弹窗已关或已换单
+  trackSupport('support_order', opts.type, sym + amountText, opts.type === 'light' ? (d.days || (info.light && (plans.find(p => p.id === opts.planId) || {}).days) || 0) : 0);
+  // 国际卡：整页跳转 Waffo 托管收银台（禁止 window.open），付款结果以 Webhook 为准、由回跳页确认
+  if (method === 'intl') {
+    els.status.textContent = en ? 'Opening Waffo checkout…' : '正在打开 Waffo 收银台…';
+    els.openCashier.disabled = false;
+    els.openCashier.textContent = cashierText;
+    els.openCashier.onclick = () => { location.href = d.checkoutUrl; };
+    location.href = d.checkoutUrl;
+    return;
+  }
   supportPayState = { outTradeNo: d.outTradeNo, type: opts.type, workId: workId, workTitle: workTitle, amountText: amountText, days: d.days || 0 };
-  trackSupport('support_order', opts.type, amountText, opts.type === 'light' ? (d.days || (info.light && (plans.find(p => p.id === opts.planId) || {}).days) || 0) : 0);
   els.qr.src = d.qr || '';
   els.qr.style.visibility = 'visible';
   els.qrWait.style.display = 'none';
   els.openCashier.disabled = false;
   els.openCashier.textContent = cashierText;
-  els.status.textContent = '等待支付…（付款后自动确认）';
+  els.status.textContent = en ? 'Waiting for payment… (confirmed automatically)' : '等待支付…（付款后自动确认）';
   // 电脑端兜底：把服务端给的 page.pay 表单写到新标签并自动提交，跳到支付宝收银台
   els.openCashier.onclick = () => {
     if (!d.paymentHtml) { window.open('/alipay/support/' + encodeURIComponent(d.outTradeNo), '_blank', 'noopener'); return; }
     const win = window.open('', '_blank');
-    if (!win) { showToast('浏览器拦截了新标签，请允许弹窗或直接用手机扫码', undefined, 'warn'); return; }
+    if (!win) { showToast(en ? 'Popup blocked. Allow popups or scan the QR code.' : '浏览器拦截了新标签，请允许弹窗或直接用手机扫码', undefined, 'warn'); return; }
     try { win.document.open(); win.document.write(d.paymentHtml); win.document.close(); }
     catch (err) { win.location.href = '/alipay/support/' + encodeURIComponent(d.outTradeNo); }
   };
@@ -580,7 +703,7 @@ async function openSupportPay(opts) {
   supportPollTimer = setInterval(async () => {
     if (seq !== supportPollSeq) return;
     tries++;
-    if (tries > 192) { stopSupportPoll(); els.status.textContent = '长时间未检测到付款，请重新下单或稍后刷新查看。'; return; }
+    if (tries > 192) { stopSupportPoll(); els.status.textContent = en ? 'Payment not detected. Please retry later.' : '长时间未检测到付款，请重新下单或稍后刷新查看。'; return; }
     try {
       const r = await fetch('/api/support/confirm', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -589,7 +712,7 @@ async function openSupportPay(opts) {
       const c = await r.json().catch(() => ({}));
       if (seq !== supportPollSeq) return;
       if (c && c.status === 'delivered') { stopSupportPoll(); onSupportPaid(els, c, opts); }
-      else if (c && c.tradeState === 'CLOSED') { stopSupportPoll(); els.status.textContent = '订单已关闭，请关闭弹窗后重新下单。'; }
+      else if (c && c.tradeState === 'CLOSED') { stopSupportPoll(); els.status.textContent = en ? 'Order closed. Please start a new one.' : '订单已关闭，请关闭弹窗后重新下单。'; }
     } catch (e) { /* 下一次再试 */ }
   }, 2500);
 }
@@ -598,7 +721,15 @@ function onSupportPaid(els, c, opts) {
   els.done.style.display = '';
   const days = c.days || (supportPayState && supportPayState.days) || 1;
   trackSupport('support_paid', opts.type, supportPayState ? supportPayState.amountText : '', opts.type === 'light' ? days : 0);
-  if (opts.type === 'egg') {
+  if (supportIsEn()) {
+    if (opts.type === 'egg') {
+      els.doneTitle.textContent = 'Tip sent!';
+      els.doneText.textContent = 'Thank you for your support! Your payment went through and the author will see it in their balance.';
+    } else {
+      els.doneTitle.textContent = 'Work lit up!';
+      els.doneText.textContent = 'Your work will appear in "Maker Picks" on the homepage for ' + days + ' days (' + supportTimeLeft(c.lightEndsAt) + '), then go offline automatically.';
+    }
+  } else if (opts.type === 'egg') {
     els.doneTitle.textContent = '鸡腿已送到';
     els.doneText.textContent = '谢谢你的支持！¥' + (supportPayState ? supportPayState.amountText : '') + ' 已付款成功，作者会在「我的余额」里看到这笔打赏。';
   } else {
@@ -959,7 +1090,10 @@ function detailStatsHtml(w, tlArg, linkEntriesArg) {
     const miniOnly = tl.length > 0 && tl.every(t => t === '小程序');
     linkEntries = tl.map(t => ({ t, k: t, url: (w.links && w.links[t]) || '' })).filter(e => e.url);
     if (!linkEntries.length && w.link) linkEntries.push({ t: null, k: 'link', url: w.link, miniIntro: miniOnly });
-    const siteUrl = String(w.site || '').trim();
+    // 2026-12-25：与编辑页口径对齐。纯 Web 作品只认「网站地址」；返佣作品也不能露出直连主页，
+    // 否则会出现两个都叫「产品主页」的入口，并让用户绕开返佣。
+    const webOnly = tl.length === 1 && tl[0] === 'Web';
+    const siteUrl = (webOnly || affiliateWebLinkOf(w)) ? '' : String(w.site || '').trim();
     const siteKey = canonLinkKey(siteUrl);
     if (siteKey && !linkEntries.some(e => canonLinkKey(e.url) === siteKey)) linkEntries.unshift({ t: null, k: 'site', url: siteUrl, site: true });
     // 2026-12-23 站长：产品主页永远排第一。未单独填 site、只填了 Web 链接的作品，
@@ -982,15 +1116,14 @@ function detailStatsHtml(w, tlArg, linkEntriesArg) {
       const label = e.site ? '跳转产品主页'
         : e.t ? String(LINK_LABEL[e.t] || '访问作品').replace(/^[^A-Za-z\u4e00-\u9fa5]+/, '')
         : linkLabelOf(tl);
-      // 2026-12-16 站长：网站入口（显示文案「打开网站」或「跳转产品主页」）接在「X 人浏览了 Y 次」后面
-      // 说成「其中 Z 人去了产品主页」——只留人数（次数常与人数相等、摆出来是冗余），人数口径仍是按访客去重；
-      // App Store / Android 等其他形态入口维持原样。按最终 label 判断，Web 作品（截图那种）也能命中。
+      // 2026-12-26 站长：补全次数——「其中 Z 人打开了产品主页 N 次」（人数仍按访客去重，次数为累计跳出，
+      // 即便次数与人数相等也照常摆出，与「X 人浏览了 Y 次」同口径）；App Store / Android 等其他形态入口维持原样。按最终 label 判断，Web 作品（截图那种）也能命中。
       // 2026-12-17 站长：网站入口按钮文案「打开网站」改成「打开产品主页」（口径同 seo.js），统计行判断跟着改
       if (label === '打开产品主页' || label === '跳转产品主页') {
         const u = num(outUvByKind[k]);
         // 2026-12-17 站长：按钮叫「打开产品主页」，统计行也跟着说「打开了产品主页」；跳转产品主页入口仍说「去了产品主页」
         const tail = label === '打开产品主页' ? '打开了产品主页' : '去了产品主页';
-        if (u > 0) entrySegs.push(`<span class="detail-stat-seg" title="${escapeHtml('其中 ' + u + ' 人从网站入口真实跳转出去（同一人只算 1 人） / 累计跳出 ' + n + ' 次')}">其中 <b>${u.toLocaleString('zh-CN')}</b> 人${tail}</span>`);
+        if (u > 0) entrySegs.push(`<span class="detail-stat-seg" title="${escapeHtml('其中 ' + u + ' 人从网站入口真实跳转出去（同一人只算 1 人） / 累计跳出 ' + n + ' 次')}">其中 <b>${u.toLocaleString('zh-CN')}</b> 人${tail} <b>${n.toLocaleString('zh-CN')}</b> 次</span>`);
       } else {
         // 2026-12-14 站长：其他入口项显示「多少人打开 / 打开了多少次」，与「看过 / 浏览」同口径。
         entrySegs.push(statSegUV(label, outUvByKind[k], n, '多少人从这颗按钮真实跳转出去（同一人只算 1 人） / 累计跳出次数'));
@@ -1194,15 +1327,17 @@ async function openWork(id, push = true, opts = {}) {
         ? `<span class="ico">${ic('coin')}</span> <b>涉虚拟货币内容</b> · 仅供信息参考，不构成投资建议，也不代表本站推荐或背书。这类作品不进榜单和星梦期刊，也不能买推荐位；是否使用、是否合规请自行判断。`
         : '';
     }
-    // 安全提示（2026-12-07；同日站长改到右栏「打开网站」下方）：通用「第三方作品自行核实」+ 付费作品的额外风险说明。
-    // 贴在点外链的动作旁，不拦跳转、不多一次点击，也不再占标题卡一整行（与投稿规则页的声明一致）。
+    // 安全提示（2026-12-07 站长定放在外链下方；2026-12-26 降级为外链脚注）：
+    // 免责口径不能丢（外链与付费交易不在本站内），但普通作品不再做成灰蓝警示卡——
+    // 去掉底框和图标，缩成一行浅灰小字贴在外链卡下；付费作品才保留轻底色 + 警告图标。
     const safetyNote = $('detailSafety');
     if (safetyNote) {
       const hasOut = !!(w.link || w.site || w.repo || (w.links && Object.keys(w.links).length) || w.qrSrc);
       const isPaid = !!(w.paid || w.paidModel === 'lamp');
       safetyNote.style.display = (hasOut || isPaid) ? 'block' : 'none';
+      safetyNote.classList.toggle('is-paid', isPaid);
       safetyNote.innerHTML = (hasOut || isPaid)
-        ? `<span class="ico">${ic('warn')}</span> ${isPaid ? '这件作品含付费 / 解锁内容，' : ''}访问与交易均在本站之外进行，造梦橱窗只做展示、不担保其安全或可用性；使用前请核对作者说明、权限与隐私要求。`
+        ? `${isPaid ? `<span class="ico">${ic('warn')}</span> 含付费 / 解锁内容，` : ''}外链与交易在本站之外，本站仅作展示、不担保安全或可用性，请自行核对作者说明与隐私要求。`
         : '';
     }
     // 数据行只放按钮里没有的数字：点赞 / 收藏 / 评论已在左侧操作条，不重复摆。
@@ -1265,7 +1400,10 @@ async function openWork(id, push = true, opts = {}) {
     if (!linkEntries.length && w.link) linkEntries.push({ t: null, k: 'link', url: w.link, miniIntro: miniOnly });
     // 产品主页按钮：填了产品主页且没有和某个平台链接重复时，放在最前面。
     // 末尾斜杠这种写法差异不算两个链接（canonLinkKey），重复时只留形态按钮（打开网站）
-    const siteUrl = String(w.site || '').trim();
+    // 2026-12-25：与编辑页口径对齐。纯 Web 作品只认「网站地址」；返佣作品也不能露出直连主页，
+    // 否则会出现两个都叫「产品主页」的入口，并让用户绕开返佣。
+    const webOnly = tl.length === 1 && tl[0] === 'Web';
+    const siteUrl = (webOnly || affiliateWebLinkOf(w)) ? '' : String(w.site || '').trim();
     const siteKey = canonLinkKey(siteUrl);
     if (siteKey && !linkEntries.some(e => canonLinkKey(e.url) === siteKey)) linkEntries.unshift({ t: null, k: 'site', url: siteUrl, site: true });
     // 与统计行同一口径：Web / 产品主页优先，下载入口随后。

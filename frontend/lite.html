@@ -79,6 +79,8 @@
 <meta name="twitter:image" content="https://zm94.com/share-cover.jpg" />
 <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 <meta name="google-adsense-account" content="ca-pub-5526491839331555" />
+<!-- 2026-12-26 Google Search Console 站点所有权验证（与 seo.js GOOGLE_SITE_VERIFICATION 同值）：/lite 是手写 head，单独补一份 -->
+<meta name="google-site-verification" content="gnB58UwMd9-x59Uas-07FHO03FwtouICtwkqWKiGszU" />
 <!-- 自建 Umami：只给真人加载，口径与全站独立页一致（2026-12-18） -->
 <script>
 (function () {
@@ -108,7 +110,7 @@
 }
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 /* html 自己给底色：body 才会把底色画出来、盖住压在 z-index:-1 的分享缩略图（2026-12-20） */
-html{scrollbar-gutter:stable;overflow-x:clip;background:var(--bg)}
+html{scrollbar-gutter:stable;overflow-x:clip;overscroll-behavior-y:contain;background:var(--bg)}
 body{
   font-family:"PingFang SC","Microsoft YaHei",-apple-system,BlinkMacSystemFont,sans-serif;
   background:var(--bg);color:var(--text);line-height:1.6;font-size:16px;
@@ -348,8 +350,28 @@ a{color:var(--primary);text-decoration:none}
 .f-del{font-size:12.5px;color:#b2b2b2;padding:2px 6px;border-radius:4px}
 .f-del:active{background:#f3f3f3;color:#666}
 .f-grid img[data-z]{cursor:zoom-in}
+.d-gallery .d-g-img[data-z]{cursor:zoom-in}
 .pz-zoom{position:fixed;inset:0;z-index:95;background:rgba(8,9,16,.96);display:flex;align-items:center;justify-content:center;padding:calc(16px + var(--safe-t)) 12px calc(16px + var(--safe-b));cursor:zoom-out}
 .pz-zoom img{max-width:100%;max-height:100%;object-fit:contain;border-radius:6px;display:block}
+/* 2026-12-26 站长：极简版多图大图查看器升级为画廊——多图时左右箭头（独立让位不挡图）+ 张数指示 + 滑动/键盘切换；
+   单图不显箭头和计数。箭头与容器都吃 safe-area，390x844 不溢出、不被安全区遮挡。 */
+.pz-zoom.pz-gal{flex-direction:column;align-items:stretch;justify-content:flex-start;padding:var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);cursor:zoom-out;touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden}
+.pz-gal .pz-top{position:relative;flex:none;height:52px;display:flex;align-items:center;justify-content:center}
+.pz-gal .pz-count{font-size:14px;font-weight:600;line-height:1.4;color:rgba(255,255,255,.92);background:rgba(255,255,255,.13);border-radius:999px;padding:4px 12px;letter-spacing:.02em;font-variant-numeric:tabular-nums;pointer-events:none}
+.pz-gal .pz-close{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:44px;height:44px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.pz-gal .pz-close:active{background:rgba(255,255,255,.28)}
+.pz-gal .pz-close svg{width:20px;height:20px;display:block}
+.pz-gal .pz-stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;gap:4px;padding:0 4px 8px}
+.pz-gal .pz-figure{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;cursor:default}
+.pz-gal .pz-imgwrap{flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center}
+.pz-gal .pz-imgwrap img{display:block;max-width:100%;max-height:100%;object-fit:contain;border-radius:8px;background:#11131f;-webkit-user-drag:none}
+.pz-gal .pz-cap{flex:none;max-width:100%;color:rgba(255,255,255,.8);font-size:13px;line-height:1.5;text-align:center;padding:0 8px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.pz-gal .pz-cap[hidden]{display:none}
+.pz-gal .pz-nav{flex:none;align-self:center;width:40px;height:40px;padding:0;border-radius:50%;border:1px solid rgba(255,255,255,.24);background:rgba(255,255,255,.14);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;-webkit-tap-highlight-color:transparent;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+.pz-gal .pz-nav:active{background:rgba(255,255,255,.3)}
+.pz-gal .pz-nav[disabled]{opacity:.28;pointer-events:none}
+.pz-gal .pz-nav svg{width:22px;height:22px;display:block}
+body.pz-shot{overflow:hidden}
 .d-rel-sec{margin-top:20px}
 .d-rel-sec h2{font-size:15px;font-weight:700;margin:0 2px 10px;display:flex;align-items:center;gap:8px}
 .d-rel-sec h2:before{content:"";width:4px;height:15px;border-radius:3px;background:var(--primary)}
@@ -800,6 +822,19 @@ body.on-discover #feedBox{min-height:calc(100vh - var(--safe-t) - var(--safe-b) 
 .bp-work img,.bp-work .ph{width:48px;height:48px;border-radius:8px;object-fit:cover;flex:none;background:#f0f0f6;display:flex;align-items:center;justify-content:center;color:#c2c7d6}
 .bp-work>span:nth-child(2){flex:1;min-width:0;font-size:14px;color:#33394b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bp-work-go{color:#c2c7d6;font-size:20px;flex:none}
+/* 2026-12-26：酒馆帖正文内嵌大图 [[img:]] 与内嵌作品卡 [[work:]]，详情页完整渲染 */
+.bp-fig{display:block;margin:12px 0}
+.bp-fig-btn{display:block;width:100%;padding:0;border:0;background:none;cursor:zoom-in;-webkit-tap-highlight-color:transparent}
+.bp-fig-btn img{display:block;width:100%;height:auto;border-radius:10px;background:#f0f0f6}
+.bp-fig-btn img.ph{display:flex;align-items:center;justify-content:center;aspect-ratio:16/9;color:#c2c7d6;font-size:20px}
+.bp-fig-cap{display:block;margin-top:6px;font-size:12px;color:var(--muted);line-height:1.5;text-align:center}
+.bp-inline-work{display:flex;align-items:center;gap:10px;margin:10px 0;padding:9px;border-radius:12px;background:#f7f8fc;text-decoration:none;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.bp-inline-work:active{background:#eff0f8}
+.bp-inline-work img,.bp-inline-work .bp-inline-work-ph{width:52px;height:52px;border-radius:9px;flex:none;object-fit:contain;background:#fff;display:flex;align-items:center;justify-content:center;color:#b9bfd6;font-size:18px}
+.biw-info{flex:1;min-width:0}
+.biw-info b{display:block;font-size:14px;line-height:1.4;color:#1f2330;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.biw-info span{display:block;margin-top:3px;font-size:11.5px;line-height:1.35;color:#8a90a2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.biw-go{flex:none;color:#b3b9cc;font-size:20px;line-height:1}
 .bp-reply{padding:10px 0;border-top:1px solid #f2f2f6}
 .bp-rname{font-size:12.5px;color:var(--primary);font-weight:600;margin-bottom:4px}
 .bp-rtext{font-size:14px;color:#454b60;line-height:1.7}
@@ -910,7 +945,13 @@ body.on-discover #feedBox{background:#f5f6fa}
 .fw-info{flex:1;min-width:0}
 .fw-info b{font-size:14px;line-height:1.4;color:#1f2330;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .fw-info span{display:block;margin-top:3px;font-size:11.5px;color:#8a90a2}
+/* 2026-12-26 站长：发现页作品卡标注作品形态，别只写「刚上架了」让人不知道上架的是啥；
+   形态胶囊口径同首页 .ctype（≥3 个显示「多形态」，完整名单放 title） */
+.fw-info .fw-meta{display:flex;align-items:center;gap:5px;margin-top:4px;min-width:0}
+.fw-info .fw-sub{display:block;min-width:0;margin-top:0;font-size:11.5px;line-height:1.35;color:#8a90a2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fw-form{flex:none;display:inline-block;font-style:normal;font-size:10px;line-height:1;font-weight:700;padding:3px 5px;border-radius:4px;background:rgba(91,91,214,.08);color:var(--primary);letter-spacing:.01em;white-space:nowrap}
 .fw-go{flex:none;color:#b3b9cc;font-size:20px;line-height:1;padding:0 2px}
+.f-barwork{margin-top:9px}
 .f-moment{font-size:15px;line-height:1.68;color:#1f2330;margin-top:4px}
 .f-grid{margin-top:9px;gap:4px}
 .f-grid img{border-radius:8px}
@@ -1020,12 +1061,45 @@ body.on-dmchat .tabbar{display:none}
 body.on-dmchat .wrap{padding-top:0;padding-bottom:0}
 body.on-dmchat #toast{bottom:calc(76px + var(--safe-b))}
 .dm-view{display:flex;flex-direction:column;min-height:calc(100vh - var(--safe-t));padding-bottom:calc(70px + var(--safe-b))}
-.dm-top{position:sticky;top:calc(var(--safe-t) + var(--pan-t, 0px));z-index:30;display:flex;align-items:center;gap:10px;padding:14px 0 10px;background:var(--bg)}
-.dm-top:before{content:"";position:absolute;left:0;right:0;top:calc(-1 * (var(--safe-t) + var(--pan-t, 0px)) - 14px);height:calc(var(--safe-t) + var(--pan-t, 0px) + 14px);background:var(--bg)}
+/* 2026-12-26 站长：私信窗顶部展示对方作品——顶栏与作品条一起吸顶，滚动看消息时作品条仍在；
+   有作品才撑开第二行，没作品时与原来单栏顶栏完全一样 */
+.dm-head{position:sticky;top:calc(var(--safe-t) + var(--pan-t, 0px));z-index:30;background:var(--bg)}
+.dm-head:before{content:"";position:absolute;left:0;right:0;top:calc(-1 * (var(--safe-t) + var(--pan-t, 0px)));height:calc(var(--safe-t) + var(--pan-t, 0px));background:var(--bg);pointer-events:none}
+.dm-top{display:flex;align-items:center;gap:10px;padding:14px 0 10px;background:var(--bg)}
 .dm-back{flex:none;width:34px;height:34px;border-radius:50%;background:#fff;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;color:#5d6376;font-size:20px;line-height:1;padding-bottom:3px}
 .dm-top-txt{flex:1;min-width:0}
 .dm-top-txt b{display:block;font-size:16px;font-weight:700;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dm-top-txt i{display:block;font-style:normal;font-size:11.5px;color:var(--muted);line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 对方作品条：一行最多 4 张封面小卡（横滑兜底窄屏），多出来的第 5 格是「全部 N 件」开全量弹层；整条可收起 */
+.dm-works{padding:0 0 8px}
+.dm-works.fold{padding-bottom:4px}
+.dm-works.fold .dm-wk-row{display:none}
+.dm-wk-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 1px 6px}
+.dm-wk-label{font-size:12px;font-weight:700;color:#454b60;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dm-wk-label i{font-style:normal;font-weight:400;color:var(--muted);margin-left:4px}
+.dm-wk-fold{flex:none;font-size:11.5px;color:var(--primary);padding:2px 4px;-webkit-tap-highlight-color:transparent}
+.dm-wk-row{display:flex;gap:6px;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:2px}
+.dm-wk-row::-webkit-scrollbar{display:none}
+.dm-wk{flex:none;width:60px;text-align:left;-webkit-tap-highlight-color:transparent}
+.dm-wk:active{opacity:.72}
+.dm-wk-pic{display:block;width:60px;height:42px;border-radius:9px;overflow:hidden;background:#eef0f6;border:1px solid var(--line)}
+.dm-wk-pic img{display:block;width:100%;height:100%;object-fit:cover}
+.dm-wk-pic.ph{display:flex;align-items:center;justify-content:center;color:#c2c7d6;font-size:17px}
+.dm-wk-nm{display:block;font-size:11px;line-height:1.35;color:#33394b;margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dm-wk-all .dm-wk-pic{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;background:#f4f5ff;border:1px dashed #cfd2f5;color:var(--primary);font-size:11px;font-weight:700}
+.dm-wk-all .dm-wk-pic span{font-size:10px;font-weight:400;color:#8f93b8}
+.dm-wk-all .dm-wk-nm{color:var(--primary)}
+/* 「全部作品」底部弹层：单列可滚，作品再多也在弹层里滚，不把私信窗撑长 */
+.dm-wk-list{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.dm-wk-li{display:flex;align-items:center;gap:11px;width:100%;text-align:left;padding:8px;border:1px solid var(--line);border-radius:13px;background:#fff;-webkit-tap-highlight-color:transparent}
+.dm-wk-li:active{background:#f7f8fc}
+.dm-wk-li-pic{flex:none;width:52px;height:52px;border-radius:10px;overflow:hidden;background:#eef0f6;display:flex;align-items:center;justify-content:center;color:#b9bfd6;font-size:18px}
+.dm-wk-li-pic img{display:block;width:100%;height:100%;object-fit:cover}
+.dm-wk-li-txt{flex:1;min-width:0}
+.dm-wk-li-txt b{display:block;font-size:14px;font-weight:700;line-height:1.4;color:#1f2330;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dm-wk-li-txt i{display:block;font-style:normal;font-size:11.5px;color:var(--muted);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dm-wk-li-arr{flex:none;color:#c2c7d6;font-size:18px}
+.dm-wk-more{display:block;width:100%;height:40px;border-radius:12px;background:#f4f5ff;border:1px solid #e3e4fa;color:var(--primary);font-size:13px;font-weight:700;margin-top:2px}
 .dm-msgs{flex:1;display:flex;flex-direction:column;gap:10px;padding:8px 0 16px}
 .dm-blank{margin:44px auto;text-align:center;color:var(--muted);font-size:13px;line-height:1.7;max-width:280px;white-space:pre-line}
 .dm-msg{max-width:84%;min-width:0;display:flex;flex-direction:column;align-items:flex-start;align-self:flex-start}
@@ -1765,6 +1839,8 @@ html,body{touch-action:manipulation}
         requestAnimationFrame(function () { window.scrollTo(0, top.y); });
         // 从详情退回首页（恢复快照 DOM）：接着看的那几张接着算曝光计时
         if (key === 'home') feedWanderVisible();
+        // 从作品详情退回单聊（2026-12-26）：route 开头统一停了轮询，恢复快照后把这段对话的轮询接回来
+        if (key === 'dmchat' && dmState.current && dmState.current.threadId) startDmPoll();
         return;
       }
     } else if (intoSub) {
@@ -2610,10 +2686,10 @@ html,body{touch-action:manipulation}
         } catch (e) {}
       }
 
-      // 图集：多图横滑，单图铺满
+      // 图集：多图横滑，单图铺满；2026-12-26 任意一张点开进大图画廊，从当前这张起可左右翻完这一组
       var imgs = (w.images && w.images.length) ? w.images : (w.image || w.thumb ? [w.image || w.thumb] : []);
-      var gallery = '<div class="d-gallery">' + (imgs.length
-        ? imgs.map(function (im) { return '<img class="d-g-img" src="' + esc(imgUrl(im, 800)) + '" alt="" loading="lazy" onerror="this.className=\'d-g-img ph\';this.textContent=\'✦\'" />'; }).join('')
+      var gallery = '<div class="d-gallery" data-zgroup="1">' + (imgs.length
+        ? imgs.map(function (im) { return '<img class="d-g-img" src="' + esc(imgUrl(im, 800)) + '" alt="" loading="lazy" data-z="1" data-zsrc="' + esc(imgUrl(im, 1600)) + '" onerror="this.className=\'d-g-img ph\';this.textContent=\'✦\'" />'; }).join('')
         : '<div class="d-g-img ph">✦</div>') + '</div>';
 
       // 标题 / 作者行（纯文字，不跳 PC）/ 数据条
@@ -2651,10 +2727,11 @@ html,body{touch-action:manipulation}
       var more = detailCards(w.moreByAuthor);
       if (more) relSec += '<div class="d-rel-sec"><h2>作者的其他作品</h2><div class="d-rel">' + more + '</div></div>';
 
+      // 图集放在标题与介绍之后（2026-12-25 站长）：先读标题、定位和主要功能，再看作品截图。
       app.innerHTML =
         '<div class="backbar has-copy"><span class="backbar-l" id="back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>返回</span>' +
         '<button type="button" class="backbar-copy" id="dCopy" aria-label="复制作品链接">' + icShareCopy() + '复制链接</button></div>' +
-        gallery + head + openBlock + pos + main + steps + cmt + relSec +
+        head + openBlock + pos + main + gallery + steps + cmt + relSec +
         '<div class="ad-slot" id="adSlot"><div class="ad-hint">广告</div><ins class="lite-ad-ins" data-ad-client="' + ADS_CLIENT + '" data-ad-slot="' + ADS_SLOT_MOBILE + '" data-ad-format="auto"></ins></div>';
       document.getElementById('back').addEventListener('click', goBackFromDetail);
       // 小程序码 / 二维码：点图或「放大 / 长按识别」放大，顺手记一次看码意图（同主站 scan_intent 口径）
@@ -2755,9 +2832,12 @@ html,body{touch-action:manipulation}
 
   // ---------- 酒馆帖详情（2026-12-19）：发现流「在酒馆发了帖」点进来，留在极简版内看全文 ----------
   // 正文：整体转义后再把话题 #xxx（仅标色、不跳）和《作品名》（按 workLinks 跳站内作品详情）包起来。
-  function barPostTextHtml(text, workLinks) {
+  // 2026-12-26：与 PC 酒馆详情 / 服务端同口径支持 [[img:...|图注]]（整行大图可点开放大）、
+  // [[work:作品ID]]（内嵌作品卡，数据来自 /api/bar/item 的 inlineWorks）。
+  // plainOnly=true 给发现流列表摘要用：只留文字，内嵌图片/作品卡/密文一律吞掉，统一进详情看。
+  function barPostTextHtml(text, workLinks, inlineWorks, plainOnly) {
     var s = String(text || ''), html = '', last = 0, m;
-    var segRe = /(https?:\/\/[^\s<>"'）)】\]]+)|\[\[b64:([A-Za-z0-9+/=]{4,400})\]\]/g;
+    var segRe = /(https?:\/\/[^\s<>"'）)】\]]+)|\[\[b64:([A-Za-z0-9+/=]{4,400})\]\]|\[\[img:(\/uploads\/[A-Za-z0-9][A-Za-z0-9._-]*)(?:\|([^\]\n]{1,60}))?\]\]|\[\[work:([A-Za-z0-9_-]{1,40})\]\]/g;
     var plain = function (str) {
       return esc(str || '').replace(/(^|[\s（(])#([^\s#（）()]{1,20})/g,
         function (mm, pre, tag) { return pre + '<span class="bp-tag">#' + tag + '</span>'; });
@@ -2768,9 +2848,30 @@ html,body{touch-action:manipulation}
         var url = m[1].replace(/[.,;!?，。；！？、]+$/, '');
         html += '<a class="bp-ext-link" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(url) + '</a>' + esc(m[1].slice(url.length));
       } else if (m[2]) {
-        var b64 = m[2];
-        html += '<span class="bp-b64" data-b64="' + b64 + '" style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;color:var(--muted)">' + b64 + '</span>'
-          + '<button type="button" class="bp-decrypt" data-b64="' + b64 + '" title="点击解密查看" style="display:inline-block;margin-left:6px;padding:1px 8px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--primary);font-size:12px;line-height:1.6;cursor:pointer;vertical-align:middle">解密</button>';
+        if (!plainOnly) {
+          var b64 = m[2];
+          html += '<span class="bp-b64" data-b64="' + b64 + '" style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;color:var(--muted)">' + b64 + '</span>'
+            + '<button type="button" class="bp-decrypt" data-b64="' + b64 + '" title="点击解密查看" style="display:inline-block;margin-left:6px;padding:1px 8px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--primary);font-size:12px;line-height:1.6;cursor:pointer;vertical-align:middle">解密</button>';
+        }
+      } else if (m[3]) {
+        if (!plainOnly) {
+          var cap = m[4] || '';
+          html += '<span class="bp-fig"><button type="button" class="bp-fig-btn" data-z="1" data-zsrc="' + esc(imgUrl(m[3], 1400)) + '"' + (cap ? ' data-zcap="' + esc(cap) + '"' : '') + ' title="点开看大图">'
+            + '<img src="' + esc(imgUrl(m[3], 800)) + '" alt="' + esc(cap || '文章配图') + '" loading="lazy" onerror="this.className=\'ph\';this.textContent=\'✦\'" /></button>'
+            + (cap ? '<span class="bp-fig-cap">' + esc(cap) + '</span>' : '') + '</span>';
+        }
+      } else if (m[5]) {
+        var w = !plainOnly && inlineWorks && inlineWorks[m[5]];
+        if (w) {
+          var wn = String(w.titleName || w.title || ''), wt = String(w.titleTag || '');
+          var wi = String(w.thumb || w.image || '');
+          html += '<a class="bp-inline-work" data-wid="' + esc(w.id) + '">'
+            + (wi
+              ? '<img src="' + esc(imgUrl(wi, 400)) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'" />'
+              : '<span class="bp-inline-work-ph">✦</span>')
+            + '<span class="biw-info"><b>' + esc(wn) + '</b>' + (wt ? '<span>' + esc(wt) + '</span>' : '') + '</span>'
+            + '<span class="biw-go" aria-hidden="true">›</span></a>';
+        }
       }
       last = m.index + m[0].length;
     }
@@ -2814,6 +2915,36 @@ html,body{touch-action:manipulation}
       btn.classList.add('is-open');
     });
   }
+  // 2026-12-26：正文内嵌作品卡跳作品详情（document 级委托一次绑定）；
+  // 内嵌大图放大已统一并入全局 [data-zsrc] 画廊委托（多张 [[img:]] 自动成一组可左右切）。
+  if (!window.__zmLiteBarFigBound) {
+    window.__zmLiteBarFigBound = true;
+    document.addEventListener('click', function (e) {
+      var el = e.target;
+      if (!el || !el.closest) return;
+      var wk = el.closest('.bp-inline-work[data-wid]');
+      if (wk) {
+        e.preventDefault(); e.stopPropagation();
+        if (location.hash.indexOf('#/bar/') === 0) state.detailFrom = location.hash;
+        go('#/w/' + encodeURIComponent(wk.getAttribute('data-wid')));
+      }
+    });
+  }
+  // 2026-12-26：全局点图放大委托——发现流 moment 配图、酒馆帖配图九宫格、正文 [[img:]]、作品详情图集统统走多图画廊
+  if (!window.__zmLitePhotoZoomBound) {
+    window.__zmLitePhotoZoomBound = true;
+    document.addEventListener('click', function (e) {
+      var el = e.target;
+      if (!el || !el.closest) return;
+      if (el.closest('.pz-zoom')) return;
+      var z = el.closest('[data-zsrc]');
+      if (!z) return;
+      // 作品类动态配图走 data-path 进详情，保持原行为，不被放大拦截
+      if (z.closest('[data-path]') && !z.closest('[data-zgroup]')) return;
+      e.preventDefault(); e.stopPropagation();
+      openPhotoGallery(z);
+    });
+  }
   function renderBarPost(id) {
     app.innerHTML = '<div class="backbar" id="back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>返回</div><div class="list-tip">正在加载帖子…</div>';
     document.getElementById('back').addEventListener('click', goBackFromDetail);
@@ -2840,20 +2971,21 @@ html,body{touch-action:manipulation}
         shareRowHtml('dCopy', 'dShare') +
         '</div>';
 
-      // 图片：一张铺满、多张九宫格（复用发现流 f-grid 的图片样式口径）
+      // 图片：一张铺满、多张九宫格（复用发现流 f-grid 的图片样式口径）；2026-12-26 接入多图画廊，点任意一张可左右翻完这一组
       var imgs = Array.isArray(p.images) ? p.images.slice(0, 9) : [];
       var media = '';
       if (imgs.length) {
-        media = '<div class="sec"><div class="f-grid' + (imgs.length === 1 ? ' n1' : '') + '">' +
+        media = '<div class="sec"><div class="f-grid' + (imgs.length === 1 ? ' n1' : '') + '" data-zgroup="1">' +
           imgs.map(function (im) {
-            return '<img src="' + esc(imgUrl(im, imgs.length === 1 ? 800 : 400)) + '" alt="" loading="lazy" onerror="this.className=\'ph\';this.textContent=\'✦\'" />';
+            return '<img src="' + esc(imgUrl(im, imgs.length === 1 ? 800 : 400)) + '" alt="" loading="lazy" data-z="1" data-zsrc="' + esc(imgUrl(im, 1400)) + '" onerror="this.className=\'ph\';this.textContent=\'✦\'" />';
           }).join('') + '</div></div>';
       }
-      var body = '<div class="sec"><div class="md bp-text">' + barPostTextHtml(p.text || (kind === 'idea' ? p.detail : ''), p.workLinks) + '</div></div>';
+      var body = '<div class="sec"><div class="md bp-text" data-zgroup="1">' + barPostTextHtml(p.text || (kind === 'idea' ? p.detail : ''), p.workLinks, p.inlineWorks) + '</div></div>';
 
-      // 关联作品卡：帖子里挂了作品（p.work），做成可点卡片进作品详情
+      // 关联作品卡：帖子里挂了作品（p.work），做成可点卡片进作品详情；
+      // 2026-12-26 与 PC 详情同口径：正文已用 [[work:ID]] 在同一位置内嵌过就不重复画。
       var workSec = '';
-      if (p.work && p.work.id) {
+      if (p.work && p.work.id && String(p.text || '').indexOf('[[work:' + p.work.id + ']]') < 0) {
         var wim = p.work.thumb || p.work.image || '';
         var wpic = wim ? '<img src="' + esc(imgUrl(wim, 200)) + '" alt="" loading="lazy" onerror="this.className=\'ph\';this.textContent=\'✦\'" />' : '<span class="ph">✦</span>';
         workSec = '<div class="sec"><h2>帖子里的作品</h2><div class="bp-work" data-wid="' + esc(p.work.id) + '">' + wpic +
@@ -2867,7 +2999,7 @@ html,body{touch-action:manipulation}
         replySec = '<div class="sec"><h2>回应 · ' + replies.length + '</h2>' + replies.map(function (r) {
           var rtext = r.text || r.content || '';
           return '<div class="bp-reply"><div class="bp-rname">' + esc(r.author || r.username || '有人') + '</div>' +
-            '<div class="bp-rtext">' + barPostTextHtml(rtext, null) + '</div></div>';
+            '<div class="bp-rtext" data-zgroup="1">' + barPostTextHtml(rtext, null) + '</div></div>';
         }).join('') + '</div>';
       }
 
@@ -2980,8 +3112,40 @@ html,body{touch-action:manipulation}
   }
   // 发现流分页状态（2026-12-19 站长：下拉要能继续拉）
   // only：'' 全部 / 'comment' 只看作品评论 / 'moment' 只看瞬间（2026-12-21 站长：三态筛选）
-  var feedState = { offset: 0, hasMore: true, loading: false, io: null, refreshing: null, only: '' };
+  var feedState = { offset: 0, hasMore: true, loading: false, io: null, refreshing: null, only: '', seen: '' };
   var feedSeq = 0;   // 请求序号：下拉刷新会顶掉还在路上的加载更多，旧响应回来直接丢（2026-12-20）
+  // 2026-12-25 站长：「这个人看过就沉下去，没看过的浮出来」——本机记录最近 14 天看过的作品（≤80 件），
+  // 只在发现流请求里带 seen= 给服务端排序用，不上传、不写服务端档案；14 天自动过期，老作品还能回来。
+  var FEED_SEEN_KEY = 'zm94_lite_seen_works', FEED_SEEN_MAX = 80, FEED_SEEN_DAYS = 14;
+  function feedSeenRead() {
+    var m = {};
+    try {
+      var raw = JSON.parse(localStorage.getItem(FEED_SEEN_KEY) || '{}') || {};
+      var cut = Date.now() - FEED_SEEN_DAYS * 86400000;
+      Object.keys(raw).forEach(function (k) { if (Number(raw[k]) >= cut) m[k] = Number(raw[k]); });
+    } catch (e) {}
+    return m;
+  }
+  function feedSeenMark(id) {
+    if (!id || !/^[A-Za-z0-9_-]{1,40}$/.test(String(id))) return;
+    var m = feedSeenRead();
+    m[id] = Date.now();
+    var keys = Object.keys(m).sort(function (a, b) { return m[b] - m[a]; }).slice(0, FEED_SEEN_MAX);
+    var out = {};
+    keys.forEach(function (k) { out[k] = m[k]; });
+    try { localStorage.setItem(FEED_SEEN_KEY, JSON.stringify(out)); } catch (e) {}
+  }
+  function feedSeenQuery() {
+    var m = feedSeenRead();
+    var ids = Object.keys(m).sort(function (a, b) { return m[b] - m[a]; }).slice(0, FEED_SEEN_MAX);
+    return ids.length ? '&seen=' + encodeURIComponent(ids.join(',')) : '';
+  }
+  // 2026-12-26 站长：作品形态胶囊（Web / 小程序 / Windows…），口径同首页作品卡 .ctype
+  function feedFormChip(types) {
+    var ts = Array.isArray(types) ? types.filter(Boolean) : (types ? [types] : []);
+    if (!ts.length) return '';
+    return '<em class="fw-form" title="作品形态：' + esc(ts.join(' / ')) + '">' + esc(ts.length >= 3 ? '多形态' : ts.join(' · ')) + '</em>';
+  }
   // 单条动态渲染（朋友圈式）：头像 / 蓝昵称 / 正文（动作+作品名，或用户动态的正文）/ 九宫格配图 / 时间 + 「··」
   function feedItemHtml(it) {
     var k = FEED_KIND[it.kind] || { tag: '动态', cls: 'k-post' };
@@ -3002,11 +3166,14 @@ html,body{touch-action:manipulation}
     if (workEvent && it.title && path.indexOf('/w/') === 0) {
       var sub = it.verb || '';
       if (it.extra) sub = sub ? sub + ' · ' + it.extra : it.extra;
+      var fchip = feedFormChip(it.types || it.type);
+      var meta = (sub || fchip)
+        ? '<span class="fw-meta">' + (sub ? '<span class="fw-sub">' + esc(sub) + '</span>' : '') + fchip + '</span>' : '';
       workCard = '<div class="f-workcard" data-path="' + esc(path) + '">' +
         (it.icon
           ? '<img src="' + esc(imgUrl(it.icon, 400)) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'" />'
           : '<span class="fw-ph">' + esc(String(it.title).slice(0, 1)) + '</span>') +
-        '<span class="fw-info"><b>' + esc(it.title) + '</b>' + (sub ? '<span>' + esc(sub) + '</span>' : '') + '</span>' +
+        '<span class="fw-info"><b>' + esc(it.title) + '</b>' + meta + '</span>' +
         '<span class="fw-go" aria-hidden="true">›</span></div>';
     }
     var text = workCard ? workCard : ((it.verb || it.title)
@@ -3017,12 +3184,25 @@ html,body{touch-action:manipulation}
     // 2026-12-23：酒馆帖与极简版动态统一，正文过长时给「查看全文」直达 /bar/:id
     // 2026-12-23 站长：正文走 barPostTextHtml，[[b64:...]] 与酒馆帖详情同口径渲染成「密文 + 解密按钮」（document 级委托已绑），
     // 链接可点、#话题标色；换行由 barPostTextHtml 转成 <br>，f-moment 的 pre-wrap 下不会双倍换行。
-    var selfBody = it.body ? '<div class="f-moment">' + barPostTextHtml(it.body) + '</div>' : '';
+    // 2026-12-26：列表只出纯文字摘要（plainOnly=true），内嵌图片 / 作品卡 / 密文统一进详情页完整渲染
+    var selfBody = it.body ? '<div class="f-moment">' + barPostTextHtml(it.body, null, null, true) + '</div>' : '';
     if (it.body && /\…$/.test(it.body) && path.indexOf('/bar/') === 0) {
       selfBody += '<div class="f-more-link" data-path="' + esc(path) + '">查看全文 ›</div>';
     }
     var quote = (it.extra && !it.body && !workCard && (!it.cover && !(it.imgs && it.imgs.length)))
       ? '<div class="f-quote">' + esc(it.extra) + '</div>' : '';
+    // 2026-12-25 站长：酒馆帖关联的作品也露在移动端发现流里，跟作品动态同一张 f-workcard（点进极简版作品详情）。
+    // 服务端下发独立 barWork 字段，不占顶层 workId，避免影响 moment 自身的赞/收藏口径。
+    var barWorkCard = '';
+    if (it.barWork && it.barWork.id && it.barWork.title && it.barWork.path) {
+      var bw = it.barWork;
+      barWorkCard = '<div class="f-workcard f-barwork" data-path="' + esc(bw.path) + '">' +
+        (bw.icon
+          ? '<img src="' + esc(imgUrl(bw.icon, 400)) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'" />'
+          : '<span class="fw-ph">' + esc(String(bw.title).slice(0, 1)) + '</span>') +
+        '<span class="fw-info"><b>' + esc(bw.title) + '</b><span class="fw-meta"><span class="fw-sub">关联作品</span>' + feedFormChip(bw.types || bw.type) + '</span></span>' +
+        '<span class="fw-go" aria-hidden="true">›</span></div>';
+    }
     var media = '';
     if (Array.isArray(it.ranks) && it.ranks.length) {
       var rows = it.ranks.map(function (r, i) {
@@ -3047,7 +3227,7 @@ html,body{touch-action:manipulation}
             (zoomable ? ' data-z="1" data-zsrc="' + esc(imgUrl(im, 1400)) + '"' : '') +
             ' onerror="this.className=\'ph\';this.textContent=\'✦\'" />';
         }).join('');
-        media = '<div class="f-grid' + (imgs.length === 1 ? ' n1' : '') + '"' + (zoomable ? '' : ' data-path="' + esc(path) + '"') + '>' + cells + '</div>';
+        media = '<div class="f-grid' + (imgs.length === 1 ? ' n1' : '') + '"' + (zoomable ? ' data-zgroup="1"' : ' data-path="' + esc(path) + '"') + '>' + cells + '</div>';
       }
     }
     // 2026-12-21 微信式互动：每条动态都有 fid（后端下发），卡片显示赞/评论计数 + 「···」菜单按钮。
@@ -3101,10 +3281,13 @@ html,body{touch-action:manipulation}
     }
     // 2026-12-22 站长：瞬间（mid）按出口 IP 显示「来自 XX」城市标签，只到城市级；查不到就不显示。
     var placeTag = (it.mid && it.place) ? '<span class="f-place">来自' + esc(it.place) + '</span>' : '';
-    return '<div class="f-item"' + (it.mid ? ' data-mid="' + esc(it.mid) + '"' : '') + '>' + av +
+    // 2026-12-25：作品类动态挂 data-wid，供曝光观察器记「这个人看过」（只记停留的，不记加载即算）
+    var itemWid = path.indexOf('/w/') === 0 ? path.slice(3) : '';
+    return '<div class="f-item"' + (it.mid ? ' data-mid="' + esc(it.mid) + '"' : '') +
+      (itemWid ? ' data-wid="' + esc(itemWid) + '"' : '') + '>' + av +
       '<div class="f-body"><div class="f-head"><div class="f-name"><span class="f-name-t">' + nameHtml + '</span>' + dmMark + '</div>' +
       '<span class="f-kind ' + k.cls + '">' + esc(k.tag) + '</span></div>' +
-      text + selfBody + quote + media +
+      text + selfBody + quote + media + barWorkCard +
       '<div class="f-foot"><span class="f-left"><span class="f-time">' + feedAgo(it.at) + '</span>' + placeTag + '</span>' + acts + '</div>' +
       inlineCmt +
       '</div></div>';
@@ -3139,17 +3322,129 @@ html,body{touch-action:manipulation}
     }
     return lines;
   }
-  // 点动态配图看大图（2026-12-20）：轻量全屏层，点一下就关；不依赖任何库
-  function openPhotoZoom(src) {
-    var old = document.getElementById('photoZoom');
-    if (old && old.parentNode) old.parentNode.removeChild(old);
+  // 点图看大图 / 多图画廊（2026-12-20 初版；2026-12-26 站长：多图查看升级为画廊）
+  // 同一组容器（[data-zgroup]：发现流 moment f-grid / 酒馆帖九宫格 / 正文 [[img:]] / 作品详情图集）内所有 [data-zsrc]
+  // 按 DOM 顺序组成完整列表，从点击的那张开始连续左右翻；只有一张时只显关闭，不出箭头和计数。
+  function collectPhotoGroup(trigger) {
+    var src = trigger.getAttribute('data-zsrc') || trigger.src || '';
+    if (!src) return { items: [], index: 0 };
+    var box = trigger.closest ? trigger.closest('[data-zgroup]') : null;
+    if (!box) box = trigger.closest ? trigger.closest('.f-grid, .d-gallery, .bp-text, .bp-rtext') : null;
+    var items = [], index = 0;
+    if (box) {
+      Array.prototype.forEach.call(box.querySelectorAll('[data-zsrc]'), function (el) {
+        var u = el.getAttribute('data-zsrc') || '';
+        if (!u) return;
+        if (el === trigger || el.contains(trigger)) index = items.length;
+        items.push({ src: u, cap: el.getAttribute('data-zcap') || '' });
+      });
+    }
+    if (!items.length) items.push({ src: src, cap: trigger.getAttribute('data-zcap') || '' });
+    if (index >= items.length) index = 0;
+    return { items: items, index: index };
+  }
+  function openPhotoGallery(trigger) {
+    var g = collectPhotoGroup(trigger);
+    if (!g.items.length) return;
+    openPhotoZoom(g.items, g.index);
+  }
+  function openPhotoZoom(list, start) {
+    if (window.__pzClose) { try { window.__pzClose(); } catch (e) {} }
+    var items = [];
+    if (typeof list === 'string') items = [{ src: list, cap: '' }];
+    else if (list && list.length) {
+      Array.prototype.forEach.call(list, function (it) {
+        if (typeof it === 'string') items.push({ src: it, cap: '' });
+        else if (it && it.src) items.push({ src: String(it.src), cap: String(it.cap || '') });
+      });
+    }
+    if (!items.length) return;
+    var multi = items.length > 1;
+    var cur = Math.max(0, Math.min(items.length - 1, parseInt(start, 10) || 0));
     var d = document.createElement('div');
-    d.className = 'pz-zoom'; d.id = 'photoZoom';
-    var im = document.createElement('img');
-    im.src = src; im.alt = '';
-    d.appendChild(im);
-    d.addEventListener('click', function () { if (d.parentNode) d.parentNode.removeChild(d); });
+    d.className = 'pz-zoom pz-gal'; d.id = 'photoZoom';
+    d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
+    d.setAttribute('aria-label', multi ? '查看图片' : '查看大图');
+    var ico = function (p) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>'; };
+    var top = '<div class="pz-top">' +
+      (multi ? '<span class="pz-count" aria-live="polite"></span>' : '') +
+      '<button type="button" class="pz-close" aria-label="关闭">' + ico('<path d="M6 6l12 12M18 6L6 18"/>') + '</button>' +
+      '</div>';
+    var prevHtml = multi ? '<button type="button" class="pz-nav pz-prev" aria-label="上一张">' + ico('<path d="M15 5l-7 7 7 7"/>') + '</button>' : '';
+    var nextHtml = multi ? '<button type="button" class="pz-nav pz-next" aria-label="下一张">' + ico('<path d="M9 5l7 7-7 7"/>') + '</button>' : '';
+    d.innerHTML = top + '<div class="pz-stage">' + prevHtml +
+      '<div class="pz-figure"><div class="pz-imgwrap"><img alt="" draggable="false" /></div><div class="pz-cap" hidden></div></div>' +
+      nextHtml + '</div>';
+    var img = d.querySelector('.pz-imgwrap img');
+    var capEl = d.querySelector('.pz-cap');
+    var countEl = d.querySelector('.pz-count');
+    var prevBtn = d.querySelector('.pz-prev');
+    var nextBtn = d.querySelector('.pz-next');
+    function render() {
+      var it = items[cur];
+      img.src = it.src;
+      img.alt = it.cap || ('图片 ' + (cur + 1));
+      if (capEl) {
+        if (it.cap) { capEl.textContent = it.cap; capEl.hidden = false; }
+        else { capEl.textContent = ''; capEl.hidden = true; }
+      }
+      if (countEl) countEl.textContent = (cur + 1) + '/' + items.length;
+      if (prevBtn) prevBtn.disabled = cur <= 0;
+      if (nextBtn) nextBtn.disabled = cur >= items.length - 1;
+      // 预载左右相邻图，切起来不闪
+      if (cur + 1 < items.length) { var n1 = new Image(); n1.src = items[cur + 1].src; }
+      if (cur - 1 >= 0) { var n0 = new Image(); n0.src = items[cur - 1].src; }
+    }
+    function go(delta) {
+      if (!multi) return;
+      var n = cur + delta;
+      if (n < 0 || n >= items.length) return;
+      cur = n; render();
+    }
+    function onKey(e) {
+      if (e.key === 'Escape' || e.key === 'Esc') { e.preventDefault(); close(); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); go(1); }
+    }
+    function close() {
+      document.removeEventListener('keydown', onKey);
+      document.body.classList.remove('pz-shot');
+      if (window.__pzClose === close) window.__pzClose = null;
+      if (d.parentNode) d.parentNode.removeChild(d);
+    }
+    window.__pzClose = close;
+    var swipeAt = 0, sx = 0, sy = 0, tracking = false;
+    d.addEventListener('touchstart', function (e) {
+      swipeAt = 0;   // 新的一次触摸（如滑完再点背景）不应被上一次滑动的点击抑制吃掉
+      if (!multi || e.touches.length !== 1) { tracking = false; return; }
+      tracking = true; sx = e.touches[0].clientX; sy = e.touches[0].clientY;
+    }, { passive: true });
+    d.addEventListener('touchend', function (e) {
+      if (!tracking) return;
+      tracking = false;
+      var t = e.changedTouches && e.changedTouches[0];
+      if (!t) return;
+      var dx = t.clientX - sx, dy = t.clientY - sy;
+      if (Math.abs(dx) >= 36 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        swipeAt = Date.now();
+        go(dx < 0 ? 1 : -1);
+      }
+    }, { passive: true });
+    d.addEventListener('click', function (e) {
+      var t = e.target;
+      if (t && t.closest) {
+        if (t.closest('.pz-close')) { e.preventDefault(); close(); return; }
+        if (t.closest('.pz-prev')) { e.preventDefault(); go(-1); return; }
+        if (t.closest('.pz-next')) { e.preventDefault(); go(1); return; }
+        if (t.closest('img')) return;
+      }
+      if (Date.now() - swipeAt < 400) return;
+      close();
+    });
+    document.addEventListener('keydown', onKey);
+    document.body.classList.add('pz-shot');
     document.body.appendChild(d);
+    render();
   }
   // 小程序码 / 二维码放大（2026-12-23）：大图 + 底部提示，微信里长按可识别、别处可截图扫码
   function openQrZoom(src, tip) {
@@ -3170,7 +3465,7 @@ html,body{touch-action:manipulation}
       c.setAttribute('data-bound', '1');
       c.addEventListener('click', function () {
         var p = c.getAttribute('data-path') || '';
-        if (p.indexOf('/w/') === 0) { state.detailFrom = '#/discover'; go('#/w/' + encodeURIComponent(p.slice(3))); }
+        if (p.indexOf('/w/') === 0) { feedSeenMark(p.slice(3)); state.detailFrom = '#/discover'; go('#/w/' + encodeURIComponent(p.slice(3))); }
         // 酒馆帖也留在极简版内打开（2026-12-19 站长：要能点进帖子里面，别跳主站）
         else if (p.indexOf('/bar/') === 0) { state.detailFrom = '#/discover'; go('#/bar/' + encodeURIComponent(p.slice(5))); }
       });
@@ -3183,14 +3478,7 @@ html,body{touch-action:manipulation}
         openDmWith(b.getAttribute('data-dm'), '#/discover');
       });
     });
-    // 用户动态的配图：点开看大图（2026-12-20）
-    Array.prototype.forEach.call(box.querySelectorAll('img[data-z]:not([data-bound])'), function (im) {
-      im.setAttribute('data-bound', '1');
-      im.addEventListener('click', function (e) {
-        e.stopPropagation();
-        openPhotoZoom(im.getAttribute('data-zsrc') || im.src);
-      });
-    });
+    // 2026-12-26：用户动态配图放大改走全局 [data-zsrc] 画廊委托（openPhotoGallery），此处不再逐图绑定
     // 2026-12-21 微信式「···」菜单：每条动态右下角点一下弹赞/评论（自己发的加删除）
     Array.prototype.forEach.call(box.querySelectorAll('[data-dots]:not([data-bound])'), function (b) {
       b.setAttribute('data-bound', '1');
@@ -3577,6 +3865,7 @@ html,body{touch-action:manipulation}
   // 2026-12-24 站长：发现页刷到帖子（生活瞬间/酒馆帖）也算一次访问，不再只认点进详情。
   // 与「随便逛逛」曝光同口径：卡片在屏内停稳 1.5 秒且露出 ≥50% 才 POST /view；
   // 本次会话每帖只记一次（liteBarViewed），与极简版内打开详情共用，避免刷到再点进去算两次。
+  // 2026-12-25：同一观察器顺带记「看过的作品」（data-wid → feedSeenMark），供下次刷新把已看下沉。
   var feedBarViewTimers = Object.create(null);
   var feedBarViewObserver = null;
   function markLiteBarViewed(id) {
@@ -3595,23 +3884,29 @@ html,body{touch-action:manipulation}
     if (!box) return;
     feedBarViewObserver = new IntersectionObserver(function (es) {
       es.forEach(function (en) {
-        var id = en.target.getAttribute && en.target.getAttribute('data-mid');
-        if (!id || liteBarViewed[id]) return;
+        var el = en.target;
+        var mid = el.getAttribute && el.getAttribute('data-mid');
+        var wid = el.getAttribute && el.getAttribute('data-wid');
+        var key = mid ? 'm:' + mid : (wid ? 'w:' + wid : '');
+        if (!key || (mid && liteBarViewed[mid]) || (wid && el.getAttribute('data-seen') === '1')) return;
         if (en.isIntersecting && en.intersectionRatio >= 0.5) {
-          if (feedBarViewTimers[id]) return;
-          feedBarViewTimers[id] = setTimeout(function () {
-            delete feedBarViewTimers[id];
-            var el = document.querySelector('.f-item[data-mid="' + id + '"]');
-            if (el && el.getBoundingClientRect().height > 0) markLiteBarViewed(id);
+          if (feedBarViewTimers[key]) return;
+          feedBarViewTimers[key] = setTimeout(function () {
+            delete feedBarViewTimers[key];
+            var cur = box.querySelector('.f-item[' + (mid ? 'data-mid="' + mid + '"' : 'data-wid="' + wid + '"') + ']');
+            if (cur && cur.getBoundingClientRect().height > 0) {
+              if (mid) markLiteBarViewed(mid);
+              else if (wid) { feedSeenMark(wid); cur.setAttribute('data-seen', '1'); }
+            }
           }, 1500);
-        } else if (feedBarViewTimers[id]) {
-          clearTimeout(feedBarViewTimers[id]);
-          delete feedBarViewTimers[id];
+        } else if (feedBarViewTimers[key]) {
+          clearTimeout(feedBarViewTimers[key]);
+          delete feedBarViewTimers[key];
         }
       });
     }, { threshold: [0, 0.5] });
-    Array.prototype.forEach.call(box.querySelectorAll('.f-item[data-mid]'), function (el) {
-      if (!liteBarViewed[el.getAttribute('data-mid')]) feedBarViewObserver.observe(el);
+    Array.prototype.forEach.call(box.querySelectorAll('.f-item[data-mid], .f-item[data-wid]'), function (el) {
+      feedBarViewObserver.observe(el);
     });
   }
   // 下拉刷新：重置游标重取第一页；返回同一个 promise，避免连续拉触发多次（2026-12-20）
@@ -3620,6 +3915,9 @@ html,body{touch-action:manipulation}
     if (feedState.io) { feedState.io.disconnect(); feedState.io = null; }
     feedState.offset = 0;
     feedState.hasMore = true;
+    // 刷新时定格这次已看快照：本轮翻页期间 seen 不变，分页不会因新看过的卡而错位；
+    // 刷新本身换出未看过的内容（下拉＝换一批）
+    feedState.seen = feedSeenQuery();
     feedState.refreshing = loadFeed(true).then(function () { feedState.refreshing = null; });
     return feedState.refreshing;
   }
@@ -3630,7 +3928,7 @@ html,body{touch-action:manipulation}
     var more = document.getElementById('feedMore');
     if (!reset && more) { more.className = 'feed-more loading'; more.textContent = '正在翻下一页…'; }
     // 首屏取 20 条（服务端上限 30），一屏内容更饱满
-    return api('/api/lite/feed?offset=' + (reset ? 0 : feedState.offset) + '&limit=20' + (feedState.only ? '&only=' + encodeURIComponent(feedState.only) : ''), { cache: 'no-store' }).then(function (res) {
+    return api('/api/lite/feed?offset=' + (reset ? 0 : feedState.offset) + '&limit=20' + (feedState.only ? '&only=' + encodeURIComponent(feedState.only) : '') + feedState.seen, { cache: 'no-store' }).then(function (res) {
       if (seq !== feedSeq) return;   // 已被更新的一轮顶掉（例如下拉刷新期间旧的加载更多回来了）
       feedState.loading = false;
       var box = document.getElementById('feedBox');
@@ -4027,7 +4325,7 @@ html,body{touch-action:manipulation}
   function renderDiscover() {
     if (feedState.io) { feedState.io.disconnect(); feedState.io = null; }
     if (feedBarViewObserver) { feedBarViewObserver.disconnect(); feedBarViewObserver = null; }
-    feedState = { offset: 0, hasMore: true, loading: false, io: null, refreshing: null, only: '' };
+    feedState = { offset: 0, hasMore: true, loading: false, io: null, refreshing: null, only: '', seen: feedSeenQuery() };
     app.innerHTML =
       '<div class="feed-nav"><b>发现</b>' +
         '<button type="button" class="fn-post" id="feedPostBtn" aria-label="发动态">' +
@@ -4772,6 +5070,113 @@ html,body{touch-action:manipulation}
       if (restoreY) { window.scrollTo(0, restoreY); restoreY = 0; }
     });
   }
+  // 2026-12-26 站长：私信窗顶部「TA 的作品」条。对方有公开作品才出：最多 4 张封面小卡，
+  // 超过 4 件第 5 格是「全部 N 件」→ 底部弹层按需拉 /api/authors 全量（弹层自己滚动、分批渲染，
+  // 作品再多也不把私信窗撑长）；整条可收起，收起状态记在本机、下次进别的对话也沿用。
+  // 点作品进极简版详情，返回仍回到这段对话（route 恢复单聊快照时把轮询接回来）。
+  var DM_WORKS_FOLD_KEY = 'zm94_lite_dm_works_fold';
+  function dmWorksFolded() { try { return localStorage.getItem(DM_WORKS_FOLD_KEY) === '1'; } catch (e) { return false; } }
+  function dmWorkPicHtml(w, cls) {
+    var im = (w && (w.thumb || w.image)) || '';
+    if (!im) return '<span class="' + cls + ' ph">✦</span>';
+    return '<span class="' + cls + '"><img src="' + esc(imgUrl(im, 200)) + '" alt="" loading="lazy" onerror="this.parentNode.className=\'' + cls + ' ph\';this.parentNode.textContent=\'✦\'" /></span>';
+  }
+  function dmWorksHtml(pw) {
+    if (!pw || !(pw.total > 0) || !Array.isArray(pw.items) || !pw.items.length) return '';
+    var items = pw.items.slice(0, 4);
+    var more = pw.total > items.length;
+    var row = items.map(function (w) {
+      return '<button type="button" class="dm-wk" data-dmwork="' + esc(w.id) + '">' +
+        dmWorkPicHtml(w, 'dm-wk-pic') +
+        '<span class="dm-wk-nm">' + esc(w.title || '未命名作品') + '</span></button>';
+    }).join('');
+    if (more) row += '<button type="button" class="dm-wk dm-wk-all" id="dmWorksAll">' +
+      '<span class="dm-wk-pic"><b>全部</b><span>' + pw.total + ' 件</span></span>' +
+      '<span class="dm-wk-nm">查看 ›</span></button>';
+    var fold = dmWorksFolded();
+    return '<div class="dm-works' + (fold ? ' fold' : '') + '" id="dmWorks">' +
+      '<div class="dm-wk-head"><span class="dm-wk-label">TA 的作品<i>' + pw.total + ' 件</i></span>' +
+      '<button type="button" class="dm-wk-fold" id="dmWorksFold" aria-expanded="' + (fold ? 'false' : 'true') + '">' + (fold ? '展开' : '收起') + '</button></div>' +
+      '<div class="dm-wk-row" id="dmWorksRow">' + row + '</div></div>';
+  }
+  function openDmWorkFrom(ref, id) {
+    if (!id) return;
+    state.detailFrom = '#/dm/' + encodeURIComponent(ref);
+    go('#/w/' + encodeURIComponent(id));
+  }
+  function bindDmWorks(ref) {
+    var box = document.getElementById('dmWorks');
+    if (!box) return;
+    var foldBtn = document.getElementById('dmWorksFold');
+    if (foldBtn) foldBtn.onclick = function () {
+      var fold = !box.classList.contains('fold');
+      box.classList.toggle('fold', fold);
+      foldBtn.textContent = fold ? '展开' : '收起';
+      foldBtn.setAttribute('aria-expanded', fold ? 'false' : 'true');
+      try { localStorage.setItem(DM_WORKS_FOLD_KEY, fold ? '1' : '0'); } catch (e) {}
+    };
+    Array.prototype.forEach.call(box.querySelectorAll('[data-dmwork]'), function (b) {
+      b.onclick = function () { openDmWorkFrom(ref, b.getAttribute('data-dmwork')); };
+    });
+    var allBtn = document.getElementById('dmWorksAll');
+    if (allBtn) allBtn.onclick = function () { openDmWorksSheet(ref); };
+  }
+  function openDmWorksSheet(ref) {
+    var cur = dmState.current || {}, p = cur.peer || {};
+    var total = (cur.peerWorks && cur.peerWorks.total) || 0;
+    modalRoot.innerHTML = '<div class="mask" id="mask"><div class="sheet" style="position:relative">' +
+      '<button class="x" id="x">×</button>' +
+      '<div class="sh">' + esc(dmPeerName(p)) + ' 的作品</div>' +
+      '<div class="ss" id="dmWkSheetSub">共 ' + total + ' 件</div>' +
+      '<div class="dm-wk-list" id="dmWkSheetList"><div class="list-tip">正在加载作品…</div></div>' +
+      '</div></div>';
+    document.getElementById('x').onclick = closeSheet;
+    document.getElementById('mask').onclick = function (e) { if (e.target.id === 'mask') closeSheet(); };
+    api('/api/authors/' + encodeURIComponent(p.id || ref), { cache: 'no-store' }).then(function (r) {
+      var listBox = document.getElementById('dmWkSheetList'), sub = document.getElementById('dmWkSheetSub');
+      if (!listBox) return;
+      if (!r.ok) { listBox.innerHTML = '<div class="list-tip">' + esc((r.data && r.data.error) || '作品暂时打不开') + '</div>'; return; }
+      var a = r.data || {};
+      var list = Array.isArray(a.works) ? a.works : [];
+      if (sub) sub.textContent = '共 ' + (a.total != null ? a.total : list.length) + ' 件';
+      if (!list.length) {
+        listBox.innerHTML = '<div class="list-tip">' + esc(a.hideWorks ? 'TA 把主页作品收起来了' : '还没有公开作品') + '</div>';
+        return;
+      }
+      // 一次先摆 30 件，再多用「显示更多」分批追加：几十上百件也不怕弹层 DOM 一次摊太大
+      var shown = 0;
+      function rowHtml(w) {
+        var meta = [];
+        if (w.category) meta.push(w.category);
+        meta.push((w.likes || 0) + ' 喜欢');
+        if (w.views) meta.push(w.views + ' 浏览');
+        return '<button type="button" class="dm-wk-li" data-dmworklid="' + esc(w.id) + '">' +
+          dmWorkPicHtml(w, 'dm-wk-li-pic') +
+          '<span class="dm-wk-li-txt"><b>' + esc(w.title || '未命名作品') + '</b><i>' + esc(meta.join(' · ')) + '</i></span>' +
+          '<span class="dm-wk-li-arr">›</span></button>';
+      }
+      function paintMore() {
+        var oldMore = document.getElementById('dmWkSheetMore');
+        if (oldMore) oldMore.parentNode.removeChild(oldMore);
+        var chunk = list.slice(shown, shown + 30);
+        shown += chunk.length;
+        listBox.insertAdjacentHTML('beforeend', chunk.map(rowHtml).join(''));
+        Array.prototype.forEach.call(listBox.querySelectorAll('[data-dmworklid]:not([data-b])'), function (b) {
+          b.setAttribute('data-b', '1');
+          b.onclick = function () { closeSheet(); openDmWorkFrom(ref, b.getAttribute('data-dmworklid')); };
+        });
+        if (shown < list.length) {
+          var mb = document.createElement('button');
+          mb.type = 'button'; mb.className = 'dm-wk-more'; mb.id = 'dmWkSheetMore';
+          mb.textContent = '显示更多（还有 ' + (list.length - shown) + ' 件）';
+          mb.onclick = paintMore;
+          listBox.appendChild(mb);
+        }
+      }
+      listBox.innerHTML = '';
+      paintMore();
+    });
+  }
   // 单聊 #/dm/<用户id>
   function renderDmChat(ref) {
     ref = String(ref || '');
@@ -4788,10 +5193,13 @@ html,body{touch-action:manipulation}
     state.dmWorkPending = null;
     dmState.workId = pendWork;
     app.innerHTML = '<div class="dm-view">' +
-        '<div class="dm-top">' +
-          '<button type="button" class="dm-back" id="dmBack" aria-label="返回">‹</button>' +
-          '<span class="dm-ava ph" id="dmTopAva">✦</span>' +
-          '<div class="dm-top-txt"><b>私信</b><i>正在加载…</i></div>' +
+        '<div class="dm-head" id="dmHead">' +
+          '<div class="dm-top">' +
+            '<button type="button" class="dm-back" id="dmBack" aria-label="返回">‹</button>' +
+            '<span class="dm-ava ph" id="dmTopAva">✦</span>' +
+            '<div class="dm-top-txt"><b>私信</b><i>正在加载…</i></div>' +
+          '</div>' +
+          '<div id="dmWorksSlot"></div>' +
         '</div>' +
         '<div class="dm-msgs" id="dmMsgs"><div class="list-tip">正在加载对话…</div></div>' +
       '</div>' +
@@ -4823,6 +5231,9 @@ html,body{touch-action:manipulation}
       else if (d.blockedMe) subParts.push('对方已屏蔽你');
       else if (d.closed) subParts.push('对话已关闭');
       document.querySelector('.dm-top-txt i').textContent = subParts.join(' · ');
+      // 对方作品条（2026-12-26）：有可展示的公开作品才出；插在消息渲染前，滚动到底按最终高度算
+      var wkSlot = document.getElementById('dmWorksSlot');
+      if (wkSlot) { wkSlot.innerHTML = dmWorksHtml(d.peerWorks); bindDmWorks(ref); }
       var compose = document.getElementById('dmCompose');
       if (compose) compose.hidden = false;
       dmApplyCan(d);
@@ -5776,6 +6187,7 @@ html,body{touch-action:manipulation}
   // 2026-12-22：看门狗改为「挂补偿期间持续复查」，不再需要 stable/key 两个采样计数变量。
   var tabbarSyncT = 0, tabbarWatchT = 0;
   var curPan = 0, lastPanHealAt = 0, lastVvSig = '', panRetryT = 0;
+  var tabbarPullLock = false, tabbarUnlockT = 0, pullY0 = null, pullArmed = false;
   function clearTabbarInline() {
     tabbar.style.bottom = ''; tabbar.style.left = ''; tabbar.style.right = ''; tabbar.style.width = ''; tabbar.style.marginLeft = ''; tabbar.style.marginRight = '';
   }
@@ -5899,7 +6311,7 @@ html,body{touch-action:manipulation}
     if (tabbarWatchT) return;
     lastVvSig = vvSignature();
     tabbarWatchT = setInterval(function () {
-      if (document.hidden) return;
+      if (document.hidden || tabbarPullLock) return;
       var sig = vvSignature();
       if (sig === lastVvSig) return;
       lastVvSig = sig;
@@ -5909,6 +6321,7 @@ html,body{touch-action:manipulation}
 
   // 同步校准一次（供 route/syncNav/closeSheet 直接调用）；常驻巡检自愈。
   function syncTabbarToViewport() {
+    if (tabbarPullLock) return;   // 下拉手势期间锁死底栏位置，不让补偿把它顶起来
     watchTabbar();
     syncViewportPan();
     var d = tabbarDelta();
@@ -5920,6 +6333,55 @@ html,body{touch-action:manipulation}
     clearTimeout(tabbarSyncT);
     tabbarSyncT = setTimeout(syncTabbarToViewport, 80);
   }
+
+  // ---------- 2026-12-27 站长反馈：往下拉时底部 tabbar 浮上来、松手又沉下去 ----------
+  // 根因：手指往下拉（下拉刷新 / 页面橡皮筋回弹）时 iOS 浏览器工具栏展开、visualViewport 变矮，
+  // tabbarDelta().dh 变大 → applyTabbarDelta 把底栏 bottom 顶高 dh 像素；松手回弹 dh 归零又落回去。
+  // 修法：单指明确向下拖动（>6px）时立刻把底栏当前 bottom 写死并暂停所有视口补偿/巡检，
+  // 松手后等下拉刷新收起 + 工具栏动画落定（650ms）再解锁校准；整个下拉过程底栏纹丝不动。
+  function lockTabbarForPull() {
+    if (tabbarPullLock || !tabbar) return;
+    clearTimeout(tabbarSyncT);
+    clearTimeout(tabbarUnlockT);
+    // 固定手指按下瞬间的生效 bottom（有 --pan-t 残留时保留残留抵消，避免跳变）
+    tabbar.style.bottom = tabbar.style.bottom || (curPan ? (-curPan + 'px') : '0px');
+    tabbarPullLock = true;
+  }
+  function unlockTabbarForPull() {
+    clearTimeout(tabbarUnlockT);
+    tabbarUnlockT = setTimeout(function () {
+      tabbarPullLock = false;
+      if (!document.hidden) syncTabbarToViewport();
+    }, 650);
+  }
+  document.addEventListener('touchstart', function (e) {
+    pullArmed = false; pullY0 = null;
+    if (e.touches.length !== 1 || editableFocused()) return;
+    pullY0 = e.touches[0].clientY;
+    pullArmed = true;
+  }, { passive: true, capture: true });
+  document.addEventListener('touchmove', function (e) {
+    if (!pullArmed || e.touches.length !== 1) { pullArmed = false; return; }
+    var dy = e.touches[0].clientY - pullY0;
+    if (dy > 6) { pullArmed = false; lockTabbarForPull(); }
+    else if (dy < -6) pullArmed = false;   // 上滑是正常滚动，不锁
+  }, { passive: true, capture: true });
+  document.addEventListener('touchend', function () {
+    pullArmed = false;
+    if (tabbarPullLock) unlockTabbarForPull();
+  }, { passive: true, capture: true });
+  document.addEventListener('touchcancel', function () {
+    pullArmed = false;
+    if (tabbarPullLock) unlockTabbarForPull();
+  }, { passive: true, capture: true });
+  // 下拉中途聚焦输入框（键盘弹出）时立刻解锁，避免挡住键盘补偿
+  document.addEventListener('focusin', function () {
+    if (tabbarPullLock && editableFocused()) {
+      clearTimeout(tabbarUnlockT);
+      tabbarPullLock = false;
+    }
+  }, true);
+
   window.addEventListener('resize', scheduleTabbarSync);
   window.addEventListener('orientationchange', function () { setTimeout(scheduleTabbarSync, 260); });
   window.addEventListener('pageshow', scheduleTabbarSync);

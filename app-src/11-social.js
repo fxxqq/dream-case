@@ -1315,16 +1315,49 @@ function setupSearchSuggest() {
     return b;
   };
 
-  // 「在搜这些」：真实热词到货就摆 22 枚 热/新 词；没到/拉失败先拿分类兜底，绝不空着
+  // 2026-12-26 站长：热词不随机（服务端按搜索顺序给：热在前、新在后），并把「热门 / 最新」
+  // 拆成两段各最多 2 行。胶囊宽随字数变，写死条数在不同屏宽下对不齐，所以渲染完按实际行高裁：
+  // 超过第二行顶边的全隐藏（从第一个越界起后面都在更下面，一并收掉）。
+  const clampTwoRows = box => {
+    if (!box) return;
+    const kids = Array.from(box.children);
+    kids.forEach(k => { k.style.display = ''; });
+    if (kids.length < 2) return;
+    const firstTop = kids[0].offsetTop;
+    const rowH = kids[0].offsetHeight;
+    if (!rowH) return;   // 面板还不可见时量不到高度，先不裁，下次打开重画再量
+    const cutFrom = firstTop + rowH * 2 + 8;   // 第三行顶边；gap 与 .sg-chips 的 8px 对齐
+    let cut = false;
+    kids.forEach(k => {
+      if (cut || k.offsetTop >= cutFrom - 1) { cut = true; k.style.display = 'none'; }
+    });
+  };
+  const paintHotGroup = (box, list, withBadge) => {
+    if (!box) return;
+    box.textContent = '';
+    list.forEach(x => box.appendChild(typeof x === 'string' ? chip(x, true) : chip(x.w, true, withBadge ? x.badge : '')));
+  };
+  // 「在搜这些」：真实热词到货就分「热门（热）/ 最新（新）」两段摆；没到/拉失败先拿分类兜底，绝不空着
   const paintHot = () => {
-    const hotBox = $('sgHot');
+    const hotBox = $('sgHot'), newBox = $('sgHotNewList');
+    const hotSub = $('sgHotHot'), newSub = $('sgHotNew');
     if (!hotBox) return;
-    hotBox.textContent = '';
     if (sgHotWords && sgHotWords.length) {
-      sgHotWords.forEach(x => hotBox.appendChild(chip(x.w, true, x.badge)));
+      const hots = sgHotWords.filter(x => x.badge === '热');
+      const news = sgHotWords.filter(x => x.badge !== '热');
+      paintHotGroup(hotBox, hots, true);
+      paintHotGroup(newBox, news, true);
+      if (hotSub) hotSub.hidden = !hots.length;
+      if (newSub) newSub.hidden = !news.length;
     } else {
-      hotSearchWords().forEach(w => hotBox.appendChild(chip(w, true)));
+      // 兜底分类词只进「热门」段；「最新」没数据就整段收起，不摆空标题
+      paintHotGroup(hotBox, hotSearchWords(), false);
+      paintHotGroup(newBox, [], true);
+      if (hotSub) hotSub.hidden = false;
+      if (newSub) newSub.hidden = true;
     }
+    clampTwoRows(hotBox);
+    clampTwoRows(newBox);
   };
 
   // 空框默认态：最近搜索 + 在搜这些（热词），不占位置给结果
@@ -1556,7 +1589,9 @@ function setupSearchSuggest() {
       // 短关键词本来不发找找；字面结果弱（0 件 / 概念词近似 / 只有一两件）时补一次。
       // 截图里「我想制作ppt」正是「共 2 件但都不对」这一档 —— 原有兜底全挂在零命中上，
       // 这种「假命中」反而最该让找找接手。findKey 防同一句重复发。
-      if (!append && (sgTotal <= 2 || d.expanded) && findKey !== q) startFind(q);
+      // 2026-12-25：d.loose（长词切片兜底，如「互动短剧作品库」→ 只剩「短剧」片段命中）也算字面弱，
+      // 让「找找」补一遍；否则片段兜底出十几件时找找完全不触发。
+      if (!append && (sgTotal <= 2 || d.expanded || d.loose) && findKey !== q) startFind(q);
       clearSgFoot();
       if (!append) {
         resultsBox.textContent = '';

@@ -198,20 +198,23 @@ app.get('/api/dm/with/:ref', (req, res) => {
   if (requestedWork && !requestedContext) return res.status(400).json({ error: '只能联系这件公开作品的作者' });
   if (peer.id === user.id) {
     return res.json({
-      threadId: null, peer: dmPeerOut(peer), workContext: requestedContext, messages: [], unread: 0, muted: false,
+      threadId: null, peer: dmPeerOut(peer), peerWorks: { total: 0, items: [] }, workContext: requestedContext, messages: [], unread: 0, muted: false,
       blockedByMe: false, blockedMe: false, canSend: false, reason: '这是你自己的主页', policy: dmPolicyOf(peer)
     });
   }
   const t = dmThreadOfPair(user.id, peer.id);
   if (t) {
     const pay = dmThreadPayload(t, user.id);
-    return res.json({ ...pay, workContext: pay.workContext || requestedContext, reason: t.closed ? '这段私信已被关闭' : pay.reason });
+    const ctx = pay.workContext || requestedContext;
+    // 2026-12-26：带一次对方作品摘要（最多 4 件 + 总数），正在聊的那件排第一
+    return res.json({ ...pay, workContext: ctx, peerWorks: dmPeerWorksOut(peer, user, ctx && ctx.id), reason: t.closed ? '这段私信已被关闭' : pay.reason });
   }
   const chk = dmCanSend(user, peer, null);
   const blockedByMe = Array.isArray(user.blockedUsers) && user.blockedUsers.indexOf(peer.username) !== -1;
   const blockedMe = Array.isArray(peer.blockedUsers) && peer.blockedUsers.indexOf(user.username) !== -1;
   res.json({
-    threadId: null, peer: dmPeerOut(peer), workContext: requestedContext, messages: [], unread: 0, muted: false,
+    threadId: null, peer: dmPeerOut(peer), peerWorks: dmPeerWorksOut(peer, user, requestedContext && requestedContext.id),
+    workContext: requestedContext, messages: [], unread: 0, muted: false,
     blockedByMe, blockedMe,
     canSend: chk.ok, reason: chk.ok ? '' : chk.error, policy: dmPolicyOf(peer)
   });
@@ -1292,7 +1295,9 @@ function resolveOutLink(req) {
   // （或英文面 fetch 自动带的 x-zm-lang: en）传递；中文面两条旗都不成立，走原来的国内链接。
   const wantEn = String(req.query.lang || '') === 'en' || isEnReq(req);
   const overseas = wantEn ? safeEnLink(String(w.linkOverseas || '')) : '';
-  if (overseas && k !== 'repo') url = overseas;   // 源码仓库是独立证据，不跟着产品链接换海外
+  const affiliate = affiliateWebLinkOf(w);
+  if (affiliate && k !== 'repo') url = affiliate;   // 返佣入口优先，中英文面都不能绕到直连主页
+  else if (overseas && k !== 'repo') url = overseas;   // 源码仓库是独立证据，不跟着产品链接换海外
   else if (k === 'repo') url = w.repo || '';
   else if (k === 'site') url = w.site || '';
   else if (k === 'link') url = w.link || '';
@@ -1673,12 +1678,13 @@ app.get('/api/shareboard', (req, res) => {
 });
 
 // ---- 大家最近在搜（前台热搜榜）----
-// 榜单固定 22 条（11 条种子随机 + 11 条真实搜过的词，见 hotSearches）。2026-12-14 站长要两行铺满。
+// 榜单固定 22 条（11 条种子 + 11 条真实搜过的词，见 hotSearches）。2026-12-14 站长要两行铺满。
 // 11-13 二改：真火词不再插队占前排——种子词被点一次就是一条真实搜索，会给它特权等于循环自我放大。
-// 11-14 站长：首页「大家在找」不能固定露同一批词——每次请求现洗牌，谁上前排每次进页面都重抽。
-// 11-15 站长：角标要一眼分清——贴「热」的整排排前面，贴「新」的跟在后面（组内顺序照样重抽）。
-// 所以这里必须 no-store：走缓存的话 60 秒内刷出来都是同一顺序，「随机」就假了。
-// roll=1：换一换按钮用，丢掉这一批重新抽（种子词和人数都会变）。
+// 11-14 站长：首页「大家在找」不能固定露同一批词——当时每次请求现洗牌，谁上前排每次进页面都重抽。
+// 2026-12-26 站长改回不随机：直接按搜索顺序给——热（种子词，按 search-seed.json 顺序）在前、
+// 新（近 7 天真的被搜过，最近被搜的排前）在后，前端再把这两段拆开画（热门 / 最新各 2 行）。
+// 所以这里仍 no-store：热词榜要跟着真实搜索即时变，不能被 60 秒缓存盖住。
+// roll=1 保留（丢缓存让下一次现算），不再重新洗牌。
 app.get('/api/search/hot', (req, res) => {
   const roll = req.query.roll === '1';
   if (roll) hotSearchCache = { at: 0, items: null };
@@ -1686,11 +1692,11 @@ app.get('/api/search/hot', (req, res) => {
   // 2026-12-14 站长：热词两行铺满，路由这一档也从 12 放到 22（与 hotSearches TOTAL 同值）。
   const d = hotSearches(22);
   // 三档排队：热（种子词）→ 新（近 7 天真被搜过）→ 其余（兜底补位的真实词，无角标）。
-  // zero 词在这一层丢掉（点进去是空结果页）；各组内部仍现洗牌，两行看着还是活的。
+  // zero 词在这一层丢掉（点进去是空结果页）；组内保持 hotSearches 的搜索顺序，不再洗牌。
   const all = (d.items || []).filter(x => x && !x.zero);
-  const seeds = shuffleArray(all.filter(x => x.seed));
-  const news = shuffleArray(all.filter(x => !x.seed && x.win7));
-  const rest = shuffleArray(all.filter(x => !x.seed && !x.win7));
+  const seeds = all.filter(x => x.seed);
+  const news = all.filter(x => !x.seed && x.win7);
+  const rest = all.filter(x => !x.seed && !x.win7);
   d.items = seeds.concat(news, rest);
   res.json(d);
 });
@@ -2047,10 +2053,70 @@ function seoBarLongPosts() {
   }).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
     .slice(0, SEO_BAR_POST_MAX);
 }
+// 2026-12-26：酒馆正文支持内嵌元素（站长：文章里的数据图、产品卡要放到对应段落中间，
+// 不能只堆在正文末尾）。两种 token 与 [[b64:...]] 同一套语法，原文存在 text 里不另建结构：
+//   · [[img:/uploads/xxx.png|图注]] → 整行大图 + 可选图注，点开看原图（data-bar-img 复用现有放大）
+//   · [[work:作品ID]] → 内嵌产品卡（跟详情底部 .cp-work-card 同版式，位置由正文决定）
+// 作品卡只认当前公开可见的作品：下架/隐藏的作品在下发的 inlineWorks 里没有，前端直接把 token 吞掉。
+const BAR_INLINE_IMG_RE = /\[\[img:(\/uploads\/[A-Za-z0-9][A-Za-z0-9._-]*)(?:\|([^\]\n]{1,60}))?\]\]/g;
+const BAR_INLINE_WORK_RE = /\[\[work:([A-Za-z0-9_-]{1,40})\]\]/g;
+const BAR_INLINE_WORK_MAX = 6;
+const BAR_WORK_GO_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7"/><path d="M9 7h8v8"/></svg>';
+// 作品卡下发字段（详情底部关联作品与正文内嵌卡共用一份，只给公开的展示字段）
+function barWorkBrief(w) {
+  return {
+    id: w.id,
+    title: w.title || '',
+    titleName: w.titleName || '',
+    titleTag: w.titleTag || '',
+    thumb: w.thumb || '',
+    image: w.image || ''
+  };
+}
+// 正文里 [[work:ID]] 引用的作品（去重、最多 6 件）；pub 传当前公开可见的作品数组
+function barInlineWorks(text, pub) {
+  const out = {}, seen = new Set();
+  let m;
+  BAR_INLINE_WORK_RE.lastIndex = 0;
+  while ((m = BAR_INLINE_WORK_RE.exec(String(text || '')))) {
+    const id = m[1];
+    if (seen.has(id) || seen.size >= BAR_INLINE_WORK_MAX) continue;
+    seen.add(id);
+    const w = (pub || []).find(x => x.id === id);
+    if (w) out[id] = barWorkBrief(w);
+  }
+  return out;
+}
+// 正文内嵌作品卡的 HTML（SSR 骨架用，前端 barInlineWorkHtml 同版式）
+function barInlineWorkHtml(w) {
+  const name = String(w.titleName || w.title || '').trim();
+  const tag = String(w.titleTag || '').trim();
+  const img = String(w.thumb || w.image || '');
+  const src = img.indexOf('/uploads/') === 0 ? '/t/400/' + img.slice('/uploads/'.length) : img;
+  const thumb = src
+    ? '<img class="cp-work-thumb" src="' + seo.esc(src) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.style.visibility=\'hidden\'">'
+    : '<span class="cp-work-thumb cp-work-thumb-ph" aria-hidden="true"></span>';
+  return '<a class="cp-work-card br-work-inline" href="/w/' + encodeURIComponent(w.id) + '?full=1" target="_blank" rel="noopener" title="打开《' + seo.esc(name) + '》作品页">'
+    + thumb
+    + '<span class="cp-work-main"><b class="cp-work-name">' + seo.esc(name) + '</b>'
+    + (tag ? '<span class="cp-work-tag">' + seo.esc(tag) + '</span>' : '') + '</span>'
+    + '<span class="cp-work-go" aria-hidden="true">' + BAR_WORK_GO_SVG + '</span>'
+    + '</a>';
+}
 // 把正文里的《作品名》换成站内作品链接（SSR 骨架用，爬虫与无 JS 环境也能点）。
 // 标题按长度降序替换：短标题是长标题前缀时，先替短的会留下替不动的残串。
-function barPostTextHtml(text, links) {
+function barPostTextHtml(text, links, inlineWorks) {
   let html = seo.esc(text);
+  // 2026-12-26：[[img:...|图注]] 内嵌大图（HTML 仍合法：span/button 都是行内标签，靠 CSS display:block 撑整行）
+  html = html.replace(BAR_INLINE_IMG_RE, (_, url, cap) => {
+    const c = cap ? '<span class="br-fig-cap">' + cap + '</span>' : '';
+    return '<span class="br-fig"><button type="button" class="br-fig-btn" data-bar-img="' + url + '" title="点开看大图"><img src="' + url + '" alt="' + (cap || '文章配图') + '" loading="lazy" decoding="async"></button>' + c + '</span>';
+  });
+  // 2026-12-26：[[work:ID]] 内嵌产品卡（作品不可见时连 token 一起吞掉，不露原文）
+  html = html.replace(BAR_INLINE_WORK_RE, (_, id) => {
+    const w = inlineWorks && inlineWorks[id];
+    return w ? barInlineWorkHtml(w) : '';
+  });
   // 2026-12-23：正文 [[b64:BASE64]] 加密联系方式 → 密文 + 解密按钮（SPA 接手后绑定真实解密）
   html = html.replace(/\[\[b64:([A-Za-z0-9+/=]{4,400})\]\]/g, (_, b64) =>
     '<span class="br-b64" data-b64="' + b64 + '">' + b64 + '</span><button type="button" class="br-decrypt" data-b64="' + b64 + '">解密</button>');
@@ -2090,6 +2156,10 @@ function barPostWorkLinks(p, req) {
 
 function publicBarPost(p, req, user) {
   const key = ideaWantKey(req, user);
+  // 正文里没有 [[work:ID]]、底部也没挂作品时不碰 publicWorks（信息流一页 20 条，不必每条都全量筛一遍）
+  const rawText = String(p.text || '');
+  let pubWorksCache = null;
+  const pubWorks = () => (pubWorksCache || (pubWorksCache = publicWorks(req)));
   const likes = barPostLikes(p);
   const replies = barPostReplies(p).filter(r => !r.hidden);
   // 同 publicIdea：11-17 晚起卡片上不放「关注作者」，改放「追更这一帖」。
@@ -2136,16 +2206,11 @@ function publicBarPost(p, req, user) {
     work: (() => {
       if (!p.workId) return null;
       const w = works.find(x => x.id === p.workId);
-      return (w && publicWorks(req).some(x => x.id === w.id))
-        ? {
-            id: w.id,
-            title: w.title || '',
-            titleName: w.titleName || '',
-            titleTag: w.titleTag || '',
-            thumb: w.thumb || '',
-            image: w.image || ''
-          } : null;
+      return (w && pubWorks().some(x => x.id === w.id)) ? barWorkBrief(w) : null;
     })(),
+    // 正文内嵌产品卡（2026-12-26）：[[work:作品ID]] 引用的作品映射（id → 卡片字段），
+    // 前端按这份表把 token 画成跟底部同版式的卡片；不可见/没引用的不在表里，token 直接不画
+    inlineWorks: rawText.indexOf('[[work:') >= 0 ? barInlineWorks(rawText, pubWorks()) : {},
     // 楼层只回最近 20 条：闲聊不是论坛，翻到第 100 楼的需求不存在
     // 11-17：回应下发头像 / 账号名 / 作者标记，前端才能画成作品评论同款楼层
     replies: replies.slice(-20).map(r => ({

@@ -31,6 +31,9 @@
   - 2026-12-03 站长：个人卡不展示「出现过的位置」，位置细节对企业卡保留即可。
   - 2026-12-11 站长：活跃项目里的 Seko、码上飞也录入企业名录。链接沿用作品库里的 cgref.cn 返佣短链原样，
     别改成裸域——短链参数是收入；配图用已在本站的作品封面图，不引外链 favicon 免得糊/失效。
+  - 2026-12-26 站长「有 icon 优先展示 icon」：五张卡都改成优先露作品图标（站内 /uploads/wf 系列的 256 PNG，
+    和首页 icon 墙同一个文件；本地 12-25 补抓落库），.media.is-icon 小方块展示；icon 加载失败由 onerror
+    换回原来的 logo / 封面图（.media / .media.is-cover），与投放页「投放过的商家」口径一致。
 -->
 <style>
 :root{
@@ -72,6 +75,9 @@ a{color:var(--primary);text-decoration:none}
 }
 .media img{max-width:100%;max-height:100%;display:block}
 .media.is-cover img{width:100%;height:100%;object-fit:cover}
+/* 2026-12-26 站长：有作品 icon 就优先露 icon —— 方形小图标居中放在方框里，加载失败 onerror 回落封面图 */
+.media.is-icon{width:76px;height:76px;background:var(--card)}
+.media.is-icon img{width:52px;height:52px;object-fit:contain;border-radius:12px}
 .acard-id{min-width:0}
 .acard-id .name{display:block;font-size:17px;font-weight:700;line-height:1.3;word-break:break-word}
 .acard-id .by{display:block;font-size:12px;color:var(--muted);margin-top:3px}
@@ -181,7 +187,7 @@ a{color:var(--primary);text-decoration:none}
       <div class="cards">
         <article class="acard">
           <div class="acard-top">
-            <span class="media"><img src="/cakegrowth.png" alt="CakeGrowth" width="92" height="26" /></span>
+            <span class="media is-icon"><img src="/uploads/1798160364724-fjppeu.png" alt="CakeGrowth" onerror="this.onerror=null;this.src='/cakegrowth.png';this.parentNode.className='media'" /></span>
             <span class="acard-id">
               <b class="name">CakeGrowth</b>
               <span class="kind">企业 · 广告联盟</span>
@@ -198,7 +204,7 @@ a{color:var(--primary);text-decoration:none}
         <!-- 2026-12-11 站长：活跃项目 Seko、码上飞录入企业名录；返佣短链原样保留，别去参数。 -->
         <article class="acard">
           <div class="acard-top">
-            <span class="media is-cover"><img src="/uploads/1795490197617-e4m3io.jpg" alt="Seko AI 短剧工具" loading="lazy" /></span>
+            <span class="media is-icon"><img src="/uploads/1798160367953-15p5mv.png" alt="Seko AI 短剧工具" loading="lazy" onerror="this.onerror=null;this.src='/uploads/1795490197617-e4m3io.jpg';this.parentNode.className='media is-cover'" /></span>
             <span class="acard-id">
               <b class="name">Seko</b>
               <span class="kind">企业 · AI 短剧工具</span>
@@ -215,7 +221,7 @@ a{color:var(--primary);text-decoration:none}
 
         <article class="acard">
           <div class="acard-top">
-            <span class="media is-cover"><img src="/uploads/1795291332866-w9u7gs.jpg" alt="码上飞 AI 应用开发" loading="lazy" /></span>
+            <span class="media is-icon"><img src="/uploads/1798160367995-ysgqk4.png" alt="码上飞 AI 应用开发" loading="lazy" onerror="this.onerror=null;this.src='/uploads/1795291332866-w9u7gs.jpg';this.parentNode.className='media is-cover'" /></span>
             <span class="acard-id">
               <b class="name">码上飞</b>
               <span class="kind">企业 · AI 应用开发</span>
@@ -236,7 +242,7 @@ a{color:var(--primary);text-decoration:none}
         <!-- 2026-12-12 站长：构图AI 也是微信红包付费（20 元，收竿 6.6 元），同属付费个人，按站长要求排在收竿前。 -->
         <article class="acard">
           <div class="acard-top">
-            <span class="media is-cover"><img src="/t/400/1795097071782-qg46ir.jpg" alt="" loading="lazy" /></span>
+            <span class="media is-icon"><img src="/uploads/1798160371996-j39iip.png" alt="构图AI" loading="lazy" onerror="this.onerror=null;this.src='/t/400/1795097071782-qg46ir.jpg';this.parentNode.className='media is-cover'" /></span>
             <span class="acard-id">
               <b class="name">构图AI</b>
               <span class="by">@co松柏</span>
@@ -251,7 +257,7 @@ a{color:var(--primary);text-decoration:none}
         </article>
         <article class="acard">
           <div class="acard-top">
-            <span class="media is-cover"><img src="/t/400/1795788792541-xli7xx.jpg" alt="" loading="lazy" /></span>
+            <span class="media is-icon"><img src="/uploads/1798160365098-9jqfmw.png" alt="收竿" loading="lazy" onerror="this.onerror=null;this.src='/t/400/1795788792541-xli7xx.jpg';this.parentNode.className='media is-cover'" /></span>
             <span class="acard-id">
               <b class="name">收竿 钓友们自己的朋友圈</b>
               <span class="by">@zhushunsheng</span>

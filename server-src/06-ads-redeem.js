@@ -158,6 +158,7 @@ const AD_SLOTS = [
   // 作者买的时候不知道自己的横幅会出现在哪，预览也只能画一个模糊弹窗，价值感知差。
   // 拆成独立位后各有各的定价、库存和专属预览，「花多少钱、出现在哪」一目了然。
   // 兼容：老 rank 在投单不迁移（见下方 LEGACY_RANK_SURFACES），在四个面继续按旧口径通配展示。
+  // 2026-12-26 站长定：榜单页头通栏已下线；条目保留供后台历史单/报表认名，不再渲染也不再下单
   { key: 'rank-top', name: '榜单·页头通栏', where: '榜单页头下方、榜单列表上方（不占名次）', size: '推荐位 · 用作品封面' },
   { key: 'rank-side', name: '榜单·右栏', where: '榜单页右栏竖排（PC 宽屏）', size: '推荐位 · 用作品封面' },
   { key: 'bar-side', name: '酒馆·右栏', where: '酒馆页右栏竖排、近7日热门上方（PC 宽屏）', size: '推荐位 · 用作品封面' },
@@ -592,7 +593,8 @@ const REDEEM_SLOT_KEYS = REDEEM_SLOTS.map(s => s.key);
 const REDEEM_SALE_KEYS = REDEEM_SLOTS.filter(s => !s.legacy).map(s => s.key);
 // 旧合并单的通配面：rank 拆成四个面、小程序一行文字拆成榜单/发现两面，
 // 老单都继续在原来那几处展示，买过两处/四处的人不吃亏。
-const LEGACY_RANK_SURFACES = ['rank-top', 'rank-side', 'bar-side', 'cr-side'];
+// 2026-12-26 站长定：榜单页头通栏（rank-top）撤掉，只剩三个右栏面继续承接老单。
+const LEGACY_RANK_SURFACES = ['rank-side', 'bar-side', 'cr-side'];
 const LEGACY_MINI_LINE_SURFACES = ['mini-rank-line', 'mini-feat-line'];
 // 随机位（2026-12-02）覆盖的面：2 盏档的网页端位置。与旧 rank 不同——旧 rank 是停售的历史合并单，
 // 这里是当前在售的位，买家明确选「随机」才落这个 key。站长同日二次收紧：一次展示只落其中一个面，
@@ -709,6 +711,13 @@ function redeemWalletCharge(r, unit) {
 // 跳出去的每个链接都是投稿时过过目的，不接受下单时随手填第三方地址
 function workLinksOf(w) {
   const links = w && w.links && typeof w.links === 'object' ? Object.values(w.links) : [];
+  const affiliate = affiliateWebLinkOf(w);
+  // 返佣作品只允许投到返佣入口，直连主页不进候选，也不能被下单时的“已登记地址”校验放行。
+  if (affiliate) {
+    const site = String(w && w.site || '').trim();
+    const rest = [...links, w && w.link].map(x => String(x || '').trim()).filter(u => u && u !== affiliate && u !== site);
+    return [affiliate, ...rest];
+  }
   return [w && w.site, ...links, w && w.link].map(x => String(x || '').trim()).filter(Boolean);
 }
 function workSiteOf(w) { return workLinksOf(w)[0] || ''; }
@@ -730,7 +739,8 @@ function workLinkEntriesOf(w) {
     seen.add(u);
     out.push({ t: t || '', url: u });
   };
-  push('', w && w.site);                                   // 产品主页（标签空 → 前端显示「产品主页」）
+  const affiliate = affiliateWebLinkOf(w);
+  if (!affiliate) push('', w && w.site);                    // 产品主页（返佣作品不提供直连主页候选）
   const links = w && w.links && typeof w.links === 'object' ? w.links : {};
   const types = Array.isArray(w && w.types) && w.types.length ? w.types : (w && w.type ? [w.type] : []);
   types.forEach(t => push(t, links[t]));                   // 按勾选的形态顺序列各形态自己的链接

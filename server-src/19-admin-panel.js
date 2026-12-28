@@ -2430,6 +2430,7 @@ app.post('/api/admin/works', requireAdmin, (req, res) => {
     saveWorks();
     announceWorkVisible(work, 'admin-create');
     autoFlagOverseas(work);   // 海外站自动判定（2026-12-15）：未手勾时按产品主页语言自动补标
+    autoFillWorkFavicon(work);   // 作品图标（2026-12-26）：录作品没带图标就自动抓官网 icon 补上
     res.status(201).json({
       ...publicWork(work), status: work.status,
       pubTimeCustom: !!work.pubTimeCustom, createdAtReal: work.createdAtReal || '',   // 手填发布时间留档
@@ -2787,6 +2788,7 @@ app.post('/api/admin/works/import-md', requireAdmin, (req, res) => {
   if (created.length) saveWorks();
   // 海外站自动判定（2026-12-15）：批量导入逐件入队（同域名只抓一次，并发 4）
   createdWorks.forEach(w => autoFlagOverseas(w));
+  createdWorks.forEach(w => autoFillWorkFavicon(w));   // 作品图标（2026-12-26）：批量代录同样补抓官网 icon
   // 不逐条 announceWorkVisible：批量补录不该给关注者刷一屏站内信，也不发灯火奖励。
   res.status(created.length ? 201 : 400).json({
     ok: created.length, failed: failed, created: created, total: parsed.items.length,
@@ -3027,6 +3029,8 @@ app.put('/api/admin/works/:id', requireAdmin, (req, res) => {
     baiduPushWork(w, 'admin-edit');
     // 改了产品主页 / 链接、且站长这次没主动取消海外标记：自动重判一次（2026-12-15）
     if (!overseasExplicitOff && ((w.site || '') + '|' + (w.link || '')) !== siteLinkBefore) autoFlagOverseas(w);
+    // 作品图标（2026-12-26）：改完还没图标、且这次没主动删图标 → 自动抓一张官网 icon 补上
+    if (!w.favicon && String(req.body.removeFavicon) !== '1') autoFillWorkFavicon(w);
     res.json({
       ...publicWork(w), status: w.status || 'approved', osBonus: osBonusNow, osDowngraded,
       pubTimeCustom: !!w.pubTimeCustom, createdAtReal: w.createdAtReal || '',   // 手填发布时间留档
@@ -4676,6 +4680,285 @@ setTimeout(() => {
     }
   })().catch(() => {});
 }, 15e3).unref();
+
+// ---------- 录作品自动抓图标（favicon，2026-12-26 站长）----------
+// 站长口径：以后录作品（后台代录 / 前台投稿 / 改作品）直接抓作品官网的 icon 落成作品图标，抓不到再让人手动传。
+// 三处共用这一套：后台代录 POST/PUT、前台投稿 POST/PUT 的异步兜底、投稿页自动抓取接口 /api/favicon。
+// 抓取口径与 12-25 全站 favicon 补抓一致：只认作品自己的官网（排除代码托管 / 应用商店 / 扩展商店等通用平台），
+// 优先页面声明的 <link rel=icon / apple-touch-icon>，兜底 /favicon.ico；App Store 链接走苹果 Lookup 取应用图标；
+// 统一压成 256×256 PNG（透明底）存 uploads/wf-<hash>.png，首页「即将上架」那排和投放过的商家卡都读它。
+const FAV_SKIP_HOST_RE = [
+  /(^|\.)github\.com$/, /(^|\.)github\.io$/, /(^|\.)githubusercontent\.com$/,
+  /(^|\.)gitee\.com$/, /(^|\.)gitee\.io$/, /(^|\.)gitlab\.com$/, /(^|\.)gitlab\.io$/,
+  /(^|\.)bitbucket\.org$/, /(^|\.)codeberg\.org$/, /(^|\.)sourceforge\.net$/,
+  /(^|\.)apps\.apple\.com$/, /(^|\.)itunes\.apple\.com$/,
+  /(^|\.)play\.google\.com$/, /(^|\.)apps\.microsoft\.com$/,
+  /(^|\.)chromewebstore\.google\.com$/, /(^|\.)chrome\.google\.com$/,
+  /(^|\.)addons\.mozilla\.org$/, /(^|\.)microsoftedge\.microsoft\.com$/,
+  /(^|\.)pgyer\.com$/, /(^|\.)hub\.docker\.com$/
+];
+const FAV_ICON_MAX_BYTES = 1536 * 1024;
+const FAV_ICON_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+// App Store 链接（apps.apple.com/<国家>/app/<名字>/id数字 或 itunes.apple.com/...）→ { id, country }
+function appStoreLinkOf(raw) {
+  const m = String(raw || '').trim().match(/^https?:\/\/(?:apps|itunes)\.apple\.com\/([a-z]{2})\/(?:app\/)?(?:[^/?#]+\/)?id(\d{6,12})(?:[/?#].*)?$/i);
+  return m ? { id: m[2], country: m[1].toLowerCase() } : null;
+}
+function favIconSourceKey(raw) {
+  const s = String(raw || '').trim();
+  const app = appStoreLinkOf(s);
+  if (app) return 'app:' + app.id;
+  try { const u = new URL(s); return u.protocol + '//' + u.host.toLowerCase(); } catch { return ''; }
+}
+function isFavSkippableHost(host) {
+  const h = String(host || '').toLowerCase().replace(/^www\./, '');
+  if (!h || isPrivateHost(h)) return true;
+  return FAV_SKIP_HOST_RE.some(re => re.test(h));
+}
+// 下载图标字节（限大小、限时；跳转后的落点也必须是公网，防被当成 SSRF 跳板）
+async function fetchFavIconBytes(url) {
+  let host = '';
+  try { host = new URL(url).hostname; } catch { return null; }
+  if (isPrivateHost(host)) return null;
+  try {
+    const r = await fetch(url, {
+      headers: { 'User-Agent': FAV_ICON_UA, 'Accept': 'image/*,*/*;q=0.8' },
+      signal: AbortSignal.timeout(6000), redirect: 'follow'
+    });
+    if (!r.ok) return null;
+    try { if (isPrivateHost(new URL(r.url).hostname)) return null; } catch {}
+    const ct = String(r.headers.get('content-type') || '').toLowerCase();
+    if (ct && !/^image\//.test(ct) && !/octet-stream/.test(ct)) return null;   // 有的站点 ico 给 octet-stream
+    const len = Number(r.headers.get('content-length') || 0);
+    if (len > FAV_ICON_MAX_BYTES) return null;
+    const buf = Buffer.from(await r.arrayBuffer());
+    return buf.length && buf.length <= FAV_ICON_MAX_BYTES ? buf : null;
+  } catch { return null; }
+}
+// —— .ico 解码（sharp 预编译版不认 ico，与 12-25 补抓脚本同一套）：优先最大帧，PNG 帧直接用，BMP 帧自行解成 RGBA ——
+function favIcoDib(data) {
+  if (data.length < 40) return null;
+  const hdr = data.readUInt32LE(0);
+  const width = data.readInt32LE(4);
+  const height = Math.abs(data.readInt32LE(8)) / 2;
+  const bpp = data.readUInt16LE(14);
+  const comp = data.readUInt32LE(16);
+  if (width <= 0 || width > 1024 || height <= 0 || height > 1024) return null;
+  if (!(bpp === 32 || bpp === 24 || bpp === 8 || bpp === 4 || bpp === 1)) return null;
+  if (!(comp === 0 || (comp === 3 && bpp === 32))) return null;
+  let p = 40 + (comp === 3 && bpp === 32 ? 12 : 0);
+  let palette = null;
+  if (bpp <= 8) {
+    const num = data.readUInt32LE(32) || (1 << bpp);
+    palette = [];
+    for (let i = 0; i < num; i++) {
+      const o = 40 + i * 4;
+      if (o + 3 >= data.length) break;
+      palette.push([data[o + 2], data[o + 1], data[o]]);
+    }
+    p = 40 + num * 4;
+  } else if (hdr > 40) p = hdr;
+  const rowStride = Math.floor((bpp * width + 31) / 32) * 4;
+  const pixelsLen = rowStride * height;
+  if (p + pixelsLen > data.length) return null;
+  const andStride = Math.floor((width + 31) / 32) * 4;
+  const hasAnd = p + pixelsLen + andStride * height <= data.length;
+  const andBase = p + pixelsLen;
+  const out = Buffer.alloc(width * height * 4);
+  let alphaAllZero = bpp === 32;
+  for (let y = 0; y < height; y++) {
+    const sy = height - 1 - y;
+    const srow = p + sy * rowStride;
+    const drow = y * width * 4;
+    for (let x = 0; x < width; x++) {
+      let r = 0, g = 0, b = 0, a = 255;
+      if (bpp === 32) {
+        const o = srow + x * 4;
+        b = data[o]; g = data[o + 1]; r = data[o + 2]; a = data[o + 3];
+        if (a) alphaAllZero = false;
+      } else if (bpp === 24) {
+        const o = srow + x * 3;
+        b = data[o]; g = data[o + 1]; r = data[o + 2];
+      } else if (bpp === 8) {
+        const c = (palette && palette[data[srow + x]]) || [0, 0, 0];
+        r = c[0]; g = c[1]; b = c[2];
+      } else if (bpp === 4) {
+        const byte = data[srow + (x >> 1)];
+        const c = (palette && palette[(x & 1) ? (byte & 0x0f) : (byte >> 4)]) || [0, 0, 0];
+        r = c[0]; g = c[1]; b = c[2];
+      } else if (bpp === 1) {
+        const idx = (data[srow + (x >> 3)] >> (7 - (x & 7))) & 1;
+        const c = (palette && palette[idx]) || [0, 0, 0];
+        r = c[0]; g = c[1]; b = c[2];
+      }
+      out[drow + x * 4] = r; out[drow + x * 4 + 1] = g; out[drow + x * 4 + 2] = b; out[drow + x * 4 + 3] = a;
+    }
+  }
+  // AND 蒙版：透明位（1）置透明；32bpp 且自带非零 alpha 时以 alpha 为准
+  if (hasAnd && (bpp !== 32 || alphaAllZero)) {
+    for (let y = 0; y < height; y++) {
+      const mrow = andBase + (height - 1 - y) * andStride;
+      const drow = y * width * 4;
+      for (let x = 0; x < width; x++) {
+        const bit = (data[mrow + (x >> 3)] >> (7 - (x & 7))) & 1;
+        if (bit) out[drow + x * 4 + 3] = 0;
+        else if (alphaAllZero) out[drow + x * 4 + 3] = 255;
+      }
+    }
+  }
+  return { width, height, rgba: out };
+}
+function favIcoBestFrame(buf) {
+  const n = buf.readUInt16LE(4);
+  const frames = [];
+  for (let i = 0; i < n && i < 64; i++) {
+    const o = 6 + i * 16;
+    if (o + 16 > buf.length) break;
+    const w = buf[o] || 256, h = buf[o + 1] || 256;
+    const size = buf.readUInt32LE(o + 8), off = buf.readUInt32LE(o + 12);
+    if (!size || !off || off + size > buf.length || w > 1024 || h > 1024) continue;
+    frames.push({ w, h, data: buf.slice(off, off + size) });
+  }
+  frames.sort((a, b) => (b.w * b.h) - (a.w * a.h));
+  for (const f of frames) {
+    const d = f.data;
+    if (d[0] === 0x89 && d[1] === 0x50 && d[2] === 0x4e && d[3] === 0x47) return { kind: 'png', buf: d };
+    const raw = favIcoDib(d);
+    if (raw) return { kind: 'raw', width: raw.width, height: raw.height, rgba: raw.rgba };
+  }
+  return null;
+}
+// 字节 → 256×256 PNG（透明底）；不是图 / 太小 / 假图（HTML 报错页）一律当没抓到
+async function favIconPngFromBytes(buf) {
+  if (!sharpLib || !buf || !buf.length) return null;
+  try {
+    let input = buf;
+    if (buf.length > 22 && buf[0] === 0 && buf[1] === 0 && buf[2] === 1 && buf[3] === 0) {
+      const fr = favIcoBestFrame(buf);
+      if (!fr) return null;
+      input = fr.kind === 'png' ? fr.buf
+        : await sharpLib(fr.rgba, { raw: { width: fr.width, height: fr.height, channels: 4 } }).png().toBuffer();
+    }
+    const img = sharpLib(input, { failOn: 'none' });
+    const meta = await img.metadata();
+    if (!meta || !meta.width || !meta.height || meta.width < 16 || meta.height < 16) return null;
+    return await img.resize(256, 256, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
+  } catch { return null; }
+}
+const FAV_ICON_CACHE = new Map();    // 来源 key → { at, icon }：抓过的（含没抓到的）半小时内不重复打对方站
+const FAV_ICON_INFLIGHT = new Map(); // 来源 key → Promise<string>：同一站并发只抓一次
+const FAV_ICON_TTL = 30 * 60 * 1000;
+async function fetchFaviconForUrl(url) {
+  if (!sharpLib) return '';
+  const raw = String(url || '').trim();
+  if (!/^https?:\/\//i.test(raw)) return '';
+  let u;
+  try { u = new URL(raw); } catch { return ''; }
+  const app = appStoreLinkOf(raw);
+  if (!app && isFavSkippableHost(u.hostname)) return '';
+  const key = favIconSourceKey(raw);
+  if (!key) return '';
+  const hit = FAV_ICON_CACHE.get(key);
+  if (hit && Date.now() - hit.at < FAV_ICON_TTL) return hit.icon;
+  if (FAV_ICON_INFLIGHT.has(key)) return FAV_ICON_INFLIGHT.get(key);
+  const job = (async () => {
+    let png = null;
+    if (app) {
+      try {
+        const r = await fetch('https://itunes.apple.com/lookup?id=' + app.id + '&country=' + app.country, {
+          headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(6000)
+        });
+        const j = r.ok ? await r.json().catch(() => null) : null;
+        const art = j && Array.isArray(j.results) && j.results[0] ? String(j.results[0].artworkUrl512 || j.results[0].artworkUrl100 || '') : '';
+        if (art) png = await favIconPngFromBytes(await fetchFavIconBytes(art.replace(/\/100x100bb\.(jpg|png)$/i, '/512x512bb.$1')));
+      } catch {}
+    } else {
+      const html = await fetchHomeHtml(raw);
+      if (html) {
+        const iconUrl = parseFriendIconUrl(html, raw);
+        if (iconUrl) png = await favIconPngFromBytes(await fetchFavIconBytes(iconUrl));
+        if (!png) {
+          // 页面声明的图标地址打不开（或压根没声明）→ 兜底试站点根目录 /favicon.ico
+          let icoUrl = '';
+          try { icoUrl = new URL('/favicon.ico', raw).toString(); } catch {}
+          if (icoUrl && icoUrl !== iconUrl) png = await favIconPngFromBytes(await fetchFavIconBytes(icoUrl));
+        }
+      }
+    }
+    let icon = '';
+    if (png) {
+      const name = 'wf-' + crypto.createHash('sha1').update(key).digest('hex').slice(0, 12) + '.png';
+      try { fs.writeFileSync(path.join(UPLOAD_DIR, name), png); icon = '/uploads/' + name; } catch { icon = ''; }
+    }
+    FAV_ICON_CACHE.set(key, { at: Date.now(), icon });
+    return icon;
+  })();
+  FAV_ICON_INFLIGHT.set(key, job);
+  try { return await job; } finally { FAV_ICON_INFLIGHT.delete(key); }
+}
+// 作品该抓哪个链接：按形态链接（Web 优先）→ 产品主页 → 链接 → 其它平台链接（App Store 链接取应用图标）；
+// 代码仓库 / 商店 / 内网等抓不到「作品自己的图标」的直接跳过。
+function favIconTargetOf(w) {
+  if (!w) return '';
+  const cands = [];
+  const links = (w.links && typeof w.links === 'object') ? w.links : {};
+  if (links.Web) cands.push(links.Web);
+  if (w.site) cands.push(w.site);
+  if (w.link) cands.push(w.link);
+  Object.keys(links).forEach(k => { if (k !== 'Web') cands.push(links[k]); });
+  for (const c of cands) {
+    const s = String(c || '').trim();
+    if (!/^https?:\/\//i.test(s)) continue;
+    if (appStoreLinkOf(s)) return s;
+    try { if (isFavSkippableHost(new URL(s).hostname)) continue; } catch { continue; }
+    return s;
+  }
+  return '';
+}
+// 异步补抓：录完/改完作品没有图标就抓一张写回（与 autoFlagOverseas 同款队列，最多并发 2，不拖慢接口响应）。
+// 抓不到不写任何字段（下次录/改还能再试；失败的来源在 FAV_ICON_CACHE 里记半小时，不会反复打对方站）。
+const FAV_FILL_QUEUE = [];
+let favFillRunning = 0;
+function autoFillWorkFavicon(w) {
+  if (!w || w.favicon || !sharpLib) return;
+  const id = w.id;
+  const target = favIconTargetOf(w);
+  if (!target) return;
+  const job = () => {
+    fetchFaviconForUrl(target).then(icon => {
+      if (!icon) return;
+      const cur = works.find(x => x.id === id);
+      if (!cur || cur.favicon) return;   // 期间传了真图标（或已经补过）就不覆盖
+      cur.favicon = icon;
+      saveWorks();
+    }).catch(() => {}).finally(() => {
+      favFillRunning--;
+      const next = FAV_FILL_QUEUE.shift();
+      if (next) { favFillRunning++; next(); }
+    });
+  };
+  if (favFillRunning >= 2) FAV_FILL_QUEUE.push(job);
+  else { favFillRunning++; job(); }
+}
+// 投稿页自动抓图标接口（2026-12-26）：服务端代抓同一套（比浏览器直连第三方图标服务更快更稳）。
+// 只代抓「链接页面声明的图标 / App Store 应用图标」，内网闸 + 限频同站内其它抓取接口。
+app.get('/api/favicon', async (req, res) => {
+  if (!rateLimit('favicon:' + clientIp(req), 40, 10 * 60 * 1000)) {
+    return res.status(429).json({ ok: false, error: '抓取太频繁了，稍后再试' });
+  }
+  const raw = String(req.query.url || '').trim();
+  const norm = /^https?:\/\//i.test(raw) ? raw : 'https://' + raw;
+  const app = appStoreLinkOf(norm);
+  let u = null;
+  try { u = new URL(norm); } catch {}
+  if (!u || !/^https?:$/.test(u.protocol) || !u.hostname) return res.status(400).json({ ok: false, error: '链接不对，检查一下再抓' });
+  if (!app && isFavSkippableHost(u.hostname)) {
+    return res.status(422).json({ ok: false, code: 'excluded', error: '这个链接是代码仓库 / 应用商店，抓不到作品自己的图标，请手动上传' });
+  }
+  const icon = await fetchFaviconForUrl(u.toString());
+  if (!icon) return res.status(404).json({ ok: false, error: '没从这个链接抓到图标，请手动上传' });
+  res.json({ ok: true, icon, label: app ? 'App Store' : u.hostname });
+});
 // 互链检测用的本站域名：正式域名 + 环境里配的（自定义域名 / 测试）。
 // 只认指向本站的 <a href>，不看文字 —— 「造梦橱窗」四个字写一堆但没链接是不算的。
 const BACKLINK_HOSTS = (() => {
@@ -5174,7 +5457,8 @@ app.post('/api/admin/ad-gate', requireAdmin, (req, res) => {
   res.json(adListJson());
 });
 
-// 推荐位同屏条数（rankTop / rankSide / barSide / crSide / detailSide）：后台「广告位」页顶部那张卡改这里，
+// 推荐位同屏条数（rankSide / barSide / crSide / detailSide 等）：后台「广告位」页顶部那张卡改这里，
+// 2026-12-26 站长定：rankTop（榜单页头通栏）已撤，不再配条数；
 // 一次请求带全五格统一校验，落 data/ad-display.json，下一次 /api/ads 就带新值。
 app.get('/api/admin/ad-display', requireAdmin, (req, res) => {
   res.json({ display: readAdDisplay() });

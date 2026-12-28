@@ -1092,6 +1092,12 @@
     }
     #pmCompSlots .os-opt input:checked + span { background:#e4e4fb; border-color:var(--primary); color:var(--primary); font-weight:700; box-shadow:0 0 0 1px var(--primary) inset; }
     #pmCompSlots .os-opt input:checked + span::before { opacity:1; transform:scale(1); }
+    /* 2026-12-25 站长：代投位按「固定位 / 极简版 / PC 端 / 小程序」四组分开列，别再一长串平铺漏看极简版 */
+    #pmCompSlots.pm-slot-groups { display:flex; flex-direction:column; gap:10px; max-height:270px; overflow:auto; padding:2px 0 }
+    .pm-slot-group { border:1px solid var(--border); border-radius:10px; padding:8px 10px; background:#fafbfe }
+    .pm-slot-group-t { font-size:12px; font-weight:700; color:#4a4f5e; margin-bottom:6px; display:flex; align-items:baseline; gap:6px }
+    .pm-slot-group-t em { font-style:normal; font-size:11px; font-weight:400; color:var(--muted) }
+    .pm-slot-group .os-picker { margin:0 }
     /* 匿名发布挪到作者旁的半栏后（11-13），压一压内距保证「实名 / 匿名」两个选项一行放下 */
     #anonPicker { gap:5px; }
     #anonPicker .os-opt span { padding:4px 8px; }
@@ -2318,7 +2324,8 @@
       <h2>站长代投推荐位</h2>
       <div class="hint" style="padding:0 0 12px">
         选一件已上线的站内作品挂到推荐位上，最多 30 天，到期自动下线。
-        <b>不消耗作者灯火、不进消耗统计</b>，作者会收到站内信。
+        <b>不消耗作者灯火、不进消耗统计</b>，作者会收到站内信。<br />
+        推荐位按 <b>固定位 / 极简版 / PC 端 / 小程序</b> 四组分开列；极简版是「随便看看第一格」，只收 iOS / Android / 小程序形态的作品。
       </div>
       <div class="field">
         <label>作品 *</label>
@@ -12817,9 +12824,10 @@
     // 展示频控：每个招商位「每人每天最多看到几次」。只作用于页脚 / 首页底部这类内容位，
     // 作者用灯火买的曝光位（首页顶部、第一格、详情、榜单等）不受这里的限制。
     // 推荐位同屏条数：灯火兑换位各展示面一次最多同屏几条，后台可配（data/ad-display.json）
-    // 2026-12-01 rank 拆分后键沿用旧名：rankTop=星梦榜页头通栏 / rankSide=星梦榜右栏 / barSide=酒馆右栏 /
+    // 2026-12-26 站长定：撤掉「星梦榜页头通栏」（榜单上面再并排 4 条太怪），后台配置及榜单页头渲染一并下线。
+    // 2026-12-01 rank 拆分后键沿用旧名：rankSide=星梦榜右栏 / barSide=酒馆右栏 /
     // crSide=书架右栏 / topicsSide=合集右栏（2026-12-24 新）/ detailSide=详情右栏 / barPostSide=酒馆帖子右栏（新）/ starsSide=每日之星右栏（2026-12-07 新）
-    let AD_DISPLAY = { rankTop: 4, rankSide: 3, barSide: 2, crSide: 3, topicsSide: 2, detailSide: 3, barPostSide: 2, starsSide: 3 };
+    let AD_DISPLAY = { rankSide: 3, barSide: 2, crSide: 3, topicsSide: 2, detailSide: 3, barPostSide: 2, starsSide: 3 };
 
     function adDisplayBoxHtml() {
       const row = (key, label, tip) => `<label style="display:inline-flex;align-items:center;gap:8px;font-size:13px">
@@ -12837,7 +12845,6 @@
           </div>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:12px 26px;padding:2px 18px 16px">
-          ${row('rankTop', '星梦榜页头通栏', '榜单页页头下方那条，PC 宽屏并排；900-1180 视口自动降到 3 条')}
           ${row('rankSide', '星梦榜右栏竖排', '榜单页 PC 宽屏右栏的竖排卡列')}
           ${row('barSide', '酒馆右栏竖排', '造梦酒馆页右栏，窄栏一律竖排不并排')}
           ${row('crSide', '造梦者书架右栏竖排', '造梦者书架页 PC 右栏的竖排卡列')}
@@ -13207,7 +13214,7 @@
         }
         if (t.hasAttribute('data-addispsave')) {
           const next = {};
-          ['rankTop', 'rankSide', 'barSide', 'crSide', 'topicsSide', 'detailSide', 'barPostSide', 'starsSide'].forEach(k => {
+          ['rankSide', 'barSide', 'crSide', 'topicsSide', 'detailSide', 'barPostSide', 'starsSide'].forEach(k => {
             next[k] = Number(panel.querySelector(`[data-addisp="${k}"]`) && panel.querySelector(`[data-addisp="${k}"]`).value);
           });
           for (const k of Object.keys(next)) {
@@ -13221,7 +13228,7 @@
             });
             AD_DISPLAY = (data && data.display) || AD_DISPLAY;
             notifyAds();
-            toast('已保存：榜单通栏 ' + AD_DISPLAY.rankTop + ' 条 · 榜单右栏 ' + AD_DISPLAY.rankSide + ' 条 · 酒馆右栏 ' + AD_DISPLAY.barSide + ' 条 · 书架右栏 ' + AD_DISPLAY.crSide + ' 条 · 合集右栏 ' + AD_DISPLAY.topicsSide + ' 条 · 详情右栏 ' + AD_DISPLAY.detailSide + ' 条 · 帖子右栏 ' + AD_DISPLAY.barPostSide + ' 条 · 每日之星右栏 ' + AD_DISPLAY.starsSide + ' 条');
+            toast('已保存：榜单右栏 ' + AD_DISPLAY.rankSide + ' 条 · 酒馆右栏 ' + AD_DISPLAY.barSide + ' 条 · 书架右栏 ' + AD_DISPLAY.crSide + ' 条 · 合集右栏 ' + AD_DISPLAY.topicsSide + ' 条 · 详情右栏 ' + AD_DISPLAY.detailSide + ' 条 · 帖子右栏 ' + AD_DISPLAY.barPostSide + ' 条 · 每日之星右栏 ' + AD_DISPLAY.starsSide + ' 条');
           } finally { t.disabled = false; }
         }
         if (t.dataset.adgatesave) {
@@ -13328,8 +13335,8 @@
       const pct = n => (Number(n) || 0).toFixed(1) + '%';
       const sub = t => `<span class="pm-sk">${t}</span>`;
       const fb = fbPromoSums();
-      const rows = pmSlots.map(s => `<tr class="${s.offSale ? 'is-off' : ''}">
-        <td><b>${esc(s.name)}</b>${sub(esc(s.key) + ' · ' + (s.platform === 'mini' ? '小程序' : '网页') + (s.offSale ? ' · 停售' : ''))}</td>
+      const rows = pmSlotGrouped(pmSlots).flatMap(g => g.items.map(s => `<tr class="${s.offSale ? 'is-off' : ''}">
+        <td><b>${esc(s.name)}</b>${sub(esc(g.name) + ' · ' + esc(s.key) + (s.offSale ? ' · 停售' : ''))}</td>
         <td>${nf(s.orders)}${sub(nf(s.active) + ' 在投 / ' + nf(s.queued) + ' 排队')}</td>
         <td>${nf(s.authors)}</td>
         <td>${nf(s.pv)}</td>
@@ -13346,7 +13353,7 @@
         <td>${nf(s.closePv)}${sub(nf(s.closeUv) + ' 人')}</td>
         <td>${nf(s.d7pv)}</td>
         <td>${nf(s.d7clk)}</td>
-      </tr>`).join('')
+      </tr>`))
         // 站长 12-09：固定徽章拆成三行分别看（之前并成一行看不清谁是谁），没有投放单/消耗的列留「—」
         + (FB_STATS.badges || []).filter(b => {
             const t0 = b.total || {}; return (t0.impPv || 0) || (t0.clkPv || 0);
@@ -13424,7 +13431,7 @@
       const stFilt = filt[pmStatus] || filt.all;
       const slotCnt = key => pmOrders.filter(o => stFilt(o) && (key === 'all' || o.slot === key)).length;
       const slotOpts = [`<option value="all"${pmSlot === 'all' ? ' selected' : ''}>全部位置（${slotCnt('all')}）</option>`].concat(
-        pmSlots.map(s => `<option value="${esc(s.key)}"${pmSlot === s.key ? ' selected' : ''}>${esc(s.name)}（${slotCnt(s.key)}）</option>`)
+        pmSlotGrouped(pmSlots).map(g => `<optgroup label="${esc(g.name)}">${g.items.map(s => `<option value="${esc(s.key)}"${pmSlot === s.key ? ' selected' : ''}>${esc(s.name)}（${slotCnt(s.key)}）</option>`).join('')}</optgroup>`)
       ).join('');
 
       panel.innerHTML = `
@@ -13819,6 +13826,32 @@
       });
     }
 
+    // 2026-12-25 站长：代投选位按「固定位 / 极简版 / PC 端 / 小程序」四组分开列。
+    // 以前 20 个位平铺成一长串胶囊，极简版 lite-first 夹在中间很容易看漏（其实一直在、也能投）。
+    // keys 只管顺序和分组，具体在投位仍以服务端 slotsCfg / slots 为准；新增位没归组时落进「PC 端」兜底，不会漏选。
+    const PM_SLOT_GROUPS = [
+      { name: '固定位', desc: '全站通栏 / 首页黄金位', keys: ['top-banner', 'footer-badge', 'list-first', 'spotlight'] },
+      { name: '极简版', desc: '手机 /lite · 随便看看第一格', keys: ['lite-first'] },
+      { name: 'PC 端', desc: '网页各页卡片 / 右栏 / 随机位', keys: ['discover-first', 'discover-lamp', 'detail', 'rank-side', 'bar-side', 'cr-side', 'topics-side', 'bar-post', 'stars-promo', 'random-web'] },
+      { name: '小程序', desc: '小程序端五个位', keys: ['mini-home-first', 'mini-detail', 'mini-rank-line', 'mini-feat-line', 'mini-bar'] }
+    ];
+    function pmSlotGrouped(slots) {
+      const map = new Map((slots || []).map(s => [s.key, s]));
+      const used = new Set();
+      const groups = PM_SLOT_GROUPS.map(g => {
+        const items = g.keys.map(k => map.get(k)).filter(Boolean);
+        items.forEach(s => used.add(s.key));
+        return { name: g.name, desc: g.desc, items };
+      }).filter(g => g.items.length);
+      const rest = (slots || []).filter(s => !used.has(s.key));
+      if (rest.length) {
+        const pc = groups.find(g => g.name === 'PC 端');
+        if (pc) pc.items = pc.items.concat(rest);
+        else groups.push({ name: 'PC 端', desc: '其它位', items: rest });
+      }
+      return groups;
+    }
+
     // ---- 站长代投弹窗：选作品 → 选位 → 选优先级 → 选天数，不计费挂上推荐位 ----
     let pmCompWork = null, pmCompItems = [], pmCompTimer = null;
     let pmCompSeq = 0;   // 搜索请求序号：只认最后一次发起的搜索，迟到的旧响应直接丢弃（2026-12-23 修竞态）
@@ -13942,10 +13975,18 @@
       $('pmCompQ').value = '';
       $('pmCompCpaOnly').checked = false;   // 每次打开回到全量，别把上次的筛选带进来
       const slots = pmSlotsCfg.length ? pmSlotsCfg : pmSlots;
-      // 推荐位改成可多选的选项组（checkbox 胶囊）：一次代投可以同时挂到多个位，
-      // 保存时逐个位各发一单。默认勾第一个，和原来单选下拉的默认行为一致。
-      $('pmCompSlots').innerHTML = slots.map((s, i) => `
-        <label class="os-opt"><input type="checkbox" name="pmCompSlotChk" value="${esc(s.key)}"${i === 0 ? ' checked' : ''} /><span>${esc(s.name || s.key)}</span></label>`).join('');
+      // 推荐位改成可多选的选项组（checkbox 胶囊）：一次代投可以同时挂到多个位，保存时逐个位各发一单。
+      // 2026-12-25 按四组分开列；默认勾 random-web（与改前默认第一项一致，不误勾全站独占的站头横幅）。
+      const groups = pmSlotGrouped(slots);
+      const flat = groups.reduce((a, g) => a.concat(g.items), []);
+      const defKey = flat.some(s => s.key === 'random-web') ? 'random-web' : (flat[0] && flat[0].key);
+      $('pmCompSlots').className = 'os-picker pm-slot-groups';
+      $('pmCompSlots').innerHTML = groups.map(g => `
+        <div class="pm-slot-group">
+          <div class="pm-slot-group-t">${esc(g.name)}<em>${esc(g.desc)} · ${g.items.length} 位</em></div>
+          <div class="os-picker">${g.items.map(s => `
+            <label class="os-opt"><input type="checkbox" name="pmCompSlotChk" value="${esc(s.key)}"${s.key === defKey ? ' checked' : ''} /><span>${esc(s.name || s.key)}</span></label>`).join('')}</div>
+        </div>`).join('');
       // 每次打开重置状态：结果区清空、按钮回「挂上去」（上一单成功后按钮是「完成」）
       $('pmCompMsg').style.display = 'none';
       $('pmCompMsg').innerHTML = '';

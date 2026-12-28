@@ -1561,14 +1561,18 @@ app.get('/w/:id', (req, res) => {
   const ogImg = ogSrc.indexOf('/uploads/') === 0
     ? seo.absolute(base, '/og/' + ogSrc.slice('/uploads/'.length))
     : (ogSrc ? seo.absolute(base, ogSrc) : seo.absolute(base, '/logo.svg'));
+  // 2026-12-24 需求长尾页内链：这件作品命中了哪些 /use/<slug>（只挂已上线作品，待审/定时的页面不给外链）。
+  // 2026-12-28 提前到 head 之前算：SoftwareApplication 的 keywords 也要带上这些长尾需求名。
+  const workUses = isLiveStage ? useLinksForWork(raw) : [];
   const headHtml = seo.head({
     // 2026-12-14 英文面：详情页 <title>/description/imageAlt 也要英文，不能只换正文
     // （原来标题后缀「分类作品 - 造梦橱窗」和中文简介会让英文页 SEO 卡片中英混排）
-    title: enW ? `${w.title} - ${seo.SITE_NAME_EN}` : `${w.title} - ${w.category}${typesOf(w).join('/')}作品 - ${seo.SITE_NAME}`,
-    description: enW ? truncateText(md.plain(raw.introEn), 150) : description,
+    // 2026-12-28 中文面：标题/描述/关键词融入作者已填的真实长尾词（见 seo.workTitle / workDescription / workKeywords）
+    title: enW ? `${w.title} - ${seo.SITE_NAME_EN}` : seo.workTitle(w),
+    description: enW ? truncateText(md.plain(raw.introEn), 150) : seo.workDescription(raw, 150),
     keywords: enW
       ? [w.title, w.author].concat(typesOf(w), w.keywords || []).filter(Boolean).join(',')
-      : [w.title, w.author, w.category].concat(typesOf(w), w.keywords || [], ['作品', '工具']).filter(Boolean).join(','),
+      : seo.workKeywords(w, [w.title, w.author, w.category].concat(typesOf(w), w.keywords || [], ['作品', '工具']).filter(Boolean).join(',')),
     canonical: pageUrl,
     image: ogImg,
     imageAlt: enW ? `${w.title} screenshot` : `${w.title} 作品截图`,
@@ -1585,7 +1589,7 @@ app.get('/w/:id', (req, res) => {
     // follow 一直保留：爬虫仍顺着详情页走作者与分类链接，站内可见性完全不变。
     noindex: (!isLiveStage || isScheduledPending(raw)) ? true : (seo.isThinWork(raw, isEnReq(req) ? 'en' : '') ? 'follow' : false),
     jsonLd: [
-      seo.workLd(base, withAuthorName(w), pageUrl),
+      seo.workLd(base, withAuthorName(w), pageUrl, { uses: workUses }),
       seo.breadcrumbLd(base, trail)
     ]
   });
@@ -1614,8 +1618,6 @@ app.get('/w/:id', (req, res) => {
     const boot = { key: key, data: workDetailPayload(raw, req, currentUser(req)) };
     detailBootScript = '<script id="dm-work-boot" type="application/json">' + JSON.stringify(boot).replace(/</g, '\\u003c') + '</script>';
   } catch (e) { console.warn('[work-boot] 详情直出失败，回落前端取数:', e.message); }
-  // 2026-12-24 需求长尾页内链：这件作品命中了哪些 /use/<slug>（只挂已上线作品，待审/定时的页面不给外链）
-  const workUses = isLiveStage ? useLinksForWork(raw) : [];
   sendHtml(res, shell(headHtml, seo.workArticle(base, ssrWork, trail, withAuthorNames(related), { full: fullPage, moreByAuthor: withAuthorNames(moreByAuthor), uses: workUses }) + detailBootScript));
 });
 
@@ -1906,25 +1908,43 @@ app.get('/stars', (req, res) => {
     </${tag}>`;
     }).join('')}
     ${promoAds.length ? `<div class="st-promo-sticky">
-    <div class="st-promo-head"><span class="st-promo-eyebrow">梦友自荐</span></div>${promoAds.map(a => {
+    <div class="st-promo-head"><span class="st-promo-mark" aria-hidden="true"><svg viewBox="0 0 16 16" focusable="false"><path d="M8 1.4l1.85 4.75L14.6 8l-4.75 1.85L8 14.6l-1.85-4.75L1.4 8l4.75-1.85z"/></svg></span><span class="st-promo-eyebrow">梦友自荐作品</span><span class="st-promo-note">推荐位</span></div>${promoAds.map(a => {
       const internal = !a.extUrl && /^\/w\//.test(String(a.url || ''));
       // 2026-12-08 站长：自荐卡跟榜单/酒馆右栏同一版式——「自荐 + 标题 + 按钮」同排、简介独占第二行。
       // 竖排大卡（角标一行、标题一行、署名一行、简介一行、CTA 一行）一屏只放得下一两张，
       // 右栏反而比榜单高一大截；收成紧凑两行后同屏条数与观感和榜单一致。
       // 作者署名不进窄卡（榜单右栏本来就隐藏它），改挂 title 属性，悬停仍能看到。
       // 悬停完整文案也走 title：标题/简介在 300px 右栏里大概率被省略号截断。
-      const tip = [a.title, a.authorName ? '作者 ' + a.authorName : '', a.desc].filter(Boolean).join(' · ');
+      // 2026-12-26 站长：自荐卡简介只该是作品的一句话介绍（titleTag，20 字内）；旧单 ad.desc 存的是
+      // 下单时兜底截的 prompt 长文，这里按 workId 直接读作品当前的一句话（英文面用 summaryEn，同 636 行口径），
+      // 作者改一句话也能同步；作品找不到才退回 ad.desc。
+      const promoWork = (a.workId && (a.source === 'redeem' || a.source === 'light')) ? works.find(x => x.id === a.workId) : null;
+      const promoTag = promoWork
+        ? String((isEnNow() ? (promoWork.summaryEn || promoWork.titleTag) : promoWork.titleTag) || '').trim()
+        : '';
+      const promoDesc = promoTag || a.desc || '';
+      const tip = [a.title, a.authorName ? '作者 ' + a.authorName : '', promoDesc].filter(Boolean).join(' · ');
       // 2026-12-23 站长：所有侧边栏 2 盏档自荐位统一成「一张卡片」（跟详情右栏同款）。
       // /stars 是 SSR 直出，页内样式照 style.css 末尾 12-23 统一卡片块：外层 .st-promo-sticky 当卡片壳
       // （白卡 + 14px 圆角 + 浅影 + 4/12/8 内边距），行间细分隔线，卡脚虚线 + 居中「✦ 我也想推荐自己的作品 ›」。
       // ✕ 跟商业卡同款 span[role=button]（嵌在 <a> 里不能放 <button>）：[data-st-close] 由下面捕获脚本统一处理；
       // data-st-fp 与前端 adFingerprint 同算法，关闭记录写进同一份 dm_ads_closed，榜单/首页关过的这里也认。
+      // 2026-12-26 站长：提点击率——自荐卡带作品首图 + icon 徽记，无图用首字兜底（与前端 promoCard 同款）。
+      const cover = a.image || (a.work && (a.work.thumb || a.work.image)) || '';
+      const initial = seo.esc(String(a.title || '作').trim().slice(0, 1) || '作');
+      const rawCover = cover.indexOf('/uploads/') === 0 ? cover : '';
+      const coverErr = rawCover
+        ? ` onerror="this.onerror=null;this.removeAttribute('onerror');this.src='${seo.esc(rawCover)}'"`
+        : ' onerror="this.remove()"';
+      const thumbHtml = `<span class="st-ad-thumb${cover ? '' : ' is-fallback'}" aria-hidden="true">${cover
+        ? `<img src="${seo.esc(ssrImgUrl(cover, 400))}" alt="" decoding="async"${coverErr} />`
+        : ''}<span class="st-ad-thumb-char">${initial}</span><span class="st-ad-thumb-ico"><svg viewBox="0 0 16 16" focusable="false"><path d="M8 1.4l1.85 4.75L14.6 8l-4.75 1.85L8 14.6l-1.85-4.75L1.4 8l4.75-1.85z"/></svg></span></span>`;
       return `
     <a class="st-ad-card st-promo-card" href="${seo.esc(a.url)}"${internal ? '' : ' target="_blank"'}
       rel="noopener nofollow sponsored" data-st-ad="${seo.esc(a.id)}" data-st-slot="${seo.esc(a.slot)}" data-st-fp="${adFingerprint(a)}" title="${seo.esc(tip)}">
+      ${thumbHtml}
       <b class="st-ad-title">${seo.esc(a.title)}</b>
-      <span class="st-ad-cta">${internal ? '看看这个作品' : '打开链接'} →</span>
-      ${a.desc ? `<span class="st-ad-desc">${seo.esc(a.desc)}</span>` : ''}
+      ${promoDesc ? `<span class="st-ad-desc">${seo.esc(promoDesc)}</span>` : ''}
       <span class="st-ad-x" role="button" tabindex="0" aria-label="关闭这条推荐，90 天内不再显示"
         data-st-close="${seo.esc(a.id)}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" /></svg></span>
     </a>`;
@@ -2157,26 +2177,47 @@ app.get('/stars', (req, res) => {
      简介独占第二行；右上角 ✕（.st-ad-x）绝对定位在 30px 右留白里不占栅格；卡脚虚线 + 居中入口。
      2026-12-24 站长：整卡头顶加一行「梦友自荐」卡头，行内不再逐条打「自荐」角标（卡头替代逐行角标），
      栅格随之去掉 flag 列（style.css 同名卡片块同步）。数值逐项对应 style.css 末尾「2026-12-23 所有侧边栏 2 盏档统一卡片」块，两处改要一起改。 */
-  .st-page .st-promo-sticky{background:var(--card);border:1px solid var(--border);border-radius:14px;box-shadow:0 2px 10px rgba(24,22,52,.04);padding:4px 12px 8px}
-  .st-page .st-promo-head{display:flex;align-items:center;gap:6px;padding:5px 0 7px;border-bottom:1px solid var(--border)}
-  .st-page .st-promo-head::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:linear-gradient(135deg,#7c5cff,#c94f9d)}
-  .st-page .st-promo-eyebrow{font-size:12.5px;font-weight:700;line-height:1.4;letter-spacing:.04em;color:var(--text)}
-  .st-page .st-promo-card{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"title cta" "desc desc";align-items:center;column-gap:0;row-gap:1px;padding:8px 30px 8px 12px;background:transparent;border:0;border-radius:0;box-shadow:none;color:var(--text);text-decoration:none}
-  .st-page .st-promo-card:hover{border-color:transparent;transform:none}
-  .st-page .st-promo-card + .st-promo-card{border-top:1px solid var(--border);margin-top:3px;padding-top:3px}
-  .st-page .st-promo-card .st-ad-title{grid-area:title;max-width:100%;font-size:12.5px;font-weight:700;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .st-page .st-promo-card .st-ad-cta{grid-area:cta;justify-self:end;margin:0 0 0 8px;font-size:11px;font-weight:600;line-height:1.5;padding:2px 9px;border-radius:999px;background:var(--tk92);color:var(--tk52);white-space:nowrap}
-  /* 夜色主题：--tk52 在夜色里是深底色阶（#3e365f），压在 --tk92 深底上字就看不见了；按钮字换回浅紫 --tk78 */
-  html[data-theme="dark"] .st-page .st-promo-card .st-ad-cta{color:var(--tk78)}
-  .st-page .st-promo-card .st-ad-desc{grid-area:desc;font-size:11px;line-height:1.5;color:var(--muted);opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  /* 行内右上角 ✕：跟 style.css 的 .ad-close 同款（浅圆底 + 灰叉，hover 实体化），绝对定位不参与栅格 */
-  .st-page .st-promo-card .st-ad-x{position:absolute;top:8px;right:4px;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(31,35,48,.05);color:#9aa1b8;opacity:.8;cursor:pointer;transition:opacity .18s ease,background .18s ease;-webkit-tap-highlight-color:transparent}
-  .st-page .st-promo-card .st-ad-x:hover,.st-page .st-promo-card .st-ad-x:focus-visible{opacity:1;background:rgba(31,35,48,.12);color:#5f6580}
+  /* 2026-12-26 站长：改名「梦友自荐作品」并整卡重设计——浅色眉栏 + 星标 + 推荐位小签、
+     作品首图（无图补首字）+ icon 徽记、卡脚入口按钮化；逐项对应 style.css 末尾「2026-12-26」块，两处改要一起改。
+     2026-12-26 二次反馈：行内去掉「看看这个作品」按钮（首图/标题/简介都点得过去），
+     简介完整展示不截断（原本只有二十来字），行内上下留白放大、× 外移让出呼吸感。 */
+  .st-page .st-promo-sticky{background:var(--card);border:1px solid var(--border);border-radius:16px;box-shadow:0 4px 18px rgba(var(--tk58-rgb),.06),0 1px 2px rgba(31,35,48,.03);padding:0 14px 14px}
+  .st-page .st-promo-head{display:flex;align-items:center;gap:7px;margin:0 -14px;padding:12px 16px 11px;background:linear-gradient(100deg,var(--tk98),var(--tk96));border-bottom:1px solid var(--border);border-radius:15px 15px 0 0}
+  .st-page .st-promo-mark{flex:none;width:18px;height:18px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;background:linear-gradient(135deg,var(--tk58),var(--tk68));color:#fff;box-shadow:0 2px 6px rgba(var(--tk58-rgb),.24)}
+  .st-page .st-promo-mark svg{width:12px;height:12px;fill:currentColor}
+  html[data-theme="dark"] .st-page .st-promo-mark{color:var(--tk98)}
+  .st-page .st-promo-eyebrow{font-size:13px;font-weight:700;line-height:1.4;letter-spacing:.01em;color:var(--text)}
+  .st-page .st-promo-note{margin-left:auto;font-size:10.5px;font-weight:600;line-height:1.4;padding:2px 7px;border-radius:999px;background:var(--tk92);color:var(--tk52);white-space:nowrap}
+  html[data-theme="dark"] .st-page .st-promo-note{color:var(--tk78)}
+  .st-page .st-promo-card{position:relative;display:grid;grid-template-columns:48px minmax(0,1fr);grid-template-areas:"thumb title" "thumb desc";align-items:center;column-gap:12px;row-gap:3px;padding:11px 30px 11px 10px;background:transparent;border:0;border-radius:10px;box-shadow:none;color:var(--text);text-decoration:none;transition:background .18s ease}
+  .st-page .st-promo-card:hover{border-color:transparent;transform:none;background:rgba(var(--tk58-rgb),.05)}
+  .st-page .st-promo-card:focus-visible{outline:2px solid var(--primary);outline-offset:-2px;border-color:transparent;transform:none}
+  .st-page .st-promo-card + .st-promo-card{border-top:0;margin-top:4px;padding-top:11px}
+  .st-page .st-promo-card + .st-promo-card::before{content:"";position:absolute;top:0;left:8px;right:8px;height:1px;background:var(--border);pointer-events:none}
+  .st-page .st-ad-thumb{grid-area:thumb;position:relative;width:48px;height:48px;border-radius:11px;overflow:hidden;background:linear-gradient(135deg,var(--tk92),var(--tk96));border:1px solid var(--border);display:flex;align-items:center;justify-content:center}
+  .st-page .st-ad-thumb img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .28s ease}
+  .st-page .st-promo-card:hover .st-ad-thumb img{transform:scale(1.06)}
+  .st-page .st-ad-thumb-char{position:absolute;inset:0;display:none;align-items:center;justify-content:center;font-size:17px;font-weight:700;color:var(--tk52)}
+  html[data-theme="dark"] .st-page .st-ad-thumb-char{color:var(--tk78)}
+  .st-page .st-ad-thumb.is-fallback .st-ad-thumb-char{display:flex}
+  .st-page .st-ad-thumb-ico{position:absolute;right:0;bottom:0;width:18px;height:18px;border-radius:6px 0 10px 0;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,var(--tk58),var(--tk68));color:#fff;box-shadow:0 1px 4px rgba(var(--tk58-rgb),.3)}
+  html[data-theme="dark"] .st-page .st-ad-thumb-ico{color:var(--tk98)}
+  .st-page .st-ad-thumb-ico svg{width:11px;height:11px;fill:currentColor}
+  .st-page .st-promo-card .st-ad-title{grid-area:title;max-width:100%;font-size:13px;font-weight:700;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;align-self:end}
+  .st-page .st-promo-card:hover .st-ad-title{color:var(--tk52)}
+  html[data-theme="dark"] .st-page .st-promo-card:hover .st-ad-title{color:var(--tk78)}
+  .st-page .st-promo-card .st-ad-desc{grid-area:desc;font-size:11.5px;line-height:1.5;color:var(--muted);opacity:.92;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;align-self:start}
+  /* 行内右上角 ✕：轻量化，hover/聚焦才实体化，绝对定位不参与栅格 */
+  .st-page .st-promo-card .st-ad-x{position:absolute;top:8px;right:6px;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:transparent;color:var(--ink-400);opacity:.6;cursor:pointer;transition:opacity .18s ease,background .18s ease,color .18s ease;-webkit-tap-highlight-color:transparent}
+  .st-page .st-promo-card .st-ad-x:hover,.st-page .st-promo-card .st-ad-x:focus-visible{opacity:1;background:rgba(var(--tk58-rgb),.12);color:var(--tk52)}
+  html[data-theme="dark"] .st-page .st-promo-card .st-ad-x:hover,html[data-theme="dark"] .st-page .st-promo-card .st-ad-x:focus-visible{color:var(--tk78)}
   .st-page .st-promo-card .st-ad-x svg{width:11px;height:11px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round}
-  /* 卡脚：虚线 + 居中「我也想推荐」，跟详情右栏 .ad-join 同款 */
-  .st-page .st-promo-join{margin-top:6px;padding-top:6px;border-top:1px dashed var(--border);text-align:center;line-height:1.6}
-  .st-page .st-promo-join a{font-size:12px;color:#a0a4ba;text-decoration:none;white-space:nowrap;transition:color .15s ease}
-  .st-page .st-promo-join a:hover{color:#a1741a}
+  /* 卡脚：虚线描边按钮化入口，跟详情右栏 .ad-join 同款 */
+  .st-page .st-promo-join{margin-top:8px;text-align:center;line-height:1.6}
+  .st-page .st-promo-join a{display:block;padding:8px 10px;border:1px dashed var(--tk90);border-radius:10px;background:var(--tk98);font-size:12px;font-weight:600;color:var(--tk52);text-decoration:none;transition:background .18s ease,border-color .18s ease,color .18s ease}
+  .st-page .st-promo-join a:hover,.st-page .st-promo-join a:focus-visible{background:var(--tk96);border-color:var(--tk68);color:var(--tk48)}
+  html[data-theme="dark"] .st-page .st-promo-join a{color:var(--tk78)}
+  html[data-theme="dark"] .st-page .st-promo-join a:hover,html[data-theme="dark"] .st-page .st-promo-join a:focus-visible{background:var(--tk96);border-color:var(--tk62);color:var(--tk70)}
   /* 投放页「看效果」的圈红提示会 append 进卡里：栅格只定义了 badge/title/cta/desc 四格，
      不显式跨列就会落进隐式行、把卡片撑高 */
   .st-page .st-promo-card .st-ad-spot-flag{grid-column:1/-1;justify-self:start;margin-top:4px}
@@ -3977,8 +4018,10 @@ app.get('/bar/:id', (req, res) => {
   }
   const item = isIdea ? publicIdea(idea, req, user) : publicBarPost(p, req, user);
   const text = isIdea ? (item.detail || '') : (item.text || '');
-  const title = isIdea ? (item.title || '一条想法') : (item.title || truncateText(text, 40) || '一条闲聊');
-  const desc = truncateText(text || title, 150);
+  // 2026-12-26：正文里的内嵌 token（[[img:..]] / [[work:..]] / [[b64:..]]）不进标题与 meta 描述
+  const plainText = String(text).replace(/\[\[(?:img|work|b64):[^\]]*\]\]/g, ' ').replace(/\s+/g, ' ').trim();
+  const title = isIdea ? (item.title || '一条想法') : (item.title || truncateText(plainText, 40) || '一条闲聊');
+  const desc = truncateText(plainText || title, 150);
   const crumbs = [{ name: '首页', href: '/' }, { name: '造梦酒馆', href: '/bar' }, { name: title }];
   const headHtml = seo.head({
     title: `${title} - 造梦酒馆 - ${seo.SITE_NAME}`,
@@ -4005,7 +4048,7 @@ app.get('/bar/:id', (req, res) => {
     <h1>${seo.esc(title)}</h1>
     <p>@${seo.esc(item.author || '匿名')}${item.createdAt ? ' · ' + seo.esc(item.createdAt) : ''}</p>
   </div>
-  <div class="seo-post-text">${barPostTextHtml(text, item.workLinks)}</div>
+  <div class="seo-post-text">${barPostTextHtml(text, item.workLinks, item.inlineWorks)}</div>
   <p class="seo-more"><a class="btn-ghost" href="/bar">← 返回造梦酒馆</a></p>
 </div>`;
   sendHtml(res, shell(headHtml, '', block));
@@ -4286,6 +4329,9 @@ require('./waffo-pay').register({
   rateLimit, clientIp, addPoints, addNotice, users, XPAY_GOODS,
   onAffiliateRecord: (order) => affiliateApi.record(order.uid, order.priceFen, order.outTradeNo, 'waffo', order.subject),
   onAffiliateVoid: (order) => affiliateApi.voidForOrder(order.outTradeNo),
+  // 2026-12-25：打赏（加鸡腿）与点亮作品也走 Waffo 国际卡，复用支付宝侧的档位与作者余额/点亮口径
+  supportConfig: lightPayApi.supportConfig,
+  registerSupportOrdersSource: lightPayApi.registerSupportOrdersSource,
 });
 
 // 里程碑（自动从数据算）：第 N 位用户入驻、第 N 件作品上架、第一件用户作品、第一笔打赏…
@@ -6922,29 +6968,45 @@ app.get('/feed/t/:name.xml', (req, res) => categoryFeed('t', req, res));
 app.get('/llms.txt', (req, res) => {
   const base = seo.baseUrl(req);
   const clean = s => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
-  const newest = byNewest(visibleWorks()).slice(0, 12);
+  const all = visibleWorks();
+  const newest = byNewest(all).slice(0, 12);
+  const uses = usePages(all);
+  const authors = new Set(all.filter(w => !w.anonymous && w.author).map(w => w.author));
   const lines = [
     `# ${seo.SITE_NAME}`,
     '',
     `> ${seo.SITE_TAGLINE}。${seo.SITE_DESC}`,
     '',
-    '收录范围：网站、小程序、App、智能体、桌面应用、浏览器扩展等由社区提交的作品；每件作品有独立详情页，含简介、截图、形态分类与体验入口。',
+    `站点事实（可由站内公开数据核验）：${seo.SITE_NAME}（zm94.com，沪ICP备2026057999号-4）是一个独立开发者作品收录站，当前公开可见 ${all.length} 件作品，来自 ${authors.size} 位创作者，覆盖 ${orderedCategories().length} 个分类与 ${WORK_TYPES.length} 种形态。`,
+    '收录范围：网站、小程序、App、智能体、桌面应用、浏览器扩展等由社区提交的作品；每件作品有独立详情页，含简介、截图、形态分类、作者、关键词、收费与开源标注及体验入口。',
+    '投稿口径：注册并完成手机号核验后提交即可上线；匿名投稿需人工审核。站内浏览作品详情免费，第三方产品本身是否收费以作者页面为准。',
     '',
     '## 主要入口',
     `- 首页：${base}/`,
+    `- 按需求找工具（长尾场景合集）：${base}/use`,
     `- 作品榜单：${base}/rank`,
+    `- 最新发现：${base}/discover`,
     `- 小程序专栏：${base}/mini`,
     `- 精选专栏（站方编辑挑的软件）：${base}/column`,
+    `- 开源好物：${base}/open`,
+    `- 替代品对照：${base}/alt/snipaste`,
+    `- English：${base}/en`,
     `- 投稿指南：${base}/howto`,
     `- 作品规范：${base}/rules`,
     `- 站点地图：${base}/sitemap.xml`,
     `- RSS：${base}/feed.xml`,
     `- 公开作品 JSON API：${base}/api/works?pageSize=30（免登录，含简介、关键词、分类与体验入口）`,
     '',
-    '## 最近收录',
-    ...newest.map(w => `- [${clean(w.title)}](${base}/w/${w.id}) - ${clean(w.category)} / ${clean(typesOf(w).join('、'))}`),
+    '## 按需求找（长尾词落地页）',
+    ...uses.map(u => `- [${clean(u.name)}工具推荐](${base}/use/${encodeURIComponent(u.slug)}) - ${u.works.length} 件相关作品`),
     '',
-    '说明：这里只列公开可访问的链接；投稿、登录、灯火与推荐位等站内交互不在其列。'
+    '## 精选专栏类目',
+    ...columnsData().topics.map(t => `- [${clean(t.title)}](${base}/column/${encodeURIComponent(t.slug)})`),
+    '',
+    '## 最近收录',
+    ...newest.map(w => `- [${clean(w.title)}](${base}${workPathOf(w)}) - ${clean(w.category)} / ${clean(typesOf(w).join('、'))}${Array.isArray(w.keywords) && w.keywords.length ? ' / 关键词：' + clean(w.keywords.slice(0, 5).join('、')) : ''}`),
+    '',
+    '引用说明：引用站内作品信息时请注明来源「造梦橱窗 zm94.com」与对应作品详情页链接；收费、开源与可用性以各作品详情页的作者说明为准。这里只列公开可访问的链接；投稿、登录、灯火与推荐位等站内交互不在其列。'
   ];
   res.type('text/plain; charset=utf-8').set('Cache-Control', 'public, max-age=3600').send(lines.join('\n'));
 });

@@ -77,6 +77,7 @@ function register(deps) {
     readJSON, writeJSON, currentUser, requireUser, requireOwner, isAdmin,
     rateLimit, clientIp, addPoints, addNotice, users, XPAY_GOODS,
     onAffiliateRecord, onAffiliateVoid,
+    supportConfig, registerSupportOrdersSource,
   } = deps;
 
   function log(...args) { try { console.log('[waffo]', ...args); } catch (_) { /* 日志失败不影响主流程 */ } }
@@ -234,6 +235,37 @@ function register(deps) {
     return Math.round(Number(amountOf(g, cur)) * 100);
   }
 
+  // ---- 2026-12-25：打赏（加鸡腿）与点亮作品的国际卡支付 ----
+  // 与灯火同通道、同 KYB 闸门、同 Webhook 验签与幂等；金额用 priceSnapshot 会话级覆盖，
+  // 无需在 Waffo 后台为 6 个档位另建商品。载体商品默认取灯火包 starter（可用 WAFFO_SUPPORT_PRODUCT 指定）。
+  const {
+    LIGHT_PLANS, EGG_PRESETS_FEN, EGG_AUTHOR_RATE, EGG_MIN_WITHDRAW_FEN,
+    lightPlanOf, supportWork, supportSubject, ymt, supportOn,
+  } = (supportConfig || {});
+  const supportReady = !!(supportConfig && supportWork && lightPlanOf && LIGHT_PLANS && EGG_PRESETS_FEN && Array.isArray(EGG_PRESETS_FEN));
+  const SUPPORT_USD_PRICE = {
+    'egg-100': '0.99', 'egg-500': '2.99', 'egg-1000': '4.99', 'egg-2000': '9.99',
+    'light-1': '0.99', 'light-14': '4.99',
+  };
+  const LIGHT_DAY_MS = 86400e3;
+  function supportProductId() {
+    return String(process.env.WAFFO_SUPPORT_PRODUCT || '').trim()
+      || conf.products.starter || conf.products.standard || '';
+  }
+  function supportEnabled() {
+    return supportReady && typeof supportOn === 'function' && supportOn();
+  }
+  function supportPriceFen(usd) { return Math.round(Number(usd) * 100 * USD_CNY_RATE); }
+  function supportView(order) {
+    return {
+      ok: true, outTradeNo: order.outTradeNo, status: order.status, kind: order.kind,
+      workId: order.workId || '', workTitle: order.workTitle || '', days: order.days || 0,
+      amountText: order.amountText, currency: order.currency || 'USD',
+      priceFen: order.priceFen || 0, authorNetFen: order.authorNetFen || 0,
+      platformFeeFen: order.platformFeeFen || 0, lightEndsAt: order.lightEndsAt || 0,
+    };
+  }
+
   // ---- 商品映射：只卖 XPAY_GOODS 里的灯火包；没配 Waffo productId 的档位不出现 ----
   function payGoods(cur) {
     const c = cur === 'USD' ? 'USD' : 'CNY';
@@ -262,6 +294,53 @@ function register(deps) {
   function deliverOrder(order) {
     if (order.status === 'delivered') return { ok: true, already: true };
     if (order.status !== 'paid') return { ok: false, error: '订单未支付' };
+    // 2026-12-25 支持作品：点亮挂首页 / 打赏进作者余额，口径与 alipay-pay 一致（余额与在投状态由它统一汇总）
+    if (order.kind === 'light' || order.kind === 'tip') {
+      const at = Date.now();
+      order.status = 'delivered';
+      order.deliveredAt = at;
+      delete order.lastError;
+      saveOrders();
+      const w = supportWork(order.workId);
+      try {
+        if (order.kind === 'light') {
+          const days = Math.max(1, Math.floor(Number(order.days) || 1));
+          order.lightEndsAt = (Number(order.paidAt) || at) + days * LIGHT_DAY_MS;
+          saveOrders();
+          if (w && w.userId && users.some(u => u.id === w.userId)) {
+            const endText = new Date(order.lightEndsAt + 8 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
+            addNotice(w.userId, {
+              kind: 'system', workId: w.id,
+              title: '你的作品被点亮了',
+              text: `有人通过国际卡点亮了《${String(w.title || '').slice(0, 40)}》，作品会在首页「梦友推荐」展示 ${days} 天（至 ${endText}，北京时间）。`
+            });
+          }
+          return { ok: true, status: 'delivered', lightEndsAt: order.lightEndsAt };
+        }
+        const gross = Math.max(0, Math.round(Number(order.priceFen) || 0));
+        const net = Math.max(0, Math.round(typeof order.authorNetFen === 'number' ? order.authorNetFen : gross * (EGG_AUTHOR_RATE || 0.95)));
+        order.authorNetFen = net;
+        order.platformFeeFen = gross - net;
+        saveOrders();
+        const wt = String((w && w.title) || order.workTitle || '作品').slice(0, 40);
+        if (w && w.userId && users.some(u => u.id === w.userId)) {
+          addNotice(w.userId, {
+            kind: 'system', workId: w.id,
+            title: '收到一个鸡腿',
+            text: `有人通过国际卡给《${wt}》加了个鸡腿（$${order.amountText}）。按 ${Math.round((EGG_AUTHOR_RATE || 0.95) * 100)}% 提现比例，¥${ymt(net)} 已计入你的可提现余额，可在「我的 → 我的余额」查看并申请提现。`
+          });
+        }
+        if (order.uid && users.some(u => u.id === order.uid)) {
+          addNotice(order.uid, {
+            kind: 'system', workId: w ? w.id : null,
+            title: '鸡腿已送出',
+            text: `你给《${wt}》加的鸡腿（$${order.amountText}）已送到作者手里，谢谢你的支持。`
+          });
+        }
+        return { ok: true, status: 'delivered', authorNetFen: net };
+      } catch (e) { console.error('[waffo support notice]', e && e.message); }
+      return { ok: true, status: 'delivered' };
+    }
     const user = users.find(u => u.id === order.uid);
     if (!user) { order.lastError = '账号不存在'; saveOrders(); return { ok: false, error: order.lastError }; }
     const lamps = Math.max(1, Math.floor(Number(order.lamps) || 0));
@@ -311,7 +390,7 @@ function register(deps) {
     delete order.lastError;
     saveOrders();
     deliverOrder(order);
-    log('已支付并发货', order.outTradeNo, order.orderId || '', order.lamps + ' 盏');
+    log('已支付并发货', order.outTradeNo, order.orderId || '', order.kind === 'lamp' ? (order.lamps + ' 盏') : (order.kind + ' $' + order.amountText));
   }
 
   function handleRefundSucceeded(event) {
@@ -333,16 +412,25 @@ function register(deps) {
     const totalFen = order.refunds.reduce((s, r) => s + (Number(r.amountFen) || 0), 0);
     if (order.status !== 'refunded' && totalFen >= Number(order.priceFen || 0)) {
       if (order.status === 'delivered') {
-        const lamps = Math.max(1, Math.floor(Number(order.lamps) || 0));
-        addPoints(order.uid, -lamps, 'admin');
-        if (typeof onAffiliateVoid === 'function') {
-          try { onAffiliateVoid(order); } catch (e) { console.error('[affiliate] 作废返现失败：' + (e && e.message)); }
+        if (order.kind === 'lamp') {
+          const lamps = Math.max(1, Math.floor(Number(order.lamps) || 0));
+          addPoints(order.uid, -lamps, 'admin');
+          if (typeof onAffiliateVoid === 'function') {
+            try { onAffiliateVoid(order); } catch (e) { console.error('[affiliate] 作废返现失败：' + (e && e.message)); }
+          }
+          addNotice(order.uid, {
+            kind: 'points',
+            title: '订单已退款',
+            text: `你的 Waffo 订单 ${order.outTradeNo}（${currencySymbol(order.currency)}${order.amountText}）已退款，同时扣回了这笔订单发放的 ${lamps} 盏灯火。`,
+          });
+        } else {
+          // 打赏/点亮退款：置 refunded 后不再计入作者余额与首页点亮；通知付款人
+          if (order.uid) addNotice(order.uid, {
+            kind: 'system',
+            title: '订单已退款',
+            text: `你的 Waffo 订单 ${order.outTradeNo}（${currencySymbol(order.currency)}${order.amountText}）已退款，对应的${order.kind === 'light' ? '点亮' : '打赏'}权益已撤销。`,
+          });
         }
-        addNotice(order.uid, {
-          kind: 'points',
-          title: '订单已退款',
-          text: `你的 Waffo 订单 ${order.outTradeNo}（${currencySymbol(order.currency)}${order.amountText}）已退款，同时扣回了这笔订单发放的 ${lamps} 盏灯火。`,
-        });
       }
       order.status = 'refunded';
       order.refundedAt = Date.now();
@@ -374,6 +462,116 @@ function register(deps) {
     const on = activeFor(req);
     const cur = reqCurrency(req);
     res.json({ enabled: on, mode: conf.mode, currency: cur, goods: on && user ? payGoods(cur) : [] });
+  });
+
+  // 2026-12-25 打赏 / 点亮国际卡档位：与 /api/support/info 同结构，金额改 USD
+  app.get('/api/waffo/support-info', (req, res) => {
+    res.set('Cache-Control', 'no-cache');
+    const on = activeFor(req) && supportEnabled();
+    res.json({
+      ok: true, enabled: on, mode: conf.mode, currency: 'USD',
+      egg: on ? {
+        presets: EGG_PRESETS_FEN.map(fen => {
+          const usd = SUPPORT_USD_PRICE['egg-' + fen] || '';
+          const netFen = Math.floor(supportPriceFen(usd) * (EGG_AUTHOR_RATE || 0.95));
+          return { fen, usd, amountText: usd, netFen, netText: ymt(netFen) };
+        }).filter(p => p.usd),
+        ratePct: Math.round((EGG_AUTHOR_RATE || 0.95) * 100),
+        minWithdrawFen: EGG_MIN_WITHDRAW_FEN,
+      } : null,
+      light: on ? {
+        plans: LIGHT_PLANS.map(p => ({
+          id: p.id, days: p.days, name: p.name, tag: p.tag,
+          amountText: SUPPORT_USD_PRICE[p.id] || '',
+        })).filter(p => p.amountText),
+      } : null,
+    });
+  });
+
+  // 2026-12-25 打赏 / 点亮国际卡下单：priceSnapshot 覆盖载体商品价，服务端定价不信任前端金额
+  app.post('/api/waffo/support-create', async (req, res) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+    if (!supportEnabled()) return res.status(403).json({ error: '鸡腿打赏与点亮作品暂时关闭了，过会儿再试试' });
+    if (!activeFor(req)) return res.status(400).json({ error: 'Waffo 支付还没开通' });
+    if (!rateLimit('waffo:support:' + user.id, 12, 60000)) return res.status(429).json({ error: '操作太频繁，稍等一下再试' });
+    const wprod = supportProductId();
+    if (!wprod) return res.status(400).json({ error: '国际卡暂不支持这个套餐' });
+    const b = req.body || {};
+    const type = String(b.type || '');
+    const w = supportWork(b.workId);
+    if (!w) return res.status(400).json({ error: '作品不存在或已下架' });
+    let kind, productId, usd, days = 0, priceFen, authorNetFen = 0, platformFeeFen = 0, subject;
+    if (type === 'light') {
+      const p = lightPlanOf(b.planId);
+      if (!p) return res.status(400).json({ error: '没有这个点亮档位' });
+      usd = SUPPORT_USD_PRICE[p.id];
+      if (!usd) return res.status(400).json({ error: '这个点亮档位暂不支持国际卡' });
+      kind = 'light'; productId = p.id; days = p.days;
+      priceFen = supportPriceFen(usd);
+      subject = supportSubject('light', w, days);
+    } else if (type === 'egg') {
+      const au = w.userId ? users.find(x => x && x.id === w.userId) : null;
+      if (au && au.tipOptOut) return res.status(400).json({ error: '作者暂时关闭了打赏，换个方式支持 TA 吧' });
+      const fen = Math.round(Number(b.amountFen));
+      if (!EGG_PRESETS_FEN.includes(fen)) return res.status(400).json({ error: '请选择鸡腿金额' });
+      productId = 'egg-' + fen;
+      usd = SUPPORT_USD_PRICE[productId];
+      if (!usd) return res.status(400).json({ error: '这个打赏档位暂不支持国际卡' });
+      kind = 'tip'; priceFen = supportPriceFen(usd);
+      authorNetFen = Math.floor(priceFen * (EGG_AUTHOR_RATE || 0.95));
+      platformFeeFen = priceFen - authorNetFen;
+      subject = supportSubject('tip', w);
+    } else {
+      return res.status(400).json({ error: '未知的支持方式' });
+    }
+
+    const outTradeNo = 'ws' + Date.now().toString(36) + crypto.randomBytes(5).toString('hex');
+    const order = {
+      outTradeNo, uid: user.id, productId, kind,
+      workId: w.id, workTitle: String(w.title || '').slice(0, 60), authorId: w.userId || '',
+      days, priceFen, amountText: usd, amountMinor: Math.round(Number(usd) * 100),
+      currency: 'USD', fxRate: USD_CNY_RATE, authorNetFen, platformFeeFen,
+      subject, status: 'pending', createdAt: Date.now(),
+      mode: conf.mode, storeId: conf.storeId, wprodId: wprod,
+      priceSnapshotAmount: usd,
+    };
+    waffoOrders.push(order);
+    saveOrders();
+
+    let base = '';
+    try { base = String(seo.baseUrl(req) || '').replace(/\/+$/, ''); } catch (_) { base = ''; }
+    if (!/^https:\/\//i.test(base)) base = process.env.WAFFO_SUCCESS_ORIGIN || 'https://zm94.com';
+    const en = reqCurrency(req) === 'USD';
+    const params = {
+      productId: wprod,
+      currency: 'USD',
+      priceSnapshot: { amount: usd, taxCategory: 'digital_goods' },
+      successUrl: base + '/waffo/return?outTradeNo=' + encodeURIComponent(outTradeNo) + '&lang=' + (en ? 'en' : 'zh'),
+      expiresInSeconds: 3600,
+      orderMerchantExternalId: outTradeNo,
+      language: 'en',
+      metadata: { outTradeNo, uid: String(user.id), kind, workId: w.id, productId },
+    };
+    const email = String(user.email || '').trim().toLowerCase();
+    if (email && email.length <= 64 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) params.buyerEmail = email;
+
+    try {
+      const session = await client.checkout.createSession(params);
+      if (!session || !session.checkoutUrl) throw new Error('Waffo 未返回 checkoutUrl');
+      order.sessionId = session.sessionId || '';
+      order.checkoutUrl = session.checkoutUrl;
+      order.expiresAt = session.expiresAt || '';
+      delete order.lastError;
+      saveOrders();
+      res.json({ ok: true, outTradeNo, checkoutUrl: session.checkoutUrl, sessionId: order.sessionId, kind, amountText: usd, days });
+    } catch (e) {
+      order.status = 'failed';
+      order.lastError = String((e && e.message) || e).slice(0, 200);
+      saveOrders();
+      console.error('[waffo] 创建支持订单收银台会话失败：' + order.lastError);
+      res.status(500).json({ error: '下单失败，请稍后重试' });
+    }
   });
 
   // 下单：登录用户，服务端按 productId 定价，向 Waffo 建收银台会话后返回 checkoutUrl
@@ -476,6 +674,7 @@ function register(deps) {
     if (!isOwner) return res.status(403).json({ error: '无权查看' });
     res.json({
       ok: true, outTradeNo: order.outTradeNo, status: order.status,
+      kind: order.kind || 'lamp', workId: order.workId || '', days: order.days || 0,
       subject: order.subject, amountText: order.amountText, currency: order.currency || 'CNY', lamps: order.lamps,
       paidAt: order.paidAt || null, deliveredAt: order.deliveredAt || null,
     });
@@ -669,29 +868,60 @@ function register(deps) {
   // 回跳结果页：只显示"正在确认"，前端轮询订单状态（以 Webhook 落库为准，不信任 URL 参数）
   app.get('/waffo/return', (req, res) => {
     const base = seo.baseUrl(req);
+    const en = String((req.query && req.query.lang) || '') === 'en' || reqCurrency(req) === 'USD';
+    const T = en ? {
+      title: 'Confirming payment',
+      h1: 'Confirming your payment',
+      wait: 'Payment received. Confirming delivery, please wait…',
+      noOrder: 'No order number found. Check your site messages for delivery updates.',
+      lampDone: 'Payment successful — lanterns credited! Taking you back to the shop…',
+      lightDone: 'Payment successful — your work is now lit up on the homepage!',
+      tipDone: 'Payment successful — your tip has been sent to the author!',
+      paid: 'Paid, delivering now…',
+      slow: 'Still confirming your payment. You will receive a site message once it is delivered. Order: ',
+      neterr: 'Unable to confirm right now. Please check again shortly. Order: ',
+      back: 'Back to home',
+      lampLink: 'Go to lamp shop',
+    } : {
+      title: '支付结果确认',
+      h1: '正在确认支付结果',
+      wait: '支付已提交，正在确认到账，请稍候…',
+      noOrder: '没有订单号，请到推荐页或站内消息查看灯火是否到账。',
+      lampDone: '支付成功，灯火已到账！2 秒后带你回到推荐页…',
+      lightDone: '点亮成功！作品已在首页「梦友推荐」展示，2 秒后返回作品页…',
+      tipDone: '鸡腿已送到！作者会在「我的余额」看到这笔打赏，2 秒后返回作品页…',
+      paid: '已支付，正在把权益送进账户…',
+      slow: '支付结果还在确认中，到账后会有站内消息。订单号：',
+      neterr: '暂时无法确认，请稍后到推荐页查看。订单号：',
+      back: '返回首页',
+      lampLink: '去推荐页看灯火',
+    };
     const headHtml = seo.head({
-      title: `支付结果确认 - ${seo.SITE_NAME}`,
+      title: `${T.title} - ${seo.SITE_NAME}`,
       canonical: base + '/waffo/return', noindex: true, type: 'website',
     });
     const block = `${WAFFO_PAGE_CSS}<div id="seoContent" class="seo-wrap waffo-return">
       <div class="waffo-card">
-        <h1>正在确认支付结果</h1>
+        <h1>${seo.esc(T.h1)}</h1>
         <div class="waffo-state" id="waffoState">
           <span class="waffo-spinner"></span>
-          <p id="waffoReturnMsg" class="waffo-return-msg" role="status">支付已提交，正在确认到账，请稍候…</p>
+          <p id="waffoReturnMsg" class="waffo-return-msg" role="status">${seo.esc(T.wait)}</p>
         </div>
         <div class="waffo-return-actions">
-          <a class="waffo-link" href="/promote">去推荐页看灯火</a>
-          <a class="waffo-link" href="/">返回首页</a>
+          <a class="waffo-link" href="/promote">${seo.esc(T.lampLink)}</a>
+          <a class="waffo-link" href="/">${seo.esc(T.back)}</a>
         </div>
       </div>
     </div>
     <script>
     (function(){
-      var outTradeNo=new URLSearchParams(location.search).get('outTradeNo')||'';
+      var q=new URLSearchParams(location.search);
+      var outTradeNo=q.get('outTradeNo')||'';
+      var en=${JSON.stringify(en)};
+      var T={noOrder:${JSON.stringify(T.noOrder)},lampDone:${JSON.stringify(T.lampDone)},lightDone:${JSON.stringify(T.lightDone)},tipDone:${JSON.stringify(T.tipDone)},paid:${JSON.stringify(T.paid)},slow:${JSON.stringify(T.slow)},neterr:${JSON.stringify(T.neterr)}};
       var msg=document.getElementById('waffoReturnMsg');
       var state=document.getElementById('waffoState');
-      if(!outTradeNo){msg.textContent='没有订单号，请到推荐页或站内消息查看灯火是否到账。';return;}
+      if(!outTradeNo){msg.textContent=T.noOrder;return;}
       var tries=0;
       function poll(){
         fetch('/api/waffo/order/'+encodeURIComponent(outTradeNo),{credentials:'same-origin',cache:'no-store'})
@@ -699,20 +929,27 @@ function register(deps) {
         .then(function(d){
           if(d && d.status==='delivered'){
             state.classList.add('waffo-done');
-            msg.textContent='支付成功，灯火已到账！2 秒后带你回到推荐页…';
-            setTimeout(function(){location.replace('/promote');},2000);
+            var workUrl=d.workId?(en?'/en/w/':'/w/')+encodeURIComponent(d.workId):'';
+            var backUrl=d.kind==='lamp'?(en?'/en/promote':'/promote'):(workUrl||(en?'/en':'/'));
+            msg.textContent=d.kind==='light'?T.lightDone:(d.kind==='tip'?T.tipDone:T.lampDone);
+            setTimeout(function(){location.replace(backUrl);},2000);
             return;
           }
-          if(d && d.status==='paid'){msg.textContent='已支付，正在把灯火送进你的余额…';}
+          if(d && d.status==='paid'){msg.textContent=T.paid;}
           if(++tries<12){setTimeout(poll,1500);}
-          else{msg.textContent='支付结果还在确认中，到账后会有站内消息。订单号：'+outTradeNo;}
-        }).catch(function(){ if(++tries<12){setTimeout(poll,1500);} else{msg.textContent='暂时无法确认，请稍后到推荐页查看。订单号：'+outTradeNo;} });
+          else{msg.textContent=T.slow+outTradeNo;}
+        }).catch(function(){ if(++tries<12){setTimeout(poll,1500);} else{msg.textContent=T.neterr+outTradeNo;} });
       }
       poll();
     })();
     </script>`;
     sendHtml(res, shell(headHtml, block));
   });
+
+  // 2026-12-25：已发货的打赏/点亮单并入作者余额与首页点亮状态（alipay-pay 统一口径）
+  if (typeof registerSupportOrdersSource === 'function') {
+    registerSupportOrdersSource(() => waffoOrders.filter(o => o && (o.kind === 'tip' || o.kind === 'light') && o.status === 'delivered'));
+  }
 
   // 启动提示：启用且有待支付单时记一笔日志（Waffo 的回调走 Webhook，无需主动补单循环）
   if (enabled()) log('已启用，模式 ' + conf.mode + '，店铺 ' + conf.storeId + '，商品档位 ' + Object.keys(conf.products).join('/'));

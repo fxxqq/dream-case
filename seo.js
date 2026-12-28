@@ -15,6 +15,9 @@ const svgIco = key => `<span class="ico${key === 'megaphone' || key === 'chart' 
 const SITE_NAME = '造梦橱窗';
 const SITE_TAGLINE = '让好作品被更多人看见';
 const SITE_SLOGAN = SITE_TAGLINE;
+// Google Search Console 站点所有权验证（2026-12-26 站长提供）：HTML 标签验证，所有走 seo.head() 的 SSR 页统一输出；
+// 极简版 frontend/lite.html 是手写 head，那边另加一份同值 meta（两处必须一致，改值须重新验证）。
+const GOOGLE_SITE_VERIFICATION = 'gnB58UwMd9-x59Uas-07FHO03FwtouICtwkqWKiGszU';
 // 结构化数据 / RSS 用的事实性描述（标题用标语，描述仍写清收录范围更利于搜索展现）
 const SITE_DESC = '收录大家的网站、个人站、小程序、桌面客户端、机器人等作品，支持搜索、分类浏览、作品榜单与免费投稿。';
 
@@ -178,6 +181,7 @@ function head(opts) {
     keywords ? `<meta name="keywords" content="${esc(keywords)}" />` : '',
     `<meta name="robots" content="${robots}" />`,
     `<meta name="theme-color" content="#5b5bd6" />`,
+    `<meta name="google-site-verification" content="${GOOGLE_SITE_VERIFICATION}" />`,
     canonical ? `<link rel="canonical" href="${esc(canonical)}" />` : '',
     // hreflang 互指（2026-12-03 /en）：中文页报出自己的 zh-CN 地址 + en 对应页 + x-default 落中文，
     // 英文页反向互指——两边都用这同一个 alternates 入口，口径不会两边写岔。
@@ -339,6 +343,51 @@ function describeWork(w, maxLen = 150) {
   return truncate(s, maxLen);
 }
 
+// ===== 每件作品页的长尾词组合（2026-12-28）=====
+// 只用作者已填的 keywords / 分类 / 形态拼装，不臆测功能；泛词和形态词不进长尾前缀。
+const GENERIC_KW = new Set(['作品', '工具', '网站', '软件', '小程序', 'app', '工具箱', '推荐', '合集', '导航']);
+function workLongTailTerms(w, limit = 3) {
+  const ts = typesOf(w);
+  const raw = Array.isArray(w.keywords) ? w.keywords : [];
+  return [...new Set(raw.map(x => String(x || '').trim())
+    .filter(x => x.length >= 2 && x.length <= 16 && !GENERIC_KW.has(x.toLowerCase()) && ts.indexOf(x) === -1))]
+    .slice(0, limit);
+}
+// 标题在「作品名 - 分类形态作品 - 站名」骨架里插入 1~2 个真实长尾词；超长则原样回退，绝不堆砌。
+function workTitle(w, fallback = '') {
+  const orig = fallback || `${w.title} - ${w.category || ''}${typesOf(w).join('/')}作品 - ${SITE_NAME}`;
+  const terms = workLongTailTerms(w, 2);
+  if (!terms.length) return orig;
+  const enhanced = `${w.title} - ${terms.join('、')} - ${w.category || ''}${typesOf(w).join('/')}作品 - ${SITE_NAME}`;
+  return enhanced.length <= 62 ? enhanced : orig;
+}
+// 描述在「定位 / 解决 / 适合谁」后补真实关键词，长度仍受 maxLen 约束。
+function workDescription(w, maxLen = 150) {
+  const base = describeWork(w, maxLen);
+  const terms = workLongTailTerms(w, 3);
+  if (!terms.length) return base;
+  const tail = `关键词：${terms.join('、')}。`;
+  if (base.length + tail.length <= maxLen) return base + tail;
+  const room = maxLen - tail.length - 1;
+  if (room < 40) return base;
+  return truncate(base, room) + tail;
+}
+// meta keywords 补充「长尾词 + 分类 / 形态 / 工具」组合，覆盖「XX 工具 / XX 小程序」这类搜法。
+function workKeywords(w, baseKeywords = '') {
+  const terms = workLongTailTerms(w, 5);
+  const ts = typesOf(w);
+  const combos = [];
+  terms.forEach(t => {
+    if (w.category) combos.push(`${t}${w.category}`);
+    if (ts[0]) combos.push(`${t}${ts[0]}`);
+    combos.push(`${t}工具`);
+  });
+  const base = Array.isArray(baseKeywords)
+    ? baseKeywords.filter(Boolean).map(String)
+    : (baseKeywords ? String(baseKeywords).split(',').filter(Boolean) : []);
+  return [...new Set(base.concat(combos))].slice(0, 24).join(',');
+}
+
 function cardHtml(w, suffix = '') {
   return `<a class="card seo-card" href="/w/${esc(w.id)}${suffix}">
   <div class="card-img-wrap">
@@ -381,6 +430,26 @@ function adBannerHtml(id, auto = false) {
 // 改文案时两边一起改。注意弹窗那边把「它是什么」拆成标题下的副标题了，这里仍完整列四行。
 // 2026-12-03：上手步骤从速览卡撤下（点开即用的作品写出来是常识废话），两端展示口径一致；
 // w.steps 字段保留不删，isThinWork 的薄页判定仍拿它计正文字数。
+// 每件作品页顶部的「答案式定义」（2026-12-28 GEO）：生成式引擎摘取答案时偏好
+// 有主语、带实体类型、一两句话就能独立成立的定义段；放在「一眼看懂」里，
+// 不新增 class / 不改 style.css（.seo-quick 的 flex order 已固定，不会打乱首屏）。
+// 只拼作者已填的真实字段，字段缺失就整段不输出，绝不编造。
+function workDefinition(w) {
+  const title = String(w.title || '').trim();
+  if (!title) return '';
+  const who = nameOf(w);
+  const types = typesOf(w).join('/');
+  const head = `《${title}》是${who && who !== '匿名' ? who + '提交' : '收录'}的一款${w.category ? w.category + '类' : ''}${types}作品`;
+  const clean = s => String(s || '').trim().replace(/[。．.！!？?；;]+$/, '');
+  const bits = [];
+  if (clean(w.positioning)) bits.push(clean(w.positioning));
+  if (clean(w.problem)) bits.push(`解决${clean(w.problem)}`);
+  if (clean(w.audience)) bits.push(`适合${clean(w.audience)}`);
+  if (!bits.length && w.introText) bits.push(truncate(w.introText, 90).replace(/[。．.！!？?；;]+$/, ''));
+  if (!bits.length) return '';
+  return `${head}：${bits.join('；')}。`;
+}
+
 function quickLookHtml(w) {
   const rows = [
     ['它是什么', w.positioning],
@@ -389,13 +458,17 @@ function quickLookHtml(w) {
     ['和同类比', w.diff]
   ].filter(([, v]) => String(v || '').trim());
   // 只有零散一句就撑一整张卡显得空：要么有定位句，要么至少两行内容
-  if (!rows.length) return '';
-  if (!String(w.positioning || '').trim() && rows.length < 2) return '';
+  const hasRows = rows.length > 0 && (String(w.positioning || '').trim() || rows.length >= 2);
+  const def = workDefinition(w);
+  if (!hasRows && !def) return '';
+  const defHtml = def ? `<p class="seo-def">${esc(def)}</p>` : '';
+  if (!hasRows) return `<section class="seo-quick"><h2>一眼看懂</h2>${defHtml}</section>`;
   const dl = `<dl class="seo-quick-dl">
       ${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('\n      ')}
     </dl>`;
   return `<section class="seo-quick">
     <h2>一眼看懂</h2>
+    ${defHtml}
     ${dl}
   </section>`;
 }
@@ -598,13 +671,24 @@ function workArticle(base, w, trail, related = [], opts = {}) {
 </div>`;
 }
 
-function workLd(base, w, pageUrl) {
+function workLd(base, w, pageUrl, extra = {}) {
+  const ts = typesOf(w);
+  const osList = [...new Set(ts.map(t => OS_BY_TYPE[t]).filter(Boolean))];
+  // 长尾词进结构化数据：作者关键词 + 分类 + 形态 + 命中的 /use 需求名，
+  // 让生成式引擎在匹配「XX 工具 / XX 推荐」这类长尾问句时能直接命中这件作品。
+  const kws = [...new Set([
+    ...(Array.isArray(w.keywords) ? w.keywords : []),
+    w.category,
+    ...ts,
+    ...(Array.isArray(extra.uses) ? extra.uses.map(u => u.name) : [])
+  ].filter(x => x && String(x).trim()).map(x => String(x).trim()))].slice(0, 24);
   return {
     '@context': 'https://schema.org',
     '@type': 'SoftwareApplication',
     name: w.title,
     description: describeWork(w, 300),
     url: pageUrl,
+    keywords: kws.join(', '),
     image: absolute(base, socialImageUrl(w.image)),
     // 截图数组：Google 可在软件富结果里直接展示。原图走 /og/ 的 1200px JPEG，别让抓取器拉 MB 级 PNG。
     ...(() => {
@@ -626,10 +710,13 @@ function workLd(base, w, pageUrl) {
       description: '在造梦橱窗免费浏览作品详情；第三方服务收费以作者页面为准'
     },
     applicationCategory: APP_CATEGORY[w.category] || 'UtilitiesApplication',
-    operatingSystem: OS_BY_TYPE[typesOf(w)[0]] || 'Web',
+    // 多形态作品别只报第一种系统（此前只取 typesOf(w)[0]，Web+小程序只报 Web）
+    operatingSystem: osList.join(', ') || 'Web',
+    isAccessibleForFree: !w.paid,
+    publisher: { '@type': 'Organization', name: SITE_NAME, url: base + '/' },
     inLanguage: 'zh-CN',
-    datePublished: w.createdAt,
-    dateModified: isoDate(w.updatedAt || w.createdAt),
+    datePublished: isoDate(w.createdAt) || undefined,
+    dateModified: isoDate(w.updatedAt || w.createdAt) || undefined,
     author: w.anonymous
       ? { '@type': 'Person', name: '匿名' }
       : { '@type': 'Person', name: nameOf(w), url: absolute(base, authorHref(w)) },
@@ -660,6 +747,7 @@ function workLd(base, w, pageUrl) {
 function workFaq(w) {
   const title = String(w.title || '这件作品');
   const qa = [];
+  const clean = s => String(s || '').trim().replace(/[。．.！!？?；;]+$/, '');
   // 有没有真实正文素材：describeWork 的末尾兜底会拼出「1970 年上线」这类噪声，
   // 薄作品不该拿兜底文案去生成问答（那等于编造），故先判断有没有作者填的真实字段。
   const ownIntro = String(w.introText || (typeof w.intro === 'string' ? w.intro : '') || '').trim();
@@ -667,30 +755,48 @@ function workFaq(w) {
   // 问 1「是什么」：定位 + 解决什么 + 适合谁 + 作者填的简介，全是真实短句；只在有真实素材时出。
   if (hasRealIntro) {
     const parts = [];
-    if (w.positioning) parts.push(String(w.positioning).trim());
-    if (w.problem) parts.push(`解决${String(w.problem).trim()}`);
-    if (w.audience) parts.push(`适合${String(w.audience).trim()}`);
+    if (clean(w.positioning)) parts.push(clean(w.positioning));
+    if (clean(w.problem)) parts.push(`解决${clean(w.problem)}`);
+    if (clean(w.audience)) parts.push(`适合${clean(w.audience)}`);
     if (!parts.length && ownIntro) parts.push(ownIntro.replace(/\s+/g, ' ').slice(0, 120));
     qa.push({ q: `${title}是什么？`, a: parts.join('；') + '。' });
   }
-  // 问 2「适合谁」：作者填的受众字段
-  if (w.audience && String(w.audience).trim()) {
-    qa.push({ q: `${title}适合谁用？`, a: `这件作品适合${String(w.audience).trim()}。${w.category ? '它属于' + w.category + '类作品。' : ''}` });
+  // 2026-12-28 GEO/长尾补强：每件作品按真实字段展开常见长尾问法，
+  // 让「XX 解决什么问题 / 适合谁 / 有什么特点 / 开源吗 / 手机能用吗」都有可引用的成对问答。
+  // 红线不变：字段缺失就跳过该问，绝不编造；最多 8 问，避免模板堆砌。
+  if (clean(w.problem)) qa.push({ q: `${title}解决什么问题？`, a: `${clean(w.problem)}。` });
+  if (clean(w.audience)) {
+    qa.push({ q: `${title}适合谁用？`, a: `这件作品适合${clean(w.audience)}。${w.category ? '它属于' + w.category + '类作品。' : ''}` });
   }
-  // 问 3「怎么上手」：作者填的步骤，逐条都来自字段
+  if (clean(w.diff)) qa.push({ q: `${title}和同类工具比有什么特点？`, a: `作者标注的差异是：${clean(w.diff)}。` });
+  // 怎么上手：作者填的步骤，逐条都来自字段
   const steps = Array.isArray(w.steps) ? w.steps.filter(s => s && String(s).trim()) : [];
   if (steps.length) {
     qa.push({ q: `${title}怎么开始用？`, a: `上手步骤：${steps.slice(0, 5).map((s, i) => `${i + 1}. ${String(s).trim()}`).join('；')}。` });
   }
-  // 问 4「收费与入口」：收费形态与打开方式都读真实字段，不臆测价格
+  // 收费与入口：收费形态与打开方式都读真实字段，不臆测价格
+  const paidModelText = PAID_MODELS[w.paidModel];
   const paidDesc = w.paidModel === 'lamp' ? '这件作品需要用灯火解锁后查看入口'
-    : (w.paidModel === 'paid' ? '作者标注为含付费内容，具体以作品页说明为准'
-    : '造梦橱窗的详情页可免费浏览');
+    : (w.paid && paidModelText ? `作者标注为${paidModelText}，具体收费以作品详情页的作者说明为准`
+    : '造梦橱窗的详情页可免费浏览，作品本身是否收费以作者页面为准');
   const entryBits = [paidDesc];
   if (w.link || w.site) entryBits.push('作品页提供产品主页直达链接');
   if (w.repo) entryBits.push('附源码仓库地址');
   if (w.qrcode || w.qrSrc) entryBits.push('可用微信扫码打开');
   qa.push({ q: `${title}免费吗，在哪打开？`, a: entryBits.join('；') + '。' });
+  // 开源 / 源码
+  if (w.openSource === true && w.repo) {
+    qa.push({ q: `${title}开源吗，有源码吗？`, a: '作者标注为开源，并提供了源码仓库地址，可从作品详情页的「源码仓库」进入。' });
+  }
+  // 平台 / 手机可用性：只陈述形态标签本身能确认的事实
+  const ts = typesOf(w);
+  const platformBits = [];
+  if (ts.includes('小程序')) platformBits.push('支持微信小程序，扫码即可打开');
+  if (ts.includes('iOS') || ts.includes('Android')) platformBits.push('提供手机端');
+  if (ts.includes('Web')) platformBits.push('提供浏览器网页版，手机浏览器也能打开');
+  if (platformBits.length && (ts.length > 1 || ts.includes('小程序') || ts.includes('iOS') || ts.includes('Android'))) {
+    qa.push({ q: `${title}支持哪些平台，手机能用吗？`, a: `形态标注为${ts.join('、')}：${platformBits.join('；')}。具体下载与打开方式以作品详情页为准。` });
+  }
   if (qa.length < 2) return { html: '', ld: null };
   const ld = {
     '@context': 'https://schema.org',
@@ -967,6 +1073,11 @@ ${urls.join('\n')}
 }
 
 function robotsTxt(base) {
+  // 2026-12-28 GEO：显式放行主流生成式引擎／AI 搜索抓取器（原本 * 已 Allow，
+  // 列出便于各平台识别站点允许引用，并给出 /llms.txt 机器可读入口）。
+  // 不拦任何爬虫，Disallow 口径与 * 完全一致。
+  const aiAllow = ['GPTBot', 'OAI-SearchBot', 'ClaudeBot', 'PerplexityBot', 'Google-Extended', 'Bytespider']
+    .map(ua => `User-agent: ${ua}\nAllow: /\nDisallow: /admin\nDisallow: /api/\n`).join('\n');
   return `User-agent: *
 Allow: /
 Disallow: /admin
@@ -982,6 +1093,8 @@ Allow: /
 Disallow: /admin
 Disallow: /api/
 
+${aiAllow}
+# 面向 AI 抓取器的站点说明与公开入口：${base}/llms.txt
 Sitemap: ${base}/sitemap.xml
 `;
 }
@@ -1384,6 +1497,7 @@ module.exports = {
   SITE_NAME_EN, SITE_TAGLINE_EN, SITE_DESC_EN,
   svgIco, esc, truncate, baseUrl, absolute, head,
   describeWork, isThinWork, nameOf, domainOf,
+  workDefinition, workLongTailTerms, workTitle, workDescription, workKeywords,
   breadcrumbHtml, breadcrumbLd, cardHtml,
   workArticle, workLd, workFaq, homeBlock, listPage, altPage, usePage, usesIndex,
   langAlternates, enTitleOf, enTopicTitle, enHomeBody, enColumnBody,
