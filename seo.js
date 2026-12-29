@@ -18,6 +18,16 @@ const SITE_SLOGAN = SITE_TAGLINE;
 // Google Search Console 站点所有权验证（2026-12-26 站长提供）：HTML 标签验证，所有走 seo.head() 的 SSR 页统一输出；
 // 极简版 frontend/lite.html 是手写 head，那边另加一份同值 meta（两处必须一致，改值须重新验证）。
 const GOOGLE_SITE_VERIFICATION = 'gnB58UwMd9-x59Uas-07FHO03FwtouICtwkqWKiGszU';
+// 2026-12-29：国内站长平台 + Bing 的 HTML 标签验证。值由站长在各平台「添加站点 → HTML 标签验证」里拿到后填入，
+// 填入 → deploy-patch ship seo.js → 回平台点「验证」。值为空则不输出该 meta（未注册的平台不留空标签污染 head）。
+// lite.html 是手写 head，填值后那边同步加一份同值 meta（与上面 Google 的口径一致）。
+const SITE_VERIFICATIONS = [
+  ['baidu-site-verification', ''],      // 百度搜索资源平台 ziyuan.baidu.com
+  ['360-site-verification', ''],        // 360 站长平台 zhanzhang.so.com
+  ['sogou_site_verification', ''],      // 搜狗站长平台 zhanzhang.sogou.com
+  ['bytedance_site_verification', ''],  // 头条搜索站长平台 webmaster.toutiao.com
+  ['msvalidate.01', '']                 // Bing Webmaster Tools bing.com/webmasters
+];
 // 结构化数据 / RSS 用的事实性描述（标题用标语，描述仍写清收录范围更利于搜索展现）
 const SITE_DESC = '收录大家的网站、个人站、小程序、桌面客户端、机器人等作品，支持搜索、分类浏览、作品榜单与免费投稿。';
 
@@ -182,10 +192,17 @@ function head(opts) {
     `<meta name="robots" content="${robots}" />`,
     `<meta name="theme-color" content="#5b5bd6" />`,
     `<meta name="google-site-verification" content="${GOOGLE_SITE_VERIFICATION}" />`,
+    // 其他站长平台验证：只有填了值的才输出（见 SITE_VERIFICATIONS 注释）
+    ...SITE_VERIFICATIONS.map(([name, val]) => val ? `<meta name="${name}" content="${esc(val)}" />` : ''),
     canonical ? `<link rel="canonical" href="${esc(canonical)}" />` : '',
     // hreflang 互指（2026-12-03 /en）：中文页报出自己的 zh-CN 地址 + en 对应页 + x-default 落中文，
     // 英文页反向互指——两边都用这同一个 alternates 入口，口径不会两边写岔。
-    ...alternates.map(a => `<link rel="alternate" hreflang="${esc(a.hreflang)}" href="${esc(a.href)}" />`),
+    ...alternates.map(a => {
+      let href = a.href;
+      /* hreflang 必须是绝对地址（Lighthouse/Google 都按绝对 URL 解析），按 canonical 的来源补全 */
+      if (canonical) { try { href = new URL(a.href, canonical).href; } catch (e) {} }
+      return `<link rel="alternate" hreflang="${esc(a.hreflang)}" href="${esc(href)}" />`;
+    }),
     `<link rel="icon" href="/favicon.svg" type="image/svg+xml" />`,
     `<link rel="apple-touch-icon" href="/icons/apple-touch-icon-180.png" />`,
     `<link rel="manifest" href="/manifest.webmanifest" />`,
@@ -1358,11 +1375,14 @@ ${mainHtml}
 </html>`;
 }
 
+/** 需求词根：类名本身以「工具」结尾（编程与代码工具等）不再重复加「工具」 */
+const useToolWordOf = name => /工具$/.test(name) ? name : (/[A-Za-z0-9]$/.test(name) ? `${name} 工具` : `${name}工具`);
+
 /** 需求聚合页（/use/:slug）：可索引；薄页由调用方传 noindex='follow' */
-function usePage(base, { slug, name, intro, works, others = [], categories = [], types = [], noindex = false }) {
+function usePage(base, { slug, name, intro, works, others = [], categories = [], types = [], heat = 0, uv = 0, noindex = false }) {
   const n = works.length;
   const canonical = base + '/use/' + encodeURIComponent(slug);
-  const tool = /[A-Za-z0-9]$/.test(name) ? `${name} 工具` : `${name}工具`;
+  const tool = useToolWordOf(name);
   const h1 = `${tool}推荐`;
   const trail = [{ name: '首页', href: '/' }, { name: '按需求找', href: '/use' }, { name: h1 }];
   const paid = works.filter(w => !!w.paid).length;
@@ -1371,7 +1391,7 @@ function usePage(base, { slug, name, intro, works, others = [], categories = [],
   const mini = works.filter(w => typesOf(w).includes('小程序')).length;
   const title = `${h1} · ${n} 件可用的独立开发作品 - ${SITE_NAME}`;
   const description = truncate(
-    `找${name}工具？这里收了 ${n} 件独立开发的相关作品：${works.slice(0, 3).map(w => w.title).join('、')} 等，` +
+    `找${tool}？这里收了 ${n} 件独立开发的相关作品：${works.slice(0, 3).map(w => w.title).join('、')} 等，` +
     `${open ? open + ' 件开源，' : ''}卡片标了适用平台，点开就能看截图与入口。`, 150);
   const qa = [
     {
@@ -1394,10 +1414,10 @@ function usePage(base, { slug, name, intro, works, others = [], categories = [],
   const headHtml = head({
     title,
     description,
-    keywords: [h1, `${name}工具`, `${name}软件`, '独立开发', '工具推荐'].join(','),
+    keywords: [h1, tool, `${name}软件`, '独立开发', '工具推荐'].join(','),
     canonical,
     image: works[0] ? works[0].image : '',
-    imageAlt: works[0] ? `${works[0].title} 作品截图` : `${name}工具推荐`,
+    imageAlt: works[0] ? `${works[0].title} 作品截图` : `${tool}推荐`,
     type: 'website',
     noindex,
     jsonLd: [
@@ -1424,26 +1444,75 @@ function usePage(base, { slug, name, intro, works, others = [], categories = [],
       }
     ]
   });
-  const mainHtml = `  <div class="page-head list-page-head">
-    ${breadcrumbHtml(base, trail)}
-    <h1 class="list-h1"><span class="ph-ico" aria-hidden="true">${svgIco('compass')}</span>${esc(h1)}</h1>
-    <p>共 ${n} 件与「${esc(name)}」相关的独立开发作品，按站内点赞、收藏与浏览热度排序；点开卡片看截图、介绍与体验入口。</p>
-    ${intro ? `<p class="page-intro">${esc(intro)}</p>` : ''}
-  </div>
-  <div class="gallery">${works.map(w => cardHtml(w)).join('') || '<div class="empty"><p>这个需求暂时没有匹配的作品</p></div>'}</div>
-  <section class="seo-faq">
-    <h2>关于${esc(tool)}，你可能想问</h2>
+  const mainHtml = `  <div class="use-page use-detail" id="useDetail">
+  <section class="use-hero use-hero-detail">
+    <div class="use-hero-main">
+      <nav class="breadcrumb use-crumb" aria-label="面包屑">${breadcrumbHtml(base, trail).replace(/^<nav[^>]*>|<\/nav>$/g, '')}</nav>
+      <span class="use-eyebrow">${svgIco('sparkles')} 按需求找 · ${esc(name)}</span>
+      <h1 class="use-h1"><span class="ph-ico" aria-hidden="true">${svgIco(USE_ICONS[slug] || useGroupOf(slug).ico)}</span>${esc(h1)}</h1>
+      <p class="use-sub">共 ${n} 件与「${esc(name)}」相关的独立开发作品，按站内点赞、收藏与浏览热度排序；点开卡片看截图、介绍与体验入口。</p>
+      ${intro ? `<p class="use-detail-intro">${esc(intro)}</p>` : ''}
+    </div>
+    <aside class="use-side use-detail-side">
+      <div class="use-detail-facts">
+        <div class="use-fact"><b class="num">${n}</b><span>收录作品</span></div>
+        <div class="use-fact"><b class="num">${open}</b><span>开源可自部署</span></div>
+        <div class="use-fact"><b class="num">${web}</b><span>网页直接用</span></div>
+        <div class="use-fact"><b class="num">${mini}</b><span>小程序可用</span></div>
+      </div>
+      <p class="use-detail-heat${heat ? '' : ' is-zero'}" title="近 30 天需求热度：需求页进入权重 1，相关作品访问按 0.02 折算（人数 + 次数 ÷ 4）；人数为进过需求页或浏览过相关作品的去重访客">${svgIco('flame')} ${heat ? `近 30 天需求热度 <b class="num">${Number(heat)}</b>${uv ? ` · ${Number(uv)} 人浏览过` : ''}` : '需求热度记录中，每有一次访问都会累计'}</p>
+      ${paid ? `<p class="use-detail-paid">其中 ${paid} 件标注提供付费版本或增值内容，具体以作品详情页说明为准。</p>` : ''}
+      <a class="use-side-cta" href="/use">← 返回全部需求</a>
+    </aside>
+  </section>
+
+  <section class="use-detail-works">
+    <div class="use-sec-head"><h2>${svgIco('cards')} ${esc(name)}代表作品</h2><span class="use-sec-note">共 ${n} 件 · 按点赞、收藏与浏览热度排序</span></div>
+    <div class="gallery">${works.map(w => cardHtml(w)).join('') || '<div class="empty"><p>这个需求暂时没有匹配的作品</p></div>'}</div>
+  </section>
+
+  <section class="use-faq">
+    <div class="use-sec-head"><h2>${svgIco('bulb')} 关于${esc(tool)}，你可能想问</h2></div>
     <dl>${qa.map(x => `<dt>${esc(x.q)}</dt><dd>${esc(x.a)}</dd>`).join('')}</dl>
   </section>
-  ${others.length ? `<div class="seo-footer-links"><span>换个需求找：</span>${others.map(u => `<a href="/use/${esc(encodeURIComponent(u.slug))}">${esc(u.name)}</a>`).join('')}</div>` : ''}
-  ${categories.length ? `<div class="seo-footer-links"><span>按分类浏览：</span>${categories.map(c => `<a href="/c/${encodeURIComponent(c)}">${esc(c)}</a>`).join('')}</div>` : ''}
-  ${types.length ? `<div class="seo-footer-links"><span>按形态浏览：</span>${types.map(t => `<a href="/t/${encodeURIComponent(t)}">${svgIco(TYPE_SVG[t] || 'other')} ${esc(t)}</a>`).join('')}</div>` : ''}
-  ${adBannerHtml('adsListBar', true)}`;
-  return docShell(headHtml, mainHtml);
+  ${(others.length || categories.length || types.length) ? `<section class="use-rel">
+    ${others.length ? `<div class="use-rel-block"><h3>换个需求找</h3><div class="use-rel-chips">${others.map(u => `<a class="use-rel-chip" href="/use/${esc(encodeURIComponent(u.slug))}">${esc(u.name)}</a>`).join('')}</div></div>` : ''}
+    ${categories.length ? `<div class="use-rel-block"><h3>按分类浏览</h3><div class="use-rel-chips">${categories.map(c => `<a class="use-rel-chip" href="/c/${encodeURIComponent(c)}">${esc(c)}</a>`).join('')}</div></div>` : ''}
+    ${types.length ? `<div class="use-rel-block"><h3>按形态浏览</h3><div class="use-rel-chips">${types.map(t => `<a class="use-rel-chip" href="/t/${encodeURIComponent(t)}">${svgIco(TYPE_SVG[t] || 'other')} ${esc(t)}</a>`).join('')}</div></div>` : ''}
+  </section>` : ''}
+  ${adBannerHtml('adsListBar', true)}
+  </div>`;
+  return docShell(headHtml, mainHtml).replace('</head>', '  <link rel="stylesheet" href="/use.css" />\n</head>');
 }
 
+// 需求分组与卡片图标（2026-12-29 /use 改版）：配置之外的 slug 自动落「其他需求」，不丢入口
+// 2026-12-29 全量需求复核后扩到 92 类，分组覆盖全部 slug（配置外仍落「其他需求」）
+const USE_GROUPS = [
+  { key: 'office', name: '办公与文档', ico: 'briefcase', slugs: ['pdf','jianli','ppt','geshizhuanhuan','markdown','huiyi','biji','shuqian','jianzhieban','daiban','rili','qrcode','wendang','biaodan','shuju','shujuku','youjian'] },
+  { key: 'create', name: '创作与影音', ico: 'palette', slugs: ['xiaohongshu','xiezuo','peiyin','jianji','zimu','qushuiyin','yasuo','jietu','biaoqingbao','touxiang','boke','siweidaotu','ocr','ai-shengtu','ai-shengshipin','ai-duihua','tishici','yinyue','xiutu','sheji','zhaopian','dongtu','luping','shipin-zhuanma','yingshi','zhibo','paiban'] },
+  { key: 'dev',    name: '开发与建站', ico: 'code', slugs: ['biancheng','bushu','jiankong','zidonghua','jianzhan','ceshi','mima','liulanqi','sousuo','yuancheng','wenjian'] },
+  { key: 'growth', name: '运营与商业', ico: 'chart', slugs: ['shemei','dianshang','kefu','licai','qiuzhi','zixun','shequ'] },
+  { key: 'life',   name: '生活与效率', ico: 'home', slugs: ['jizhang','caipu','xiguan','fanqie','riji','yuyin','yuyinshuru','baiyinxing','jiankang','lvxing','qinzi','chongwu','zhuangxiu','jiaoyou','xingzuo','shijian','zhuomian','qita'] },
+  { key: 'learn',  name: '学习与阅读', ico: 'gradcap', slugs: ['cuotiben','mianshi','dingyue','xuexi','yuedu','fanyi'] },
+  { key: 'play',   name: '游戏与休闲', ico: 'gamepad', slugs: ['qi','xiangsu','youxi-yizhi','youxi-xiuxian','youxi-cehui','youxi-gongju'] }
+];
+const USE_ICONS = {
+  jizhang: 'coin', jianli: 'idbadge', pdf: 'folder', xiaohongshu: 'palette',
+  cuotiben: 'gradcap', caipu: 'leaf', xiezuo: 'edit', qi: 'gamepad', xiangsu: 'gamepad',
+  yuyin: 'bulb', yuyinshuru: 'bulb', peiyin: 'megaphone', qushuiyin: 'image',
+  baiyinxing: 'week', xiguan: 'checkin', huiyi: 'journal', touxiang: 'image',
+  siweidaotu: 'shapes', qrcode: 'link', jianji: 'image', zimu: 'cards',
+  ppt: 'chart', markdown: 'edit', biji: 'journal', dingyue: 'mail'
+};
+const useGroupOf = slug => USE_GROUPS.find(g => g.slugs.includes(slug)) || { key: 'more', name: '其他需求', ico: 'layers', slugs: [] };
+const useTitleOf = name => `${useToolWordOf(name)}推荐`;
+const useExcerpt = s => {
+  const t = String(s || '').replace(/\s+/g, ' ').trim();
+  return t.length > 62 ? t.slice(0, 62) + '…' : t;
+};
+
 /** 需求索引页（/use）：一页列出全部可索引的需求页，给它们站内入口 */
-function usesIndex(base, { uses = [], noindex = false }) {
+function usesIndex(base, { uses = [], noindex = false, totalWorks = 0 }) {
   const n = uses.length;
   const canonical = base + '/use';
   const title = `按需求找作品 · ${n} 类需求的作品合集 - ${SITE_NAME}`;
@@ -1454,7 +1523,7 @@ function usesIndex(base, { uses = [], noindex = false }) {
   const headHtml = head({
     title,
     description,
-    keywords: ['按需求找工具', '工具推荐'].concat(uses.slice(0, 10).map(u => u.name + '工具')).join(','),
+    keywords: ['按需求找工具', '工具推荐'].concat(uses.slice(0, 10).map(u => useToolWordOf(u.name))).join(','),
     canonical,
     noindex,
     jsonLd: [
@@ -1470,26 +1539,123 @@ function usesIndex(base, { uses = [], noindex = false }) {
           '@type': 'ItemList',
           numberOfItems: n,
           itemListElement: uses.map((u, i) => ({
-            '@type': 'ListItem', position: i + 1, url: absolute(base, '/use/' + encodeURIComponent(u.slug)), name: /[A-Za-z0-9]$/.test(u.name) ? `${u.name} 工具推荐` : `${u.name}工具推荐`
+            '@type': 'ListItem', position: i + 1, url: absolute(base, '/use/' + encodeURIComponent(u.slug)), name: useTitleOf(u.name)
           }))
         }
       }
     ]
   });
-  const mainHtml = `  <div class="page-head list-page-head">
-    ${breadcrumbHtml(base, trail)}
-    <h1 class="list-h1"><span class="ph-ico" aria-hidden="true">${svgIco('compass')}</span>按需求找作品</h1>
-    <p>${n ? `想找一件能直接办成事的工具，从这里进：${n} 类需求，每类都按标题、关键词和分类把作品库里相关的作品挑出来。` : '需求清单正在整理中。'}</p>
-  </div>
-  ${n ? `<div class="type-bar">${uses.map(u => `<a class="chip" href="/use/${esc(encodeURIComponent(u.slug))}"><span class="chip-name">${esc(u.name)}</span><span class="chip-count">${u.count}</span></a>`).join('')}</div>
-  <section class="seo-related">
-    <h2>需求清单</h2>
-    <ul style="list-style:none;margin:0;padding:0">
-      ${uses.map(u => `<li style="padding:14px 0;border-bottom:1px solid var(--border)"><a href="/use/${esc(encodeURIComponent(u.slug))}" style="font-size:15px;font-weight:600;color:var(--primary);text-decoration:none">${esc(/[A-Za-z0-9]$/.test(u.name) ? u.name + ' 工具推荐' : u.name + '工具推荐')}（${u.count} 件）→</a><p style="margin:6px 0 0;font-size:13.5px;line-height:1.75;opacity:.82">${esc(u.intro)}</p></li>`).join('')}
-    </ul>
-  </section>` : ''}
-  ${adBannerHtml('adsListBar', true)}`;
-  return docShell(headHtml, mainHtml);
+  const hrefOf = u => '/use/' + encodeURIComponent(u.slug);
+  const searchOf = u => esc((u.name + ' ' + useTitleOf(u.name) + ' ' + (u.intro || '')).toLowerCase());
+  const hasHeat = uses.some(u => (u.heat || 0) > 0);
+  const featured = uses.slice().sort((a, b) => (b.heat || 0) - (a.heat || 0) || b.count - a.count).slice(0, 8);
+  const grouped = USE_GROUPS.concat([{ key: 'more', name: '其他需求', ico: 'layers', slugs: [] }]).map(g => ({
+    ...g,
+    items: uses.filter(u => useGroupOf(u.slug).key === g.key)
+  })).filter(g => g.items.length);
+
+  const mainHtml = `  <div class="use-page" id="usePage">
+  <section class="use-hero">
+    <div class="use-hero-main">
+      <nav class="breadcrumb use-crumb" aria-label="面包屑">${breadcrumbHtml(base, trail).replace(/^<nav[^>]*>|<\/nav>$/g, '')}</nav>
+      <span class="use-eyebrow">${svgIco('sparkles')} 按具体要做的事找工具</span>
+      <h1 class="use-h1"><span class="ph-ico" aria-hidden="true">${svgIco('compass')}</span>按需求找作品</h1>
+      <p class="use-sub">${n ? `不用记作品名字，说说你想办成什么事：${n} 类需求，每类都从站内真实收录的独立开发作品里挑出来，标清件数、平台与收费，点开就能用。` : '需求清单正在整理中，稍后再来看看。'}</p>
+      ${n ? `<label class="use-search">
+        <span class="use-search-ico" aria-hidden="true">${svgIco('search')}</span>
+        <input id="useFilter" type="search" autocomplete="off" placeholder="筛一筛需求：记账、PDF、简历、视频剪辑…" aria-label="筛选需求" />
+        <span class="use-search-count" id="useMatchCount">${n} 类需求</span>
+      </label>` : ''}
+    </div>
+    <aside class="use-side">
+      <div class="use-side-stat"><span><b class="num">${n}</b> 类需求</span><i aria-hidden="true"></i><span><b class="num">${Number(totalWorks) || 0}</b> 件收录作品</span></div>
+      <p>每类按标题、关键词与分类匹配站内已上架作品，按点赞、收藏与浏览热度排序；先挑一类，再看里面的代表工具与挑选建议。</p>
+      <a class="use-side-cta" href="/bar">没找到想要的？去酒馆说出你的需求 →</a>
+    </aside>
+  </section>
+  ${n ? `
+  ${adBannerHtml('adsUseTopBar', true)}
+  <section class="use-featured" id="useFeatured">
+    <div class="use-sec-head"><h2>${svgIco('flame')} 热门需求</h2><span class="use-sec-note">${hasHeat ? '按近 30 天需求热度排序' : '按收录作品数排序 · 需求热度记录中'}</span></div>
+    <div class="use-card-grid">
+      ${featured.map(u => `<a class="use-card" href="${hrefOf(u)}" data-use-search="${searchOf(u)}">
+        <div class="use-card-top">
+          <span class="use-card-ico" aria-hidden="true">${svgIco(USE_ICONS[u.slug] || useGroupOf(u.slug).ico)}</span>
+          <span class="use-card-meta"><span class="use-card-count num">${u.count} 件</span>${u.heat ? `<span class="use-card-heat" title="近 30 天需求热度">${svgIco('flame')}${u.heat}</span>` : ''}</span>
+        </div>
+        <h3 class="use-card-name">${esc(u.name)}</h3>
+        <p class="use-card-desc">${esc(useExcerpt(u.intro))}</p>
+        <span class="use-card-foot">看看 ${esc(useTitleOf(u.name))} →</span>
+      </a>`).join('')}
+    </div>
+  </section>
+
+  <section class="use-groups" id="useGroups">
+    <div class="use-sec-head"><h2>${svgIco('layers')} 全部需求</h2><span class="use-sec-note">按场景分组 · 共 ${n} 类</span></div>
+    <nav class="use-group-nav" aria-label="按场景跳转">
+      ${grouped.map(g => `<a href="#grp-${g.key}">${svgIco(g.ico)} ${esc(g.name)} <span class="use-sec-note">${g.items.length}</span></a>`).join('')}
+    </nav>
+    ${grouped.map(g => `<div class="use-group" id="grp-${g.key}">
+      <div class="use-group-head"><h3><span class="ico" aria-hidden="true">${svgIco(g.ico)}</span>${esc(g.name)}</h3><small class="use-group-count num">${g.items.length} 类</small></div>
+      <div class="use-chip-grid">
+        ${g.items.map(u => `<a class="use-chip" href="${hrefOf(u)}" data-use-search="${searchOf(u)}"><span class="use-chip-name">${esc(u.name)}</span><span class="use-chip-count num">${u.count}</span>${u.heat ? `<span class="use-chip-heat" title="近 30 天需求热度">${svgIco('flame')}${u.heat}</span>` : ''}</a>`).join('')}
+      </div>
+    </div>`).join('')}
+  </section>
+
+  ${adBannerHtml('adsUseMidBar', true)}
+  <section class="use-catalog" id="useCatalog">
+    <div class="use-sec-head"><h2>${svgIco('cards')} 需求清单</h2><span class="use-sec-note">每类挑什么、怎么选，一句话说明</span></div>
+    <div class="use-catalog-grid">
+      ${uses.map(u => `<article class="use-catalog-item" data-use-search="${searchOf(u)}">
+        <a class="use-catalog-title" href="${hrefOf(u)}">${esc(useTitleOf(u.name))}<span class="use-catalog-count num">${u.count} 件</span>${u.heat ? `<span class="use-catalog-heat" title="近 30 天需求热度">${svgIco('flame')} 热度 ${u.heat}</span>` : ''}<span class="use-catalog-arrow" aria-hidden="true">→</span></a>
+        <p class="use-catalog-desc">${esc(u.intro)}</p>
+      </article>`).join('')}
+    </div>
+  </section>
+  <div class="use-empty" id="useEmpty" role="status">没有匹配的需求，换个词试试，或去 <a href="/">首页搜索</a> 看看。</div>
+  <script>
+    (function () {
+      var inp = document.getElementById('useFilter');
+      if (!inp) return;
+      var page = document.getElementById('usePage');
+      var cnt = document.getElementById('useMatchCount');
+      var feat = document.getElementById('useFeatured');
+      var empty = document.getElementById('useEmpty');
+      var groups = [].slice.call(document.querySelectorAll('.use-group'));
+      var chips = [].slice.call(document.querySelectorAll('.use-chip'));
+      var cards = [].slice.call(document.querySelectorAll('.use-card'));
+      var cats = [].slice.call(document.querySelectorAll('.use-catalog-item'));
+      var total = ${n};
+      function norm(s) { return String(s || '').toLowerCase(); }
+      inp.addEventListener('input', function () {
+        var q = norm(inp.value.trim());
+        page.classList.toggle('is-filtered', !!q);
+        var hits = 0;
+        chips.forEach(function (el) {
+          var ok = !q || norm(el.getAttribute('data-use-search')).indexOf(q) >= 0;
+          el.hidden = !ok;
+          if (ok) hits++;
+        });
+        cards.forEach(function (el) { el.hidden = !!q; });
+        cats.forEach(function (el) {
+          el.hidden = !!q && norm(el.getAttribute('data-use-search')).indexOf(q) < 0;
+        });
+        groups.forEach(function (g) {
+          var vis = g.querySelectorAll('.use-chip:not([hidden])').length;
+          g.hidden = !vis;
+          var c = g.querySelector('.use-group-count');
+          if (c) c.textContent = (q ? vis : g.querySelectorAll('.use-chip').length) + ' 类';
+        });
+        if (feat) feat.hidden = !!q;
+        if (empty) empty.hidden = hits > 0;
+        if (cnt) cnt.textContent = q ? (hits + ' 类匹配') : (total + ' 类需求');
+      });
+    })();
+  </script>` : ''}
+  ${adBannerHtml('adsListBar', true)}
+  </div>`;
+  return docShell(headHtml, mainHtml).replace('</head>', '  <link rel="stylesheet" href="/use.css" />\n</head>');
 }
 
 module.exports = {

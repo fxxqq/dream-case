@@ -991,9 +991,10 @@ async function chatLike(id) {
 // 追更 / 取消追更（11-17）：服务端回的是 publicIdea/publicBarPost，状态与人数只认它，
 // 前端不在两个 tab 里各自加减；行卡片和弹窗里的同款按钮一起对齐。
 async function toggleBarWatch(kind, id, btn) {
-  if (!state.user) { openAuth('login'); showToast('登录后才能追更'); return; }
-  if (!btn || btn.dataset.busy === '1') return;
-  btn.dataset.busy = '1';
+  if (!state.user) { rememberAuthIntent({ type: 'barWatch', kind: kind, id: id }); openAuth('login'); showToast('登录后自动帮你追更'); return; }
+  // 登录后自动补做时没有按钮可传（btn=null）：状态以服务端回包为准刷所有同款按钮，btn 只负责忙碌锁
+  if (btn && btn.dataset.busy === '1') return;
+  if (btn) btn.dataset.busy = '1';
   const url = kind === 'idea'
     ? `/api/ideas/${encodeURIComponent(id)}/watch`
     : `/api/bar/posts/${encodeURIComponent(id)}/watch`;
@@ -1020,16 +1021,17 @@ async function toggleBarWatch(kind, id, btn) {
     showToast(d.watching ? '已追更，有新回应会通知你' : '已取消追更');
   } catch (e) {
     showToast(e.message || '网络不稳，稍后再试', undefined, 'err');
-  } finally { btn.dataset.busy = '0'; }
+  } finally { if (btn) btn.dataset.busy = '0'; }
 }
 
 // 收藏 / 取消收藏帖子、想法（2026-12-01）：跟追更同款——状态与人数只认服务端回的 public*，
 // 前台不各自加减；列表卡、弹窗、独立页三处的同款按钮一起 paint 对齐。
 // 未登录先弹登录（收藏跟账号走，登录后才能进「我的收藏」找回）。
 async function toggleBarFav(kind, id, btn) {
-  if (!state.user) { openAuth('login'); showToast('登录后才能收藏，收藏会跟着账号走'); return; }
-  if (!btn || btn.dataset.busy === '1') return;
-  btn.dataset.busy = '1';
+  if (!state.user) { rememberAuthIntent({ type: 'barFav', kind: kind, id: id }); openAuth('login'); showToast('登录后自动帮你收藏，收藏会跟着账号走'); return; }
+  // 登录后自动补做时没有按钮可传（btn=null）：只认服务端回包刷所有同款按钮，btn 只负责忙碌锁
+  if (btn && btn.dataset.busy === '1') return;
+  if (btn) btn.dataset.busy = '1';
   const url = kind === 'idea'
     ? `/api/ideas/${encodeURIComponent(id)}/fav`
     : `/api/bar/posts/${encodeURIComponent(id)}/fav`;
@@ -1080,7 +1082,7 @@ async function toggleBarFav(kind, id, btn) {
     }
   } catch (e) {
     showToast(e.message || '网络不稳，稍后再试', undefined, 'err');
-  } finally { btn.dataset.busy = '0'; }
+  } finally { if (btn) btn.dataset.busy = '0'; }
 }
 
 // 发送锁（2026-11-20）：按住回车 / 疯狂连点会把一句「谢谢」变成二十条并发请求

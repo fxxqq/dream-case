@@ -4,7 +4,7 @@
 //   2. 返现基数 = 充值实付金额（分），返现比例 30%（AFFILIATE_RATE）。
 //   3. 只认注册后 365 天内的充值消费；归属取被邀请人身上的 invitedBy（注册时绑定，见 server.js creditShareRegister）。
 //   4. 冷静期 30 天：支付成功后记 pending，满 30 天且订单未退款 → available 可提现。
-//   5. 提现门槛累计满 ¥30（3000 分）才能申请；申请填「支付宝账号 + 真实姓名」。
+//   5. 提现门槛累计满 ¥5（500 分）才能申请；申请填「支付宝账号 + 真实姓名」（12-10 定 ¥30，12-29 下调为 ¥5）。
 //   6. 人工审核 + 站长手动转账（不接支付宝转账接口，绕开个人主体拿不到 fund.trans 资质的问题）。
 //   7. 订单退款 → 对应返现作废（void）；已打款后才退款的打 voidAfterPaid 标记，人工追偿。
 // 边界：
@@ -22,7 +22,7 @@ const REBATE_FILE = 'affiliate-rebates.json';
 const AFFILIATE_RATE = 0.30;                    // 返现 30%（站长 12-10 定）
 const AFFILIATE_WINDOW_MS = 365 * 86400e3;     // 注册后 1 年内充值的消费才算
 const AFFILIATE_COOLDOWN_MS = 30 * 86400e3;    // 冷静期 30 天（站长 12-10 定）
-const AFFILIATE_MIN_WITHDRAW_FEN = 3000;       // 满 ¥30 才能申请提现（站长 12-10 定）
+const AFFILIATE_MIN_WITHDRAW_FEN = 500;       // 满 ¥5 才能申请提现（12-10 定 ¥30，12-29 下调为 ¥5）
 const WITHDRAW_STATUSES = ['available', 'rejected']; // 可提现池：可提 + 被驳回（驳回后允许改资料重提）
 
 function register(deps) {
@@ -113,7 +113,80 @@ function register(deps) {
   // ---- 用户侧聚合 ----
   function sumOf(uid, statuses) {
     return data.records.filter(r => r.inviterUid === uid && statuses.includes(r.status))
-      .reduce((s, r) => s + (Number(r.rebateFen) || 0), 0);
+      .reduce((s, r) => s + Math.max(0, (Number(r.rebateFen) || 0) - (Number(r.usedFen) || 0)), 0);
+  }
+  // 2026-12-29 站长：统一「我的余额」后，过了冷静期的返佣也能直接用来点亮 / 买灯火。
+  // 只扣 available / rejected 池（pending 冷静期内仍冻结，防退款套利），按可用余量逐笔扣，
+  // 记 usedFen 不改原始 rebateFen（后台对账仍看得到原始返现额）；扣满即标 spent，
+  // 自动退出 /api/me/affiliate/withdraw 的可提现池，一笔钱不会提两次。
+  function consumeAvailable(uid, fen, ref) {
+    fen = Math.max(0, Math.round(Number(fen) || 0));
+    if (!uid || fen <= 0) return 0;
+    sweep();
+    const pool = data.records
+      .filter(r => r.inviterUid === uid && WITHDRAW_STATUSES.includes(r.status))
+      .sort((a, b) => (a.availableAtDone || a.createdAt || 0) - (b.availableAtDone || b.createdAt || 0));
+    let left = fen;
+    for (const r of pool) {
+      if (left <= 0) break;
+      const free = Math.max(0, (Number(r.rebateFen) || 0) - (Number(r.usedFen) || 0));
+      const take = Math.min(free, left);
+      if (take <= 0) continue;
+      r.usedFen = (Number(r.usedFen) || 0) + take;
+      if (r.usedFen >= (Number(r.rebateFen) || 0)) {
+        r.status = 'spent';
+        r.spentAt = Date.now();
+        r.spendRef = String(ref || '');
+      }
+      left -= take;
+    }
+    const used = fen - left;
+    if (used > 0) save();
+    return used;
+  }
+  // 2026-12-29：统一余额提现（充值 + 返佣 + 鸡腿）由钱包提现单（/api/me/wallet/withdraw）一次性提走，
+  // 返佣部分在这里按可用余量锁进 requested（withdrawId = 钱包提现单号、withdraw.wallet=true），
+  // 结算由钱包提现审核统一调 settleWalletWithdraw，返佣审核台不再重复列出/审核这类单。
+  function lockForWalletWithdraw(uid, fen, withdrawId, account) {
+    fen = Math.max(0, Math.round(Number(fen) || 0));
+    if (!uid || fen <= 0 || !withdrawId) return 0;
+    sweep();
+    const pool = data.records
+      .filter(r => r.inviterUid === uid && WITHDRAW_STATUSES.includes(r.status))
+      .sort((a, b) => (a.availableAtDone || a.createdAt || 0) - (b.availableAtDone || b.createdAt || 0));
+    let left = fen;
+    const at = Date.now();
+    for (const r of pool) {
+      if (left <= 0) break;
+      const free = Math.max(0, (Number(r.rebateFen) || 0) - (Number(r.usedFen) || 0));
+      const take = Math.min(free, left);
+      if (take <= 0) continue;
+      r.status = 'requested';
+      r.withdrawId = withdrawId;
+      r.withdraw = {
+        alipayAccount: String((account && account.alipayAccount) || ''),
+        realName: String((account && account.realName) || ''),
+        requestedAt: at, requestedFen: take, wallet: true,
+      };
+      left -= take;
+    }
+    if (left < fen) save();
+    return fen - left;
+  }
+  function settleWalletWithdraw(withdrawId, action, note, proof) {
+    const group = data.records.filter(r => r.withdrawId === withdrawId && r.status === 'requested');
+    if (!group.length) return 0;
+    const at = Date.now();
+    for (const r of group) {
+      if (!r.withdraw) r.withdraw = {};
+      r.withdraw.reviewedAt = at;
+      if (note) r.withdraw.reviewNote = String(note).slice(0, 200);
+      if (proof) r.withdraw.proof = String(proof).slice(0, 200);
+      if (action === 'paid') { r.status = 'paid'; r.withdraw.paidAt = at; }
+      else { r.status = 'rejected'; r.withdraw.rejectedAt = at; }
+    }
+    save();
+    return group.reduce((s, r) => s + (Number(r.withdraw.requestedFen) || (Number(r.rebateFen) || 0)), 0);
   }
   function viewOf(uid) {
     const mine = data.records.filter(r => r.inviterUid === uid);
@@ -124,7 +197,7 @@ function register(deps) {
     const members = invited.map(u => {
       const own = validMine.filter(r => r.payerUid === u.id);
       const paidFen = own.reduce((s, r) => s + (Number(r.paidFen) || 0), 0);
-      const rebateFen = own.reduce((s, r) => s + (Number(r.rebateFen) || 0), 0);
+      const rebateFen = own.reduce((s, r) => s + Math.max(0, (Number(r.rebateFen) || 0) - (Number(r.usedFen) || 0)), 0);
       const lastAt = own.reduce((at, r) => Math.max(at, Number(r.createdAt) || 0), 0);
       let emailMasked = '';
       // 联系方式只给邀请人看脱敏值，完整邮箱/手机号密文都不出接口。
@@ -158,7 +231,8 @@ function register(deps) {
       availableFen: sumOf(uid, ['available', 'rejected']),
       requestedFen: sumOf(uid, ['requested']),
       paidFen: sumOf(uid, ['paid']),
-      totalFen: validMine.reduce((s, r) => s + (Number(r.rebateFen) || 0), 0),
+      totalFen: validMine.reduce((s, r) => s + Math.max(0, (Number(r.rebateFen) || 0) - (Number(r.usedFen) || 0)), 0),
+      spentFen: mine.reduce((s, r) => s + (Number(r.usedFen) || 0), 0),
       minWithdrawFen: AFFILIATE_MIN_WITHDRAW_FEN,
       rate: AFFILIATE_RATE,
       cooldownDays: AFFILIATE_COOLDOWN_MS / 86400e3,
@@ -207,7 +281,8 @@ function register(deps) {
         uid: inviter.id,
         displayName: nameOf(inviter),
         avatar: avatarUrlOf ? avatarUrlOf(inviter) : '',
-        // 访问数取分享台账的累计有效访问（已按 IP/访客去重），没带来过访问就是 0。
+        // 访问数取分享台账的 boardVisits 展示口径（有效分享访问 + 带 ref 扫码 + 外宣落地 + 注册兜底），
+        // 只记展示不发灯火；2026-12-29 起替代原 visits，历史差值由 server.js fixInviteBoardVisits 折算补齐。
         visitCount: typeof shareVisitsOf === 'function' ? (Number(shareVisitsOf(inviter.id)) || 0) : 0,
         invitedCount: cnt,
         contributorCount: (contributors.get(inviter.id) || new Set()).size,
@@ -256,7 +331,8 @@ function register(deps) {
       return res.status(400).json({ error: '你已有一笔提现申请在审核中，请等审核完成再申请' });
     }
     const pool = data.records.filter(r => r.inviterUid === user.id && WITHDRAW_STATUSES.includes(r.status));
-    const fen = pool.reduce((s, r) => s + (Number(r.rebateFen) || 0), 0);
+    const freeOf = r => Math.max(0, (Number(r.rebateFen) || 0) - (Number(r.usedFen) || 0));
+    const fen = pool.reduce((s, r) => s + freeOf(r), 0);
     if (fen < AFFILIATE_MIN_WITHDRAW_FEN) {
       return res.status(400).json({ error: `可提现金额需满 ¥${(AFFILIATE_MIN_WITHDRAW_FEN / 100).toFixed(0)}，当前 ¥${(fen / 100).toFixed(2)}` });
     }
@@ -265,7 +341,7 @@ function register(deps) {
     for (const r of pool) {
       r.status = 'requested';
       r.withdrawId = withdrawId;
-      r.withdraw = { alipayAccount, realName, requestedAt: at };
+      r.withdraw = { alipayAccount, realName, requestedAt: at, requestedFen: freeOf(r) };
     }
     save();
     addNotice(user.id, {
@@ -280,7 +356,8 @@ function register(deps) {
   app.get('/api/admin/affiliate-rebates', requireOwner, (req, res) => {
     sweep();
     const status = String(req.query.status || '');
-    let list = data.records.slice();
+    // 钱包统一提现锁住的返佣（withdraw.wallet）走「余额提现审核」，这里不重复列、不重复计
+    let list = data.records.filter(r => !(r.status === 'requested' && r.withdraw && r.withdraw.wallet));
     if (status) list = list.filter(r => r.status === status);
     list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     const sum = { all: list.length, pending: 0, available: 0, requested: 0, paid: 0, rejected: 0, void: 0, fen: 0 };
@@ -298,12 +375,14 @@ function register(deps) {
     const action = String(b.action || '');
     if (!withdrawId) return res.status(400).json({ error: '缺少提现单号' });
     if (!['paid', 'rejected'].includes(action)) return res.status(400).json({ error: '未知操作' });
+    const anyRec = data.records.find(r => r.withdrawId === withdrawId && r.withdraw && r.withdraw.wallet);
+    if (anyRec) return res.status(400).json({ error: '这笔属于余额统一提现，请在「余额提现审核」里处理' });
     const group = data.records.filter(r => r.withdrawId === withdrawId && r.status === 'requested');
     if (!group.length) return res.status(400).json({ error: '找不到待审核的提现申请' });
     const note = String(b.note || '').slice(0, 200);
     const proof = String(b.proof || '').slice(0, 200);
     const at = Date.now();
-    const fen = group.reduce((s, r) => s + (Number(r.rebateFen) || 0), 0);
+    const fen = group.reduce((s, r) => s + (Number(r.withdraw && r.withdraw.requestedFen) || (Number(r.rebateFen) || 0)), 0);
     for (const r of group) {
       if (!r.withdraw) r.withdraw = {};
       r.withdraw.reviewedAt = at;
@@ -322,5 +401,5 @@ function register(deps) {
 
   if (typeof adminApiPermRegister === 'function') adminApiPermRegister('affiliate-rebates', 'promote');
 
-  return { record, voidForOrder, sweep, viewOf };
+  return { record, voidForOrder, sweep, viewOf, consumeAvailable, lockForWalletWithdraw, settleWalletWithdraw };
 }

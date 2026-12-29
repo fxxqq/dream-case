@@ -520,7 +520,11 @@ if (!embedBadgeData.tokens || typeof embedBadgeData.tokens !== 'object' || Array
 // 今日第一 / Top10 / Top20 / Top50 天天换人，逐次推会把消息中心刷成噪音。
 // notified 永久记住「这个作者这一档被告知过」，pending 记住「已达成但还没发出」，
 // lastSentDay 做同一作者每个自然日最多一条的冷却。三份都落盘，重启不丢待通知。
-for (const k of ['notified', 'pending', 'lastSentDay']) {
+// grants（2026-12-29）：通知发出那一刻的资格快照——「通知即承诺」。
+// 此前只记 notified 时间戳，通知后掉榜（如今日凌晨实时领先的「今日第一」白天被反超）再点进勋章页
+// 就变成「尚未达成 / 未解锁」，与通知自相矛盾。现在通知送达时把 pending 里的资格快照落进 grants，
+// 之后无论榜单怎么变，这枚徽章都可领（领取仍按快照签发，符合外挂徽章的快照制）。
+for (const k of ['notified', 'pending', 'lastSentDay', 'grants']) {
   if (!embedBadgeData[k] || typeof embedBadgeData[k] !== 'object' || Array.isArray(embedBadgeData[k])) embedBadgeData[k] = {};
 }
 let embedBadgeSaveTimer = null;
@@ -531,6 +535,60 @@ function saveEmbedBadgesSoon() {
     try { writeJSON(EMBED_BADGE_FILE, embedBadgeData); } catch (e) { console.error('[embed-badge] 落盘失败：' + e.message); }
   }, 800);
 }
+
+// 2026-12-29 一次性回填：老数据只有 notified 时间戳、没有 grants 快照，导致 12-29 前被通知过
+// 但当时已掉榜的用户点进勋章页仍显示「未解锁」。这里按用户的通知正文找作品，补一份可领快照；
+// 日期取通知当天，名次按档位默认值（日冠军 1、本周精选 0 星标、Top10/20/50 取门槛值）。
+// 幂等：已有 grants 的档不动；补完记 grantsBackfilled，之后启动不再扫描。
+function backfillEmbedBadgeGrants() {
+  if (embedBadgeData.grantsBackfilled) return;
+  const TIER_RANK = { daily: 1, daystar: 1, weekly: 0, top10: 10, week20: 20, month50: 50 };
+  const noticeByUser = new Map();
+  for (const n of notices) {
+    if (!n || !n.userId || !/^embed-badge:/.test(String(n.key || ''))) continue;
+    const arr = noticeByUser.get(n.userId) || [];
+    arr.push(n);
+    noticeByUser.set(n.userId, arr);
+  }
+  let added = 0;
+  for (const uid of Object.keys(embedBadgeData.notified)) {
+    const done = embedBadgeData.notified[uid];
+    if (!done || typeof done !== 'object') continue;
+    const grantBox = embedBadgeData.grants[uid] || (embedBadgeData.grants[uid] = {});
+    const userWorks = works.filter(w => w && w.userId === uid && isVisible(w) && !w.crypto && !listExcluded(w.id));
+    if (!userWorks.length) continue;
+    // 优先用通知正文里《…》点名的那件作品，匹配不上退回该用户第一件可见作品
+    let picked = null;
+    for (const n of (noticeByUser.get(uid) || [])) {
+      const m = /《([^》]+)》/.exec(String(n.text || ''));
+      if (!m) continue;
+      const t = m[1];
+      const hit = userWorks.find(w => w.title === t)
+        || userWorks.find(w => w.title && (w.title.startsWith(t.slice(0, 16)) || t.startsWith(String(w.title).slice(0, 16))));
+      if (hit) { picked = hit; break; }
+    }
+    if (!picked) picked = userWorks[0];
+    for (const k of Object.keys(done)) {
+      if (!Object.prototype.hasOwnProperty.call(TIER_RANK, k)) continue;
+      if (grantBox[k]) continue;
+      const at = Number(done[k]) || Date.now();
+      let day = '';
+      try { day = bjDay(new Date(at)); } catch (e) { day = ''; }
+      grantBox[k] = {
+        workId: picked.id, title: String(picked.title || '').slice(0, 80),
+        rank: TIER_RANK[k], day, at, backfilled: true
+      };
+      added++;
+    }
+  }
+  embedBadgeData.grantsBackfilled = true;
+  if (added) saveEmbedBadgesSoon();
+  else { try { writeJSON(EMBED_BADGE_FILE, embedBadgeData); } catch (e) { /* 落标记失败下次再补，无副作用 */ } }
+}
+// 放到启动同步段之后再跑：isVisible / listExcluded 依赖后面模块里的 let 状态，模块加载期调用会 TDZ。
+setTimeout(() => {
+  try { backfillEmbedBadgeGrants(); } catch (e) { console.error('[embed-badge] grants 回填失败：' + e.message); }
+}, 200).unref?.();
 
 // 2026-12-09 首次达成才入队：同一档拿过就留，名次变化、掉出再进、重复领取都不再提醒。
 // 入队不等于已通知——pending 持久化，发送时才写 notified，避免重启丢掉冷却期里的待发送项。
@@ -594,7 +652,18 @@ function flushEmbedBadgeNotices() {
     // buildNotice 返回 null 只可能是同 key 已存在，说明今天已发过；按送达处理，别让队列卡死。
     if (!n && !notices.some(x => x.userId === uid && x.key === 'embed-badge:' + uid + ':' + today)) continue;
     const done = embedBadgeData.notified[uid] || (embedBadgeData.notified[uid] = {});
-    for (const k of keys) done[k] = Date.now();
+    const grantBox = embedBadgeData.grants[uid] || (embedBadgeData.grants[uid] = {});
+    for (const k of keys) {
+      done[k] = Date.now();
+      // 通知即承诺：送达时把达成快照定格，之后掉榜也能凭快照领取（老据已有则保留首次）。
+      if (!grantBox[k]) {
+        const b = box[k] || {};
+        grantBox[k] = {
+          workId: b.workId || '', title: b.title || '', rank: b.rank || 0,
+          day: b.day || today, at: Date.now()
+        };
+      }
+    }
     delete embedBadgeData.pending[uid];
     embedBadgeData.lastSentDay[uid] = today;
     saveEmbedBadgesSoon();
@@ -618,7 +687,7 @@ function scanEmbedBadgeAchievements() {
       const user = byId.get(uid);
       if (!user) continue;
       try {
-        queueEmbedBadgeAchievements(user, embedBadgeEligibility(user));
+        queueEmbedBadgeAchievements(user, embedBadgeEligibility(user, { stable: true }));
       } catch (e) {
         console.error('[embed-badge] 资格计算失败 ' + uid + '：' + e.message);
       }
@@ -652,15 +721,21 @@ function embedBadgeTables() {
   const okWork = w => !!(w && isVisible(w) && !listExcluded(w.id) && w.anonymous !== true && !w.crypto && w.userId);
   const first = (map, uid, val) => { if (!map.has(uid)) map.set(uid, val); };
   const maps = {
-    daily: new Map(), daystar: new Map(), weekly: new Map(),
+    daily: new Map(), dailyStable: new Map(), daystar: new Map(), weekly: new Map(),
     top10: new Map(), week20: new Map(), month50: new Map()
   };
   // 今日第一：最近 7 天已归档日冠军，各自记给夺冠作品作者（先归档、后今日实时领先覆盖，同原逻辑）
+  // dailyStable 只放已归档冠军：发通知认它，不认「今日实时领先」——凌晨刚过 0 点的实时领先
+  // 只有几分钟数据，几乎天天被白天反超，拿它推「拿下了今日第一」就是误报。
   for (let d = dayShift(today, -1), i = 0; i < 7; i++, d = dayShift(d, -1)) {
     const arc = dayStarRowsOf(d);
     if (!arc || !arc.championId) continue;
     const w = works.find(x => x.id === arc.championId);
-    if (okWork(w)) first(maps.daily, w.userId, { workId: w.id, title: w.title || '', rank: 1, day: d });
+    if (okWork(w)) {
+      const rec = { workId: w.id, title: w.title || '', rank: 1, day: d };
+      first(maps.daily, w.userId, rec);
+      first(maps.dailyStable, w.userId, rec);
+    }
   }
   const live = dayStarChampionRow(today);
   if (live && live.s > 0 && okWork(live.w)) {
@@ -708,13 +783,19 @@ function embedBadgeTables() {
   embedBadgeTablesCache = { at: Date.now(), maps };
   return maps;
 }
-function embedBadgeEligibility(user) {
+// opts.stable=true：发通知用的「稳定资格」，daily 只认已归档日冠军，不认今天随时会易主的实时领先。
+// 其余档与可领口径一致；opts 省略时（勋章页 / 领取校验）daily 含实时领先 + 归档。
+// 另外合并 grants：通知发出时定格的资格快照，之后掉榜也能凭它领取（通知即承诺）。
+function embedBadgeEligibility(user, opts) {
   const maps = embedBadgeTables();
   const uid = user && user.id;
+  const grants = (uid && embedBadgeData.grants[uid]) || {};
+  const dailyMap = (opts && opts.stable) ? maps.dailyStable : maps.daily;
   const out = [];
-  for (const pair of [['daily', maps.daily], ['daystar', maps.daystar], ['weekly', maps.weekly],
+  for (const pair of [['daily', dailyMap], ['daystar', maps.daystar], ['weekly', maps.weekly],
     ['top10', maps.top10], ['week20', maps.week20], ['month50', maps.month50]]) {
-    const hit = uid ? pair[1].get(uid) : null;
+    let hit = uid ? pair[1].get(uid) : null;
+    if (!hit && uid && grants[pair[0]]) hit = Object.assign({ granted: true }, grants[pair[0]]);
     out.push(hit ? Object.assign({ key: pair[0], ok: true }, hit) : { key: pair[0], ok: false });
   }
   return out;
@@ -817,6 +898,94 @@ app.post('/api/me/embed-badges/claim', (req, res) => {
   res.json({ ok: true, badge: publicEmbedBadge(token, embedBadgeData.tokens[token]) });
 });
 
+// 2026-12-28 重设计（站长令：要好看、大气，带上站名 / 网址 / 定位，让人愿意挂到自己网站或 GitHub）：
+//   版式 = 左侧奖牌（金色圆盘 + 名次）· 中间成绩（档位英文眉标 / 档位名 / 作品 / 作者·日期·说明）
+//         · 右侧「造梦橱窗」品牌栏（月牙标 + 站名 / 定位「收录和发现独立开发者的好作品」/ zm94.com）。
+//   两套配色：默认深色「颁奖礼」版（墨蓝底 + 金色奖牌，贴 GitHub README / 深色主页都压得住场）；
+//   ?theme=light 浅色版（白底 + 各档强调色，贴浅色站点不抢戏）。
+//   文案内容仍全部来自签发快照，只换皮；SVG 走 <img> 引入不能加载外部字体，一律用系统字体。
+//   rec 需要：tier / name / en / title / rank / day / authorName。
+function embedBadgeSvg(rec, theme, href) {
+  const def = EMBED_BADGE_TIERS.find(t => t.key === rec.tier) || EMBED_BADGE_TIERS[0];
+  const e = seo.esc;
+  const dark = theme !== 'light';
+  const cut = (s, n) => { s = String(s || '').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+  const c = dark
+    ? { bg1: '#171a30', bg2: '#272b52', ink: '#ffffff', work: '#d3d6ec', sub: '#9aa0c4',
+        au1: '#fbe7a2', au2: '#d9a441', frame: '#e6c56a', disc: '#1b1e38' }
+    // 浅色版：奖牌渐变仍是 color→color2，但眉标 / RANK / 网址这类文字要够深才看得清，单独用档位主色
+    : { bg1: '#ffffff', bg2: '#f2f4fb', ink: '#1f2330', work: '#4a5068', sub: '#7b81a0',
+        au1: def.color, au2: def.color2, frame: def.color, disc: '#ffffff' };
+  const name = e(rec.name || def.name);
+  const en = e(rec.en || def.en);
+  // 中栏可用宽约 254px：作品 13px 最多 18 字，作者行整行控制在 24 个全角字宽以内，超出截断不撞右侧品牌栏
+  const authorName = e(cut(rec.authorName || rec.author || '', 12));
+  const title = e(rec.title ? cut(rec.title, 18) : '我的作品');
+  const day = e(String(rec.day || '').replace(/-/g, '.'));
+  // 名次数字：本周精选是「入选」不是排名，用星标；其余档显示真实名次。
+  const star = rec.tier === 'weekly';
+  const rankNum = star ? '★' : e(String(rec.rank || 1));
+  const sub = rec.tier === 'daily' ? '全站当日第一'
+    : rec.tier === 'daystar' ? '昨日之星夺冠'
+    : rec.tier === 'weekly' ? '本周精选作品'
+    : rec.tier === 'week20' ? '本周热榜前二十'
+    : rec.tier === 'month50' ? '近30日榜前五十'
+    : '星梦榜综合总榜前十';
+  const f = 'font-family="PingFang SC,Microsoft YaHei,Hiragino Sans GB,sans-serif"';
+  const label = name + ' · ' + authorName + ' · 造梦橱窗';
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="560" height="132" viewBox="0 0 560 132" role="img" aria-label="${label}">
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c.bg1}"/><stop offset="1" stop-color="${c.bg2}"/></linearGradient>
+  <linearGradient id="au" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c.au1}"/><stop offset="1" stop-color="${c.au2}"/></linearGradient>
+  <linearGradient id="mk" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8b6cf6"/><stop offset="1" stop-color="#5b5bd6"/></linearGradient>
+  <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="${c.au2}" stop-opacity="${dark ? '0.30' : '0.16'}"/><stop offset="1" stop-color="${c.au2}" stop-opacity="0"/></radialGradient>
+  <clipPath id="mid"><rect x="124" y="16" width="254" height="100"/></clipPath>
+</defs>
+<a href="${href}" target="_blank" rel="noopener noreferrer">
+  <rect width="560" height="132" rx="18" fill="url(#bg)"/>
+  <rect x="1" y="1" width="558" height="130" rx="17" fill="none" stroke="url(#au)" stroke-opacity="${dark ? '0.75' : '0.55'}"/>
+  <rect x="7" y="7" width="546" height="118" rx="12" fill="none" stroke="${e(c.frame)}" stroke-opacity="0.18"/>
+  <circle cx="62" cy="71" r="66" fill="url(#glow)"/>
+  <!-- 奖牌 / 中栏 / 右栏统一对齐到 28~113 这条带：三块顶底齐平，不再左高右矮 -->
+  <circle cx="62" cy="71" r="42" fill="url(#au)"/>
+  <circle cx="62" cy="71" r="38.5" fill="${c.disc}"/>
+  <circle cx="62" cy="71" r="34.5" fill="none" stroke="${e(c.frame)}" stroke-width="1" stroke-dasharray="1.4 2.5" stroke-opacity="0.9"/>
+  <text x="62" y="${star ? 80 : 76}" text-anchor="middle" font-family="Georgia,Times New Roman,serif" font-size="${star ? 30 : 34}" font-weight="700" fill="url(#au)">${rankNum}</text>
+  <text x="62" y="95" text-anchor="middle" ${f} font-size="7" letter-spacing="2.4" font-weight="600" fill="${e(c.au1)}">${star ? 'FEATURED' : 'RANK'}</text>
+  <g clip-path="url(#mid)">
+    <text x="124" y="36" ${f} font-size="9" letter-spacing="2.2" font-weight="700" fill="${e(c.au1)}">${en}</text>
+    <text x="124" y="69" ${f} font-size="24" font-weight="700" fill="${c.ink}">${name}</text>
+    <text x="124" y="92" ${f} font-size="13" fill="${c.work}">${title}</text>
+    <text x="124" y="113" ${f} font-size="10.5" fill="${c.sub}">@${authorName} · ${day} · ${sub}</text>
+  </g>
+  <line x1="392" y1="28" x2="392" y2="112" stroke="${e(c.frame)}" stroke-opacity="${dark ? '0.32' : '0.45'}"/>
+  <rect x="408" y="28" width="18" height="18" rx="5.5" fill="url(#mk)"/>
+  <path d="M416 31.5a5.5 5.5 0 1 0 0 11 4.2 4.2 0 1 1 0-11z" fill="#ffffff"/>
+  <circle cx="421.6" cy="33.6" r="1.2" fill="#ffffff"/>
+  <text x="433" y="43" ${f} font-size="16" font-weight="700" fill="${c.ink}">造梦橱窗</text>
+  <text x="408" y="62" ${f} font-size="9" letter-spacing="1.3" font-weight="600" fill="${e(c.frame)}">DREAM SHOWCASE</text>
+  <text x="408" y="79" ${f} font-size="9" fill="${c.work}">收录和发现</text>
+  <text x="408" y="92" ${f} font-size="9" fill="${c.work}">独立开发者的好作品</text>
+  <text x="408" y="110" ${f} font-size="10.5" font-weight="700" letter-spacing="0.4" fill="${e(c.au1)}">zm94.com</text>
+</a>
+</svg>`;
+}
+
+// 样张：勋章页六档卡片和未登录态都展示真实徽章的样子（样张数据是占位，不签发 token）。
+// 只缓存 1 小时且不 immutable——以后再改版，样张能自己刷新。
+app.get('/badge/sample/:tier.svg', (req, res) => {
+  const def = EMBED_BADGE_TIERS.find(t => t.key === String(req.params.tier || ''));
+  if (!def) return res.status(404).type('text/plain').send('badge not found');
+  const sampleRank = { daily: 1, daystar: 1, weekly: 0, top10: 3, week20: 8, month50: 16 };
+  const rec = {
+    tier: def.key, name: def.name, en: def.en,
+    title: '你的作品名称', rank: sampleRank[def.key] || 1,
+    authorName: '你的昵称', day: bjDay()
+  };
+  res.type('image/svg+xml').set('Cache-Control', 'public, max-age=3600')
+    .send(embedBadgeSvg(rec, req.query.theme, seo.baseUrl(req) + '/'));
+});
+
 // 徽章 SVG 直出：内容全部来自签发时的快照，永久不变。token 是随机 hex，不可枚举。
 // 缓存 immutable：贴到 GitHub / 自己站点后浏览器/CDN 长期缓存，不产生回源压力。
 app.get('/badge/:token.svg', (req, res) => {
@@ -824,54 +993,15 @@ app.get('/badge/:token.svg', (req, res) => {
   if (!/^[a-f0-9]{20}$/.test(token)) return res.status(404).type('text/plain').send('badge not found');
   const rec = embedBadgeData.tokens[token];
   if (!rec) return res.status(404).type('text/plain').send('badge not found');
-  const def = EMBED_BADGE_TIERS.find(t => t.key === rec.tier) || EMBED_BADGE_TIERS[0];
-  const e = seo.esc;
   // 点击徽章回链到作者主页。SVG 里的 <a> 在独立打开 / 直接 <object> 引入时可点；
   // GitHub README 用 <img> 引 SVG 时内部链接会被浏览器策略吃掉，所以领取面板同时给 Markdown
   // 外链包法（[![..](svg)](回链)）和 HTML <a><img> 两种代码，覆盖 README / 主页 / 小红书封面。
   const badgePath = rec.path || ('/u/' + encodeURIComponent(rec.author || ''));
   const badgeRefId = String(rec.refId || rec.author || '');
   const badgeRefSeg = badgeRefId ? '/r/' + encodeURIComponent(badgeRefId) : '';   // 2026-12-12：路径式回链
-  const href = e((rec.origin || seo.baseUrl(req)) + badgeRefSeg + badgePath + '?fr=badge');
-  const name = e(rec.name || def.name);
-  const en = e(rec.en || def.en);
-  const authorName = e(rec.authorName || rec.author || '');
-  const title = e(String(rec.title || '').slice(0, 22));
-  const day = e(String(rec.day || '').replace(/-/g, '.'));
-  // 名次数字：本周精选是「入选」不是排名，用星标；其余档显示真实名次。
-  const rankNum = rec.tier === 'weekly' ? '★' : String(rec.rank || 1);
-  const sub = rec.tier === 'daily' ? (day + ' · 全站当日第一')
-    : rec.tier === 'daystar' ? (day + ' · 昨日之星夺冠')
-    : rec.tier === 'weekly' ? (day + ' · 本周精选作品')
-    : rec.tier === 'week20' ? (day + ' · 本周热榜前二十')
-    : rec.tier === 'month50' ? (day + ' · 近30日榜前五十')
-    : (day + ' · 星梦榜综合总榜前十');
-  // 2026-12-07 重设计：放弃高饱和渐变白块；站长嫌深色版太重，翻成浅底——
-  // 浅色卡贴到别人主页/GitHub README（多为浅色背景）不抢戏，深色字 + 单档强调色点缀。
-  // 奖章用白底深字、强调色描边，文字仍四级（眉标/主标题/作品/落款）。
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="560" height="132" viewBox="0 0 560 132" role="img" aria-label="${name} · ${authorName}">
-<defs>
-  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#f3f5fb"/></linearGradient>
-  <radialGradient id="glow" cx="0.14" cy="0.5" r="0.62"><stop offset="0" stop-color="${e(def.color)}" stop-opacity="0.13"/><stop offset="1" stop-color="${e(def.color)}" stop-opacity="0"/></radialGradient>
-  <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${e(def.color)}"/><stop offset="1" stop-color="${e(def.color2)}"/></linearGradient>
-</defs>
-<a href="${href}" target="_blank" rel="noopener noreferrer">
-  <rect width="560" height="132" rx="16" fill="url(#bg)"/>
-  <rect width="560" height="132" rx="16" fill="url(#glow)"/>
-  <rect x="0.5" y="0.5" width="559" height="131" rx="15.5" fill="none" stroke="${e(def.color)}" stroke-opacity="0.34"/>
-  <circle cx="72" cy="66" r="43" fill="#ffffff" fill-opacity="0.92"/>
-  <circle cx="72" cy="66" r="43" fill="none" stroke="url(#ring)" stroke-width="1.6"/>
-  <circle cx="72" cy="66" r="36" fill="none" stroke="${e(def.color)}" stroke-opacity="0.22"/>
-  <text x="72" y="69" text-anchor="middle" font-family="Georgia,serif" font-size="30" font-weight="700" fill="${e(def.color)}">${rankNum}</text>
-  <text x="72" y="88" text-anchor="middle" font-family="Arial,sans-serif" font-size="7.5" letter-spacing="2" fill="${e(def.color)}" fill-opacity="0.75">RANK</text>
-  <text x="136" y="33" font-family="Arial,sans-serif" font-size="9" letter-spacing="2.1" fill="${e(def.color)}">DREAM SHOWCASE · ${en}</text>
-  <text x="136" y="63" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="22" font-weight="700" fill="#22283f">${name}</text>
-  <text x="136" y="87" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="13" fill="#5b6479">${title || '我的作品'}</text>
-  <text x="136" y="110" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="10.5" fill="#939aad">@${authorName} · ${sub}</text>
-  <text x="540" y="121" text-anchor="end" font-family="Arial,sans-serif" font-size="8.5" fill="#b0b6c4">zm94.com</text>
-</a>
-</svg>`;
-  res.type('image/svg+xml').set('Cache-Control', 'public, max-age=31536000, immutable').send(svg);
+  const href = seo.esc((rec.origin || seo.baseUrl(req)) + badgeRefSeg + badgePath + '?fr=badge');
+  res.type('image/svg+xml').set('Cache-Control', 'public, max-age=31536000, immutable')
+    .send(embedBadgeSvg(rec, req.query.theme, href));
 });
 
 // 站长授予 / 撤销（L3 专用，L1/L2 一律自动结算，不给后台留手改的口子）

@@ -9,15 +9,14 @@
 //   都会把没看过的作品刷到，曝光人数自然收敛，不需要再用分桶去加速（原方案见
 //   docs/discover-spec-v1.md §4/§5，已废弃，文档顶部有修订记录）。
 //   站长保留的唯一干预手段：后台手动加权 lv∈[-2,+2]，w = max(0.1, 1 + k·lv)（k=0 时完全纯随机）。
-// 两个上限都是保险丝不是业务规则（spec §14）：
-//   2026-12-01 站长把 S_CAP 从 60 提到 1000：线上 475 件已曝光作品里 365 件卡在 60，
-//   看板「30+」一档 437 件没法分辨，提上限后分档才能拆到 50/200/500 各档；
-//   n 依旧不参与取卡，只用于后台看板。已封顶作品不追溯旧访客，从当前值继续增长。
-//   点击 C_CAP 不动：现网单件点击数远低于 60，CTR 分子分母仍同口径，不必跟着扩。
+// 曝光/点击计数都是「去重人头」累计，不设单件存储封顶（2026-12-28 站长拍板）：
+//   早期 S_CAP 从 60 提到 1000 只是看板分档的保险丝；现网 1112 件作品单件最高 292 人、
+//   总曝光 8.8 万，远达不到上限，硬封顶只会让热门作品数据到顶失真，
+//   也与方案顶部「n 累计只增不减、没有次数上限」的口径矛盾，故取消 EXPO_S_CAP / EXPO_C_CAP。
+//   点击 c 与曝光 s 同步不封顶，保证 c ⊆ s、CTR 分子分母同口径；
+//   防刷仍由 IP 设备闸门（单 IP 单作品每天最多 3 个设备人数）与限频承担。
 const DISCOVER_ENABLED = String(process.env.DISCOVER_ENABLED || 'off').trim().toLowerCase() === 'on';
 const DISCOVER_K_MAX = 0.6;            // 后台 k 的上限：k 只放大手动加权档位，0.6 → +2 档约 2.2 倍、−2 档约 0.2 倍
-const EXPO_S_CAP = 1000;
-const EXPO_C_CAP = 60;
 const EXPO_USER_IDS_CAP = 2000;        // 每个访客「真看过」名单的上限（LRU：超了丢最早的）
                                        // 2026-12-17 200 → 2000：站长要求「还有 N 件没逛过」只认这份名单，
                                        // 站内公开作品已 800+，200 的上限会让计数卡在「总数−200」且
@@ -354,7 +353,7 @@ if (expoDeliveredTimer.unref) expoDeliveredTimer.unref();
 // 会把一屏 12 张同时烧掉）。到了这里就是「真看到了」——写 ids 做硬去重，并从 delivered 移除。
 // 幂等——同一个人对同一件作品无论上报多少次，n 都只加 1（所以阶段 2 的「继续随机」
 // 模式照常上报也不会把 n 刷高）。同一件作品的名单照常记，哪怕今天这个 IP 的设备
-// 额度用完 / s 已封顶：名单是阶段 2「推过不再推」的依据，少记会让用户重复看到同一张卡。
+// 额度用完：名单是阶段 2「推过不再推」的依据，少记会让用户重复看到同一张卡。
 function recordExpo(req, body) {
   body = body || {};
   const key = expoPersonKey(req, body);
@@ -380,7 +379,7 @@ function recordExpo(req, body) {
       const devs = ipDay.works[wid] || (ipDay.works[wid] = []);
       let countable = devs.includes(key);
       if (!countable && devs.length < EXPO_IP_DEVICES_PER_WORK_DAY) { devs.push(key); countable = true; }
-      if (countable && rec.s.length < EXPO_S_CAP) {
+      if (countable) {
         rec.s.push(key);
         counted++;
         const dk = dateKey();
@@ -419,11 +418,10 @@ function recordExpoClick(req, body) {
   if (user && w.userId && w.userId === user.id) return { ok: true, skipped: 'owner' };
   const rec = expoWorkRec(wid);
   if (!rec.s.includes(key)) return { ok: true, skipped: 'not-exposed' };
-  if (rec.c.length >= EXPO_C_CAP) return { ok: true, skipped: 'cap' };
   if (!rec.c.includes(key)) rec.c.push(key);
   rec.at = Date.now();
   // 行为流水：逛模块里的点击（曝光在别处记，这里只记「真点开了」）。
-  // 上面对 c 去重和封顶，流水照样记——同一人隔天又点一次，是「习惯」不是重复计数。
+  // 上面对 c 去重但不封顶，流水照样记——同一人隔天又点一次，是「习惯」不是重复计数。
   behaviorLog(key, 'click', { w: wid, f: 'discover' });
   scheduleExpoSave();
   return { ok: true };
@@ -752,7 +750,7 @@ function expoOverview() {
     cfg: {
       envEnabled: DISCOVER_ENABLED, on: expoData.cfg.on === true, k: Number(expoData.cfg.k) || 0,
       smart: expoData.cfg.smart !== false,
-      kMax: DISCOVER_K_MAX, sCap: EXPO_S_CAP, userTtlDays: EXPO_USER_TTL_DAYS
+      kMax: DISCOVER_K_MAX, userTtlDays: EXPO_USER_TTL_DAYS
     },
     totals: {
       works: visibleAll.length, exposed: rows.length, never: never.length,
@@ -1716,6 +1714,10 @@ function shareRecOf(uid) {
   if (!r.pairs) r.pairs = {};
   if (!Array.isArray(r.log)) r.log = [];
   if (!r.promoBy) r.promoBy = {};   // 外宣渠道分布：{ v2ex: 12, hn: 5 }
+  // 2026-12-29：邀请达人榜「邀请访问」展示口径 = 有效分享访问 + 带 ref 扫码 + 外宣落地 + 注册兜底。
+  // 只记展示、不发灯火（不进 points / promoPoints），与 rec.visits 的「+1 灯火」口径解耦；
+  // 老记录没这个字段的按 visits + scans + promoVisits 兜底起算（历史修复见 fixInviteBoardVisits）。
+  if (r.boardVisits == null) r.boardVisits = (r.visits || 0) + (r.scans || 0) + (r.promoVisits || 0);
   if (r.adminPoints == null) r.adminPoints = 0;  // 管理员赠送的灯火累计（分享达人榜要剔除）
   if (r.promoPoints == null) {
     // 一次性补账：老数据没有逐笔分类账，按计数器折算「推广挣来的」灯火
@@ -1830,6 +1832,7 @@ function creditShareVisit(req, refName, workId, ipkOverride) {
   if (pairKey) rec.pairs[pairKey] = 1;
 
   rec.visits = (rec.visits || 0) + 1;
+  rec.boardVisits = (rec.boardVisits || 0) + 1;   // 邀请达人榜展示口径（只记展示，不额外发灯火）
   rec.works[wk] = (rec.works[wk] || 0) + 1;
   d.visits += 1;
   if (award > 0) {
@@ -1878,6 +1881,7 @@ function creditScanPoints(req, w, refName, ip, ipk, day) {
   rec.points = (rec.points || 0) + SHARE_SCAN_POINTS;
   rec.promoPoints = (rec.promoPoints || 0) + SHARE_SCAN_POINTS;   // 达人榜只认推广挣的
   rec.scans = (rec.scans || 0) + 1;
+  rec.boardVisits = (rec.boardVisits || 0) + 1;   // 邀请达人榜展示口径（带 ref 扫码也算带来的访问）
   rec.works[w.id] = (rec.works[w.id] || 0) + 1;
   d.scans += 1;
   d.sp += SHARE_SCAN_POINTS;
@@ -1914,6 +1918,7 @@ function creditPromoReach(req, fr, workId, refName) {
 
   const rec = shareRecOf(refUser.id);
   rec.promoVisits = (rec.promoVisits || 0) + 1;
+  rec.boardVisits = (rec.boardVisits || 0) + 1;   // 邀请达人榜展示口径（外宣落地也算带来的访问）
   rec.promoBy[key] = (rec.promoBy[key] || 0) + 1;
 
   // 一次性里程碑：外宣累计带来 100 个不同的人来访 → 奖励 + 站内消息。只发一次，且门槛高到刷不动
@@ -2003,6 +2008,15 @@ function creditShareRegister(req, newUser, refName, ipkOverride) {
     delta: gained
   });
   newUser.invitedBy = refUser.username;
+  // 邀请达人榜展示口径兜底（2026-12-29）：成功绑定邀请关系时，如果这次归因没有对应的已计访问
+  // （小程序 scene 直达注册、直接带 ref 注册、7 天首触但中间没记过访问等），给邀请人补 1 次展示访问，
+  // 避免榜单出现「0 访问 1 邀请」。只加 boardVisits，不动 points / promoPoints，不多发灯火。
+  {
+    const attrNow = Date.now();
+    const hadVisit = (ip.attr && ip.attr.uid === refUser.id && attrNow - ip.attr.at <= SHARE_ATTR_DAYS * 86400e3)
+      || (ip.attrFr && ip.attrFr.uid === refUser.id && attrNow - ip.attrFr.at <= SHARE_ATTR_DAYS * 86400e3);
+    if (!hadVisit) rec.boardVisits = (rec.boardVisits || 0) + 1;
+  }
   // 来源渠道落库：链接带 ?fr= 进来的，注册这一刻就把首触渠道记在用户身上（兑换码那条路见 creditFrRedeem）
   if (!newUser.acqFr && viaPromo) { newUser.acqFr = viaPromo; newUser.acqAt = new Date().toISOString(); }
   saveUsers();
@@ -2118,6 +2132,37 @@ function payPendingInviteMilestones() {
     if (!rec || !(rec.regs >= INVITE_MILESTONE_FIRST_AT)) continue;
     try { payInviteMilestones(uid); } catch (e) { /* 单个用户失败不拦整体 */ }
   }
+}
+
+// 邀请达人榜「邀请访问」口径对齐（2026-12-29）：
+// 榜单改读 rec.boardVisits（有效分享访问 + 带 ref 扫码 + 外宣落地 + 注册兜底），老数据只有
+// visits / scans / promoVisits 三个计数器，靠它们归因的路径（小程序 scene、扫码、外宣、7 天首触）
+// 当时没写 visits，会出现「0 访问 1 邀请」。这里一次性按新口径折算历史展示值：
+//   boardVisits = max(已有值, visits + scans + promoVisits, 现存邀请注册人数)
+// 只写展示字段，绝不碰 points / promoPoints（灯火一分不动）；rec.boardVisitsFixedAt 记已修复，幂等不重复补。
+function fixInviteBoardVisits() {
+  const invMap = invitedCountMap();   // 邀请人用户名 -> users.json 里现存 invitedBy 人数
+  const userById = new Map();
+  for (const u of users) { if (u && u.id) userById.set(u.id, u); }
+  const done = new Set();
+  let changed = false;
+  const fix = (u, invited) => {
+    if (!u || !u.id || done.has(u.id)) return;
+    done.add(u.id);
+    const rec = shareRecOf(u.id);
+    if (rec.boardVisitsFixedAt) return;
+    const base = (Number(rec.visits) || 0) + (Number(rec.scans) || 0) + (Number(rec.promoVisits) || 0);
+    rec.boardVisits = Math.max(Number(rec.boardVisits) || 0, base, invited || 0);
+    rec.boardVisitsFixedAt = new Date().toISOString();
+    changed = true;
+  };
+  // 先按 users.json 的邀请关系处理所有邀请人，再补齐 share.json 里其余老记录（保证今后增量口径一致）
+  for (const [uname, cnt] of invMap) fix(users.find(x => x && x.username === uname), cnt);
+  for (const uid of Object.keys(shareData.users)) {
+    const u = userById.get(uid);
+    fix(u, u ? (invMap.get(u.username) || 0) : 0);
+  }
+  if (changed) saveShareNow();
 }
 
 // 2026-12-14 站长「两地方数字对齐」：邀请人数一律按 users.json 里 invitedBy 的现存关系数展示，

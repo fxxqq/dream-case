@@ -3311,13 +3311,23 @@ body.on-work #detailModal .modal.detail.is-mobile .gal-arrow { top: var(--gal-ar
 .md-body a:hover { border-bottom-color: var(--primary); }
 .md-body hr { border: 0; border-top: 1px solid var(--border); margin: 12px 0; }
 .md-body del { color: var(--muted); }
-/* 简介里的插图（Markdown 图片语法）：整行图渲染成 figure 占满宽，行内图跟文字并排 */
+/* 简介里的插图（Markdown 图片语法）：整行图按原比例限高居中，行内图跟文字并排。
+   2026-12-29 站长：详情页竖屏手机截图（如 1280×2769）以前被 width:100% 撑满 800px 整列，
+   一张图变成 1700px 的大长条，正文被压到三屏开外。改成不强行撑满：横图最多占满容器宽、
+   小图按原始尺寸不放大、竖长图限高 680px 居中；手机窄屏解除限高，仍按屏宽显示（约等于原机大小）。 */
 .md-body img, .md-preview img {
   max-width: 100%; height: auto; border-radius: 8px; vertical-align: middle;
 }
-.md-body figure.md-img, .md-preview figure.md-img { margin: 10px 0; }
+.md-body figure.md-img, .md-preview figure.md-img {
+  margin: 12px 0; display: flex; justify-content: center;
+}
 .md-body figure.md-img img, .md-preview figure.md-img img {
-  width: 100%; box-shadow: 0 1px 4px rgba(20, 20, 60, .08); border: 1px solid var(--border);
+  width: auto; max-width: 100%; max-height: 680px;
+  box-shadow: 0 1px 4px rgba(20, 20, 60, .08); border: 1px solid var(--border);
+}
+@media (max-width: 640px) {
+  .md-body figure.md-img { margin: 12px 0; }
+  .md-body figure.md-img img { max-height: none; }
 }
 /* 简介里的表格（Markdown |...| 语法，2026-12-22）：细边框 + 斑马纹，深色主题走变量 */
 .md-body table, .md-preview table { border-collapse: collapse; width: 100%; margin: 10px 0; font-size: .95em; }
@@ -14054,6 +14064,8 @@ html.dm-quiet *::after {
 }
 /* 右上角已有「开发中 / 等上架审核」徽标（同样 right:10px top:10px）时让到下一行 */
 .wander-re.is-below { top: 40px; }
+/* 阶段角标与「有新更新」同时占住右上角时，「打开过」再让一行（最新/最热也会用到）。 */
+.wander-re.is-below-2 { top: 72px; }
 /* 新作角标：比这个人上次来逛更晚上架的作品，只出现在随便逛逛（口径见 app.js isWanderNew）。
    用主色实底而不是重温那种半透明灰：新作品是这次逛街的「新面孔」，值得先被看见；
    右上角若已有「开发中 / 等上架审核」徽标，让到下一行（is-below） */
@@ -19722,6 +19734,9 @@ body.on-work #detailModal .detail-aside > .detail-aitake .at-text { font-size: 1
   box-shadow: 0 2px 10px rgba(24, 22, 52, .04);
 }
 body.on-work #detailModal .detail-aside > .detail-rtopic { margin: 0; order: 5; }
+/* 2026-12-29 站长：站长视角卡挪到右栏最下边（相关合集之后），别顶在右栏第一屏抢外链/二维码的位；
+   只对站长视角（is-admin）生效，作者自己的「这是你的作品」管理条位置不动，DOM 不动只调视觉 order。 */
+body.on-work #detailModal .detail-aside > .owner-bar.is-admin { order: 9; }
 .drt-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
 .drt-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--primary); }
 .drt-badge .ico { font-size: 1em; background: none; padding: 0; }
@@ -20361,6 +20376,49 @@ body.on-work #detailModal .dc-identity .detail-stats {
 }
 .live-item:hover .live-title { color: var(--primary); }
 
+/* 2026-12-29 站长：此刻站里下方「近 7 日热门需求」——右栏 300px 五条一页 + 前后翻页。
+   沿用 .home-live 的白卡 / 描边 / 圆角语言，只加语义色变量，不硬编码品牌色。 */
+.home-hot-uses { margin-top: 24px; }
+.home-hot-uses[hidden] { display: none !important; }
+.hot-use-pager { display: inline-flex; align-items: center; gap: 3px; }
+.hup-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; padding: 0; box-sizing: border-box;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--card);
+  color: var(--text); font: inherit; font-size: 15px; line-height: 1; cursor: pointer;
+  transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+.hup-btn:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); background: var(--tk98); }
+.hup-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.hup-btn:disabled { opacity: .45; cursor: default; }
+.hup-page { min-width: 34px; text-align: center; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.hot-use-list {
+  display: flex; flex-direction: column; gap: 1px;
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+  padding: 6px;
+}
+.hot-use-item {
+  display: flex; align-items: center; gap: 8px; padding: 6px 8px;
+  border-radius: 8px; color: var(--text); text-decoration: none; min-width: 0;
+  transition: background .15s ease;
+}
+.hot-use-item:hover { background: var(--tk98); }
+.hot-use-item:focus-visible { background: var(--tk98); outline: 2px solid var(--primary); outline-offset: -1px; }
+.hu-rank {
+  flex: none; width: 20px; height: 20px; border-radius: 6px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--tk94); color: var(--primary);
+  font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.hu-name { flex: 1; min-width: 0; font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hot-use-item:hover .hu-name { color: var(--primary); }
+.hu-meta { flex: none; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.hu-go { flex: none; font-size: 14px; color: var(--muted); transition: transform .15s ease; }
+.hot-use-item:hover .hu-go { transform: translateX(2px); color: var(--primary); }
+@media (prefers-reduced-motion: reduce) {
+  .hup-btn, .hot-use-item, .hu-go { transition: none; }
+}
+
 /* 2026-12-17 站长：此刻站里下方的「即将上架」图标墙——6 列×2 行铺 12 枚 favicon。
    为什么独立成块：顶部数据条那排 icon 是按宽度裁的预告，这里要固定两行方块阵，宽度不随文案变。
    只用精确类名，不碰 .card-img 之类通用类；图标只做预告不做点击，也不给 hover 抬起/手型等「能点」暗示。 */
@@ -20402,7 +20460,7 @@ body.on-work #detailModal .dc-identity .detail-stats {
 
 /* 右栏 300px：两块跟精选/酒馆最热同一档间距 */
 @media (min-width: 1024px) {
-  .home-feat-side .home-live, .home-feat-side .home-coll { margin-top: 20px; }
+  .home-feat-side .home-live, .home-feat-side .home-hot-uses, .home-feat-side .home-coll { margin-top: 20px; }
 }
 
 /* 书架时间周期胶囊：外壳跟 .cr-pills 同一套（白底 + 描边 + 全圆角），
@@ -20425,7 +20483,7 @@ body.on-work #detailModal .dc-identity .detail-stats {
 
 @media (max-width: 640px) {
   /* 首页右栏整块隐藏时一起收起（跟精选/酒馆最热同口径）；数据条保留 */
-  .home-live, .home-coll, .home-upcoming { display: none !important; }
+  .home-live, .home-hot-uses, .home-coll, .home-upcoming { display: none !important; }
   /* 窄屏：四格收窄，排队预告放不下就自然换到第二行（左对齐，不居中不跳动） */
   .hero-stats { gap: 6px 10px; padding: 7px 10px; border-radius: 10px; }
   .hs-cell { min-width: 48px; padding: 0 7px; }
@@ -25554,4 +25612,260 @@ html[data-theme="dark"] body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw
 }
 @media (prefers-reduced-motion: reduce) {
   .cp-text .br-fig-btn, .seo-post-text .br-fig-btn { transition: none; }
+}
+
+/* ========== 2026-12-28 Apple HIG 无障碍整改：系统「提高对比度」下强化键盘焦点环 ==========
+   依据 apple-design skill: references/hig/accessibility.md › Vision、focus-and-selection.md；
+   只加强交互元素焦点轮廓，不覆盖 29 档主题的 --muted / --border / --primary 语义色。 */
+@media (prefers-contrast: more) {
+  :is(a, button, input, textarea, select, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--text);
+    outline-offset: 2px;
+  }
+}
+
+/* ========== 2026-12-28 Apple HIG 定点无障碍整改（不动主题视觉） ==========
+   依据 .workbuddy/skills/apple-design/references/hig/：
+   - accessibility.md › Vision：≤17pt 文字 4.5:1 对比度；--ink-400/--ink-300 及硬编码浅灰
+     在白底约 2~3:1，统一抬到 --muted（4.85:1，已满足 HIG 与 WCAG AA）
+   - accessibility.md › Mobility / buttons.md › Best practices：控件 44×44pt 热区 + 必须有按压态；
+     小关闭按钮视觉不变，用 ::after 透明扩展点击区
+   只覆盖语义色变量，不改任何 29 档 --tk* 主题令牌与布局尺寸。 */
+.auto-more-btn,
+.auth-box .checkin-entry .ck-label,
+.out-link-card .olc-sub { color: var(--muted); }
+/* 11.5px 低于舒适可读档，抬到 12px 并保持单行省略 */
+.out-link-card .olc-sub { font-size: 12px; }
+.wd-pick-search input::placeholder,
+.bt-search::placeholder,
+.disc-pc .cat-search input::placeholder,
+.chat-work-ref::placeholder { color: var(--muted); opacity: 1; }
+
+.ad-close::after,
+.wd-pick-clear::after {
+  content: "";
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 44px; height: 44px;
+  transform: translate(-50%, -50%);
+}
+.wd-pick-clear { position: relative; }
+.ad-close:active,
+.wd-pick-clear:active { opacity: .65; }
+.ad-close:active svg { transform: scale(.92); }
+
+/* ========== 2026-12-28 网站质量体检：键盘跳转到主内容的 skip link ==========
+   依据 web-quality-audit › Accessibility / Operable（Skip links）；平时移出视口，
+   键盘聚焦时浮到左上角，只用语义变量不硬编码品牌色。 */
+.skip-link {
+  position: fixed; top: -100px; left: 12px; z-index: 99999;
+  padding: 10px 16px; border-radius: 10px;
+  background: var(--card); color: var(--text); border: 1px solid var(--border);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, .16); font-size: 14px; text-decoration: none;
+}
+.skip-link:focus { top: 12px; }
+
+/* ========== 2026-12-28 站长：/rank 右栏加 padding + 补谷歌广告（梦友自荐 → 谷歌广告 → 群）==========
+   ① 右栏原 300px 网格列内只留 4px 右边距（给内滚条），卡片贴右边；列宽加到 320px、
+      .rank-side 左右各 10px 内边距，卡片可用宽仍是 300px，300×250 谷歌广告正好铺满不溢出。
+   ② 自荐槽取消吸顶（原 12-14 整块吸顶会盖住下方的谷歌广告和交流群），三块随左栏一起滚。
+   ③ #adsRankSide 拿到创意才展开（.has-ad），空位仍由 .adsense-unit:not(.has-ad) 收起为 0 高。 */
+/* 新规则按 css-split 规则会进 style.critical.css（先加载），而旧的 .rank-body / .rank-side
+   规则在 style.rest.css（后加载）；这里统一加 #rankView 前缀抬高特异性，避免被后加载的 rest 盖掉。 */
+@media (min-width: 1100px) {
+  #rankView .rank-body { grid-template-columns: minmax(0, 1fr) 320px; }
+  #rankView .rank-side { padding: 0 10px; }
+  /* 12-14 吸顶那条用了 :is(… #detailModal …)，特异性高达 (1,5,2) 且带 !important；
+     这里用 #rankView#rankView 双 ID 把特异性抬到 (2,4,0) 才压得住。 */
+  #rankView#rankView .rank-side > .ad-slot[data-ad-slot="rank-side"]:has(.ad-badge.is-redeem) {
+    position: static !important;
+    /* 12-29：取消吸顶时刷的 background:none / padding-bottom:0 把 12-26 自荐卡壳
+       （background:var(--card); padding:0 14px 14px）一并冲掉，榜单页卡脚贴底、
+       卡壳底色透出；与酒馆等右栏统一，只撤吸顶不动卡壳。 */
+    background: var(--card);
+    padding-bottom: 14px;
+  }
+}
+#adsRankSide { text-align: center; }
+#adsRankSide.has-ad { margin-top: 14px; }
+#adsRankSide ins.adsbygoogle { margin: 0 auto; }
+
+
+/* ========== 2026-12-28 Lighthouse 体检整改（线上首页实测，对比度/热区/链接可辨） ==========
+   只覆盖文字色/透明度与热区，全部用语义变量或原色系微调，不动 29 档主题令牌与布局。 */
+/* 1) 文字对比度：白字实心按钮底由 85% 主色抬到 95% 主色（#6363d8，4.88:1）； */
+.home-findtool .hft-btn.hft-ai {
+  background: color-mix(in srgb, var(--primary) 95%, #fff);
+  border-color: color-mix(in srgb, var(--primary) 95%, #fff);
+}
+/* 2) 昨日之星分数、友链简介原浅灰 #9ca3af/#98a0b6（2.5~2.6:1）→ --muted（4.85:1） */
+.star-runners i { color: var(--muted); }
+.footer-friends .ff-desc { color: var(--muted); }
+/* 3) 「实时」原 #10b981（2.5:1）→ 深绿 #047857（5.48:1），圆点仍留原亮绿 */
+.hbh-more.live-pulse { color: #047857; }
+/* 4) 列数切换按钮底是 --tk94 浅底，#6f7488 仅 4.14:1 → 语义混色加深到 ≥4.6:1 */
+.cols-toggle .ct-btn { color: color-mix(in srgb, var(--muted) 88%, var(--text)); }
+/* 5) 卡片涨跌胶囊：+N 原 #d9480f/淡橙底 3.88:1 → #b83c08（5.15:1），底色不变 */
+.stat-line .trend-seg.is-up { color: #b83c08; }
+/* 6) 页脚各组原叠加 opacity 把 --muted 压回 2~3.6:1：取消叠层透明度，恢复 --muted 原值 */
+.footer-stats { opacity: 1; }
+.footer-stats .fs-tag,
+.footer-stats .fs-chron,
+.footer-stats .fs-label { opacity: 1; }
+.footer-friends .ff-label,
+.footer-friends .ff-apply,
+.footer-friends .ff-more { opacity: 1; }
+.footer-base { opacity: 1; }
+.site-footer .footer-base .fb-text,
+.site-footer .footer-base .footer-icp,
+.site-footer .footer-base a { color: var(--muted); }
+/* 7) 页脚开源鸣谢里的行内链接：仅靠颜色区分不达标，默认加下划线（WCAG 1.4.1） */
+.footer-oss a { text-decoration: underline; text-underline-offset: 2px; }
+/* 8) 作品卡「体验送」角标热区 21px → 24px（Lighthouse target-size 最小 24×24） */
+.lt-reward { min-height: 24px; padding: 5px 10px; }
+
+/* 2026-12-28 首页数据条「位访客」格链接到 /data（近 30 天站点数据）：
+   不另加按钮占位，靠 hover 主色 + 虚线下划线提示可点，触屏点按区域就是原格子。 */
+a.hs-cell-link { text-decoration: none; cursor: pointer; border-radius: 6px; }
+a.hs-cell-link:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+a.hs-cell-link:hover b, a.hs-cell-link:active b { color: var(--primary); }
+a.hs-cell-link:hover small, a.hs-cell-link:active small { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
+
+/* 2026-12-28 首页标题行右侧两颗胶囊：沿用 .hero-update-pill 样式，「独立作品 · 持续更新」旁边
+   并排挂「站点数据 →」（/data）。span 包一层只为给两颗之间留 8px 间距，H1 仍由 title-row 左右分列。 */
+.hero-content-first .hero-pills { flex: none; display: inline-flex; align-items: center; gap: 8px; }
+.hero-content-first .hero-data-pill { background: color-mix(in srgb, var(--tk98) 70%, #fff); }
+/* ≤720 窄屏：标题行放不下两颗胶囊，会挤得 H1 折成「独立开发/者作品库」两行；
+   窄屏本来就靠数据条里的「位访客」格（同样链到 /data）做入口，这里收起胶囊保住单行标题。 */
+@media (max-width: 720px) {
+  .hero-content-first .hero-data-pill { display: none; }
+}
+
+/* ===== 2026-12-28 断网 / 恢复提示条（顶部悬浮胶囊，不挤页面布局） =====
+   主站 JS 在 01-core.js 里监听 online/offline：离线显示「当前离线，联网后自动刷新」，
+   恢复后若离线期间有接口失败且用户不忙则直接刷新，否则给「网络已恢复 [刷新]」。 */
+.net-strip {
+  position: fixed; top: 14px; left: 50%; z-index: 10050;
+  transform: translate(-50%, -18px);
+  display: flex; align-items: center; gap: 8px;
+  max-width: calc(100vw - 24px); padding: 9px 16px; border-radius: 999px;
+  background: #22242f; color: #fff; font-size: 13.5px; line-height: 1.35; white-space: nowrap;
+  box-shadow: 0 10px 28px rgba(15, 16, 28, .26);
+  opacity: 0; pointer-events: none;
+  transition: opacity .22s ease, transform .22s ease;
+}
+.net-strip.show { opacity: 1; transform: translate(-50%, 0); }
+.net-strip::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: #ffb020; }
+.net-strip.ok::before { background: #34c759; }
+/* 提示条整体不吃点击（不挡下方搜索框/弹窗按钮），只有「刷新」按钮单独放行 */
+.net-strip .net-act {
+  flex: none; margin-left: 2px; height: 26px; padding: 0 12px; pointer-events: auto;
+  border: 0; border-radius: 999px; background: rgba(255, 255, 255, .18);
+  color: #fff; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+}
+.net-strip .net-act:hover { background: rgba(255, 255, 255, .3); }
+@media (prefers-reduced-motion: reduce) { .net-strip { transition: none; } }
+
+/* ===== 2026-12-28 长列表渲染优化：屏幕外卡片跳过布局与绘制（低端机滑动更顺） =====
+   content-visibility:auto 让视口外的卡片不参与布局/绘制；contain-intrinsic-size 给一个估算高度
+   撑住滚动条（先用定值，支持 auto 关键字的浏览器会记住上次渲染的真实高度，滚动更稳）。
+   只挑卡片结构固定的列表容器，弹窗里的零散卡片不碰。 */
+.gallery > .card { content-visibility: auto; contain-intrinsic-size: 330px; contain-intrinsic-size: auto 330px; }
+.rank-list > .work-row { content-visibility: auto; contain-intrinsic-size: 90px; contain-intrinsic-size: auto 90px; }
+.rank-list > .rank-item { content-visibility: auto; contain-intrinsic-size: 82px; contain-intrinsic-size: auto 82px; }
+.rank-list > .rk-row { content-visibility: auto; contain-intrinsic-size: 64px; contain-intrinsic-size: auto 64px; }
+
+/* SPA 换页后焦点静默移到主内容（tabindex="-1"），读屏器才能播报新页；不画整页焦点框 */
+#mainContent:focus { outline: none; }
+
+/* 2026-12-29 统一余额：余额支付（点亮弹窗 / 灯火小铺 / 余额页充值） */
+.sp-bal-pay { margin-bottom: 8px; }
+.sp-bal-pay:disabled { opacity: .65; }
+.lp-bal-row { margin-top: 4px; }
+.lp-bal-pay { flex: 1; min-width: 0; font-size: 11.5px; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--tk86, #ddd9f0); background: var(--tk98, #f7f5ff); color: var(--primary, #6b5bd2); cursor: pointer; }
+.lp-bal-pay:hover:not(:disabled) { background: var(--tk96, #efecfb); }
+.lp-bal-pay.is-short, .lp-bal-pay:disabled { opacity: .55; cursor: not-allowed; }
+.wg-hero-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 2px 14px; }
+.wg-hero-acts .btn-primary { flex: none; }
+.wg-hlink { font-size: 12.5px; color: var(--primary); text-decoration: none; }
+.wg-hlink:hover { text-decoration: underline; }
+.wg-rc-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 4px 0 16px; }
+.wg-rc-opt { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 8px; border-radius: 12px; border: 1.5px solid var(--tk86, #ddd9f0); background: var(--card); color: var(--text); cursor: pointer; }
+.wg-rc-opt:hover:not(:disabled) { border-color: var(--primary); background: var(--tk98, #f7f5ff); }
+.wg-rc-opt:disabled { opacity: .55; cursor: not-allowed; }
+.wg-rc-opt b { font-size: 18px; color: var(--primary); }
+.wg-rc-opt span { font-size: 11.5px; color: var(--muted); }
+.wg-rc-pay { margin: 4px 0 14px; padding: 14px; border: 1px solid var(--border); border-radius: 13px; background: var(--card); }
+.wg-rc-pay[hidden] { display: none !important; }
+.wg-rc-pay-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.wg-rc-qr { display: flex; justify-content: center; padding: 6px 0; }
+.wg-rc-qr img { border-radius: 10px; background: #fff; }
+.wg-rc-status { margin: 6px 0 0; text-align: center; font-size: 12.5px; color: var(--muted); }
+@media (max-width: 720px) { .wg-rc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lp-bal-pay { white-space: normal; } }
+
+/* ============ 详情页历史战绩（2026-12-29）============
+   位置：身份卡数据行下方（#detailHonors）。一行「奖牌 + 历史战绩 + 胶囊」：
+   日榜冠军（金币色，最显眼）> 总榜第 N 名 > 近30日榜第 N 名 > 近7日榜第 N 名，每枚带达成日期。
+   服务端只下发达标档位，前端 paintDetailHonors 没内容就整块 display:none；普通胶囊走主题变量，夜色自动适配。 */
+.detail-honors { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin: 10px 0 0; font-size: 12px; line-height: 1.5; }
+.detail-honors:empty { display: none; }
+.detail-honors .dh-head { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; color: var(--text); white-space: nowrap; }
+.detail-honors .dh-ico { display: inline-flex; width: 15px; height: 15px; color: var(--primary); }
+.detail-honors .dh-ico svg { width: 15px; height: 15px; display: block; }
+.detail-honors .dh-list { display: inline-flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.detail-honors .dh-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; background: var(--tk96); color: var(--text); white-space: nowrap; cursor: default; }
+.detail-honors .dh-chip b { font-weight: 600; }
+.detail-honors .dh-chip i { font-style: normal; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.detail-honors .dh-chip.is-champ { background: linear-gradient(135deg, #fff1cc, #ffd978); color: #6b4300; }
+.detail-honors .dh-chip.is-champ i { color: #8a6118; }
+html[data-theme="dark"] .detail-honors .dh-chip.is-champ { background: linear-gradient(135deg, #4a3a1c, #5c4620); color: #ffd978; }
+html[data-theme="dark"] .detail-honors .dh-chip.is-champ i { color: #d9b46a; }
+@media (max-width: 640px) {
+  .detail-honors { margin-top: 8px; }
+  .detail-honors .dh-chip { font-size: 11.5px; padding: 2px 8px; }
+}
+
+/* ============ 「下拉自动加载」常驻悬浮关闭入口（2026-12-29）============
+   只在开关开启时出现：列表底部开关会被自动续页不断推走、追不上关不掉，
+   这里在左下角给一枚常驻胶囊，一键即可关闭；配色全走主题语义变量，
+   夜色 / 四套主题自动跟随，右侧暂给悬浮球与滚动导航留空。 */
+.auto-more-float {
+  position: fixed; left: 20px; bottom: 56px; z-index: 88;
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 8px 13px; border-radius: 999px;
+  border: 1px solid var(--primary);
+  background: var(--card); color: var(--primary);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, .10);
+  font: inherit; font-size: 12.5px; line-height: 1.4;
+  cursor: pointer; white-space: nowrap;
+  animation: amfIn .18s ease-out;
+}
+.auto-more-float[hidden] { display: none !important; }
+.auto-more-float:hover, .auto-more-float:focus-visible {
+  background: var(--tk96); outline: 2px solid var(--primary); outline-offset: 2px;
+}
+.auto-more-float .amf-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--primary); flex: none;
+}
+.auto-more-float .amf-close {
+  margin-left: 2px; padding-left: 8px;
+  border-left: 1px solid var(--tk94);
+  font-size: 16px; line-height: 1; font-weight: 500;
+}
+@keyframes amfIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .auto-more-float { animation: none; }
+}
+body.publish-page-mode .auto-more-float { bottom: 84px; }
+@media (max-width: 640px) {
+  /* 避开 66px 高底部 Tab、iPhone 安全区与左下角角标 */
+  .auto-more-float {
+    left: 12px; right: auto;
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+    padding: 7px 11px; font-size: 12px;
+  }
 }

@@ -442,8 +442,11 @@ function paintDetailSupportBox(box, w, info) {
     ? `<div class="dsp-active"><i class="ico">${ic('sparkle')}</i><span>${T.active}${escapeHtml(supportTimeLeft(act.endsAt))}</span></div>`
     : '';
   const wallet = info.wallet;
-  const walletHtml = wallet
-    ? `<a class="dsp-wallet" href="/wallet" data-nav title="${en ? 'View tips and withdrawals' : '查看鸡腿收益明细与提现申请'}"><span>${T.wallet}</span><b>${T.walletAvail}${(Number(wallet.availableFen || 0) / 100).toFixed(2)}</b><em>${T.withdraw}</em></a>`
+  // 2026-12-29：登录用户显示统一余额（充值 + 邀请返佣 + 鸡腿），点亮/买灯火可直接用余额付
+  const bal = info.balance;
+  const walletFen = bal ? Number(bal.balanceFen || 0) : (wallet ? Number(wallet.availableFen || 0) : 0);
+  const walletHtml = (bal || wallet)
+    ? `<a class="dsp-wallet" href="/wallet" data-nav title="${en ? 'View balance, recharge and withdrawals' : '查看余额明细、充值与提现'}"><span>${en ? 'Balance' : '我的余额'}</span><b>${en ? 'Available ¥' : '可用 ¥'}${(walletFen / 100).toFixed(2)}</b><em>${en ? 'Details ›' : '明细 ›'}</em></a>`
     : '';
   const tabsHtml = intlOn ? `<div class="lp-tabs dsp-tabs" role="tablist" aria-label="${T.tabLabel}">
     ${en
@@ -628,6 +631,9 @@ async function openSupportPay(opts) {
   const cashierText = method === 'intl'
     ? (en ? 'Continue to Waffo checkout ›' : '点此打开 Waffo 国际卡收银台 ↗')
     : (en ? 'Open Alipay checkout, then scan the QR code on your phone ↗' : '点此打开支付宝收银台，手机扫收银台二维码直接付款 ↗');
+  const scanText = method === 'intl'
+    ? (en ? 'Or pay by international card ›' : '改用国际卡支付 ›')
+    : (en ? 'Or pay by Alipay / WeChat QR ›' : '改用支付宝 / 微信扫码支付 ›');
   els.status.textContent = en ? 'Creating order…' : '正在创建订单…';
   if (els.guideTip) els.guideTip.textContent = method === 'intl'
     ? (en ? 'Waffo hosted checkout accepts Visa / Mastercard / Apple Pay / Google Pay. Sign in to your site account first; delivery is automatic after payment.'
@@ -651,70 +657,148 @@ async function openSupportPay(opts) {
   stopSupportPoll();
   const seq = ++supportPollSeq;
   const workId = supportWork.id, workTitle = supportWork.title || '';
-  let d;
-  try {
-    const r = await fetch(method === 'intl' ? '/api/waffo/support-create' : '/api/support/create', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        type: opts.type, workId: workId, planId: opts.planId || '', amountFen: opts.amountFen || 0,
-        ...(method === 'intl' ? { currency: 'USD' } : {})
-      })
-    });
-    d = await r.json().catch(() => ({}));
-    if (!r.ok || !d.ok || (method === 'intl' && !d.checkoutUrl)) {
-      els.openCashier.textContent = en ? 'Could not create the order. Please retry.' : '订单生成失败，请关闭后重试';
-      els.status.textContent = (d && d.error) || (en ? 'Checkout failed, please retry.' : '下单失败，请稍后重试');
+
+  // 创建支付宝 / Waffo 订单并进入扫码轮询（原流程，仅用户选择外部支付时走）
+  const beginOrder = async () => {
+    let d;
+    try {
+      const r = await fetch(method === 'intl' ? '/api/waffo/support-create' : '/api/support/create', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: opts.type, workId: workId, planId: opts.planId || '', amountFen: opts.amountFen || 0,
+          ...(method === 'intl' ? { currency: 'USD' } : {})
+        })
+      });
+      d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok || (method === 'intl' && !d.checkoutUrl)) {
+        els.openCashier.textContent = en ? 'Could not create the order. Please retry.' : '订单生成失败，请关闭后重试';
+        els.status.textContent = (d && d.error) || (en ? 'Checkout failed, please retry.' : '下单失败，请稍后重试');
+        return;
+      }
+    } catch (e) {
+      els.openCashier.textContent = en ? 'Network error. Please retry.' : '网络异常，请关闭后重试';
+      els.status.textContent = en ? 'Network error, please retry.' : '网络异常，请稍后重试';
       return;
     }
-  } catch (e) {
-    els.openCashier.textContent = en ? 'Network error. Please retry.' : '网络异常，请关闭后重试';
-    els.status.textContent = en ? 'Network error, please retry.' : '网络异常，请稍后重试';
-    return;
-  }
-  if (seq !== supportPollSeq) return;   // 弹窗已关或已换单
-  trackSupport('support_order', opts.type, sym + amountText, opts.type === 'light' ? (d.days || (info.light && (plans.find(p => p.id === opts.planId) || {}).days) || 0) : 0);
-  // 国际卡：整页跳转 Waffo 托管收银台（禁止 window.open），付款结果以 Webhook 为准、由回跳页确认
-  if (method === 'intl') {
-    els.status.textContent = en ? 'Opening Waffo checkout…' : '正在打开 Waffo 收银台…';
+    if (seq !== supportPollSeq) return;   // 弹窗已关或已换单
+    trackSupport('support_order', opts.type, sym + amountText, opts.type === 'light' ? (d.days || (info.light && (plans.find(p => p.id === opts.planId) || {}).days) || 0) : 0);
+    // 国际卡：整页跳转 Waffo 托管收银台（禁止 window.open），付款结果以 Webhook 为准、由回跳页确认
+    if (method === 'intl') {
+      els.status.textContent = en ? 'Opening Waffo checkout…' : '正在打开 Waffo 收银台…';
+      els.openCashier.disabled = false;
+      els.openCashier.textContent = cashierText;
+      els.openCashier.onclick = () => { location.href = d.checkoutUrl; };
+      location.href = d.checkoutUrl;
+      return;
+    }
+    supportPayState = { outTradeNo: d.outTradeNo, type: opts.type, workId: workId, workTitle: workTitle, amountText: amountText, days: d.days || 0 };
+    els.qr.src = d.qr || '';
+    els.qr.style.visibility = 'visible';
+    els.qrWait.style.display = 'none';
     els.openCashier.disabled = false;
     els.openCashier.textContent = cashierText;
-    els.openCashier.onclick = () => { location.href = d.checkoutUrl; };
-    location.href = d.checkoutUrl;
+    els.status.textContent = en ? 'Waiting for payment… (confirmed automatically)' : '等待支付…（付款后自动确认）';
+    // 电脑端兜底：把服务端给的 page.pay 表单写到新标签并自动提交，跳到支付宝收银台
+    els.openCashier.onclick = () => {
+      if (!d.paymentHtml) { window.open('/alipay/support/' + encodeURIComponent(d.outTradeNo), '_blank', 'noopener'); return; }
+      const win = window.open('', '_blank');
+      if (!win) { showToast(en ? 'Popup blocked. Allow popups or scan the QR code.' : '浏览器拦截了新标签，请允许弹窗或直接用手机扫码', undefined, 'warn'); return; }
+      try { win.document.open(); win.document.write(d.paymentHtml); win.document.close(); }
+      catch (err) { win.location.href = '/alipay/support/' + encodeURIComponent(d.outTradeNo); }
+    };
+    // 轮询主动查单：2.5 秒一次，最多约 8 分钟
+    let tries = 0;
+    const no = d.outTradeNo;
+    supportPollTimer = setInterval(async () => {
+      if (seq !== supportPollSeq) return;
+      tries++;
+      if (tries > 192) { stopSupportPoll(); els.status.textContent = en ? 'Payment not detected. Please retry later.' : '长时间未检测到付款，请重新下单或稍后刷新查看。'; return; }
+      try {
+        const r = await fetch('/api/support/confirm', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ outTradeNo: no })
+        });
+        const c = await r.json().catch(() => ({}));
+        if (seq !== supportPollSeq) return;
+        if (c && c.status === 'delivered') { stopSupportPoll(); onSupportPaid(els, c, opts); }
+        else if (c && c.tradeState === 'CLOSED') { stopSupportPoll(); els.status.textContent = en ? 'Order closed. Please start a new one.' : '订单已关闭，请关闭弹窗后重新下单。'; }
+      } catch (e) { /* 下一次再试 */ }
+    }, 2500);
+  };
+
+  // 2026-12-29 统一余额：点亮可直接用余额付（充值 + 返佣 + 鸡腿）。余额够时先给「用余额支付」主按钮，
+  // 用户点了才扣款、不创建支付宝单；点「改用扫码支付」才走 beginOrder 原流程。
+  const bal = opts.type === 'light' && method === 'dom' && info.balance ? info.balance : null;
+  const lightPlan = opts.type === 'light' ? plans.find(p => p.id === opts.planId) : null;
+  const planFen = lightPlan ? Math.round(Number(lightPlan.amountText || 0) * 100) : 0;
+  const canBalance = !!(bal && planFen > 0 && Number(bal.balanceFen || 0) >= planFen);
+  let balBtn = els.pay.querySelector('#spBalancePay');
+  if (balBtn) balBtn.remove();
+  let balTip = els.pay.querySelector('#spBalanceTip');
+  if (balTip) balTip.remove();
+  if (canBalance) {
+    balBtn = document.createElement('button');
+    balBtn.type = 'button';
+    balBtn.id = 'spBalancePay';
+    balBtn.className = 'btn-primary sp-main sp-bal-pay';
+    balBtn.textContent = en
+      ? `Pay ¥${amountText} with balance (available ¥${(Number(bal.balanceFen) / 100).toFixed(2)})`
+      : `用余额支付 ¥${amountText}（可用余额 ¥${(Number(bal.balanceFen) / 100).toFixed(2)}）`;
+    els.openCashier.parentNode.insertBefore(balBtn, els.openCashier);
+    balTip = document.createElement('p');
+    balTip.id = 'spBalanceTip';
+    balTip.className = 'sp-guide-tip';
+    balTip.textContent = en
+      ? 'Your balance comes from top-ups, referral rebates and tips. Paying with it lights the work instantly — no Alipay redirect.'
+      : '余额来自充值、邀请返佣与鸡腿收益；确认后立即点亮，不跳转支付宝。';
+    els.openCashier.parentNode.insertBefore(balTip, els.qrAlt || els.openCashier.nextSibling);
+    els.qrWait.style.display = 'none';
+    if (els.qrAlt) els.qrAlt.style.display = 'none';
+    els.openCashier.disabled = false;
+    els.openCashier.textContent = scanText;
+    els.status.textContent = en ? 'Choose how to pay' : '选一种支付方式';
+    els.openCashier.onclick = () => {
+      balBtn.disabled = true;
+      balTip.textContent = en
+        ? 'Opens the official Alipay checkout. Scan its QR code with the Alipay app on your phone.'
+        : '打开后是支付宝官方收银台，手机支付宝「扫一扫」扫收银台上的二维码即可付款。';
+      if (els.qrAlt) els.qrAlt.style.display = '';
+      els.qrWait.style.display = '';
+      els.openCashier.disabled = true;
+      els.openCashier.textContent = en ? 'Creating order…' : '正在生成订单…';
+      els.openCashier.onclick = null;
+      els.status.textContent = en ? 'Creating order…' : '正在创建订单…';
+      beginOrder();
+    };
+    balBtn.onclick = async () => {
+      const oldTxt = balBtn.textContent;
+      balBtn.disabled = true;
+      balBtn.textContent = en ? 'Paying with balance…' : '正在用余额支付…';
+      try {
+        const r = await fetch('/api/support/pay-with-balance', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ workId: workId, planId: opts.planId }),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (seq !== supportPollSeq) return;
+        if (!r.ok || !d || !d.ok) {
+          showToast((d && d.error) || (en ? 'Balance payment failed, please retry.' : '余额支付失败，请重试'), undefined, 'warn');
+          balBtn.disabled = false;
+          balBtn.textContent = oldTxt;
+          return;
+        }
+        supportPayState = { outTradeNo: d.outTradeNo, type: opts.type, workId: workId, workTitle: workTitle, amountText: amountText, days: d.days || 0, payMethod: 'balance' };
+        trackSupport('support_order', opts.type, sym + amountText, Number(d.days) || (lightPlan && lightPlan.days) || 0);
+        onSupportPaid(els, d, opts);
+      } catch (e) {
+        showToast(en ? 'Network error, please retry.' : '网络异常，请稍后重试');
+        balBtn.disabled = false;
+        balBtn.textContent = oldTxt;
+      }
+    };
     return;
   }
-  supportPayState = { outTradeNo: d.outTradeNo, type: opts.type, workId: workId, workTitle: workTitle, amountText: amountText, days: d.days || 0 };
-  els.qr.src = d.qr || '';
-  els.qr.style.visibility = 'visible';
-  els.qrWait.style.display = 'none';
-  els.openCashier.disabled = false;
-  els.openCashier.textContent = cashierText;
-  els.status.textContent = en ? 'Waiting for payment… (confirmed automatically)' : '等待支付…（付款后自动确认）';
-  // 电脑端兜底：把服务端给的 page.pay 表单写到新标签并自动提交，跳到支付宝收银台
-  els.openCashier.onclick = () => {
-    if (!d.paymentHtml) { window.open('/alipay/support/' + encodeURIComponent(d.outTradeNo), '_blank', 'noopener'); return; }
-    const win = window.open('', '_blank');
-    if (!win) { showToast(en ? 'Popup blocked. Allow popups or scan the QR code.' : '浏览器拦截了新标签，请允许弹窗或直接用手机扫码', undefined, 'warn'); return; }
-    try { win.document.open(); win.document.write(d.paymentHtml); win.document.close(); }
-    catch (err) { win.location.href = '/alipay/support/' + encodeURIComponent(d.outTradeNo); }
-  };
-  // 轮询主动查单：2.5 秒一次，最多约 8 分钟
-  let tries = 0;
-  const no = d.outTradeNo;
-  supportPollTimer = setInterval(async () => {
-    if (seq !== supportPollSeq) return;
-    tries++;
-    if (tries > 192) { stopSupportPoll(); els.status.textContent = en ? 'Payment not detected. Please retry later.' : '长时间未检测到付款，请重新下单或稍后刷新查看。'; return; }
-    try {
-      const r = await fetch('/api/support/confirm', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ outTradeNo: no })
-      });
-      const c = await r.json().catch(() => ({}));
-      if (seq !== supportPollSeq) return;
-      if (c && c.status === 'delivered') { stopSupportPoll(); onSupportPaid(els, c, opts); }
-      else if (c && c.tradeState === 'CLOSED') { stopSupportPoll(); els.status.textContent = en ? 'Order closed. Please start a new one.' : '订单已关闭，请关闭弹窗后重新下单。'; }
-    } catch (e) { /* 下一次再试 */ }
-  }, 2500);
+  await beginOrder();
 }
 function onSupportPaid(els, c, opts) {
   els.pay.style.display = 'none';
@@ -727,16 +811,25 @@ function onSupportPaid(els, c, opts) {
       els.doneText.textContent = 'Thank you for your support! Your payment went through and the author will see it in their balance.';
     } else {
       els.doneTitle.textContent = 'Work lit up!';
-      els.doneText.textContent = 'Your work will appear in "Maker Picks" on the homepage for ' + days + ' days (' + supportTimeLeft(c.lightEndsAt) + '), then go offline automatically.';
+      els.doneText.textContent = 'Your work will appear in "Maker Picks" on the homepage for ' + days + ' days (' + supportTimeLeft(c.lightEndsAt) + '), then go offline automatically.'
+        + (c && c.payMethod === 'balance' && c.balance ? ' Paid from balance; remaining ¥' + (Number(c.balance.balanceFen || 0) / 100).toFixed(2) + '.' : '');
     }
   } else if (opts.type === 'egg') {
     els.doneTitle.textContent = '鸡腿已送到';
     els.doneText.textContent = '谢谢你的支持！¥' + (supportPayState ? supportPayState.amountText : '') + ' 已付款成功，作者会在「我的余额」里看到这笔打赏。';
   } else {
     els.doneTitle.textContent = '点亮成功';
-    els.doneText.textContent = '作品会在首页右栏「梦友推荐」展示 ' + days + ' 天（' + supportTimeLeft(c.lightEndsAt) + '），到点自动下线。';
+    const paidByBal = c && c.payMethod === 'balance' && c.balance;
+    const balNote = paidByBal
+      ? '已从余额扣 ¥' + (supportPayState ? supportPayState.amountText : '') + '，余额剩 ¥' + (Number(c.balance.balanceFen || 0) / 100).toFixed(2) + '。'
+      : '';
+    els.doneText.textContent = '作品会在首页右栏「梦友推荐」展示 ' + days + ' 天（' + supportTimeLeft(c.lightEndsAt) + '），到点自动下线。' + balNote;
   }
   if (supportWork && supportWork.id) paintDetailSupport({ id: supportWork.id, title: supportWork.title, owned: supportWork.owned });
+  // 2026-12-28 站长反馈：点亮成功后跳首页，首页「梦友推荐」要手动刷新才出现新点亮的作品。
+  // 原因是 ADS 只在页面打开时从 BOOT.ads 取一次，SPA 切回首页用的还是旧快照；这里立刻重拉
+  // /api/ads 并重绘广告位（与 10-grow.js 灯火兑换成功后 loadAds() 同一口径），回首页即可见。
+  try { loadAds(); } catch (e) { /* 广告刷新失败不影响点亮成功提示 */ }
 }
 
 // ---------- 小住客解读（2026-11-27，详情弹窗评论区顶部） ----------
@@ -1040,6 +1133,42 @@ function goCrumbHome() {
 // 为什么提出：站长要求点完「打开网站」马上能看到跳出数——点击后重拉一次详情、就地重画这一行即可，
 // 不用重开弹窗（重开弹窗会闪、会跳滚动位置）。tl / linkEntries 可由调用方传入（openWork 本来就算过一份），
 // 不传就现算，保证行里的入口项和页面上真正渲染出来的按钮一一对应。
+// 历史战绩（2026-12-29）：作品在总榜 / 近30日榜 / 近7日榜 / 日榜 / 高光榜拿过的最高荣誉，每条带达成日期。
+// 服务端只下发达标档位（总榜前 10、近30日榜前 5、近7日榜前 3、日榜冠军、高光榜前 10），没达标 w.honors 为 null → 整块不渲染。
+function detailHonorsHtml(w) {
+  const h = w && w.honors;
+  if (!h || typeof h !== 'object') return '';
+  const shortDay = d => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d || ''));
+    if (!m) return '';
+    const y = Number(m[1]), nowY = new Date().getFullYear();
+    return (y === nowY ? '' : y + '年') + Number(m[2]) + '月' + Number(m[3]) + '日';
+  };
+  const chip = (cls, main, day, tip) =>
+    `<span class="dh-chip ${cls}" title="${escapeHtml(tip)}"><b>${escapeHtml(main)}</b>${day ? `<i>${escapeHtml(shortDay(day))}</i>` : ''}</span>`;
+  const chips = [];
+  // 日榜冠军排最前：金币色最显眼；多次夺冠写 ×N，悬停看全部日期
+  const cd = Array.isArray(h.championDays) ? h.championDays.filter(Boolean) : [];
+  if (cd.length) {
+    const all = cd.map(shortDay).join('、');
+    chips.push(chip('is-champ', cd.length > 1 ? `日榜冠军 ×${cd.length}` : '日榜冠军', cd[cd.length - 1],
+      `${all} 日榜结算第一（昨日之星）` + (cd.length > 1 ? `，共 ${cd.length} 天` : '')));
+  }
+  if (h.all) chips.push(chip('is-all', `总榜第 ${h.all.rank} 名`, h.all.day, `${shortDay(h.all.day)} 总榜（全部作品综合排名）最高第 ${h.all.rank} 名，进入前 10`));
+  if (h.month) chips.push(chip('is-month', `近30日榜第 ${h.month.rank} 名`, h.month.day, `${shortDay(h.month.day)} 月榜（近30日榜）最高第 ${h.month.rank} 名，进入前 5`));
+  if (h.week) chips.push(chip('is-week', `近7日榜第 ${h.week.rank} 名`, h.week.day, `${shortDay(h.week.day)} 周榜（近7日榜）最高第 ${h.week.rank} 名，进入前 3`));
+  if (h.peak) chips.push(chip('is-peak', `高光榜第 ${h.peak.rank} 名`, h.peak.day, `${shortDay(h.peak.day)} 高光榜（历史最佳 7 天窗口）最高第 ${h.peak.rank} 名，进入前 10`));
+  if (!chips.length) return '';
+  return `<span class="dh-head" title="这件作品在站内榜单拿过的历史最好名次，按达成日期记录"><span class="dh-ico">${ic('medal')}</span>历史战绩</span><span class="dh-list">${chips.join('')}</span>`;
+}
+function paintDetailHonors(w) {
+  const box = $('detailHonors');
+  if (!box) return;
+  const html = detailHonorsHtml(w);
+  box.innerHTML = html;
+  box.style.display = html ? '' : 'none';
+}
+
 function detailStatsHtml(w, tlArg, linkEntriesArg) {
   const num = v => Number(v) || 0;
   const statSeg = (label, value, title, icon = '', suffix = '次') => {
@@ -1462,6 +1591,7 @@ async function openWork(id, push = true, opts = {}) {
       : linksHtml;
 
     $('detailStats').innerHTML = detailStatsHtml(w, tl, linkEntries);
+    paintDetailHonors(w);   // 历史战绩（2026-12-29）：达标档位才出，没有就收起来
     // 每次渲染都走一遍：作者自己的作品才可能显示；换到别人的作品时自动收起（2026-12-17）
     paintLinkHealthTip(w);
 
@@ -1895,7 +2025,7 @@ async function openWork(id, push = true, opts = {}) {
       }
       // 原地刷新（cameFromDetailChain 且 prevId === id：登录态刷新/解锁后重开），不动滚动
     }
-  } catch { showToast('作品加载失败', undefined, 'err'); } finally {
+  } catch { showToast('作品加载失败', undefined, 'err', { label: '重试', onClick: () => openWork(id, push) }); } finally {
     if (openWorkPending && openWorkPending.seq === seq) openWorkPending = null;   // 在途标记落地即清（成功/失败都清，下次点击立即生效）
   }
 }
@@ -2247,8 +2377,10 @@ async function loadComments(workId) {
     const list = await fetch(`/api/works/${workId}/comments`).then(r => r.json());
     renderCommentList(listEl, countEl, Array.isArray(list) ? list : []);
   } catch {
-    listEl.innerHTML = '<div class="comment-empty">评论加载失败</div>';
+    listEl.innerHTML = '<div class="comment-empty">评论加载失败，<button type="button" data-cmt-retry="1" style="border:0;background:none;padding:0;color:var(--primary);font:inherit;cursor:pointer;text-decoration:underline">点此重试</button></div>';
     countEl.textContent = '';
+    const rb = listEl.querySelector('[data-cmt-retry]');
+    if (rb) rb.onclick = () => loadComments(workId);
   }
 }
 

@@ -475,14 +475,36 @@ app.post('/api/works/:id/redeem', (req, res) => {
 });
 
 // 站点公开统计：页脚展示今日/累计 PV·UV（只出聚合数字，无明细）
-app.get('/api/site-stats', (req, res) => {
+// 公开站点统计（页脚 /api/site-stats 与独立页 /data 共用同一份口径，2026-12-28 抽出）
+function publicSiteStats() {
   // 公开口径只给一个体面聚合数：造梦者 = 注册账号总数（只涨不跌）。
   const out = visitStats();
   out.creators = users.length;
   // 2026-11-19 曾试加「作品累计」「近 7 天回头率」，当天站长拍板都撤掉：
   // 作品数发现页/专栏到处都有，页脚重复没增量；回头率口径是「活跃里注册早于当天的占比」，
   // 新注册少时天然偏高，读者会误读成「N% 的人回头又来看站」。明细只留后台 reg-stats。
-  res.json(out);
+  // 2026-12-28：公开「站点数据」页（/data）用——补最近 30 天逐日访问 + 逐日新增创作者。
+  // 注册口径与后台注册统计一致：非企业账号（cert.subject 不计），含 wx 开头的微信辅助号。
+  const isEntAcct = u => !!(u && u.cert && String(u.cert.subject || '').trim());
+  const regByDay = {};
+  let regTotal = 0;
+  users.forEach(u => {
+    if (isEntAcct(u)) return;
+    regTotal += 1;
+    if (!u.createdAt) return;
+    const t = new Date(u.createdAt);
+    if (!Number.isFinite(t.getTime())) return;
+    const k = dateKey(t);
+    regByDay[k] = (regByDay[k] || 0) + 1;
+  });
+  out.regTotal = regTotal;
+  out.daily = visitDaily30().map(x => ({
+    d: x.d, pv: x.pv, uv: x.uv, mpv: x.mpv, muv: x.muv, uvAll: x.uvAll, regs: regByDay[x.d] || 0
+  }));
+  return out;
+}
+app.get('/api/site-stats', (req, res) => {
+  res.json(publicSiteStats());
 });
 
 // 定时发布：未来 14 天每天「待发作品数」（2026-12-07 发布前弹窗用）。
@@ -564,6 +586,9 @@ function workDetailPayload(w, req, user) {
   // 只放详情接口，列表 500 张卡不背这个字段。
   out.aiTake = (!w.aiTakeOff && w.aiTake && w.aiTake.text) ? { text: w.aiTake.text } : null;
   out.aiTakeOff = w.aiTakeOff === true;
+  // 历史战绩（2026-12-29）：总榜前 10 / 近30日榜前 5 / 近7日榜前 3 / 日榜冠军 / 高光榜前 10，达标才给、带达成日期。
+  // 只在详情下发（列表卡片不背）；由每日榜单快照现算，见 rankHonorsOf。
+  out.honors = rankHonorsOf(w);
   // 站长视角卡「点亮一天」（2026-12-23）：只给站长详情下发这件作品当前的「梦友推荐」状态
   // （null = 未点亮；{ status, comp, endsAt, queuePos }：comp 区分站长代投 / 作者自己投放，endsAt 给按钮算剩余小时）。
   if (user && isSiteOwner(user)) out.adminSpotlight = spotlightStateOfWork(w.id);
@@ -795,20 +820,130 @@ function saveRankSnapshots() { writeJSON('rank-snapshots.json', rankSnapshots); 
 function bjDay(d = new Date()) {
   return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Shanghai' });   // en-CA → YYYY-MM-DD
 }
+// 2026-12-29 历史战绩快照：详情页要展示「这件作品曾在某日拿过 总榜前 10 / 近30日榜前 5 / 近7日榜前 3 / 日榜冠军 / 高光榜前 10」。
+// 日榜已有下方 archiveDayStar 归档的 days[day].daily（前 100 名 + championId）；其余榜此前没有历史存档，
+// 这里从即日起每天第一轮 tick 顺手记一份前 100 名 id 名单（days[day].boards）。
+// 口径逐字对齐 /api/rank?by=hot：总榜 = score×新作加成×更新加成；近30日榜/近7日榜 = 上架 30/7 天内按日均分；
+// 同分上架晚的在前；涉币与 listExcluded 不进（与榜单同一份池子）。
+const RANK_BOARD_DEPTH = 100;
+function rankBoardTop(pool, scoreOf) {
+  return pool.map(w => ({ id: w.id, s: scoreOf(w), t: new Date(w.createdAt).getTime() || 0 }))
+    .sort((a, b) => b.s - a.s || b.t - a.t)
+    .slice(0, RANK_BOARD_DEPTH).map(x => x.id);
+}
+// 2026-12-29 补高光榜：与 /api/rank?period=peak&by=hot 同口径（最佳 7 天窗口高光分，同分上架晚的在前），
+// 只有达到上榜门槛（窗口访客满 PEAK_MIN_UV）的作品才进；走 peakWindowCached 复用滑窗缓存。
+function rankPeakBoardOfNow(pool) {
+  const peak = [];
+  for (const w of pool) {
+    if (!w || !isVisible(w) || w.crypto || listExcluded(w.id)) continue;
+    const win = peakWindowCached(w, 'hot');
+    if (win) peak.push({ id: w.id, s: win.score, t: new Date(w.createdAt).getTime() || 0 });
+  }
+  peak.sort((a, b) => b.s - a.s || b.t - a.t);
+  return peak.slice(0, RANK_BOARD_DEPTH).map(x => x.id);
+}
+function rankBoardsOfNow() {
+  const now = Date.now();
+  const pool = works.filter(w => w && isVisible(w) && !w.crypto && !listExcluded(w.id));
+  const inWin = (w, daysN) => new Date(w.createdAt).getTime() >= now - daysN * 86400000;
+  return {
+    all: rankBoardTop(pool, w => score(w) * newBoostFactor(w) * updateBoostFactor(w)),
+    month: rankBoardTop(pool.filter(w => inWin(w, 30)), monthDailyOf),
+    week: rankBoardTop(pool.filter(w => inWin(w, 7)), weekDailyOf),
+    peak: rankPeakBoardOfNow(pool)
+  };
+}
 function rankSnapshotToday() {
   const day = bjDay();
-  if (rankSnapshots.days[day]) return;   // 当天已存过（重启也不落两份）
+  const cur = rankSnapshots.days[day];
+  if (cur) {
+    // 老快照（战绩快照上线前落的当天记录）只补 boards，原 list 不动
+    if (!cur.boards) {
+      try { cur.boards = rankBoardsOfNow(); saveRankSnapshots(); } catch (e) { console.warn('[rank-snapshot] 战绩榜补录失败:', e.message); }
+    } else if (!Array.isArray(cur.boards.peak)) {
+      // 2026-12-29 当天快照先于「高光榜战绩」上线：boards 已有但缺 peak，启动时补录一次（补录即落盘）
+      try { cur.boards.peak = rankPeakBoardOfNow(works); saveRankSnapshots(); } catch (e) { console.warn('[rank-snapshot] 高光榜战绩补录失败:', e.message); }
+    }
+    return;   // 当天已存过（重启也不落两份）
+  }
   const list = works.filter(w => w && isVisible(w) && !w.crypto && !listExcluded(w.id))
     .map(w => ({ id: w.id, s: score(w) }))
     .sort((a, b) => b.s - a.s)
     .slice(0, 400)
     .map((x, i) => ({ id: x.id, r: i + 1, s: Math.round(x.s) }));
-  rankSnapshots.days[day] = { at: new Date().toISOString(), list };
+  const rec = { at: new Date().toISOString(), list };
+  try { rec.boards = rankBoardsOfNow(); } catch (e) { console.warn('[rank-snapshot] 战绩榜快照失败:', e.message); }
+  rankSnapshots.days[day] = rec;
   const keys = Object.keys(rankSnapshots.days).sort();
   while (keys.length > 120) delete rankSnapshots.days[keys.shift()];   // 只留 120 天
   saveRankSnapshots();
 }
+
+// ---------- 作品历史战绩（2026-12-29）----------
+// 达标档位（站长口径）：总榜前 10、近30日榜前 5、近7日榜前 3、日榜冠军；2026-12-29 补高光榜前 10。
+// 数据源只有每日快照，不做历史推算：近30日榜/近7日榜/高光榜自 2026-12-29 起才有存档，之前的日子空着；
+// 总榜老日子退回 days[].list（当日综合分降序，不含新作/更新加成；老作品与榜单页排序一致）。
+const RANK_HONOR_TIERS = { all: 10, month: 5, week: 3, peak: 10 };
+let rankHonorCache = { key: '', map: new Map() };
+function rankHonorIndex() {
+  const days = Object.keys(rankSnapshots.days || {}).sort();
+  let nDaily = 0, nBoards = 0, nPeak = 0;
+  for (const d of days) {
+    const r = rankSnapshots.days[d];
+    if (r && r.daily) nDaily++;
+    if (r && r.boards) nBoards++;
+    if (r && r.boards && Array.isArray(r.boards.peak)) nPeak++;
+  }
+  // 缓存键：天数 / 最后一天 / 有日榜归档的天数 / 有战绩快照的天数 / 有高光榜快照的天数——任一份新归档落盘都会让它变
+  const key = days.length + '|' + (days[days.length - 1] || '') + '|' + nDaily + '|' + nBoards + '|' + nPeak;
+  if (rankHonorCache.key === key) return rankHonorCache.map;
+  const map = new Map();
+  const entry = id => { let e = map.get(id); if (!e) { e = {}; map.set(id, e); } return e; };
+  const setBest = (id, board, rank, day) => {
+    if (!id || !rank) return;
+    const e = entry(id);
+    const cur = e[board];
+    if (!cur || rank < cur.rank) e[board] = { rank, day };   // 只在更靠前时改写（同名的更早日期保留）
+  };
+  for (const day of days) {
+    const rec = rankSnapshots.days[day];
+    if (!rec) continue;
+    const b = rec.boards;
+    if (b) {
+      (Array.isArray(b.all) ? b.all : []).forEach((id, i) => setBest(id, 'all', i + 1, day));
+      (Array.isArray(b.month) ? b.month : []).forEach((id, i) => setBest(id, 'month', i + 1, day));
+      (Array.isArray(b.week) ? b.week : []).forEach((id, i) => setBest(id, 'week', i + 1, day));
+      (Array.isArray(b.peak) ? b.peak : []).forEach((id, i) => setBest(id, 'peak', i + 1, day));
+    } else if (Array.isArray(rec.list)) {
+      rec.list.forEach((x, i) => { if (x && x.id) setBest(x.id, 'all', i + 1, day); });
+    }
+    const d = rec.daily;
+    if (d && d.championId) {
+      const e = entry(d.championId);
+      (e.champDays || (e.champDays = [])).push(day);   // 归档按天升序遍历，天然升序
+    }
+  }
+  rankHonorCache = { key, map };
+  return map;
+}
+// 详情页「历史战绩」：只下发达标档位（一条都没达标返回 null，前端整块隐藏）；多次日榜冠军按日期全给。
+function rankHonorsOf(w) {
+  if (!w || !w.id || w.crypto || listExcluded(w.id)) return null;
+  const e = rankHonorIndex().get(w.id);
+  if (!e) return null;
+  const out = {};
+  if (Array.isArray(e.champDays) && e.champDays.length) out.championDays = e.champDays.slice(-20);
+  for (const k of ['all', 'month', 'week', 'peak']) {
+    const best = e[k];
+    if (best && best.rank && best.rank <= RANK_HONOR_TIERS[k]) out[k] = { rank: best.rank, day: best.day };
+  }
+  return Object.keys(out).length ? out : null;
+}
 try { rankSnapshotToday(); } catch (e) { console.warn('[rank-snapshot] 启动落盘失败:', e.message); }   // 每次启动同步补一份：当天已有就跳过
+// 2026-12-29：高光榜快照要读 likeLog/favLog 等日志（本文件后半段才初始化），启动同步那一次跑不了 peak，
+// 模块全部加载完 1.5 秒后再补一次（当天已有 boards 但缺 peak 时只补 peak，其余原样返回）
+setTimeout(() => { try { rankSnapshotToday(); } catch (e) { console.warn('[rank-snapshot] 启动补录高光榜失败:', e.message); } }, 1500).unref();
 setInterval(() => { try { rankSnapshotToday(); } catch (e) { console.warn('[rank-snapshot] 落盘失败:', e.message); } }, 10 * 60e3).unref();   // 长跑进程跨天兜底
 
 // ---------- 日榜 / 每日之星（2026-12-07）----------

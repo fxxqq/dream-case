@@ -37,6 +37,15 @@ const EGG_PRESETS_FEN = [100, 500, 1000, 2000];
 const EGG_AUTHOR_RATE = 0.95;            // 作者可提现 95%，其余 5% 为通道手续费（站长 12-24 改，原 50%/50%）
 const EGG_MIN_WITHDRAW_FEN = 500;        // 可提现余额满 ¥5 才能申请提现（12-24 从 ¥10 下调）
 const EGG_WITHDRAWAL_FILE = 'egg-withdrawals.json';
+// 2026-12-29 站长：统一「我的余额」——充值 + 邀请返佣 + 鸡腿收益进同一本可用余额，
+// 点亮作品 / 买灯火包可直接用余额付，不用每次跳支付宝。
+// 资金口径（12-29 站长二次拍板：充值只是不返佣，余额都能提现，三本账不串账）：
+//   · 充值到账不记推广返现（用余额买灯火消费时才按消费记返现），余额可消费也可提现；
+//   · 邀请返佣只认过 30 天冷静期的 available 池，消费即标记 spent，自动退出返佣提现池；
+//   · 鸡腿收益仍是原 95% 净收入，可提现也可站内消费；
+//   · 消费扣款顺序：充值 → 返佣 → 鸡腿；提现一次提走三部分（充值走 withdraw 流水，驳回退回）。
+const RECHARGE_PRESETS_FEN = [100, 600, 3000, 10000];   // ¥1 / ¥6 / ¥30 / ¥100，与灯火包同档
+const WALLET_LEDGER_FILE = 'wallet-ledger.json';
 
 // 付款页 / 回跳页共用一套版式（2026-12-10 改版）：付款页跟小程序「灯火小铺」同款
 // 头图 + 四档对比卡 + 明确付款按钮；回跳页沿用原来的轻量卡，不跟着加戏。
@@ -99,6 +108,8 @@ function register(deps) {
   const displayNameOf = typeof deps.displayNameOf === 'function' ? deps.displayNameOf : (u => (u && (u.nickname || u.username)) || '');
   const adminApiPermRegister = typeof deps.adminApiPermRegister === 'function' ? deps.adminApiPermRegister : null;
   const saveUsers = typeof deps.saveUsers === 'function' ? deps.saveUsers : () => {};
+  // 2026-12-29：统一余额要扣「已过冷静期的邀请返佣」，由 affiliate.js 原子标记 spent
+  const affiliateApi = deps.affiliateApi || null;
   // 2026-12-23：小程序虚拟支付那边的点亮单（xpay-orders.json）合并进在投列表，口径见 14-ads xpayActiveLights()
   const extraLights = typeof deps.extraLights === 'function' ? deps.extraLights : () => [];
 
@@ -262,7 +273,102 @@ function register(deps) {
       return !!(w && w.userId === authorId);
     });
   }
-  // 我的余额：累计鸡腿、平台服务费、已提现/审核中、可提现余额（= 到手 95% − 审核中 − 已打款）
+  // ---- 统一余额流水（同步落盘，钱的事不做合并写）----
+  // kind: recharge_in（支付宝充值到账）/ spend（余额消费：bucket=recharge|rebate|tip）
+  let walletLedger = readJSON(WALLET_LEDGER_FILE, { entries: [] });
+  if (!walletLedger || !Array.isArray(walletLedger.entries)) walletLedger = { entries: [] };
+  function saveWalletLedger() {
+    try { writeJSON(WALLET_LEDGER_FILE, walletLedger); }
+    catch (e) { console.error('[saveWalletLedger]', e && e.message); }
+  }
+  function ledgerAdd(uid, kind, bucket, fen, ref, note) {
+    walletLedger.entries.push({
+      id: 'wl' + Date.now().toString(36) + crypto.randomBytes(3).toString('hex'),
+      uid, kind, bucket, fen: Math.max(0, Math.round(Number(fen) || 0)),
+      ref: String(ref || ''), note: String(note || '').slice(0, 100), at: Date.now()
+    });
+    if (walletLedger.entries.length > 3000) walletLedger.entries = walletLedger.entries.slice(-3000);
+    saveWalletLedger();
+  }
+  function ledgerSum(uid, kind, bucket) {
+    return walletLedger.entries
+      .filter(e => e && e.uid === uid && e.kind === kind && (!bucket || e.bucket === bucket))
+      .reduce((s, e) => s + (Number(e.fen) || 0), 0);
+  }
+  function ledgerView(uid) {
+    return walletLedger.entries.filter(e => e && e.uid === uid)
+      .slice().sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 60)
+      .map(e => ({ id: e.id, kind: e.kind, bucket: e.bucket || '', fen: e.fen || 0, ref: e.ref || '', note: e.note || '', at: e.at || 0 }));
+  }
+
+  // 一笔提现单里鸡腿部分的金额（新单带 parts；老单全是鸡腿，按全额算）
+  function tipPartOf(x) {
+    if (!x) return 0;
+    if (x.parts) return Math.max(0, Number(x.parts.tipFen) || 0);
+    return Math.max(0, Number(x.amountFen) || 0);
+  }
+  // 鸡腿净收入可提现部分（= 到手 95% − 审核中 − 已打款 − 已用余额消费的鸡腿部分）
+  function tipBalanceOf(uid) {
+    const tips = tipOrdersOf(uid);
+    const totalNetFen = tips.reduce((s, o) => s + (Number(o.authorNetFen) || 0), 0);
+    const wds = eggWithdrawals.filter(x => x && x.uid === uid);
+    const pendingFen = wds.filter(x => x.status === 'pending').reduce((s, x) => s + tipPartOf(x), 0);
+    const paidFen = wds.filter(x => x.status === 'paid').reduce((s, x) => s + tipPartOf(x), 0);
+    const spentFen = ledgerSum(uid, 'spend', 'tip');
+    return Math.max(0, totalNetFen - pendingFen - paidFen - spentFen);
+  }
+
+  // 充值余额：充值到账 − 余额消费 − 已提现（提现申请时即扣，驳回退回）
+  function rechargeBalanceOf(uid) {
+    return Math.max(0,
+      ledgerSum(uid, 'recharge_in')
+      - ledgerSum(uid, 'spend', 'recharge')
+      - ledgerSum(uid, 'withdraw', 'recharge')
+      + ledgerSum(uid, 'withdraw_back', 'recharge'));
+  }
+
+  // 统一「我的余额」：充值（不返佣）+ 已过冷静期返佣 + 鸡腿，三者都可消费、都可提现
+  function balanceSummaryOf(user) {
+    const uid = user && user.id;
+    if (!uid) return { balanceFen: 0, rechargeFen: 0, tipFen: 0, rebateFen: 0, withdrawableFen: 0, rebatePendingFen: 0, spentFen: 0 };
+    const rechargeFen = rechargeBalanceOf(uid);
+    const tipFen = tipBalanceOf(uid);
+    const aff = affiliateApi && typeof affiliateApi.viewOf === 'function' ? affiliateApi.viewOf(uid) : null;
+    const rebateFen = aff ? (Number(aff.availableFen) || 0) : 0;
+    const rebatePendingFen = aff ? (Number(aff.pendingFen) || 0) : 0;
+    const spentFen = ledgerSum(uid, 'spend', 'recharge')
+      + ledgerSum(uid, 'spend', 'tip')
+      + (aff ? (Number(aff.spentFen) || 0) : 0);
+    return {
+      balanceFen: rechargeFen + tipFen + rebateFen,
+      rechargeFen, tipFen, rebateFen,
+      withdrawableFen: rechargeFen + tipFen + rebateFen,   // 充值不返佣即可，余额可提现（12-29 站长）
+      rebatePendingFen, spentFen,
+      rechargePresetsFen: RECHARGE_PRESETS_FEN
+    };
+  }
+
+  // 原子扣款（同步无 await）：先花不可提现的充值，再花返佣，最后花鸡腿
+  function chargeBalance(user, fen, ref, note) {
+    fen = Math.round(Number(fen) || 0);
+    if (fen <= 0) return { ok: false, error: '金额无效' };
+    const s = balanceSummaryOf(user);
+    if (s.balanceFen < fen) return { ok: false, error: '余额不足，还差 ¥' + ymt(fen - s.balanceFen) + '，可先充值' };
+    let left = fen;
+    const takeRecharge = Math.min(s.rechargeFen, left);
+    if (takeRecharge > 0) { ledgerAdd(user.id, 'spend', 'recharge', takeRecharge, ref, note); left -= takeRecharge; }
+    let takeRebate = 0;
+    if (left > 0 && affiliateApi && typeof affiliateApi.consumeAvailable === 'function') {
+      takeRebate = affiliateApi.consumeAvailable(user.id, left, ref);
+      if (takeRebate > 0) { ledgerAdd(user.id, 'spend', 'rebate', takeRebate, ref, note); left -= takeRebate; }
+    }
+    const takeTip = Math.max(0, left);
+    if (takeTip > 0) { ledgerAdd(user.id, 'spend', 'tip', takeTip, ref, note); left -= takeTip; }
+    if (left > 0) return { ok: false, error: '余额扣减失败，请重试' };
+    return { ok: true, detail: { recharge: takeRecharge, rebate: takeRebate, tip: takeTip } };
+  }
+
+  // 我的余额：统一现金账（充值 + 返佣 + 鸡腿）与鸡腿提现明细
   function walletViewOf(user) {
     const tips = tipOrdersOf(user.id).slice().sort((a, b) => (b.deliveredAt || 0) - (a.deliveredAt || 0));
     const totalGrossFen = tips.reduce((s, o) => s + (Number(o.priceFen) || 0), 0);
@@ -271,11 +377,25 @@ function register(deps) {
     const wds = eggWithdrawals.filter(x => x && x.uid === user.id).slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     const pendingFen = wds.filter(x => x.status === 'pending').reduce((s, x) => s + (Number(x.amountFen) || 0), 0);
     const paidFen = wds.filter(x => x.status === 'paid').reduce((s, x) => s + (Number(x.amountFen) || 0), 0);
-    const availableFen = Math.max(0, totalNetFen - pendingFen - paidFen);
+    const availableFen = tipBalanceOf(user.id);
+    const aff = affiliateApi && typeof affiliateApi.viewOf === 'function' ? affiliateApi.viewOf(user.id) : null;
+    const bal = balanceSummaryOf(user);
     return {
       ok: true,
+      balance: bal,
+      affiliate: aff ? {
+        availableFen: Number(aff.availableFen) || 0,
+        pendingFen: Number(aff.pendingFen) || 0,
+        paidFen: Number(aff.paidFen) || 0,
+        spentFen: Number(aff.spentFen) || 0,
+        totalFen: Number(aff.totalFen) || 0,
+        minWithdrawFen: aff.minWithdrawFen
+      } : null,
+      ledger: ledgerView(user.id),
       summary: {
-        totalGrossFen, totalNetFen, totalFeeFen, pendingFen, paidFen, availableFen,
+        totalGrossFen, totalNetFen, totalFeeFen, pendingFen, paidFen,
+        availableFen: bal.withdrawableFen,   // 可提现合计 = 充值 + 返佣 + 鸡腿
+        tipAvailableFen: availableFen,
         tipCount: tips.length, ratePct: Math.round(EGG_AUTHOR_RATE * 100), minWithdrawFen: EGG_MIN_WITHDRAW_FEN,
         acceptTips: !user.tipOptOut   // 作者可在余额页关掉「接收读者鸡腿打赏」（users.tipOptOut）
       },
@@ -290,6 +410,7 @@ function register(deps) {
       }),
       withdrawals: wds.slice(0, 30).map(x => ({
         id: x.id, amountFen: x.amountFen, status: x.status, alipayAccount: x.alipayAccount || '',
+        parts: x.parts || null,
         createdAt: x.createdAt || 0, reviewedAt: x.reviewedAt || 0, paidAt: x.paidAt || 0, note: x.note || ''
       }))
     };
@@ -307,10 +428,45 @@ function register(deps) {
 
   function amountOf(g) { return (Number(g.priceFen) / 100).toFixed(2); }
 
+  // 点亮成功通知作者（支付宝扫码 / 余额支付共用同一套口径）
+  function notifyLightDelivered(order) {
+    try {
+      const w = getWork(order.workId);
+      const days = Math.max(1, Math.floor(Number(order.days) || 1));
+      if (w && w.userId && users.some(u => u.id === w.userId)) {
+        const endText = new Date((order.lightEndsAt || Date.now()) + 8 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
+        const via = order.payMethod === 'balance' ? '用站内余额' : '通过支付宝';
+        addNotice(w.userId, {
+          kind: 'system', workId: w.id,
+          title: '你的作品被点亮了',
+          text: `有人${via}点亮了《${String(w.title || '').slice(0, 40)}》，作品会在首页「梦友推荐」展示 ${days} 天（至 ${endText}，北京时间）。`
+        });
+      }
+    } catch (e) { console.error('[light notice]', e && e.message); }
+  }
+  // 充值到账（现金进统一余额，可消费也可提现；充值本身不返佣，站长 12-29 定）
+  function deliverRecharge(order) {
+    const at = Date.now();
+    order.status = 'delivered';
+    order.deliveredAt = at;
+    delete order.lastError;
+    saveOrders();
+    ledgerAdd(order.uid, 'recharge_in', 'recharge', order.priceFen, order.outTradeNo, '支付宝充值');
+    const user = users.find(u => u.id === order.uid);
+    addNotice(order.uid, {
+      kind: 'points',
+      title: '充值已到账',
+      text: `你充值了 ¥${ymt(order.priceFen)}，已计入「我的余额」，可直接用来点亮作品或购买灯火包，也可满 ¥${ymt(EGG_MIN_WITHDRAW_FEN)} 后申请提现（充值本身不参与邀请返现）。`
+    });
+    // 12-29 站长：充值只是不返佣，不再记推广返现（用余额买灯火时才按消费记返现，见 buy-lamps）
+    return { ok: true, status: 'delivered', balance: balanceSummaryOf(user) };
+  }
+
   // ---- 发货：幂等。只有 paid 才能发，delivered 直接返回 ----
   function deliverOrder(order) {
     if (order.status === 'delivered') return { ok: true, already: true };
     if (order.status !== 'paid') return { ok: false, error: '订单未支付' };
+    if (order.kind === 'recharge') return deliverRecharge(order);
     // 点亮作品：从付款成功起算 N 天，记录到期时间；不涉及灯火，只通知作品作者
     if (order.kind === 'light') {
       const at = Date.now();
@@ -320,17 +476,7 @@ function register(deps) {
       order.deliveredAt = at;
       delete order.lastError;
       saveOrders();
-      try {
-        const w = getWork(order.workId);
-        if (w && w.userId && users.some(u => u.id === w.userId)) {
-          const endText = new Date(order.lightEndsAt + 8 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
-          addNotice(w.userId, {
-            kind: 'system', workId: w.id,
-            title: '你的作品被点亮了',
-            text: `有人通过支付宝点亮了《${String(w.title || '').slice(0, 40)}》，作品会在首页「梦友推荐」展示 ${days} 天（至 ${endText}，北京时间）。`
-          });
-        }
-      } catch (e) { console.error('[light notice]', e && e.message); }
+      notifyLightDelivered(order);
       return { ok: true, status: 'delivered', lightEndsAt: order.lightEndsAt };
     }
     // 加鸡腿：钱进作者「我的余额」，作者可提现 95%（authorNetFen 下单时按比例算好）；
@@ -666,6 +812,7 @@ function register(deps) {
       return {
         outTradeNo: o.outTradeNo, productId: o.productId, subject: o.subject,
         kind: o.kind || 'lamp', lamps: o.lamps || 0, priceFen: o.priceFen, amountText: o.amountText,
+        payMethod: o.payMethod || 'alipay',   // 2026-12-29：balance=站内余额消费（不是新增现金收入，不重复计入 incomeFen）
         uid: o.uid, username: u ? (u.nickname || u.username) : (o.uid ? ('（' + o.uid + '）') : '游客（未登录）'),
         workId: o.workId || '', workTitle: o.workTitle || '', days: o.days || 0,
         authorNetFen: o.authorNetFen || 0, platformFeeFen: o.platformFeeFen || 0,
@@ -676,10 +823,16 @@ function register(deps) {
         createdAt: o.createdAt || 0, paidAt: o.paidAt || 0, deliveredAt: o.deliveredAt || 0,
       };
     });
-    const sum = { all: list.length, pending: 0, paid: 0, delivered: 0, closed: 0, failed: 0, refunded: 0, incomeFen: 0, refundFen: 0 };
+    const sum = { all: list.length, pending: 0, paid: 0, delivered: 0, closed: 0, failed: 0, refunded: 0, incomeFen: 0, refundFen: 0, balancePayFen: 0, rechargeFen: 0 };
     for (const o of list) {
       sum[o.status] = (sum[o.status] || 0) + 1;
-      if (o.status === 'paid' || o.status === 'delivered') sum.incomeFen += o.priceFen;
+      if (o.status === 'paid' || o.status === 'delivered') {
+        if (o.payMethod === 'balance') sum.balancePayFen += o.priceFen;
+        else {
+          sum.incomeFen += o.priceFen;
+          if (o.kind === 'recharge') sum.rechargeFen += o.priceFen;
+        }
+      }
       if (o.status === 'refunded') sum.refundFen += o.priceFen;
     }
     res.json({ orders: list.slice(0, 200), sum, enabled: enabled(), mode: conf.mode });
@@ -856,6 +1009,11 @@ function register(deps) {
               doneGo(d.workId?('/w/'+encodeURIComponent(d.workId)):'/');
               return;
             }
+            if(d.kind==='recharge'){
+              msg.textContent='充值已到账！余额可用于点亮作品或购买灯火包，2 秒后带你回到我的余额…';
+              doneGo('/wallet');
+              return;
+            }
             msg.textContent='支付成功，灯火已到账！2 秒后带你回到推荐页…';
             setTimeout(function(){location.replace('/promote');},2000);
             return;
@@ -885,7 +1043,7 @@ function register(deps) {
       ok: true, outTradeNo: o.outTradeNo, status: o.status, kind: o.kind, workId: o.workId || '', workTitle: o.workTitle || '',
       days: o.days || 0, amountText: o.amountText || ymt(o.priceFen),
       lightEndsAt: o.lightEndsAt || 0, authorNetFen: o.authorNetFen || 0, platformFeeFen: o.platformFeeFen || 0,
-      priceFen: o.priceFen || 0
+      priceFen: o.priceFen || 0, payMethod: o.payMethod || 'alipay'
     };
   }
   function buildPagePayHtml(order, req) {
@@ -924,7 +1082,9 @@ function register(deps) {
         minWithdrawFen: EGG_MIN_WITHDRAW_FEN,
         disabled: !!(au && au.tipOptOut)   // 作者关了打赏：作品页不再显示鸡腿按钮
       },
-      wallet: (u && w.userId && w.userId === u.id) ? walletViewOf(u).summary : null
+      wallet: (u && w.userId && w.userId === u.id) ? walletViewOf(u).summary : null,
+      // 2026-12-29：登录用户的统一余额（点亮可直接用余额付），游客为 null
+      balance: u ? balanceSummaryOf(u) : null
     });
   });
 
@@ -981,10 +1141,10 @@ function register(deps) {
   });
 
   // 二维码落地页：手机扫码打开 → 自动提交支付宝收银台表单（已发/已关单的给出明确提示）
-  app.get('/alipay/support/:outTradeNo', (req, res) => {
+  function supportLanding(req, res) {
     const order = findOrder(req.params.outTradeNo);
-    if (!order || (order.kind !== 'light' && order.kind !== 'tip')) return res.status(404).type('text/plain').send('订单不存在');
-    if (order.status === 'delivered') return res.redirect(302, order.workId ? ('/w/' + encodeURIComponent(order.workId)) : '/');
+    if (!order || (order.kind !== 'light' && order.kind !== 'tip' && order.kind !== 'recharge')) return res.status(404).type('text/plain').send('订单不存在');
+    if (order.status === 'delivered') return res.redirect(302, order.kind === 'recharge' ? '/wallet' : (order.workId ? ('/w/' + encodeURIComponent(order.workId)) : '/'));
     if (!enabled() || (order.status !== 'pending' && order.status !== 'paid')) return res.status(400).type('text/plain').send('订单已关闭，请回到作品页重新下单');
     let paymentHtml;
     try { paymentHtml = buildPagePayHtml(order, req); }
@@ -996,18 +1156,119 @@ body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:c
 .sp-box{text-align:center;padding:32px 24px}.sp-dot{width:34px;height:34px;margin:0 auto 14px;border-radius:50%;border:3px solid #e4dffa;border-top-color:#6b5bd2;animation:s .8s linear infinite}
 @keyframes s{to{transform:rotate(360deg)}}.sp-t{margin:0 0 6px;font-size:16px;font-weight:600}.sp-s{margin:0;font-size:13px;color:#6b6b80}
 </style></head><body><div class="sp-box"><div class="sp-dot"></div><p class="sp-t">正在打开支付宝收银台…</p><p class="sp-s">${seo.esc(order.subject)} · ¥${seo.esc(order.amountText)}</p></div>${paymentHtml}</body></html>`);
-  });
+  }
+  app.get('/alipay/support/:outTradeNo', supportLanding);
+  app.get('/alipay/recharge/:outTradeNo', supportLanding);
 
   // 支持订单确认（游客可调：单号 64 位随机不可猜；只认主动查单结果，不信任前端报的“已付款”）
+  // 2026-12-29：充值单也走这里确认（kind=recharge），返回最新余额供余额页/前端就地刷新
   app.post('/api/support/confirm', async (req, res) => {
     const no = String((req.body || {}).outTradeNo || '').trim();
     if (!no) return res.status(400).json({ error: '缺少订单号' });
     if (!rateLimit('support:confirm:' + clientIp(req), 150, 60000)) return res.status(429).json({ error: '操作太频繁，稍等一下' });
     const order = findOrder(no);
-    if (!order || (order.kind !== 'light' && order.kind !== 'tip')) return res.status(404).json({ error: '订单不存在' });
+    if (!order || (order.kind !== 'light' && order.kind !== 'tip' && order.kind !== 'recharge')) return res.status(404).json({ error: '订单不存在' });
     if (!enabled()) return res.status(400).json({ error: '支付宝支付还没开通' });
     const state = await verifyAndSettle(order);
-    res.json(Object.assign(supportOrderView(order), { tradeState: state }));
+    const u = order.uid ? users.find(x => x && x.id === order.uid) : null;
+    res.json(Object.assign(supportOrderView(order), { tradeState: state, balance: u ? balanceSummaryOf(u) : null }));
+  });
+
+  // ---------- 统一余额的消费与充值（2026-12-29） ----------
+  // 充值：支付宝网页支付，固定档位（与灯火包同档 ¥1/¥6/¥30/¥100），到账进「我的余额」。
+  // 口径（站长 12-29）：充值只是不返佣（不记推广返现），余额本身可消费也可提现。
+  app.post('/api/me/wallet/recharge', async (req, res) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+    if (!supportOn()) return res.status(403).json({ error: '充值功能暂时关闭了，过会儿再试试' });
+    if (!rateLimit('wallet:recharge:' + user.id, 6, 60000)) return res.status(429).json({ error: '操作太频繁，稍等一下' });
+    const fen = Math.round(Number((req.body || {}).amountFen));
+    if (!RECHARGE_PRESETS_FEN.includes(fen)) return res.status(400).json({ error: '请选择充值档位' });
+    const outTradeNo = 'r' + Date.now().toString(36) + crypto.randomBytes(5).toString('hex');
+    const order = {
+      outTradeNo, uid: user.id, kind: 'recharge', productId: 'recharge-' + fen,
+      priceFen: fen, amountText: ymt(fen), subject: `余额充值 ¥${ymt(fen)}`,
+      status: 'pending', createdAt: Date.now(), appId: conf.appId, sellerId: conf.sellerId
+    };
+    let qr = '', paymentHtml = '';
+    try {
+      const payUrl = seo.baseUrl(req) + '/alipay/recharge/' + outTradeNo;
+      qr = await QRCode.toDataURL(payUrl, { errorCorrectionLevel: 'M', margin: 1, width: 300, color: { dark: '#1f1a44', light: '#ffffff' } });
+      paymentHtml = buildPagePayHtml(order, req);
+    } catch (e) {
+      order.status = 'failed'; order.lastError = 'build_failed';
+      alipayOrders.push(order); saveOrders();
+      return res.status(500).json({ error: '下单失败，请稍后重试' });
+    }
+    alipayOrders.push(order);
+    saveOrders();
+    res.json({ ok: true, outTradeNo, priceFen: fen, amountText: ymt(fen), qr, paymentHtml, title: order.subject });
+  });
+
+  // 余额支付点亮作品：原子扣款 → 直接记一条已发货的 light 单（首页梦友推荐/详情状态/后台订单全自动复用）
+  app.post('/api/support/pay-with-balance', (req, res) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+    if (!supportOn()) return res.status(403).json({ error: '点亮功能暂时关闭了，过会儿再试试' });
+    if (!rateLimit('support:balance:' + user.id, 20, 60000)) return res.status(429).json({ error: '操作太频繁，稍等一下' });
+    const b = req.body || {};
+    const w = supportWork(b.workId);
+    if (!w) return res.status(400).json({ error: '作品不存在或已下架' });
+    const p = lightPlanOf(b.planId);
+    if (!p) return res.status(400).json({ error: '没有这个点亮档位' });
+    const now = Date.now();
+    const outTradeNo = 'sb' + now.toString(36) + crypto.randomBytes(5).toString('hex');
+    const subject = supportSubject('light', w, p.days);
+    const charged = chargeBalance(user, p.priceFen, outTradeNo, `${subject}（余额支付）`);
+    if (!charged.ok) return res.status(400).json({ error: charged.error });
+    const order = {
+      outTradeNo, uid: user.id, kind: 'light', payMethod: 'balance',
+      productId: p.id, workId: w.id, workTitle: String(w.title || '').slice(0, 60), authorId: w.userId || '',
+      days: p.days, priceFen: p.priceFen, amountText: ymt(p.priceFen), subject,
+      authorNetFen: 0, platformFeeFen: 0,
+      status: 'delivered', createdAt: now, paidAt: now, deliveredAt: now,
+      lightEndsAt: now + p.days * LIGHT_DAY_MS,
+      payBuckets: charged.detail
+    };
+    alipayOrders.push(order);
+    saveOrders();
+    notifyLightDelivered(order);
+    res.json(Object.assign(supportOrderView(order), {
+      ok: true, payMethod: 'balance', balance: balanceSummaryOf(user)
+    }));
+  });
+
+  // 余额购买灯火包：原子扣款 → 直接加灯火。返佣在「消费」这一步记（充值本身不返佣），
+  // 与现金直接买灯火同一口径（按实付 30%、30 天冷静期），订单号幂等。
+  app.post('/api/me/wallet/buy-lamps', (req, res) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+    if (!supportOn()) return res.status(403).json({ error: '买灯火暂时关闭了，过会儿再试试' });
+    if (!rateLimit('wallet:buylamps:' + user.id, 20, 60000)) return res.status(429).json({ error: '操作太频繁，稍等一下' });
+    const g = goodOf((req.body || {}).productId);
+    if (!g || g.kind !== 'lamp') return res.status(400).json({ error: '没有这个灯火包' });
+    const now = Date.now();
+    const outTradeNo = 'wb' + now.toString(36) + crypto.randomBytes(5).toString('hex');
+    const charged = chargeBalance(user, g.priceFen, outTradeNo, `购买「${g.name}」（余额支付）`);
+    if (!charged.ok) return res.status(400).json({ error: charged.error });
+    const points = addPoints(user.id, g.lamps, 'wallet_lamp');
+    const order = {
+      outTradeNo, uid: user.id, kind: 'lamp', payMethod: 'balance', productId: g.id,
+      lamps: g.lamps, priceFen: g.priceFen, amountText: ymt(g.priceFen), subject: g.name,
+      status: 'delivered', createdAt: now, paidAt: now, deliveredAt: now, points,
+      payBuckets: charged.detail
+    };
+    alipayOrders.push(order);
+    saveOrders();
+    if (affiliateApi && typeof affiliateApi.record === 'function') {
+      try { affiliateApi.record(user.id, g.priceFen, outTradeNo, 'balance', `余额购买「${g.name}」`); }
+      catch (e) { console.error('[affiliate] 余额买灯火记返现失败：' + e.message); }
+    }
+    addNotice(user.id, {
+      kind: 'points', title: '灯火包已到账',
+      text: `你用站内余额购买了「${g.name}」（¥${ymt(g.priceFen)}），${g.lamps} 盏灯火已到账，当前 ${points} 盏。`
+    });
+    res.json({ ok: true, outTradeNo, productId: g.id, lamps: g.lamps, priceFen: g.priceFen, points, balance: balanceSummaryOf(user) });
   });
 
   // ---------- 我的余额：鸡腿收益 + 提现申请（2026-12-23） ----------
@@ -1030,7 +1291,7 @@ body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:c
     res.json(Object.assign({ ok: true }, walletViewOf(user)));
   });
 
-  // 申请提现：可提现余额一次全额申请（人工审核 + 站长手动支付宝转账）
+  // 申请提现：可提现余额（充值余额 + 邀请返佣 + 鸡腿收益）一次全额申请（人工审核 + 站长手动支付宝转账）
   app.post('/api/me/wallet/withdraw', (req, res) => {
     const user = requireUser(req, res);
     if (!user) return;
@@ -1044,24 +1305,40 @@ body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:c
     if (eggWithdrawals.some(x => x && x.uid === user.id && x.status === 'pending')) {
       return res.status(400).json({ error: '你已有一笔提现申请在审核中，请等审核完成再申请' });
     }
-    const view = walletViewOf(user);
-    const amountFen = view.summary.availableFen;
+    const bal = balanceSummaryOf(user);
+    const takeRecharge = Math.max(0, Number(bal.rechargeFen) || 0);
+    const takeTip = Math.max(0, Number(bal.tipFen) || 0);
+    let takeRebate = 0;
+    const totalEst = takeRecharge + takeTip + Math.max(0, Number(bal.rebateFen) || 0);
+    if (totalEst < EGG_MIN_WITHDRAW_FEN) {
+      return res.status(400).json({ error: `可提现余额满 ¥${(EGG_MIN_WITHDRAW_FEN / 100).toFixed(0)} 才能申请，当前 ¥${ymt(totalEst)}` });
+    }
+    const wdId = 'eg' + Date.now().toString(36) + crypto.randomBytes(3).toString('hex');
+    // 返佣部分：按可用余量锁进 requested（挂在这张钱包提现单下），审核通过/驳回由本站统一结算
+    if (bal.rebateFen > 0 && affiliateApi && typeof affiliateApi.lockForWalletWithdraw === 'function') {
+      takeRebate = affiliateApi.lockForWalletWithdraw(user.id, bal.rebateFen, wdId, { alipayAccount, realName });
+    }
+    const amountFen = takeRecharge + takeRebate + takeTip;
     if (amountFen < EGG_MIN_WITHDRAW_FEN) {
+      // 返佣没锁上任何一笔（竞态）：不建单，什么都不扣
       return res.status(400).json({ error: `可提现余额满 ¥${(EGG_MIN_WITHDRAW_FEN / 100).toFixed(0)} 才能申请，当前 ¥${ymt(amountFen)}` });
     }
+    // 充值余额：提现申请时立即从余额扣出（流水记 withdraw），驳回时退回（withdraw_back）
+    if (takeRecharge > 0) ledgerAdd(user.id, 'withdraw', 'recharge', takeRecharge, wdId, '余额提现');
+    // 鸡腿部分：由 pending 提现单自动冻结（tipBalanceOf 按 parts.tipFen 扣减）
     const wd = {
-      id: 'eg' + Date.now().toString(36) + crypto.randomBytes(3).toString('hex'),
-      uid: user.id, username: user.username, alipayAccount, realName,
-      amountFen, status: 'pending', createdAt: Date.now()
+      id: wdId, uid: user.id, username: user.username, alipayAccount, realName,
+      amountFen, parts: { rechargeFen: takeRecharge, rebateFen: takeRebate, tipFen: takeTip },
+      status: 'pending', createdAt: Date.now()
     };
     eggWithdrawals.push(wd);
     saveWithdrawals();
     addNotice(user.id, {
       kind: 'system',
       title: '提现申请已提交',
-      text: `¥${ymt(amountFen)} 鸡腿收益提现申请已提交（支付宝 ${alipayAccount}）。站长核对实名后人工转账，到账会在这里通知你。`
+      text: `¥${ymt(amountFen)} 余额提现申请已提交（支付宝 ${alipayAccount}）。站长核对实名后人工转账，到账会在这里通知你。`
     });
-    res.json({ ok: true, id: wd.id, amountFen, data: walletViewOf(user) });
+    res.json({ ok: true, id: wd.id, amountFen, parts: wd.parts, data: walletViewOf(user) });
   });
 
   // ---------- 后台：鸡腿提现审核（站长专属） ----------
@@ -1108,9 +1385,18 @@ body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:c
     if (action === 'paid') { wd.status = 'paid'; wd.paidAt = at; }
     else { wd.status = 'rejected'; wd.rejectedAt = at; }
     saveWithdrawals();
+    // 统一余额提现（12-29）：返佣部分同步结算（返佣审核台不再重复审核），驳回时充值余额退回
+    const parts = wd.parts || null;
+    if (parts && affiliateApi && typeof affiliateApi.settleWalletWithdraw === 'function' && (Number(parts.rebateFen) || 0) > 0) {
+      try { affiliateApi.settleWalletWithdraw(wd.id, action === 'paid' ? 'paid' : 'rejected', note, proof); }
+      catch (e) { console.error('[wallet withdraw settle]', e && e.message); }
+    }
+    if (action === 'rejected' && parts && (Number(parts.rechargeFen) || 0) > 0) {
+      ledgerAdd(wd.uid, 'withdraw_back', 'recharge', parts.rechargeFen, wd.id, '提现驳回退回');
+    }
     addNotice(wd.uid, action === 'paid'
-      ? { kind: 'system', title: '鸡腿提现已打款', text: `你的鸡腿收益提现 ¥${ymt(wd.amountFen)} 已由站长转入支付宝 ${wd.alipayAccount}，请查收。${note ? '说明：' + note : ''}` }
-      : { kind: 'system', title: '鸡腿提现未通过', text: `你的鸡腿收益提现 ¥${ymt(wd.amountFen)} 未通过审核${note ? '：' + note : ''}。金额已退回可提现余额，修改支付宝账号后可重新申请。` });
+      ? { kind: 'system', title: '余额提现已打款', text: `你的余额提现 ¥${ymt(wd.amountFen)} 已由站长转入支付宝 ${wd.alipayAccount}，请查收。${note ? '说明：' + note : ''}` }
+      : { kind: 'system', title: '余额提现未通过', text: `你的余额提现 ¥${ymt(wd.amountFen)} 未通过审核${note ? '：' + note : ''}。金额已退回可提现余额，修改支付宝账号后可重新申请。` });
     res.json({ ok: true, action, amountFen: wd.amountFen });
   });
 

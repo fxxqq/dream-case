@@ -44,6 +44,10 @@
     '发布': 'Publish',
     '发布什么': 'What to publish',
     '搜索': 'Search',
+    '作品搜索': 'Works search',
+    'AI找找': 'AI find',
+    '专题': 'Topic',
+    '需求': 'Need',
     '取消': 'Cancel',
     '更多入口': 'More links',
 
@@ -664,6 +668,10 @@
     '造梦橱窗交流群微信二维码': 'DreamCase community WeChat QR code',
     '微信扫码加站长好友，备注「进群」，拉你进交流群。': 'Scan with WeChat to add the site owner; note "join group" to get invited.',
     '聊聊作品、提提建议，认识同路的独立开发者。': 'Talk about products, share feedback, and meet fellow indie makers.',
+    '造梦橱窗小程序': 'DreamCase Mini Program',
+    '造梦橱窗小程序码': 'DreamCase Mini Program QR code',
+    '微信扫码打开小程序，逛作品、看动态、攒灯火。': 'Scan with WeChat to open the Mini Program — browse works, see updates and collect lamps.',
+    '手机上随手翻，登录还能同步站内账号。': 'Browse on the go; sign in to sync with your site account.',
     '再看一批上榜作品': 'Load another batch of ranked works',
     '勾选后记住上方周期/排序/数量/形态/分类，下次打开榜单照旧；取消勾选会清掉已存的选择': 'Check to remember the period, sort, count, format and category above; unchecking clears your saved choices',
     '按类型看榜单': 'Filter ranking by type',
@@ -1329,6 +1337,11 @@
     }],
     [/^点一下搜「.+$/, function (s) { return s.replace(/^点一下搜「(.+)」$/, 'Tap to search "$1"'); }],
     [/^看「.+$/, function (s) { return s.replace(/^看「(.+)」下的作品$/, 'Works under "$1"'); }],
+    // 2026-12-29：下拉计数「共 62 件 · 3 个专题/需求」
+    [/^共\s*\d+\s*件\s*·\s*\d+\s*个专题\/需求$/, function (s) {
+      return s.replace(/^共\s*(\d+)\s*件\s*·\s*(\d+)\s*个专题\/需求$/, '$1 works · $2 topics/needs');
+    }],
+    [/^\d+\s*个专题\/需求$/, function (s) { return s.replace(/^(\d+)\s*个专题\/需求$/, '$1 topics/needs'); }],
     [/^共\s*\d+\s*件$/, function (s) { return s.replace(/^共\s*(\d+)\s*件$/, '$1 works'); }],
     // 2026-12-24：下拉底部「查看全部 27 件」（动态件数，精确词典翻不到，走正则）
     [/^查看全部\s*\d+\s*件$/, function (s) { return s.replace(/^查看全部\s*(\d+)\s*件$/, 'View all $1 works'); }],

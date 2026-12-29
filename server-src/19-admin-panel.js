@@ -4563,11 +4563,13 @@ function normFriendUrl(u) {
 }
 // 名称自动解析要抓对方网页，先拦内网/环回地址（防 SSRF：不能拿自己的服务器去探内网）
 function isPrivateHost(h) {
-  const s = String(h || '').toLowerCase();
+  // 2026-12-28 安全审计：URL.hostname 对 IPv6 带方括号（[::1]、[::ffff:7f00:1]），
+  // 原判定漏掉 IPv6 环回与 IPv4-mapped IPv6，可能绕过 /api/favicon 等抓取入口的内网闸。
+  const s = String(h || '').toLowerCase().replace(/^\[|\]$/g, '');
   if (!s) return true;
   if (s === 'localhost' || s.endsWith('.localhost') || s.endsWith('.local') || s.endsWith('.internal')) return true;
   if (/^(?:10|127)\.\d|^0\.\d|^169\.254\.\d|^192\.168\.\d|^172\.(?:1[6-9]|2\d|3[01])\.\d/.test(s)) return true;
-  if (s === '::1' || s.startsWith('fc') || s.startsWith('fd') || s.startsWith('fe80')) return true;
+  if (s === '::1' || s === '::' || s.startsWith('::ffff:') || s.startsWith('fc') || s.startsWith('fd') || s.startsWith('fe80')) return true;
   return false;
 }
 // title 常是「站名 - 描述」：分隔符两侧带空格的才砍尾巴（「XX-Studio」这种站名内的连字符不动）
@@ -6004,8 +6006,9 @@ app.post('/api/admin/redemptions/:id/cancel', requireAdmin, (req, res) => {
 // 分档 完全相等(100) > 前缀(80) > 包含(60) > 全拼整名(50) > 全拼前缀(45) > 全拼中间(40) > 声母前缀(30) > 声母中间(25)。
 // 复用全站搜索同一张汉字→拼音表（search-rank.js）：中文能直接搜，打全拼（zhangsan）或声母（zs）也能搜出中文昵称 / 账号。
 // 多个词用空格隔开时按 AND 语义（每个词都得命中任一字段），返回各词得分之和。
+// 2026-12-29：登录别名 alias（自己起的好记名字，如「懒得记」）也纳入搜索——站长按别名搜不到人。
 function adminUserMatchScore(u, tokens) {
-  const rawFields = [String(u.username || '').toLowerCase(), String(u.nickname || '').trim().toLowerCase(), String(u.id || '').toLowerCase()].filter(Boolean);
+  const rawFields = [String(u.username || '').toLowerCase(), String(u.nickname || '').trim().toLowerCase(), String(u.alias || '').trim().toLowerCase(), String(u.id || '').toLowerCase()].filter(Boolean);
   if (!rawFields.length) return 0;
   let sylFields = null;   // 拼音切分按需建：原文已经命中高分（≥60）就不用再切拼音
   let total = 0;
@@ -6177,6 +6180,7 @@ app.get('/api/admin/users', requireAdmin, async (req, res) => {
       id: u.id,
       username: u.username,
       name: displayNameOf(u.username),
+      alias: u.alias || '',
       points: led.points || 0,   // 与 shareStatsOf(u.id).points 同源（shareData.users[u.id].points），不再为每人各跑一次 shareBoard
       createdAt: u.createdAt,
       lastActiveAt: u.lastActiveAt || null,

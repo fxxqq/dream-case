@@ -122,13 +122,23 @@ body{
 .own{font-size:10.5px;color:#a0a5b6;margin-top:2px;line-height:1}
 .off .own{color:#b6bac8}
 
-/* —— 可外挂徽章（2026-12-07）：今日第一 / 昨日之星 / 本周精选 / 星梦榜 Top 10 ——
-   与站内勋章分开一段：站内勋章是记录，外挂徽章是能带走的资产，文案和版式都要区分开。 */
-.eband{margin-top:34px;padding:20px;border:1px solid var(--border);border-radius:14px;background:#fff}
-.eband .eb-hd{display:flex;align-items:baseline;gap:9px;flex-wrap:wrap}
-.eband .eb-hd h2{font-size:15px;font-weight:600}
-.eband .eb-hd .eb-en{font-size:10px;letter-spacing:1px;color:var(--primary);font-weight:600}
-.eband .eb-hd .eb-desc{font-size:12px;color:var(--muted);margin-left:auto;text-align:right}
+/* —— 可外挂徽章（2026-12-07；2026-12-28 重设计）：今日第一 / 昨日之星 / 本周精选 / 星梦榜 Top 10 / 本周热榜 Top 20 / 近30日榜 Top 50 ——
+   与站内勋章分开一段：站内勋章是记录，外挂徽章是能带走的资产，文案和版式都要区分开。
+   12-28：区块升级成「颁奖台」——品牌标题 + 用途标签 + 每档一张真实徽章样张 + 我的徽章（深浅切换 / 下载 / 一键复制）。 */
+.eband{margin-top:34px;padding:24px;border:1px solid var(--border);border-radius:16px;background:#fff;box-shadow:0 1px 3px rgba(20,24,39,.04)}
+@media(max-width:640px){.eband{padding:16px}}
+.eb-hd{display:flex;align-items:flex-start;gap:14px;flex-wrap:wrap}
+.eb-mark{width:42px;height:42px;flex:none;border-radius:12px;background:linear-gradient(135deg,#8b6cf6,#5b5bd6);display:grid;place-items:center;box-shadow:0 6px 14px rgba(91,91,214,.28)}
+.eb-mark svg{width:22px;height:22px;display:block}
+.eb-hd .eb-title{flex:1 1 260px;min-width:0}
+.eb-hd .eb-en{display:block;font-size:10px;letter-spacing:2.2px;color:var(--primary);font-weight:700;margin-bottom:2px}
+.eb-hd h2{font-size:21px;font-weight:700;line-height:1.3;letter-spacing:.3px}
+.eb-hd .eb-sub{font-size:12.5px;color:var(--muted);margin-top:3px;line-height:1.6}
+.eb-hd .eb-desc{align-self:flex-start;margin-top:3px;flex:none;display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--primary);background:#f0f0ff;border-radius:20px;padding:6px 12px}
+.eb-hd .eb-desc svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.eb-uses{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 10px}
+.eb-uses span{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#4a5068;background:var(--bg);border:1px solid var(--border);border-radius:20px;padding:5px 11px}
+.eb-uses svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .eblead{font-size:12px;color:var(--muted);line-height:1.8;margin:10px 0 16px}
 /* 2026-12-21：邀请奖励只放页面说明区，不绘制进 SVG 勋章，避免外挂图变成广告卡。 */
 .eb-reward{margin:0 0 18px;padding:15px 16px;border:1px solid #f0e3b8;border-radius:12px;background:#fffaed;color:#5b5334;line-height:1.85}
@@ -137,39 +147,57 @@ body{
 .eb-reward .eb-reward-note{margin-top:6px;color:#8a8061;font-size:11px}
 .eb-reward b{color:#7a5a12;font-weight:600}
 @media(max-width:640px){.eb-reward{padding:13px 14px}}
-/* 12-07 重设计：六档并排（当晚补上昨日之星），卡片顶部用各档强调色做一道细条，
-   按钮也跟着档位色走——一眼能分清是哪档。列数写死 6/3/2，避免 auto-fit 在窄屏落单张。 */
-.eb-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
-@media(max-width:980px){.eb-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:640px){.eb-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.eb-card{position:relative;border:1px solid var(--border);border-radius:12px;padding:17px 14px 14px;background:#fff;min-width:0;overflow:hidden;box-shadow:0 1px 3px rgba(20,24,39,.04)}
-.eb-card::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:var(--c,var(--primary))}
-.eb-card .eb-tier{display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;line-height:1.4}
-.eb-card .eb-dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--c,var(--primary))}
-.eb-card .eb-state{display:inline-block;font-size:10.5px;line-height:1;margin:11px 0 5px;padding:5px 8px;border-radius:20px}
+/* 12-28 重设计：每档一张真实样张（/badge/sample/<档>.svg，灰度 = 还没拿到），下面一行状态 + 按钮。
+   列宽下限 440px：桌面两列、手机一列，样张里的字在两种宽度下都读得清；不用 auto-fit 落成三列小图。 */
+.eb-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(440px,100%),1fr));gap:14px}
+.eb-card{position:relative;border:1px solid var(--border);border-radius:14px;padding:12px;background:#fff;min-width:0;box-shadow:0 1px 3px rgba(20,24,39,.04);transition:box-shadow .18s,border-color .18s}
+.eb-card::before{content:"";position:absolute;left:14px;right:14px;top:-1px;height:3px;border-radius:0 0 3px 3px;background:var(--c,var(--primary))}
+.eb-card.is-on{border-color:#cfd0f5;box-shadow:0 8px 22px rgba(20,24,39,.08)}
+.eb-card .eb-preview{line-height:0;border-radius:10px;overflow:hidden}
+.eb-card .eb-preview img{width:100%;height:auto;display:block;transition:filter .2s,opacity .2s}
+.eb-card.is-locked .eb-preview img{filter:grayscale(1);opacity:.42}
+.eb-card .eb-work{font-size:12px;color:#4a5068;margin-top:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.eb-card .eb-foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
+.eb-card .eb-tier{font-size:14px;font-weight:600}
+.eb-card .eb-state{display:inline-block;font-size:10.5px;line-height:1;padding:5px 8px;border-radius:20px}
 .eb-card .eb-state.ok{color:#0e9f8a;background:#e9f8f4}
 .eb-card .eb-state.no{color:#9096a8;background:#f2f3f7}
-.eb-card .eb-work{font-size:11px;color:#7a8095;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* 12-07 站长加：每档「N 人已领取」——对齐站内勋章卡 .own 的弱化第三层，不抢戏 */
-.eb-card .eb-claimed{font-size:10.5px;color:#a0a5b6;margin-top:6px;line-height:1}
+.eb-card .eb-claimed{font-size:11px;color:#a0a5b6;flex:1 1 auto;min-width:0;white-space:nowrap}
 .eb-card .eb-btn{
-  margin-top:12px;width:100%;height:34px;border:0;border-radius:9px;font-family:inherit;
-  font-size:12.5px;font-weight:500;cursor:pointer;transition:.16s;
+  flex:none;min-width:104px;height:36px;border:0;border-radius:10px;font-family:inherit;
+  font-size:12.5px;font-weight:600;cursor:pointer;transition:.16s;padding:0 14px;
+  display:inline-flex;align-items:center;justify-content:center;text-decoration:none;
   background:var(--c,var(--primary));color:#fff;
 }
 .eb-card .eb-btn:hover:not(:disabled){filter:brightness(.88)}
 .eb-card .eb-btn:disabled{background:#eceef4;color:#a0a5b6;cursor:default}
-.eb-mine{margin-top:20px}
+.eb-card .eb-btn:focus-visible,.eb-seg button:focus-visible,.eb-code button:focus-visible,.eb-dl:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.eb-login{display:inline-flex;align-items:center;justify-content:center;height:36px;padding:0 16px;border-radius:10px;background:var(--primary);color:#fff;font-size:12.5px;font-weight:600;text-decoration:none;margin-left:8px}
+.eb-login:hover{filter:brightness(.88)}
+.eb-mine{margin-top:26px}
 /* 12-07 补锚点：站头 sticky 60px，锚点落位时给它让出 72px，不然标题会被站头压住 */
 #embedBand{scroll-margin-top:72px}
-.eb-mine h3{font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:9px}
+.eb-mine h3{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:9px;font-weight:600}
 .eb-mine h3::after{content:"";flex:1;height:1px;background:var(--border)}
-.eb-item{margin-top:12px;border:1px solid var(--border);border-radius:12px;padding:14px;background:#fff}
+.eb-item{margin-top:14px;border:1px solid var(--border);border-radius:14px;padding:16px;background:#fff}
+@media(max-width:640px){.eb-item{padding:12px}}
 .eb-item .eb-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12.5px}
-.eb-item .eb-top b{font-weight:600}
+.eb-item .eb-top b{font-size:15px;font-weight:700}
 .eb-item .eb-top .eb-day{color:var(--muted);font-size:11.5px}
-.eb-item .eb-preview{margin-top:12px;line-height:0;background:#fff;border:1px solid var(--border);border-radius:10px;padding:10px;display:flex;justify-content:center}
-.eb-item .eb-preview img{max-width:100%;height:auto;border-radius:7px;display:block}
+.eb-item .eb-tools{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.eb-seg{display:inline-flex;border:1px solid var(--border);border-radius:9px;overflow:hidden;background:#fff}
+.eb-seg button{border:0;background:#fff;font-family:inherit;font-size:12px;padding:7px 12px;cursor:pointer;color:var(--muted);transition:.16s}
+.eb-seg button[aria-pressed="true"]{background:var(--primary);color:#fff;font-weight:600}
+.eb-dl{font-size:12px;color:var(--primary);text-decoration:none;border:1px solid var(--border);border-radius:9px;padding:7px 12px;transition:.16s}
+.eb-dl:hover{background:#f0f0ff}
+/* 预览台跟着所选配色换底（12-29 修）：原来是「左白右深」一刀切，分界线正好压在居中的徽章底下，
+   徽章本身又不透明，露出来的只有右边一块黑，看着像渲染坏了。改成 深色版 → 墨蓝舞台 / 浅色版 → 冷灰舞台，
+   底色和徽章一套，边缘描边、投影都看得清；切换配色时底色跟着渐变过去。 */
+.eb-item .eb-preview{margin-top:14px;line-height:0;border:1px solid var(--border);border-radius:12px;padding:18px;display:flex;justify-content:center;background:#edeff6;transition:background .22s,border-color .22s}
+.eb-item .eb-preview.is-dark{border-color:#232744;background:radial-gradient(120% 150% at 50% 0%,#1b1f37 0,#0c0e1b 78%)}
+@media(max-width:640px){.eb-item .eb-preview{padding:12px}}
+.eb-item .eb-preview img{width:100%;max-width:560px;height:auto;display:block;border-radius:18px;box-shadow:0 12px 30px rgba(20,24,39,.22)}
 .eb-code{margin-top:12px}
 .eb-code .eb-crow{display:flex;align-items:center;gap:8px;margin-top:8px}
 .eb-code .eb-crow label{font-size:11.5px;color:var(--muted);width:52px;flex:none}
@@ -178,9 +206,10 @@ body{
   font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;color:#5d6479;
   padding:7px 9px;outline:none;
 }
+.eb-code .eb-crow input:focus-visible{border-color:var(--primary)}
 .eb-code .eb-crow button{
   flex:none;border:1px solid var(--border);border-radius:8px;background:#fff;color:var(--primary);
-  font-family:inherit;font-size:11.5px;padding:7px 11px;cursor:pointer;white-space:nowrap;transition:.16s;
+  font-family:inherit;font-size:11.5px;font-weight:600;padding:7px 11px;cursor:pointer;white-space:nowrap;transition:.16s;
 }
 .eb-code .eb-crow button:hover{background:#f0f0ff}
 .eb-tip{font-size:11.5px;color:#9096a8;line-height:1.8;margin-top:12px}
@@ -337,17 +366,28 @@ body{
   <!-- 谷歌广告位（2026-12-10）：勋章墙下方横幅，内容/脚本由 sendStandalone 注入 -->
   <!--ADSENSE-->
 
-  <!-- 可外挂徽章：能带走的资产。数据是 /api/me/embed-badges，未登录时显示引导登录。 -->
+  <!-- 可外挂徽章：能带走的资产。数据是 /api/me/embed-badges，未登录时展示六档样张并引导登录。
+       12-28 重设计：品牌标题 + 用途标签 + 每档真实样张，先把徽章的样子亮出来。 -->
   <section class="eband" id="embedBand">
     <div class="eb-hd">
-      <h2>可外挂徽章</h2><span class="eb-en">WEAR YOUR WIN</span>
-      <span class="eb-desc">拿到名次就能带走 · 永久有效</span>
+      <span class="eb-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14 3a9 9 0 1 0 7 14.6A8 8 0 0 1 14 3z" fill="#fff"/><circle cx="17.6" cy="6.4" r="1.4" fill="#fff"/></svg></span>
+      <div class="eb-title">
+        <span class="eb-en">WEAR YOUR WIN</span>
+        <h2>领取你的专属徽章</h2>
+        <p class="eb-sub">造梦橱窗 · 收录和发现独立开发者的好作品。上榜那一刻定格成一枚带签名的徽章，挂出去就是你的成绩单。</p>
+      </div>
+      <span class="eb-desc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>拿到名次就能带走 · 永久有效</span>
+    </div>
+    <div class="eb-uses" aria-label="徽章可以贴在哪里">
+      <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5"/></svg>GitHub README</span>
+      <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>个人主页 / 作品官网</span>
+      <span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="16" height="12" rx="1.5"/><path d="M9 8V6.5A2.5 2.5 0 0 1 11.5 4h1A2.5 2.5 0 0 1 15 6.5V8"/></svg>作品介绍 / 推文封面</span>
     </div>
     <p class="eblead">把徽章贴到你自己的主页、GitHub README 或作品介绍里。六档对应站里六种真实成绩：今日第一（实时榜首）/ 昨日之星（0 点结算的每日冠军）/ 本周精选 / 总榜前十 / 本周热榜前二十 / 新作30日榜前五十。每一档都在领取那一刻定格成专属 SVG，带上你的名字与回链——之后榜单怎么变，它都还是你那天的成绩。访客点回来会记在你名下。</p>
     <aside class="eb-reward" aria-label="徽章邀请奖励说明">
       <h3>把这枚徽章贴出去，还能顺手拿两份奖励</h3>
       <p>徽章里的回链会自动认出你，<b>不用填邀请码、不用改链接</b>。朋友点回来注册，你就能同时拿到两份：一份是<b>充值返现</b>——他 365 天内的实际充值，你拿 <b>30%</b>；一份是<b>灯火奖励</b>——注册立刻 <b>+100 盏</b>、他上架第一件作品再 <b>+1000 盏</b>，累计满 5 人另加 <b>2000 盏</b>，往后每满 5 人再 <b>+3000 盏，不封顶</b>。</p>
-      <p class="eb-reward-note">现金返现和灯火分开记账：退款订单对应返现作废，返现满 ¥30 就能申请提现；灯火是站内道具，不可提现。以上说明只写在这页，不会印进徽章图片。</p>
+      <p class="eb-reward-note">现金返现和灯火分开记账：退款订单对应返现作废，返现满 ¥5 就能申请提现；灯火是站内道具，不可提现。以上说明只写在这页，不会印进徽章图片。</p>
     </aside>
     <div id="embedBody"></div>
   </section>
@@ -619,46 +659,72 @@ document.addEventListener('click', e => {
 
 /* —— 站头登录区交给公共脚本（/site-shell.js 拉 /api/me/brief 渲染），本页不再自己画 ——
    本页只留 loggedIn 这个业务标记：勋章进度、点亮、申请都靠它判断。 */
-/* —— 可外挂徽章：六档资格 + 领取 + 三种嵌入代码 —— */
+/* —— 可外挂徽章：六档资格 + 领取 + 三种嵌入代码（12-28：样张卡 + 深浅切换 + 下载） —— */
 let EMBED = { loggedIn: false, tiers: [], mine: [] };
 const ebEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 const ebDay = at => {
   const d = String(at || '');
   return d.length >= 10 ? (+d.slice(5, 7)) + '月' + (+d.slice(8, 10)) + '日' : d;
 };
+// 未登录 / 接口没回档位时也把六档样张摆出来：先让人看见徽章长什么样，才有登录去领的念头。
+const EB_ORDER = ['daily', 'daystar', 'weekly', 'top10', 'week20', 'month50'];
+const EB_NAME = { daily: '今日第一', daystar: '昨日之星', weekly: '本周精选', top10: '星梦榜 Top 10', week20: '本周热榜 Top 20', month50: '近30日榜 Top 50' };
+const dots = { daily: '#f59e0b', daystar: '#b45309', weekly: '#5b5bd6', top10: '#2b2b4a', week20: '#0e9f8a', month50: '#d4567b' };
+// 徽章配色：默认深色「颁奖礼」版，可切浅色版；记在本地，下次来还是上次选的那版。
+let ebTheme = 'dark';
+try { if (localStorage.getItem('ebTheme') === 'light') ebTheme = 'light'; } catch (e) { /* 读不了存储就用默认 */ }
+const ebThemeQ = () => (ebTheme === 'light' ? '?theme=light' : '');
+const ebSample = k => '/badge/sample/' + k + '.svg' + ebThemeQ();
 function renderEmbed() {
   const box = document.getElementById('embedBody');
   if (!box) return;
-  if (!EMBED.loggedIn) {
-    box.innerHTML = '<p class="eb-tip">登录后就能看到你拿到过的名次，并领取专属徽章 · <a href="/?login=1" style="color:#5b5bd6">去登录</a></p>';
-    return;
-  }
-  const dots = { daily: '#f59e0b', daystar: '#b45309', weekly: '#5b5bd6', top10: '#2b2b4a', week20: '#0e9f8a', month50: '#d4567b' };
+  const tiers = (EMBED.loggedIn && EMBED.tiers.length) ? EMBED.tiers
+    : EB_ORDER.map(k => ({ key: k, name: EB_NAME[k], eligible: false, claimed: 0 }));
   let html = '<div class="eb-grid">';
-  EMBED.tiers.forEach(t => {
+  tiers.forEach(t => {
     const c = dots[t.key] || '#5b5bd6';
-    html += '<div class="eb-card" style="--c:' + c + '"><div class="eb-tier"><span class="eb-dot"></span>' + ebEsc(t.name) + '</div>' +
-      '<div class="eb-state ' + (t.eligible ? 'ok' : 'no') + '">' + (t.eligible ? '✓ 已达成' : '尚未达成') + '</div>' +
-      '<div class="eb-work">' + (t.eligible ? ebEsc(t.title || '你的作品') : '上榜后即可领取') + '</div>' +
-      (t.claimed ? '<div class="eb-claimed">' + t.claimed + ' 人已领取</div>' : '') +
-      '<button class="eb-btn" data-claim="' + ebEsc(t.key) + '"' + (t.eligible ? '' : ' disabled') + '>' +
-      (t.eligible ? '领取徽章' : '未解锁') + '</button></div>';
+    const name = ebEsc(t.name || EB_NAME[t.key] || '');
+    html += '<div class="eb-card ' + (t.eligible ? 'is-on' : 'is-locked') + '" style="--c:' + c + '">' +
+      '<div class="eb-preview"><img src="' + ebSample(t.key) + '" alt="' + name + ' 徽章样张" width="560" height="132" loading="lazy"></div>' +
+      (t.eligible ? '<div class="eb-work">' + ebEsc(t.title || '你的作品') + '</div>' : '') +
+      '<div class="eb-foot">' +
+      '<span class="eb-tier">' + name + '</span>' +
+      '<span class="eb-state ' + (t.eligible ? 'ok' : 'no') + '">' + (t.eligible ? '✓ 已达成' : '尚未达成') + '</span>' +
+      '<span class="eb-claimed">' + (t.claimed ? t.claimed + ' 人已领取' : '') + '</span>';
+    if (!EMBED.loggedIn) {
+      html += '<a class="eb-btn" href="/?login=1" style="background:' + c + '">登录后领取</a>';
+    } else {
+      html += '<button type="button" class="eb-btn" data-claim="' + ebEsc(t.key) + '"' + (t.eligible ? '' : ' disabled') + '>' +
+        (t.eligible ? '领取徽章' : '未解锁') + '</button>';
+    }
+    html += '</div></div>';
   });
   html += '</div>';
+  if (!EMBED.loggedIn) {
+    html += '<p class="eb-tip">登录后就能看到你拿到过的名次，并领取专属徽章。<a class="eb-login" href="/?login=1">去登录</a></p>';
+  }
   if (EMBED.mine.length) {
     html += '<div class="eb-mine"><h3>我的徽章</h3>';
     EMBED.mine.forEach(b => {
       const pageUrl = b.pageAbs || (location.origin + b.pageUrl);
-      const svgUrl = b.svgAbs || (location.origin + b.svgUrl);
-      const md = '[![' + b.name + ' · @' + b.authorName + '](' + svgUrl + ')](' + pageUrl + ')';
-      const ht = '<a href="' + pageUrl + '"><img src="' + svgUrl + '" alt="' + b.name + '" width="560"></a>';
+      const svgUrl = (b.svgAbs || (location.origin + b.svgUrl)) + ebThemeQ();
+      const label = b.name + ' · 造梦橱窗';
+      const md = '[![' + label + '](' + svgUrl + ')](' + pageUrl + ')';
+      const ht = '<a href="' + pageUrl + '"><img src="' + svgUrl + '" alt="' + label + '" width="560"></a>';
+      const dl = 'zm94-badge-' + b.tier + '-' + ebTheme + '.svg';
       html += '<div class="eb-item"><div class="eb-top"><b>' + ebEsc(b.name) + '</b>' +
-        '<span>' + ebEsc(b.title || '') + '</span><span class="eb-day">' + ebDay(b.day) + ' 定格</span></div>' +
-        '<div class="eb-preview"><img src="' + ebEsc(b.svgUrl) + '" alt="' + ebEsc(b.name) + ' 徽章" loading="lazy"></div>' +
+        '<span>' + ebEsc(b.title || '') + '</span><span class="eb-day">' + ebDay(b.day) + ' 定格</span>' +
+        '<span class="eb-tools">' +
+        '<span class="eb-seg" role="group" aria-label="徽章配色">' +
+        '<button type="button" data-theme="dark" aria-pressed="' + (ebTheme === 'dark') + '">深色版</button>' +
+        '<button type="button" data-theme="light" aria-pressed="' + (ebTheme === 'light') + '">浅色版</button></span>' +
+        '<a class="eb-dl" href="' + ebEsc(svgUrl) + '" download="' + ebEsc(dl) + '">下载 SVG</a>' +
+        '</span></div>' +
+        '<div class="eb-preview ' + (ebTheme === 'dark' ? 'is-dark' : 'is-light') + '"><img src="' + ebEsc(svgUrl) + '" alt="' + ebEsc(b.name) + ' 徽章" width="560" height="132"></div>' +
         '<div class="eb-code">' +
-        '<div class="eb-crow"><label>Markdown</label><input readonly value="' + ebEsc(md) + '"><button data-copy="' + ebEsc(md) + '">复制</button></div>' +
-        '<div class="eb-crow"><label>HTML</label><input readonly value="' + ebEsc(ht) + '"><button data-copy="' + ebEsc(ht) + '">复制</button></div>' +
-        '<div class="eb-crow"><label>图片直链</label><input readonly value="' + ebEsc(svgUrl) + '"><button data-copy="' + ebEsc(svgUrl) + '">复制</button></div>' +
+        '<div class="eb-crow"><label>Markdown</label><input readonly value="' + ebEsc(md) + '"><button type="button" data-copy="' + ebEsc(md) + '">复制</button></div>' +
+        '<div class="eb-crow"><label>HTML</label><input readonly value="' + ebEsc(ht) + '"><button type="button" data-copy="' + ebEsc(ht) + '">复制</button></div>' +
+        '<div class="eb-crow"><label>图片直链</label><input readonly value="' + ebEsc(svgUrl) + '"><button type="button" data-copy="' + ebEsc(svgUrl) + '">复制</button></div>' +
         '</div></div>';
     });
     html += '</div><p class="eb-tip">Markdown 贴 GitHub README，图片会链回你的主页；HTML 贴自己网站；小红书封面可下载 SVG 后截图。徽章永久有效，掉榜也不会失效；回链自动认出你，朋友点回来注册的充值返现与灯火奖励，按上面的说明照常累计。</p>';
@@ -685,6 +751,14 @@ function renderEmbed() {
         btn.disabled = false; btn.textContent = '领取徽章';
         alert('没连上服务器，刷新试试');
       }
+    };
+  });
+  box.querySelectorAll('[data-theme]').forEach(btn => {
+    btn.onclick = () => {
+      if (btn.dataset.theme === ebTheme) return;
+      ebTheme = btn.dataset.theme;
+      try { localStorage.setItem('ebTheme', ebTheme); } catch (e) { /* 存不了就只在本次生效 */ }
+      renderEmbed();
     };
   });
   box.querySelectorAll('[data-copy]').forEach(btn => {

@@ -420,6 +420,33 @@ function visitStats() {
   };
 }
 
+// 最近 30 天逐日访问（2026-12-28，公开「站点数据」页 /data 用）：
+// 只给聚合数字（每天 PV / UV / 小程序 PV·UV / 双端合并去重 UV），不暴露任何访客身份。
+// 口径与页脚「今日」完全一致：扣排除名单 + 单日 50 次上限；uvAll 为网页 identities 与小程序 identities 的并集
+// （两边都是 visits.days[k].uv / .mini.uv 的键，登录账号 u: 与 ip: 兜底在两端是同一命名空间，并集即去重）。
+function visitDaily30() {
+  const days = (visits && visits.days) || {};
+  const ex = visitExcludeSet();
+  const out = [];
+  for (let i = 29; i >= 0; i--) {
+    const k = dateKey(new Date(Date.now() - i * 86400e3));
+    const dd = days[k] || null;
+    const dm = (dd && dd.mini) || null;
+    const allU = new Set();
+    Object.keys((dd && dd.uv) || {}).forEach(x => { if (!ex.has(x)) allU.add(x); });
+    Object.keys((dm && dm.uv) || {}).forEach(x => { if (!ex.has(x)) allU.add(x); });
+    out.push({
+      d: k,
+      pv: dd ? Math.max(0, (dd.pv || 0) - uncountedPvOf(dd, ex)) : 0,
+      uv: dd ? Object.keys(dd.uv || {}).filter(x => !ex.has(x)).length : 0,
+      mpv: dm ? Math.max(0, (dm.pv || 0) - uncountedPvOf(dm, ex)) : 0,
+      muv: dm ? Object.keys(dm.uv || {}).filter(x => !ex.has(x)).length : 0,
+      uvAll: allU.size
+    });
+  }
+  return out;
+}
+
 // ---------- 机器人防误伤试运行（2026-12-23，dry-run，只观察不改数）----------
 // 背景：12-21 起凌晨出现批量代理池/无头浏览器刷量，UV/PV/广告曝光被抬高，但现行口径太松。
 // 试运行原则（站长 12-23 确认）：

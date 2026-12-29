@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>先摸一下 · 2026 年底摸鱼清单 · 造梦橱窗</title>
+<meta name="description" content="年底了，先别急着总结。从造梦橱窗独立开发者作品里挑出 95 个浏览器即开的摸鱼小站，带封面截图，按还剩几分钟挑一个。" />
+<meta name="keywords" content="摸鱼,摸鱼小游戏,上班摸鱼网站,解压小游戏,挂机游戏,网页小游戏,独立开发者" />
+<link rel="canonical" href="https://zm94.com/moyu" />
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<script>
+(function () {
+  try {
+    if (navigator.webdriver || /bot|spider|crawl|slurp|headless|preview|lighthouse|chatgpt-user|perplexity-user|oai-searchbot|externalagent|facebookexternalhit/i.test(navigator.userAgent || '')) return;
+    var s = document.createElement('script');
+    s.src = 'https://v5pc.com/tongji/script.js';
+    s.setAttribute('data-website-id', 'c6bedb7a-6b8c-4e0b-b2b2-1c68ca7b78c7');
+    document.head.appendChild(s);
+  } catch (e) {}
+})();
+</script>
+<!-- 摸鱼产品清单 v3（2026-12-29）：从「目录」改成「橱窗」——先给一个随机决定，再用封面图陈列精选，
+     同组其余按场景就地展开，共 95 件全部实测可访问。
+     站头/页脚由 site-shell.html 唯一源注入，AdSense 走 ADS_STANDALONE。 -->
+<style>
+:root{
+  --bg:#faf8f4; --card:#fff; --text:#23262f; --muted:#7d8193;
+  --primary:#5b5bd6; --primary-soft:#eeeefc; --border:#eae7df;
+  --tk98:#fafafe; --tk96:#eeeefc; --header-line:#c9c2ee;
+  --accent:#d97742; --accent-soft:#fdf0e7; --ink-soft:#f4f1ea;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scrollbar-gutter:stable}
+body{
+  font-family:"PingFang SC","Microsoft YaHei",-apple-system,BlinkMacSystemFont,sans-serif;
+  background:var(--bg);color:var(--text);line-height:1.6;
+  -webkit-font-smoothing:antialiased;
+}
+a{color:var(--primary);text-decoration:none}
+.wrap{max-width:1120px;margin:0 auto;padding:0 20px 72px}
+
+/* Hero：先给情绪，不摆统计 */
+.hero{text-align:center;padding:46px 0 26px}
+.hero .eyebrow{display:inline-block;font-size:12px;letter-spacing:1.8px;color:var(--accent);background:var(--accent-soft);border-radius:20px;padding:4px 15px;font-weight:700}
+.hero h1{font-size:36px;font-weight:800;letter-spacing:.5px;margin-top:14px;line-height:1.24}
+.hero h1 em{font-style:normal;color:var(--accent)}
+.hero .sub{font-size:15px;color:var(--muted);margin-top:10px;max-width:560px;margin-left:auto;margin-right:auto}
+
+/* Spotlight：此刻摸这一个 */
+.spot{margin:0 auto 12px;max-width:900px;background:#fff;border:1px solid var(--border);border-radius:20px;overflow:hidden;box-shadow:0 12px 36px rgba(64,50,30,.06)}
+.spot-top{display:flex;align-items:center;gap:10px;padding:13px 20px;background:var(--accent-soft);border-bottom:1px solid #f5e3d6}
+.spot-top .tag{font-size:12px;font-weight:700;color:var(--accent);letter-spacing:.6px}
+.spot-top .hint{font-size:12px;color:#9a7e6d;margin-left:auto}
+.spot-body{display:grid;grid-template-columns:1.15fr 1fr;gap:0}
+.spot-media{position:relative;background:linear-gradient(135deg,#f3eee6,#e9e4f6);min-height:250px;overflow:hidden}
+.spot-media img{width:100%;height:100%;object-fit:cover;display:block;position:absolute;inset:0}
+.spot-info{padding:26px 26px 22px;display:flex;flex-direction:column;justify-content:center}
+.spot-info h2{font-size:23px;font-weight:800;line-height:1.35}
+.spot-info p{font-size:14px;color:#666d82;margin-top:10px;line-height:1.75}
+.spot-meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:15px}
+.spot-meta span{font-size:11.5px;background:var(--ink-soft);color:#6c7288;border-radius:6px;padding:3px 9px}
+.spot-actions{display:flex;flex-wrap:wrap;gap:9px;align-items:center;margin-top:20px}
+.btn-main{display:inline-flex;align-items:center;gap:5px;background:var(--accent);color:#fff;border-radius:10px;padding:9px 18px;font-size:13.5px;font-weight:700;transition:filter .15s}
+.btn-main:hover{filter:brightness(1.07);color:#fff}
+.btn-ghost{border:1px solid var(--border);background:#fff;color:#5c6275;border-radius:10px;padding:8px 14px;font-size:13px;cursor:pointer;font-family:inherit;transition:all .15s}
+.btn-ghost:hover{color:var(--accent);border-color:var(--accent)}
+.btn-link{font-size:12.5px;color:var(--muted);padding:8px 4px}
+.btn-link:hover{color:var(--primary)}
+
+/* 轻量导航：不做搜索后台感 */
+.route-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;margin:30px 0 8px}
+.chip{border:1px solid var(--border);background:#fff;color:#656b7e;border-radius:999px;padding:7px 15px;font-size:13px;cursor:pointer;transition:all .16s;font-family:inherit}
+.chip:hover{color:var(--accent);border-color:#ebc8b1}
+.chip.on{background:var(--text);border-color:var(--text);color:#fff;font-weight:600}
+.time-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;margin-bottom:10px}
+.time-bar .lbl{font-size:12px;color:var(--muted);margin-right:4px}
+.time-chip{border:1px dashed #dedad0;background:transparent;color:#818698;border-radius:999px;padding:4px 12px;font-size:12px;cursor:pointer;font-family:inherit;transition:all .15s}
+.time-chip:hover{color:var(--accent);border-color:var(--accent)}
+.time-chip.on{background:var(--accent-soft);border-style:solid;border-color:var(--accent);color:var(--accent);font-weight:600}
+
+/* 场景橱窗：主次节奏 */
+.sec{margin-top:34px}
+.sec-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid var(--border)}
+.sec-head .dot{width:9px;height:9px;border-radius:50%;flex:none}
+.sec-head h2{font-size:20px;font-weight:800;letter-spacing:.2px}
+.sec-head .note{font-size:12.5px;color:var(--muted);margin-left:auto}
+.sec[data-g="relax"] .dot{background:#ef8b62}
+.sec[data-g="idle"] .dot{background:#5cae8a}
+.sec[data-g="quick"] .dot{background:#5b5bd6}
+.sec[data-g="quiet"] .dot{background:#8d84c9}
+.sec[data-g="retro"] .dot{background:#d49a4c}
+
+.featured{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:14px}
+.fcard{background:#fff;border:1px solid var(--border);border-radius:16px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 2px 10px rgba(64,50,30,.03);transition:transform .16s,box-shadow .16s}
+.fcard:hover{transform:translateY(-2px);box-shadow:0 10px 26px rgba(64,50,30,.08)}
+.thumb{position:relative;aspect-ratio:16/9;background:linear-gradient(120deg,#f0ece4,#e8e5f3);overflow:hidden}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .3s}
+.fcard:hover .thumb img{transform:scale(1.025)}
+.thumb .badge{position:absolute;left:10px;top:10px;background:rgba(35,38,47,.78);color:#fff;font-size:11px;padding:3px 9px;border-radius:6px;backdrop-filter:blur(4px)}
+.fbody{padding:14px 16px 13px;display:flex;flex-direction:column;flex:1;min-width:0}
+.fbody h3{font-size:15.5px;font-weight:700;line-height:1.4}
+.fbody p{font-size:13px;color:#666d82;margin-top:6px;line-height:1.65;flex:1}
+.fmeta{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px}
+.fmeta span{font-size:11px;background:var(--ink-soft);color:#71778b;border-radius:5px;padding:2px 7px}
+.fmeta .esc{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.factions{display:flex;gap:10px;align-items:center;margin-top:12px;padding-top:10px;border-top:1px solid #f2efe8}
+.btn-go{display:inline-flex;align-items:center;gap:4px;background:var(--text);color:#fff;border-radius:8px;padding:6px 13px;font-size:12.5px;font-weight:600;transition:background .15s}
+.btn-go:hover{background:var(--accent);color:#fff}
+.btn-detail{font-size:12px;color:#8b90a2}
+.btn-detail:hover{color:var(--primary)}
+
+/* 收起区：同组其余就地展开，紧凑带小图 */
+.group-more{display:flex;justify-content:center;margin-top:12px}
+.group-more button{border:1px dashed #dedad0;background:transparent;color:#7d8193;border-radius:999px;padding:6px 15px;font-size:12px;cursor:pointer;font-family:inherit;transition:all .15s}
+.group-more button:hover{border-color:var(--accent);color:var(--accent)}
+.more-head{text-align:center;margin-top:36px}
+.more-head button{border:1px solid var(--border);background:#fff;color:#5c6275;border-radius:999px;padding:9px 22px;font-size:13.5px;cursor:pointer;font-family:inherit;transition:all .15s}
+.more-head button:hover{border-color:var(--accent);color:var(--accent)}
+.mini-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(255px,1fr));gap:10px;margin-top:18px}
+.mini-grid[hidden]{display:none}
+.group-more+.mini-grid{margin-top:10px}
+.mini{display:flex;gap:11px;align-items:center;background:#fff;border:1px solid var(--border);border-radius:12px;padding:10px;transition:border-color .15s}
+.mini:hover{border-color:#e3c4b0}
+.mini img{width:66px;height:48px;object-fit:cover;border-radius:7px;background:var(--ink-soft);flex:none}
+.mini-txt{min-width:0;flex:1}
+.mini-txt b{display:block;font-size:13.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mini-txt b a{color:var(--text)}
+.mini-txt b a:hover{color:var(--primary)}
+.mini-txt span{display:block;font-size:11.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
+.mini a.go{font-size:12px;color:var(--accent);font-weight:700;flex:none;padding:4px}
+
+.about{margin-top:44px;background:#fff;border:1px solid var(--border);border-radius:16px;padding:22px 24px}
+.about h2{font-size:15.5px;font-weight:700;margin-bottom:8px}
+.about p{font-size:13px;color:#666d82;line-height:1.8}
+.about p+p{margin-top:6px}
+.empty{display:none;text-align:center;padding:44px 20px;color:var(--muted);font-size:14px}
+.empty.show{display:block}
+@media (max-width:720px){
+  .hero{padding:32px 0 20px}
+  .hero h1{font-size:29px}
+  .spot-body{grid-template-columns:1fr}
+  .spot-media{min-height:190px}
+  .spot-info{padding:20px}
+  .spot-info h2{font-size:20px}
+  .sec-head .note{margin-left:0;width:100%}
+}
+</style>
+</head>
+<body>
+<!--SITE_HEADER-->
+<div class="wrap">
+  <section class="hero">
+    <span class="eyebrow">2026 · 年底摸鱼特辑</span>
+    <h1>先<em>摸一下</em>，再谈年终总结</h1>
+    <p class="sub">95 个浏览器即开的摸鱼小站，带封面截图、不用下载。23 件精选摆在前头，剩下 72 件按场景收好，想深逛再展开。</p>
+  </section>
+
+  <section class="spot" id="spot">
+    <div class="spot-top"><span class="tag">此刻摸这一个</span><span class="hint">懒得挑的话，点「换一个」</span></div>
+    <div class="spot-body">
+      <div class="spot-media"><img id="spotImg" alt="" /></div>
+      <div class="spot-info">
+        <h2 id="spotTitle"></h2>
+        <p id="spotDesc"></p>
+        <div class="spot-meta" id="spotMeta"></div>
+        <div class="spot-actions">
+          <a class="btn-main" id="spotGo" href="#" target="_blank" rel="noopener noreferrer">直接摸 ↗</a>
+          <button class="btn-ghost" id="spotShuffle" type="button">换一个 ↻</button>
+          <a class="btn-link" id="spotDetail" href="#">作品详情 →</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="route-bar" id="groupChips">
+    <button class="chip on" data-group="all">全部橱窗</button>
+    <button class="chip" data-group="relax">明牌摸鱼</button>
+    <button class="chip" data-group="idle">挂机放置</button>
+    <button class="chip" data-group="quick">一局就走</button>
+    <button class="chip" data-group="quiet">安静装正经</button>
+    <button class="chip" data-group="retro">怀旧考古</button>
+  </div>
+  <div class="time-bar" id="timeChips">
+    <span class="lbl">还剩：</span>
+    <button class="time-chip on" data-dose="all">都行</button>
+    <button class="time-chip" data-dose="3分钟">3 分钟</button>
+    <button class="time-chip" data-dose="10分钟">10 分钟</button>
+    <button class="time-chip" data-dose="一下午">一下午</button>
+  </div>
+
+  <div id="sections"></div>
+  <div class="empty" id="empty">这个时间档暂时没有精选，换个档位或点「都行」。</div>
+
+  <div class="more-head"><button id="moreBtn" type="button">一键摊开其余 72 件 ↓</button></div>
+
+  <!--ADSENSE-->
+
+  <section class="about">
+    <h2>关于这份清单</h2>
+    <p>只收浏览器打开即玩、无需下载安装的独立开发者作品，精选 23 件带封面截图，全部 95 件外链上线前逐个实测可访问。影视聚合、命理占卜、彩票预测类没有放进清单。</p>
+    <p>标了「需摄像头 / 需麦克风」的几件，画面与声音只在浏览器本地处理。每张「作品详情」指向作者与完整介绍；想看更多同类作品去 <a href="/topics">合集广场</a>，也欢迎 <a href="/publish">投稿自己的小站</a>。</p>
+  </section>
+</div>
+<!--SITE_FOOTER-->
+<script>
+(function(){
+  var GROUPS=[
+    {key:'relax',name:'明牌摸鱼',note:'情绪出口优先，点开就能泄压'},
+    {key:'idle',name:'挂机放置',note:'不用一直盯，老板来了秒切回表格'},
+    {key:'quick',name:'一局就走',note:'几十秒到五分钟，填满会议间隙'},
+    {key:'quiet',name:'安静装正经',note:'静音、画面平和，看着像在查资料'},
+    {key:'retro',name:'怀旧考古',note:'小时候的味道，顺手摸一会儿'}
+  ];
+  var WORKS=[["mwa3lhqoqv6p","解压小站","标题已经替你交代了：上班摸鱼小游戏，点开不用动脑。","https://wangzhy.top/index.html","relax",["即开","解压"],["quick"],1,"3分钟","/uploads/1794279345105-txw0zx.jpg","秒切"],["hzz3hperrdba","今天又想打老板","一年攒的委屈，3D 物理引擎帮你一次性结算。","https://d0e72e45.pinme.dev/","relax",["3D","解压"],["quick"],1,"3分钟","/uploads/1794834277361-rrpvmb.png","秒切"],["vphdrf78qjvs","砸了这破班","把办公室砸成方块，比写周报解压多了。","https://625166b6.pinme.dev/","relax",["模拟","解压"],["quick"],1,"3分钟","/uploads/1795803763849-8jr15h.png","可暂停"],["8bhd8wqekx4a","烧掉它","把烦心事写纸上点着，看它化成灰，仪式感到位。","https://fd94d0e4.pinme.dev/","relax",["安静","解压"],["quiet","quick"],1,"3分钟","/uploads/1794834278641-kjj5a2.png","静音无痕"],["ttnmf7mugsne","去码头整点薯条","点一下按钮，搞笑语录弹幕飘满全屏。","https://github.com/ns2250225/matoushutiao","relax",["30秒","搞笑"],["quick"],0,"3分钟","/uploads/1794836182360-bcoe0o.png","秒切"],["rhp7rtfczacy","Fun 头条","输三个词，明天的头版就由你编。","https://6f717acf.pinme.dev/","relax",["30秒","脑洞"],["quick"],1,"3分钟","/uploads/1794835595701-jykrtp.png","秒切"],["fj4y3nzwjpwd","颜值打分吐槽机","上传照片，AI 打分附赠毒舌评语。","https://github.com/ns2250225/yanzhi","relax",["30秒","整活"],["quick"],0,"3分钟","/uploads/1794836185828-r3oge9.png","秒切"],["gerrkzyxg4mt","像素魔法练习场","放几个像素魔法，安静解压不用动脑。","https://j3vbqdmdw2bc.meoo.pub/","relax",["静音","解压"],["quiet","quick"],0,"10分钟","/uploads/1794830340231-cjznpu.jpg","静音无痕"],["sdjmmyadyec7","像素魔导","纯前端像素风解压小游戏，随点随放。","https://iwxulnsctn9s.meoo.pub/","relax",["静音","解压"],["quiet","quick"],0,"10分钟","/uploads/1794829859934-ye11s8.jpg","静音无痕"],["ewf3rucznj78","TruthScope 真相探测器","纯前端趣味测谎小游戏，适合互相整活。","https://234b3e17.pinme.dev","relax",["30秒","整活"],["quick"],0,"3分钟","/uploads/1797834562088-v9bt2m.png","秒切"],["uhmcnwdgkqbs","放置王国","纯前端离线挂机，关掉标签它也在替你打工。","https://8196a08e.pinme.dev","idle",["挂机","离线"],["idle"],1,"一下午","/uploads/1794822878416-76ylbq.jpg","挂着就行"],["qpnnkxd4zp38","尘外长明","国风修仙放置，闭眼挂机，睁眼境界又涨了。","https://game.shiyu.dev","idle",["挂机","国风"],["idle"],1,"一下午","/uploads/1794500196218-rojoj8.jpg","挂着就行"],["pkcetvnu7vmc","流浪猫小院","猫猫自己经营，你只负责偶尔回去看一眼。","https://d9059ba0.pinme.dev","idle",["挂机","收集"],["idle","quiet"],1,"一下午","/uploads/1794828611950-3vzexz.jpg","挂着就行"],["4rkjgdhtc3x7","云涧垂钓","不赶时间的话，就打开浏览器安静钓一会儿。","https://fish.dagunr.com","idle",["挂机","3D"],["idle","quiet"],1,"一下午","/uploads/1796978922049-yakqx2.png","静音无痕"],["bznhghkuygpn","深海图鉴","从海面出发，慢慢收集整个海洋。","https://a4efc13c.pinme.dev/","idle",["收集","安静"],["idle","quiet"],0,"一下午","/uploads/1794828067297-7is3ll.jpg","静音无痕"],["pf4cau8fzfkn","精酿酒吧","酿酒实验 + 啤酒百科，边玩边涨点知识。","https://c503c83d.pinme.dev/","idle",["模拟","放置"],["idle"],0,"一下午","/uploads/1794827715201-2hxh3p.jpg","挂着就行"],["3dcqykevaudz","满座就发车","配对颜色排座位，节奏慢、不费脑。","https://mz.hnowl.com","idle",["轻松","解谜"],["idle","quick"],0,"一下午","/uploads/1797683584155-egn3em.jpg","挂着就行"],["8pchffykgayj","游戏中心 Game Center","21 款一次给齐，省掉挑花时间的那一分钟。","https://play.grow365.com.cn/","quick",["合集","即开"],["quick"],1,"10分钟","/uploads/1796268279538-bgbyds.png","秒切"],["hsygxc37cash","吃豆人","一颗颗吃完就收工，比待办清单爽快。","https://passer-by.com/pacman/","quick",["经典","即开"],["quick","retro"],1,"10分钟","/uploads/1795752845991-wa79sm.png","秒切"],["mvxps0motehf","挑战100","短平快的挑战小游戏，一局刚好一杯咖啡。","https://tz100.com","quick",["挑战","即开"],["quick"],0,"3分钟","/uploads/1793530543884-rdhuj0.jpg","秒切"],["hw4ycztnrkux","Rollr","每日骰子挑战，也能和同事在线对战。","https://rollr.cc/","quick",["每日","对战"],["quick"],0,"3分钟","/uploads/1796738794568-tiu4sf.jpg","秒切"],["3keunka3sppa","画我猜","限时记忆作画，适合拉人一起玩。","https://paipaiji.vibegame.site/","quick",["绘画","多人"],["quick"],0,"3分钟","/uploads/1797264578718-agzmrq.png","秒切"],["aj8egwefzaas","Hue","每天只有一题，调对颜色就能心安理得收工。","https://hue.cypok.app","quick",["每日","解谜"],["quick","quiet"],1,"3分钟","/uploads/1797264588344-tp4dcq.png","静音无痕"],["z7vvxkqw3gvp","Headlines Games","Wordle 玩法猜新闻年份，顺手补点历史。","https://www.headlines.games/","quick",["每日","猜谜"],["quick"],0,"3分钟","/uploads/1796738800972-zr180t.jpg","秒切"],["jtzudvfsn4n3","脑速 BrainSpeed","六个 30 秒小测试，假装自己在做能力测评。","https://www.shudu.click/","quick",["30秒","测试"],["quick"],1,"3分钟","/uploads/1796739273152-pjyhrm.png","可暂停"],["xkaekyprycdg","挤上 3 号线！","广州打工人的通勤噩梦，做成了一个小游戏。","https://f184d1d4.pinme.dev/","quick",["搞笑","即开"],["quick"],1,"3分钟","/uploads/1794834280295-hc0lrt.png","秒切"],["vmrptz3ka4um","咖喱饭 · 娱乐小站","小游戏和画图工具的小集合，随挑随玩。","https://www.gali.fan/","quick",["合集","画图"],["quick"],0,"3分钟","/uploads/1795484123878-t41u2p.jpg","秒切"],["bqxykekd3gnn","Nelly Jellies","休闲合成街机，软糖一消就停不下来。","https://nellyjellies.com/","quick",["合成","街机"],["quick"],0,"3分钟","/uploads/1797264590253-pq3nij.png","秒切"],["jwhp7k7vxgf7","Puzzle Lair","17 种逻辑谜题每日更新，安静烧脑。","https://puzzlelair.com/","quick",["解谜","每日"],["quick","quiet"],0,"10分钟","/uploads/1797264578842-2t8lc2.png","静音无痕"],["ejgq3hkcusyb","听雨","往院子摆几件东西，听雨替你凑成一首曲。","https://tingyu.defiabell.com/","quiet",["静音","氛围"],["quiet"],1,"一下午","/uploads/1794899531579-vnfnxy.jpg","静音无痕"],["mw8nuzm7invt","声境","可以互动的白噪音混音台，配环境音刚刚好。","https://www.zhaotab.com/white-noise","quiet",["白噪音","静音"],["quiet"],0,"10分钟","/uploads/1794192402508-7l9bip.jpg","静音无痕"],["qjcxrt4fdj3v","涟漪鱼缸","看鱼群游过水面涟漪，谁路过都以为你在看数据。","https://seanwong17.github.io/RippleAquarium/","quiet",["静音","开源"],["quiet"],1,"一下午","/uploads/1796608393488-n9lscc.png","静音无痕"],["g7svrbmf8ths","inspace 山寺","浏览器里走进山寺庭院，给自己放三分钟假。","https://opctoai.com/inspace/lives?tab=temple","quiet",["静音","场景"],["quiet"],1,"3分钟","/uploads/1794548579051-karkkg.jpg","静音无痕"],["j84tdryj44vw","风吹花田","什么也不用点，就看风把花吹过去。","https://muselabs.co/meadow?lang=zh","quiet",["静音","视觉"],["quiet"],1,"3分钟","/uploads/1796900282556-nmavx8.jpg","静音无痕"],["x4fc8rtz8zrg","秘境花园 · 花园漫步","three.js 单文件花园漫步，安静不打扰。","https://4a382bdc.pinme.dev/","quiet",["静音","3D"],["quiet"],0,"10分钟","/uploads/1794821630011-aygmbl.jpg","静音无痕"],["yxujkf78zrzy","Fate Radio 命运之声","12 套复古皮肤的网页电台与环境音合成器。","https://fateradio.com","quiet",["电台","氛围"],["quiet"],0,"10分钟","/uploads/1797754743486-8bvur8.jpg","静音无痕"],["pw7az4wnnqrh","自由钢琴 3D","3D 琴键自己动，路过的人以为你在学音乐。","https://www.autopiano.cn/3d","quiet",["音乐","静音"],["quiet"],1,"10分钟","/uploads/1796608261220-7xtxtu.png","静音无痕"],["fcp7dcvgthbz","Lumi Chapel","逛教堂、点蜡烛、翻答案之书。","https://lumichapel.onrender.com/","quiet",["静音","氛围"],["quiet"],0,"10分钟","/uploads/1795362657144-oz5hy2.jpg","静音无痕"],["aapmkawhruer","Discuss-摸鱼聊天","一个简单的摸鱼聊天室，挂着就行。","https://ulnae.github.io/discuss","quiet",["聊天","挂机"],["quiet","idle"],0,"一下午","/uploads/1794988130528-htnnus.jpg","静音无痕"],["fbkw3nft4ex7","如是我闻 净心禅堂","佛经阅读与数字静心空间，页面很平静。","https://rushiwowen.co/zen","quiet",["静音","阅读"],["quiet"],0,"10分钟","/uploads/1797297269062-gkqfhc.jpg","静音无痕"],["4pjgb8dn7qca","GGEMU","不用下载不用注册，小时候的游戏机直接在浏览器里。","https://ggemu.com","retro",["复古","即开"],["retro"],1,"10分钟","/uploads/1794513012061-cje8d3.jpg","可暂停"],["v74bfbfkck44","RA2 VM","红警2 搬进浏览器，一局打到老板开会结束。","https://ra2.games","retro",["经典","策略"],["retro"],1,"一下午","/uploads/1796650267085-6japka.jpg","可暂停"],["xw774a3n4cb4","8PC","复古 webOS 互联网考古，界面看起来还挺正经。","https://8pc.net/","retro",["考古","webOS"],["retro","quiet"],1,"10分钟","/uploads/1795439503983-8s4pax.jpg","静音无痕"],["fz4v7dpxmbj7","Game Boy 3D 模拟器","可旋转的 3D Game Boy，上传 ROM 就能玩。","https://cb91b68d.pinme.dev/","retro",["模拟器","3D"],["retro"],0,"10分钟","/uploads/1794834275842-pjyt1t.png","秒切"],["qyug8zjmt4k3","童年游戏盒 PlayBox","手机浏览器打开即玩的经典小游戏合集。","https://github.com/yzfly/playbox","retro",["合集","开源"],["retro","quick"],0,"3分钟","/uploads/1797219488894-iaettm.webp","秒切"],["mwaq6rg9nz4f","经典坦克守基地","一人一个手柄的快乐，现在浏览器里就能复刻。","https://tk.hnowl.com/","retro",["经典","双人"],["retro"],1,"10分钟","/uploads/1794317707706-2knrhi.jpg","可暂停"],["faxdxru4eb3b","玛丽冒险特制版","8 个世界 32 关的横版跳跃闯关。","https://www.jarvisuni.com/game/mario.html","retro",["闯关","经典"],["retro"],0,"10分钟","/uploads/1796647232327-mscln4.webp","秒切"],["8y8rgzqcahae","植物大战僵尸 3D","19 关白天前院与屋顶，支持 1×/2×/3× 倍速。","https://www.jarvisuni.com/game/pvz3d.html","retro",["塔防","3D"],["retro"],0,"10分钟","/uploads/1796647251128-u2hbdo.webp","秒切"],["gugjuu4z7nzy","playretrohub","模拟器小游戏网站，支持绝大多数经典游戏与手柄。","https://playretrohub.com/zh/","retro",["模拟器","合集"],["retro"],0,"10分钟","/uploads/1797330762972-0qb5ir.png","秒切"],["c7nye7883hvs","BiliFlashDrop","B 站视频自动跳过恰饭直达正片，省时间。","https://github.com/BilibiliSponsorBlock/plugin","retro",["扩展","省时"],["quick"],0,"3分钟","/uploads/1797170875134-wwehgn.png","秒切"],["mvw6lmnedjqz","星入幻境","打开挑一款直接开玩，竞速、养成、休闲都在一个站里。","https://www.xrhshui.com/","quick",["即开","合集"],["quick"],0,"10分钟","/uploads/1793437866975-6kszbo.jpg","秒切"],["mwbo2mg0bnkb","五子棋 · 十五路 在线五子棋游戏","人机、双人、在线房间都能下，五分钟一局。","https://4mf8zw8q4hcfc.doubao.link/app/app_17hns4ft401","quick",["棋类","对战"],["quick"],0,"10分钟","/uploads/1794374205945-6i3gd1.jpg","可暂停"],["3vzx4sg88apu","方块世界杯 3D方块足球Roguelike网页游戏","3D 方块足球，只打自己那几场，其余 AI 替你踢。","https://6cc7f371.pinme.dev","quick",["3D","足球"],["quick"],0,"10分钟","/uploads/1794821997316-0kl4b8.jpg","可暂停"],["pyapjhhm3jpg","颈椎贪吃蛇 用头部动作控制的贪吃蛇网页游戏","点头歪头操控小蛇，摸鱼顺带活动一下颈椎。","https://e4f6c52c.pinme.dev","relax",["体感","搞笑"],["quick"],0,"3分钟","/uploads/1794822459097-6k2159.jpg","需摄像头"],["xdmjuke7ezqx","打人小游戏 一个纯前端的像素风解压小游戏","风刃、法术、拖鞋轮番上，纯前端像素解压。","https://049c17f9.pinme.dev/","relax",["像素","解压"],["quick"],0,"3分钟","/uploads/1794823565031-9a432s.jpg","秒切"],["fx8vzdtxf8mc","策略抽卡肉鸽自走棋游 卡牌策略游戏","抽卡、摆阵、看它自己打，脑子可以半下班。","https://e4f0675e.pinme.dev/","quick",["自走棋","策略"],["idle"],0,"一下午","/uploads/1794824947690-g6w0mm.jpg","可暂停"],["nwsqfqvfx8zp","宝可梦守卫战 2D 卡通风格的策略塔防网页游戏","宝可梦版保卫萝卜，摆好塔就能看戏。","https://pokemon-td.pages.dev/","quick",["塔防","卡通"],["quick"],0,"10分钟","/uploads/1794825468192-62qj89.jpg","可暂停"],["sk34wyvytuf3","iPhone 博物馆 一个纯前端的 iPhone 3D 交互博","27 台 iPhone 3D 建模，开机解锁甚至拍照。","https://147baa12.pinme.dev/","retro",["3D","考古"],["quiet"],0,"10分钟","/uploads/1794825640638-yc7t9i.jpg","静音无痕"],["8nhqgeaqduhy","方块羊城 广州城市观光模拟器 无需出门","在浏览器里逛方块广州，拍照打卡不用出门。","https://522e7c37.pinme.dev/","quiet",["漫游","城市"],["idle"],0,"一下午","/uploads/1794826200087-w384w1.jpg","静音无痕"],["cnadbgmwrd3z","像素勇者 2D 像素风横版阵地防守","像素横版放置战斗，英雄自己打，你偶尔收菜。","https://1ce27e41.pinme.dev/","idle",["放置","像素"],["idle"],0,"一下午","/uploads/1794826293988-es4jb0.jpg","挂着就行"],["gj7ue8aupdhy","巨人守城游戏 我的世界风格的进击的巨人守城游戏","立体机动装置飞檐走壁，一局砍到开会结束。","https://67296251.pinme.dev/","quick",["3D","动作"],["quick"],0,"10分钟","/uploads/1794827013225-tu2z7s.jpg","可暂停"],["yukhsvbyv34v","爸妈节奏操 像素爸爸妈妈陪你做操的网页音乐节奏游戏","像素爸妈陪你做操，打得越乱场面越搞笑。","https://bd12bfa1.pinme.dev/#/","relax",["节奏","搞笑"],["quick"],0,"3分钟","/uploads/1794827288527-09as4e.jpg","秒切"],["pjmrtyacmeyg","鹈鹕暴力摩托 3D 摩托车竞速战斗网页游戏","大嘴鹈鹕骑摩托互啄，卡通 3D 竞速整活。","https://1a71dd1b.pinme.dev/","quick",["3D","竞速"],["quick"],0,"10分钟","/uploads/1794827479122-22rj65.jpg","可暂停"],["jywprd3kshcu","中国人能飞小游戏 2D 像素无限飞行网页小游戏","2D 像素无限飞行，点一下就起飞。","https://vtyjss9883o0.meoo.pub/","quick",["像素","飞行"],["quick"],0,"3分钟","/uploads/1794828730736-5qdo0h.jpg","秒切"],["qktyw4dkbndr","忍印道场 结出十二手印，释放 28 种像素风忍术","对着摄像头结手印放忍术，开会前活动下手。","https://86d066a2.pinme.dev/","relax",["体感","整活"],["quick"],0,"3分钟","/uploads/1794829558625-piikwg.jpg","需摄像头"],["awcavhy3knyw","王者万象棋 六人自走棋网页游戏","六人自走棋，其余五家 AI 陪你下到散会。","https://c0v8oha98var.meoo.pub/","quick",["自走棋","策略"],["idle"],0,"一下午","/uploads/1794830011550-em570t.jpg","可暂停"],["d7vvefanabjg","言灵魔法 基于jev模型的语音释放魔法技能网站","念咒语放 3D 魔法轰稻草人，装作在练配音。","https://vbphpezs59pt.meoo.pub/","relax",["语音","魔法"],["quick"],0,"3分钟","/uploads/1794830493749-m2wbnl.jpg","需麦克风"],["aqxzbgfrftuq","马仔dj音乐台 复古风格的 AI DJ 点歌系统","复古 DJ 点歌台，串词和播报都交给 AI。","https://github.com/ns2250225/dj","quiet",["音乐","复古"],["quiet"],0,"10分钟","/uploads/1794830621584-2d54gk.jpg","静音无痕"],["zkwn74asfwzz","象棋生存挑战 疯狂进攻的中国象棋 AI，你能撑几回合","疯狂进攻的象棋 AI，看自己能撑几回合。","https://eb6c5369.pinme.dev/","quick",["棋类","挑战"],["quick"],0,"3分钟","/uploads/1794831954825-rh2n48.jpg","可暂停"],["q8bxsrreyrrm","Murdoku 谋杀谜案遇上数独，推理破案的逻辑游戏","数独规则破谋杀案，安静烧一会儿脑。","https://d135869c.pinme.dev/","quick",["推理","数独"],["quiet","quick"],0,"10分钟","/uploads/1794834275018-lfl07n.png","静音无痕"],["vcbbhbvafczz","算术冲刺 心算速度与反应能力的街机风算术游戏","答对加时、答错收工，假装在做能力测评。","https://fb7194ba.pinme.dev/","quick",["心算","街机"],["quick"],0,"3分钟","/uploads/1794835596607-q5q1mb.png","秒切"],["xmrj88fqmzvz","德州扑克单挑机器人 和近似 GTO 的 AI 单挑德州扑克","和近似 GTO 的 AI 单挑，一局一局不着急。","https://github.com/ns2250225/poker","quick",["棋牌","AI"],["quick"],0,"10分钟","/uploads/1794835858906-o6uag0.png","可暂停"],["gh4mggphjz4m","潮汐留言 留言随着海浪退去浮现，所有人同步看到","写句话交给海浪，等退潮时慢慢浮现。","https://github.com/ns2250225/wave","quiet",["海浪","留言"],["quiet"],0,"3分钟","/uploads/1794836292435-ct8lco.png","静音无痕"],["rek7gtkymuzd","纸上谈兵 Paper Generals 画在笔记本纸上的中国象棋和国际象棋，打开网页就能玩","铅笔描的棋盘，中国象棋和国际象棋打开就下。","https://papergenerals.com/zh","quick",["棋类","手绘"],["quiet","quick"],0,"10分钟","/uploads/1795347768294-8dp66g.jpg","静音无痕"],["x8qq3yektjys","3D推箱子 - 提灯人","东方禅意石庭里推光之石箱，慢慢解一关。","https://modelscope.cn/studios/PBitWen/3D_Box_Pushing","quiet",["解谜","禅意"],["quiet"],0,"10分钟","/uploads/1795515423412-bo8fw9.jpg","静音无痕"],["xecrssgfb4mt","乡土游戏馆 小时候的民间游戏","大炮轰小兵、西瓜棋、老虎吃羊，童年民间游戏。","https://youxi.pomodiary.com","retro",["怀旧","合集"],["quick"],0,"3分钟","/uploads/1795614978297-c82jss.png","秒切"],["t8bdm3hc8gyc","Coastline Sprint 在海岸赛道上驾驶竞速","海岸赛道自动加速，只需转向和刹车。","https://sherubhaigame.org/embed/coastline-sprint","quick",["赛车","3D"],["quick"],0,"3分钟","/uploads/1795724579351-dii4jm.jpg","可暂停"],["p8fzwzebhpmj","喵喵翻唱机 把一首歌里的人声换成喵喵叫，伴奏原样保留","把人声换成喵喵叫，伴奏原样，纯本地跑。","https://947da70b.pinme.dev/","relax",["整活","音频"],["quick"],0,"3分钟","/uploads/1796207532822-9hxwhm.png","静音无痕"],["7bdvwe4d4mec","头像扭蛋","九个部位随机拼头像，抽到传说再截屏。","https://akang.store/apps/avatar-gacha/","relax",["扭蛋","头像"],["quick"],0,"3分钟","/uploads/1796302430341-etxuw2.jpg","秒切"],["k4zshnwtpgb4","JotFest 朋友一起每天开一扇门","和朋友每天开一扇门，轻量小仪式。","https://jotfest.com/advent-calendar","quiet",["日历","互动"],["quiet"],0,"3分钟","/uploads/1796698733201-2d8dtr.jpg","静音无痕"],["whyxykpbnhsf","回音岛 陪你碎碎念的 AI 萌宠，会回信、会寄照片的那种","十只性格各异的 AI 萌宠，碎碎念有人回。","https://mindflux.cn/index2.html","quiet",["萌宠","情绪"],["quiet"],0,"10分钟","/uploads/1796727773050-tballx.png","静音无痕"],["qk8mnpcjfars","Leludo 开源、无广告、离线可用的Ludo游戏，支持浏览器","无广告飞行棋，带 AI 对手，浏览器离线可玩。","https://leludo.org","quick",["桌游","离线"],["quick"],0,"10分钟","/uploads/1796738797118-vvrlsy.jpg","可暂停"],["edtcetm4prjs","Space Simulator Online 浏览器 3D 太阳系与太空探索模拟器","3D 太阳系和 6000+ 系外行星，看着像查资料。","https://spacesimulator.online/","quiet",["太空","3D"],["idle"],0,"一下午","/uploads/1796741699001-3yx2q3.jpg","静音无痕"],["dghhbbshedkx","磁力片攻城","搭磁力片城墙，看火球砸塌、犀牛冲撞。","https://muselabs.co/magnet-siege?lang=zh","quick",["物理","搭建"],["quick"],0,"10分钟","/uploads/1796900189021-xem2ki.jpg","可暂停"],["ykhyp8ckadsk","玩具捉迷藏","发条玩具变身后院物件，数 20 秒再去找。","https://muselabs.co/hide-and-seek?lang=zh","quick",["3D","捉迷藏"],["quick"],0,"10分钟","/uploads/1796900376230-alchkd.jpg","可暂停"],["qvaxtjjmaafx","食物链大冒险","从小野兔吃到草原之王，26 种动物陪玩。","https://muselabs.co/food-chain?lang=zh","quick",["3D","养成"],["idle"],0,"一下午","/uploads/1796900445947-a0tn9m.jpg","可暂停"],["d3pm3tqnvmwk","雨后蟹洞","弯洞里夹螃蟹换气，物理手感很上头。","https://muselabs.co/crab-burrow?lang=zh","quick",["3D","物理"],["quick"],0,"10分钟","/uploads/1796900459559-vwwlbn.jpg","可暂停"],["nbrkavsfrkqb","小阳台","21 种花跟着真实天气生长，浇水剪枝慢慢养。","https://muselabs.co/balcony?lang=zh","idle",["养花","慢节奏"],["idle"],0,"一下午","/uploads/1796900514673-bfhams.jpg","挂着就行"],["habdkprrbd7p","化石纪","84 种史前伙伴图鉴，组队探索收集。","https://muselabs.co/dinosaurs?lang=zh","idle",["收集","图鉴"],["idle"],0,"一下午","/uploads/1796900528267-c6d2e4.jpg","可暂停"],["yw7hshsuhsqt","小径探险家","画一条路陪小狐狸走迷宫，地图每天换。","https://muselabs.co/maze?lang=zh","quiet",["迷宫","治愈"],["quiet"],0,"3分钟","/uploads/1796900541943-e9rdan.jpg","静音无痕"],["c3zfujcgmxuk","Pixel Plays · 七个一页写完的像素小游戏 每个游戏都是一页纯 JavaScript，自带软件光栅器，没有构建、没有依赖、没有一张图片素材；画面是斜 45 度的像素微场景，浏览器打开就…","七个一页写完的像素小游戏，无依赖打开就玩。","https://github.com/amirmushichge/pixel-plays","retro",["像素","合集"],["quick"],0,"3分钟","/uploads/1797170875248-t4zjfe.png","秒切"],["stp43mnuaqqx","Buggles 每天开箱、收集与交易小生物的网页收藏游戏","每天开箱收小生物，攒图鉴顺便和别人换。","https://www.getbuggles.com/","idle",["收集","每日"],["quick"],0,"3分钟","/uploads/1797264571830-baenvs.png","秒切"],["7mkgct3vfrqb","LeapDrive Tactics 太阳系题材的单人回合制战术游戏","指挥微型舰队打回合制战术，一局慢慢下。","https://sqrdog.com/","quick",["策略","太空"],["idle"],0,"一下午","/uploads/1797264588288-hldeyn.png","可暂停"],["ttdszv7phpn8","1cat 猫咪收藏馆 转动像素猫卡，看看橘猫和麻雀隔多远","转动像素猫卡，看红枫和鸟居的视差。","https://1cat.cat/atlas/00215?utm_source=directory&utm_medium=referral&utm_campaign=zm94_atlas","quiet",["猫咪","收藏"],["quiet"],0,"3分钟","/uploads/1797687850538-dl7vri.jpg","静音无痕"],["mrtyqj3tpehk","Gummy Snap 拆合软糖，填满三维糖果盒","拆开软糖填满糖果盒，3D 空间拼图。","https://blockpuzzletorture.space/gummy-snap","quick",["解谜","3D"],["quiet","quick"],0,"10分钟","/uploads/1797709215682-fouomn.jpg","静音无痕"]];
+  var group='all', dose='all', lastSpot=-1, allOpen=false, expanded={};
+  var sections=document.getElementById('sections'), empty=document.getElementById('empty'), moreBtn=document.getElementById('moreBtn');
+  var esc=function(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
+  function imgTag(src,alt,cls){
+    return '<img class="'+(cls||'')+'" src="'+esc(src)+'" alt="'+esc(alt)+'" loading="lazy" onerror="this.style.opacity=0" />';
+  }
+  function ok(w){return (dose==='all'||w[8]===dose)}
+  function miniRow(w){
+    return '<div class="mini">'+imgTag(w[9],w[1])
+      +'<div class="mini-txt"><b><a href="/w/'+esc(w[0])+'">'+esc(w[1])+'</a></b><span>'+esc(w[2])+'</span></div>'
+      +'<a class="go" href="'+esc(w[3])+'" target="_blank" rel="noopener noreferrer" title="打开网站">↗</a></div>';
+  }
+  function render(){
+    var html='', total=0;
+    GROUPS.forEach(function(g){
+      if(group!=='all'&&group!==g.key) return;
+      var fit=WORKS.filter(function(w){return w[4]===g.key&&ok(w)});
+      if(!fit.length) return;
+      var feat=fit.filter(function(w){return w[7]});
+      var rest=fit.filter(function(w){return !w[7]});
+      total+=fit.length;
+      html+='<section class="sec" data-g="'+g.key+'"><div class="sec-head"><span class="dot"></span><h2>'+g.name+'</h2><span class="note">'+g.note+' · '+fit.length+' 件</span></div>';
+      if(feat.length){
+        html+='<div class="featured">';
+        feat.forEach(function(w){
+          html+='<article class="fcard"><div class="thumb">'+imgTag(w[9],w[1])+'<span class="badge">'+esc(w[8])+'</span></div>'
+            +'<div class="fbody"><h3>'+esc(w[1])+'</h3><p>'+esc(w[2])+'</p>'
+            +'<div class="fmeta"><span class="esc">'+esc(w[10])+'</span>'+w[5].map(function(t){return '<span>'+esc(t)+'</span>'}).join('')+'</div>'
+            +'<div class="factions"><a class="btn-go" href="'+esc(w[3])+'" target="_blank" rel="noopener noreferrer">打开网站 ↗</a>'
+            +'<a class="btn-detail" href="/w/'+esc(w[0])+'">作品详情 →</a></div></div></article>';
+        });
+        html+='</div>';
+      }
+      if(rest.length){
+        var open=allOpen||expanded[g.key];
+        html+='<div class="group-more"><button type="button" data-open="'+g.key+'">'+(open?'收起本组其余 ↑':'展开本组其余 '+rest.length+' 件 ↓')+'</button></div>'
+          +'<div class="mini-grid" data-mini="'+g.key+'"'+(open?'':' hidden')+'>'+rest.map(miniRow).join('')+'</div>';
+      }
+      html+='</section>';
+    });
+    sections.innerHTML=html;
+    empty.classList.toggle('show',total===0);
+    var restTotal=WORKS.filter(function(w){return !w[7]&&ok(w)}).length;
+    moreBtn.textContent=allOpen?'收起全部其余作品 ↑':'一键摊开其余 '+restTotal+' 件 ↓';
+  }
+  function shuffle(){
+    var pool=WORKS;
+    if(!pool.length) return;
+    var i=Math.floor(Math.random()*pool.length);
+    if(pool.length>1&&i===lastSpot) i=(i+1)%pool.length;
+    lastSpot=i;
+    var w=pool[i];
+    document.getElementById('spotImg').src=w[9];
+    document.getElementById('spotImg').alt=w[1];
+    document.getElementById('spotTitle').textContent=w[1];
+    document.getElementById('spotDesc').textContent=w[2];
+    document.getElementById('spotMeta').innerHTML='<span>'+esc(w[8])+'</span><span>'+esc(w[10])+'</span>'+w[5].map(function(t){return '<span>'+esc(t)+'</span>'}).join('');
+    document.getElementById('spotGo').href=w[3];
+    document.getElementById('spotDetail').href='/w/'+w[0];
+  }
+  document.getElementById('groupChips').addEventListener('click',function(e){
+    var b=e.target.closest('.chip');if(!b)return;
+    group=b.dataset.group;
+    this.querySelectorAll('.chip').forEach(function(x){x.classList.toggle('on',x===b)});
+    render();
+  });
+  document.getElementById('timeChips').addEventListener('click',function(e){
+    var b=e.target.closest('.time-chip');if(!b)return;
+    dose=b.dataset.dose;
+    this.querySelectorAll('.time-chip').forEach(function(x){x.classList.toggle('on',x===b)});
+    render();
+  });
+  sections.addEventListener('click',function(e){
+    var b=e.target.closest('[data-open]');if(!b)return;
+    var k=b.dataset.open;
+    if(allOpen){
+      allOpen=false;
+      GROUPS.forEach(function(g){if(g.key!==k) expanded[g.key]=true});
+      expanded[k]=false;
+    }else expanded[k]=!expanded[k];
+    render();
+  });
+  document.getElementById('spotShuffle').addEventListener('click',shuffle);
+  moreBtn.addEventListener('click',function(){
+    allOpen=!allOpen;
+    expanded={};
+    render();
+  });
+  shuffle();
+  render();
+})();
+</script>
+</body>
+</html>

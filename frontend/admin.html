@@ -899,8 +899,8 @@
     .md-insert:hover { background:rgba(91,91,214,.08); }
     .md-insert:disabled { opacity:.5; cursor:default; }
     .md-preview img { max-width:100%; height:auto; border-radius:8px; vertical-align:middle; }
-    .md-preview figure.md-img { margin:10px 0; }
-    .md-preview figure.md-img img { width:100%; box-shadow:0 1px 4px rgba(20,20,60,.08); border:1px solid var(--border); }
+    .md-preview figure.md-img { margin:12px 0; display:flex; justify-content:center; }
+    .md-preview figure.md-img img { width:auto; max-width:100%; max-height:420px; box-shadow:0 1px 4px rgba(20,20,60,.08); border:1px solid var(--border); }
     .md-tabs-hint { margin-left:auto; font-size:11px; color:var(--muted); line-height:1.5; text-align:right; }
     .md-editor textarea { border:0 !important; border-radius:0 !important; width:100%; resize:vertical; }
     .md-editor textarea:focus { outline:none; box-shadow:none; }
@@ -1840,8 +1840,8 @@
               <button class="tab" data-tab="topbanner" title="独立于站头、置顶在最顶端的全站通栏横幅">置顶横幅</button>
               <button class="tab" data-tab="ads">广告位</button>
               <button class="tab" data-tab="adsense" title="页面 × 广告位的浏览 / 请求 / 填充 / 可见曝光；点击要看 AdSense 官方报表">谷歌广告</button>
-              <button class="tab" data-tab="affiliate" title="推广现金返现：冷静期 / 满¥30提现 / 人工审核打款">返现提现审核</button>
-              <button class="tab" data-tab="eggwd" title="作品鸡腿打赏：作者到手 95% / 满¥5 提现 / 人工审核打款">鸡腿提现审核</button>
+              <button class="tab" data-tab="affiliate" title="推广现金返现：冷静期 / 满¥5提现 / 人工审核打款">返现提现审核</button>
+              <button class="tab" data-tab="eggwd" title="我的余额提现：充值余额 + 邀请返佣 + 鸡腿收益 / 满¥5 提现 / 人工审核打款">余额提现审核</button>
               <button class="tab" data-tab="eggvote" title="鸡腿打赏作者投票：支持 / 反对 / 无所谓 + 原因（面向有作品的作者）">鸡腿投票</button>
               <button class="tab" data-tab="invite">邀请链接产品</button>
               <button class="tab" data-tab="schedmsg">定时消息</button>
@@ -4247,13 +4247,14 @@
     }
 
     // ---- 返现提现审核 tab（2026-12-10，站长专属） ----
-    // 推广联盟现金返现：冷静期 30 天 → 满 ¥30 可申请 → 站长核对实名后手动转账 → 标记打款。
+    // 推广联盟现金返现：冷静期 30 天 → 满 ¥5 可申请 → 站长核对实名后手动转账 → 标记打款。
     // 现金账与灯火账分家，不走 addPoints。接口 requireOwner，tab 归「推广」权限组。
     let affData = null;
     const affStatus = s => ({
       pending: ['冷静期中', 'xp-st-pending'], available: ['可提现', 'xp-st-paid'],
       requested: ['待审核', 'xp-st-pending'], paid: ['已打款', 'xp-st-ok'],
-      rejected: ['已驳回', 'xp-st-refund'], void: ['已作废', 'xp-st-refund']
+      rejected: ['已驳回', 'xp-st-refund'], void: ['已作废', 'xp-st-refund'],
+      spent: ['已使用', 'xp-st-paid']
     }[s] || [s || '—', '']);
     async function loadAffiliate(filter) {
       try {
@@ -4279,7 +4280,7 @@
           <td>${esc(r.productName || '充值')}</td>
           <td class="xp-fee">¥${(r.paidFen / 100).toFixed(2)}<i class="xp-kind">返 30%</i></td>
           <td class="xp-fee"><b>¥${(r.rebateFen / 100).toFixed(2)}</b></td>
-          <td><span class="xp-st ${cls}">${st}</span>${r.voidAfterPaid ? '<i class="xp-kind">打款后退款</i>' : ''}</td>
+          <td><span class="xp-st ${cls}">${st}</span>${r.voidAfterPaid ? '<i class="xp-kind">打款后退款</i>' : ''}${w.wallet ? '<i class="xp-kind">余额统一提现</i>' : ''}${(Number(r.usedFen) || 0) > 0 ? `<i class="xp-kind">已用 ¥${((Number(r.usedFen) || 0) / 100).toFixed(2)}</i>` : ''}</td>
           <td class="xp-time">${xpTime(r.createdAt)}${w.requestedAt ? `<i>申请 ${xpTime(w.requestedAt)}</i>` : ''}${w.paidAt ? `<i>付 ${xpTime(w.paidAt)}</i>` : ''}</td>
           <td class="xp-act">${hasWd ? `<button type="button" class="xp-btn xp-aff-review" data-wd="${esc(r.withdrawId)}" data-acct="${esc(w.alipayAccount)}" data-name="${esc(w.realName)}" data-fen="${r.rebateFen}">审核</button>` : (w.proof ? `<i class="xp-kind">凭证 ${esc(w.proof)}</i>` : '')}</td>
         </tr>`;
@@ -4296,7 +4297,7 @@
           <span class="stat-tile"><b>${sum.paid || 0}</b><span>已打款</span></span>
           <span class="stat-tile"><b>${sum.void || 0}</b><span>已作废</span></span>
         </div>
-        <div class="xp-warn">规则：实付 ×${((cfg.rate || 0.3) * 100).toFixed(0)}%，注册后 ${cfg.windowDays || 365} 天内充值才算；冷静期 ${cfg.cooldownDays || 30} 天；满 ¥${((cfg.minWithdrawFen || 3000) / 100).toFixed(0)} 才能申请。退款自动作废，已打款后退款会打标记供人工追偿。</div>
+        <div class="xp-warn">规则：实付 ×${((cfg.rate || 0.3) * 100).toFixed(0)}%，注册后 ${cfg.windowDays || 365} 天内充值才算；冷静期 ${cfg.cooldownDays || 30} 天；满 ¥${((cfg.minWithdrawFen || 500) / 100).toFixed(0)} 才能申请。退款自动作废，已打款后退款会打标记供人工追偿。</div>
         <div class="aff-filters">${filters}</div>
         <div class="rd-scroll"><table class="rd-table xp-table">
           <thead><tr><th>记录/订单</th><th>邀请人</th><th>消费</th><th>实付</th><th>返现</th><th>状态</th><th>时间</th><th>操作</th></tr></thead>
@@ -4403,9 +4404,9 @@
         <p class="xp-foot">投票页在 /egg-vote（noindex，仅作者可投）；站内信走「群发通知」→ 范围选「有作品的用户」，链接填 /egg-vote。</p>`;
     }
 
-    // ---- 鸡腿提现审核（2026-12-23，站长专属） ----
-    // 数据来自 /api/admin/egg-withdrawals（alipay-pay.js）：作品详情页读者「加鸡腿」的打赏，
-    // 作者到手 95%（EGG_AUTHOR_RATE，12-24 起，原 50%），满 ¥5 可申请提现，站长核对实名后手动支付宝转账再回来标记。
+    // ---- 余额提现审核（2026-12-23 鸡腿提现，12-29 起统一为「我的余额」提现，站长专属） ----
+    // 数据来自 /api/admin/egg-withdrawals（alipay-pay.js）：可提现 = 充值余额 + 邀请返佣 + 鸡腿收益（到手 95%），
+    // 满 ¥5 可申请，一次全额提走三部分；站长核对实名后手动支付宝转账再回来标记。
     let eggWdData = null;
     const eggWdStatus = s => ({ pending: ['待审核', 'xp-st-pending'], paid: ['已打款', 'xp-st-ok'], rejected: ['已驳回', 'xp-st-refund'] }[s] || [s || '—', '']);
     async function loadEggWd() {
@@ -4425,14 +4426,14 @@
         <tr>
           <td class="xp-no">${esc(x.id)}<i class="xp-kind">${esc(x.username || x.uid || '')}</i></td>
           <td>${esc(x.realName || '')}<i class="xp-kind">支付宝 ${esc(x.alipayAccount || '')}</i></td>
-          <td class="xp-fee"><b>¥${((x.amountFen || 0) / 100).toFixed(2)}</b></td>
+          <td class="xp-fee"><b>¥${((x.amountFen || 0) / 100).toFixed(2)}</b>${x.parts ? `<i class="xp-kind">充值 ¥${((x.parts.rechargeFen || 0) / 100).toFixed(2)} · 返佣 ¥${((x.parts.rebateFen || 0) / 100).toFixed(2)} · 鸡腿 ¥${((x.parts.tipFen || 0) / 100).toFixed(2)}</i>` : '<i class="xp-kind">鸡腿收益</i>'}</td>
           <td><span class="xp-st ${cls}">${st}</span>${x.proof ? `<i class="xp-kind">凭证 ${esc(x.proof)}</i>` : ''}${x.note ? `<i class="xp-kind">${esc(x.note)}</i>` : ''}</td>
           <td class="xp-time">${xpTime(x.createdAt)}${x.reviewedAt ? `<i>审 ${xpTime(x.reviewedAt)}</i>` : ''}${x.paidAt ? `<i>付 ${xpTime(x.paidAt)}</i>` : ''}</td>
           <td class="xp-act">${x.status === 'pending' ? `<button type="button" class="xp-btn xp-egg-review" data-id="${esc(x.id)}" data-acct="${esc(x.alipayAccount || '')}" data-name="${esc(x.realName || '')}" data-fen="${x.amountFen || 0}">审核</button>` : ''}</td>
         </tr>`;
       }).join('');
       panel.innerHTML = `
-        <h2>鸡腿提现审核 <span class="xp-sub">作品打赏 · 作者到手 ${cfg.ratePct || 95}%（其余为通道手续费与平台维护）</span></h2>
+        <h2>余额提现审核 <span class="xp-sub">我的余额 · 充值余额 + 邀请返佣 + 鸡腿收益（到手 ${cfg.ratePct || 95}%）</span></h2>
         <div class="xp-tiles">
           <span class="stat-tile"><b>¥${((tips.grossFen || 0) / 100).toFixed(2)}</b><span>打赏总额（${tips.count || 0} 笔）</span></span>
           <span class="stat-tile"><b>¥${((tips.netFen || 0) / 100).toFixed(2)}</b><span>作者到手（${cfg.ratePct || 95}%）</span></span>
@@ -4441,10 +4442,10 @@
           <span class="stat-tile"><b>¥${((sum.pendingFen || 0) / 100).toFixed(2)}</b><span>待审核金额</span></span>
           <span class="stat-tile"><b>¥${((sum.paidFen || 0) / 100).toFixed(2)}</b><span>已打款（${sum.paid || 0} 笔）</span></span>
         </div>
-        <div class="xp-warn">规则：读者打赏的 ${cfg.ratePct || 95}% 计入作者可提现余额，满 ¥${((cfg.minWithdrawFen || 500) / 100).toFixed(0)} 可申请提现；同一用户同时只能有一笔待审核。驳回后金额自动回到作者可提现余额。</div>
+        <div class="xp-warn">规则：可提现余额 = 充值余额 + 邀请返佣（过 30 天冷静期）+ 鸡腿收益（打赏的 ${cfg.ratePct || 95}%），满 ¥${((cfg.minWithdrawFen || 500) / 100).toFixed(0)} 可申请，一次全额提走三部分；同一用户同时只能有一笔待审核。驳回后充值余额退回余额流水、返佣回到可提现池、鸡腿退回可提现余额。</div>
         <div class="rd-scroll"><table class="rd-table xp-table">
           <thead><tr><th>提现单 / 用户</th><th>实名 / 支付宝</th><th>金额</th><th>状态</th><th>时间</th><th>操作</th></tr></thead>
-          <tbody>${rows || '<tr><td colspan="6" class="empty">还没有鸡腿提现申请</td></tr>'}</tbody>
+          <tbody>${rows || '<tr><td colspan="6" class="empty">还没有余额提现申请</td></tr>'}</tbody>
         </table></div>
         <p class="xp-foot">审核流程：核对「真实姓名 + 支付宝账号」一致 → 你手动在支付宝转账 → 填打款凭证点「标记已打款」。驳回会退回可提现余额，用户可改账号重提。</p>`;
       panel.querySelectorAll('.xp-egg-review').forEach(btn => {
@@ -4457,7 +4458,7 @@
       box.style.cssText = 'position:fixed;inset:0;background:rgba(20,22,30,.45);display:flex;align-items:center;justify-content:center;z-index:9999;padding:20px';
       box.innerHTML = `
         <div style="background:#fff;border-radius:14px;padding:24px;max-width:460px;width:100%;box-shadow:0 12px 40px rgba(0,0,0,.2)">
-          <h3 style="margin:0 0 12px;font-size:17px">审核鸡腿提现</h3>
+          <h3 style="margin:0 0 12px;font-size:17px">审核余额提现</h3>
           <p style="font-size:13px;line-height:1.8;color:#666">
             提现单：<b>${esc(id)}</b><br>
             姓名：<b>${esc(name)}</b>　支付宝：<b>${esc(acct)}</b><br>
@@ -11154,10 +11155,15 @@
       const body = ['使用行为', '功能评价', '整体评价', '想说的话', '其它'].filter(g => groups[g] && groups[g].length).map(g => `
           <div class="sv-group"><h5>${g}</h5>${groups[g].map(k => `
             <div class="sv-field"><span>${esc(k)}</span><div>${svValueHtml(a[k])}</div></div>`).join('')}</div>`).join('');
+      const accName = r.account ? (r.account.nickname || r.account.displayName || r.account.username || r.account.id) : '';
+      const accTag = r.uid
+        ? `<span class="tag" title="账号 id：${esc(r.uid)}">已登录：${esc(accName || r.uid)}${r.account && r.account.username ? ' @' + esc(r.account.username) : ''}</span>`
+        : '<span class="tag" title="提交时未登录；2026-12-29 之前的旧答卷没有记录账号">未登录 / 旧卷未记录</span>';
       return `
         <div class="reply-thread sv-row">
           <div class="reply-thread-head">
             <span class="tag">${bits[0]}</span>
+            ${accTag}
             <span>${bits.slice(1).join(' · ')}</span>
             <span style="margin-left:auto">${svFmt(r.submittedAt)}</span>
           </div>
@@ -11178,7 +11184,7 @@
           <div class="replies-head">共 ${all.length} 份答卷 · 今天 ${todayN} 份 · 平均推荐分 ${avg}${all.length > 500 ? '（这里只列最近 500 份）' : ''}</div>
           <div class="sv-tools">
             <label><input type="checkbox" id="svOnlyText"${svOnlyText ? ' checked' : ''}> 仅看写了文字的</label>
-            <span>匿名答卷，没有账号也没有回复通道；点「展开全部回答」看这份的完整选项</span>
+            <span>提交时已登录的会标出账号；「未登录 / 旧卷未记录」＝游客提交，或 12-29 前提交的旧答卷（当时还没记账号）。问卷没有回复通道，点「展开全部回答」看完整选项</span>
           </div>
           ${rows.length ? rows.slice(0, svLimit).map(svRowHtml).join('') : '<div class="empty">还没有人提交问卷</div>'}
           ${rows.length > svLimit ? `<div class="sv-more"><button class="btn btn-ghost" data-sv-more>显示更多（还有 ${rows.length - svLimit} 份）</button></div>` : ''}`;
@@ -14445,6 +14451,7 @@
           title: '昵称 + 账号状态（站长 / 屏蔽 / 来源 / 小程序）；点昵称跳前台作者页；身份标签和同IP各占右边一列',
           cell: u => `<td class="col-name">
             <div class="row-title"><a class="uname-link" href="/u/${encodeURIComponent(u.id)}" target="_blank" rel="noopener noreferrer" title="打开 TA 的前台作者主页">@${esc(u.name)}</a>
+              ${u.alias ? `<span class="tag alias" title="登录别名（自己起的好记名字，登录用，不对外展示）">别名 ${esc(u.alias)}</span>` : ''}
               ${u.isOwner ? '<span class="tag bad" title="站长：屏蔽作品按 3 分计">站长</span>' : ''}
               ${u.blockedCount ? `<span class="tag" title="自己屏蔽过的作品数（只影响 TA 自己的列表）">屏蔽 ${u.blockedCount}</span>` : ''}
               ${u.acqFr ? `<span class="tag src" title="来源渠道（首触${u.acqAt ? ' ' + esc(fmtDate(u.acqAt)) : ''}）">来源 ${esc(u.acqFrName || u.acqFr)}</span>` : ''}
@@ -14652,7 +14659,7 @@
         <div class="uf-bar">
           <div class="uf-fields">
             <label class="uf-field"><span class="uf-lab">账号</span>
-              <input id="userSearch" type="text" placeholder="用户名 / 昵称 / 拼音 / ID" autocomplete="off" /></label>
+              <input id="userSearch" type="text" placeholder="用户名 / 昵称 / 别名 / 拼音 / ID" autocomplete="off" /></label>
             <label class="uf-field"><span class="uf-lab">来源</span>
               <select id="userSrcSel" title="按来源渠道筛选：链接 ?fr= 带来的、或用这个渠道的兑换码领过的">
                 <option value="">全部来源</option>${userSrcOptions()}
@@ -16133,8 +16140,8 @@
         ['0', '还没被任何人看到——观察重点，这一格应该随时间变小'],
         ['1-50', '刚起步；曝光不影响取卡，只作看板观察'],
         ['51-200', '曝光较多'],
-        ['201-500', '曝光很多，接近新的存储上限 1000'],
-        ['500+', '曝光很高（单件存储封顶 1000，到顶后不再增长）']
+        ['201-500', '曝光很多，人气已经起来'],
+        ['500+', '曝光很高（按去重访客累计，不封顶）']
       ].map(([k, d]) => {
         const list = bucketWorks(k);
         const preview = list.length
@@ -16161,7 +16168,7 @@
       const blockedHit = hitOf(ov.blocked);
       panel.innerHTML = `
         <div class="hint" style="padding:16px 18px;line-height:1.75">
-          首页「随便逛逛」的曝光统计。<strong>n = 被多少个不同的人看到</strong>，同一个人反复看只算 1，刷不上去；
+          首页「随便逛逛」的曝光统计。<strong>n = 被多少个不同的人看到</strong>，同一个人反复看只算 1，刷不上去，按去重访客持续累计、不封顶；
           点击单独记账，不改曝光数、不消耗名额。<br />
           取卡口径（2026-11-15 修订）：在访客没看过的作品里<b>等概率纯随机</b>，不再按曝光人数分桶；
           下面的 k 只作用于「手动加权」档位（修订说明见 docs/discover-spec-v1.md 顶部）。

@@ -134,8 +134,9 @@ function paintFollowBtn(btn, following, followers, label) {
 // 关注 / 取关：动作由按钮当前状态决定，界面以服务端返回的 following/followers 为准
 async function toggleFollow(ref, btn, label) {
   if (!state.user) {
+    rememberAuthIntent({ type: 'follow', ref: ref, label: label || '' });
     openAuth('login');
-    showToast('登录后才能关注创作者');
+    showToast('登录后自动帮你关注这位创作者');
     return null;
   }
   if (btn && btn.dataset.busy === '1') return null;
@@ -1293,6 +1294,52 @@ function setupSearchSuggest() {
     if (el) el.remove();
   };
 
+  // ---------- 专题 / 需求模糊匹配（2026-12-29）----------
+  // 与 /api/works 并行的一趟轻量请求；结果缓存按词，切词/清空时用 navSeq 作废旧响应。
+  // 行插在列表最前面，切词/翻页重画后按 navItems 重新挂回去，不进 sgSeen / sgTotal。
+  let navSeq = 0, navItems = [], navQuery = '';
+  const navCache = new Map();
+  const syncSgResultCount = () => {
+    if (!resultCount) return;
+    const navN = navItems.length;
+    const extra = navN ? ` · ${navN} 个专题/需求` : '';
+    resultCount.textContent = sgTotal ? `共 ${sgTotal} 件${extra}` : (navN ? `${navN} 个专题/需求` : '');
+  };
+  const paintNav = () => {
+    if (!resultsBox) return;
+    resultsBox.querySelectorAll('.sg-nav-row').forEach(el => el.remove());
+    if (!navItems.length) { syncSgResultCount(); return; }
+    const frag = document.createDocumentFragment();
+    navItems.forEach(it => frag.appendChild(navRow(it)));
+    resultsBox.insertBefore(frag, resultsBox.firstChild);
+    syncSgResultCount();
+  };
+  const resetNav = () => {
+    navSeq++; navItems = []; navQuery = '';
+    paintNav();
+  };
+  const fetchNav = async (q, seq) => {
+    if (!resultsBox || !q || seq !== sugSeq) return;
+    if (navCache.has(q)) {
+      if (seq === sugSeq) { navItems = navCache.get(q); navQuery = q; paintNav(); }
+      return;
+    }
+    try {
+      const r = await fetch('/api/search/nav?q=' + encodeURIComponent(q), { cache: 'no-store' });
+      if (!r.ok || seq !== sugSeq || panel.hidden) return;
+      const d = await r.json();
+      if (seq !== sugSeq || panel.hidden) return;
+      const items = [
+        ...((d && d.topics) || []).map(x => ({ ...x, kind: 'topic' })),
+        ...((d && d.uses) || []).map(x => ({ ...x, kind: 'use' }))
+      ];
+      if (navCache.size > 60) navCache.delete(navCache.keys().next().value);
+      navCache.set(q, items);
+      navItems = items; navQuery = q;
+      paintNav();
+    } catch { /* 专题/需求挂了不影响作品结果 */ }
+  };
+
   const chip = (word, hot, badge) => {
     const b = document.createElement('button');
     b.type = 'button';
@@ -1370,6 +1417,7 @@ function setupSearchSuggest() {
     if (resultsBlock) resultsBlock.hidden = true;
     if (resultsBox) resultsBox.textContent = '';
     if (resultCount) resultCount.textContent = '';
+    resetNav();   // 空框不带专题/需求行
     if (viewAllBlock) viewAllBlock.hidden = true;
     const histBox = $('sgHist');
     if (histBox) {
@@ -1396,11 +1444,34 @@ function setupSearchSuggest() {
     const thumb = w.thumb
       ? `<img class="sg-r-thumb" src="${escapeHtml(imgUrl(w.thumb, 400))}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()" />`
       : `<span class="sg-r-thumb sg-r-thumb-empty">${escapeHtml((name || '·').slice(0, 1))}</span>`;
-    // 角标颜色走主题变量（--tk96/--muted），深浅色都跟得住；AI 那颗复用现成的 .sg-find-badge
+    // 角标颜色走主题变量（--tk96/--muted），深浅色都跟得住；AI 那颗复用现成的 .sg-find-badge。
+    // 2026-12-29 站长：字面作品行标「作品搜索」，跟「AI找找 / 专题 / 需求」四类来源一眼分清。
     const badge = isAI
       ? '<span class="sg-find-badge">AI找找</span>'
-      : '<span class="sg-src-badge" style="flex:none;padding:1px 6px;border-radius:999px;background:var(--tk96);color:var(--muted);font-size:10px;font-weight:600;letter-spacing:.02em;">搜索</span>';
+      : '<span class="sg-src-badge" style="flex:none;padding:1px 6px;border-radius:999px;background:var(--tk96);color:var(--muted);font-size:10px;font-weight:600;letter-spacing:.02em;">作品搜索</span>';
     a.innerHTML = `${thumb}<span class="sg-r-body"><span class="sg-r-title">${escapeHtml(name)}</span>${sub ? `<span class="sg-r-sub">${escapeHtml(sub)}</span>` : ''}</span>${badge}<span class="sg-r-arrow" aria-hidden="true">›</span>`;
+    return a;
+  };
+
+  // 2026-12-29 站长：模糊命中的专题 / 需求也进同一张下拉结果，各带来源角标，
+  // 点一下直达 /topic/:slug（SPA）或 /use/:slug（独立 SSR 页）。不占「共 N 件作品」计数。
+  const navRow = item => {
+    const isTopic = item.kind === 'topic';
+    const a = document.createElement('a');
+    a.className = 'sg-result sg-nav-row';
+    a.href = item.href;
+    a.dataset.sgNav = isTopic ? 'topic' : 'use';
+    const glyph = isTopic ? '专' : '需';
+    const sub = isTopic
+      ? (item.subtitle || '') + (item.count ? ` · ${item.count} 件` : '')
+      : '按需求找作品';
+    const badgeCls = 'sg-src-badge';
+    const badgeStyle = 'flex:none;padding:1px 6px;border-radius:999px;background:var(--tk96);color:var(--primary);font-size:10px;font-weight:600;letter-spacing:.02em;';
+    a.innerHTML = `<span class="sg-r-thumb sg-r-thumb-empty" style="color:var(--primary);font-weight:700;">${glyph}</span>`
+      + `<span class="sg-r-body"><span class="sg-r-title">${escapeHtml(isTopic ? item.title : item.name)}</span>`
+      + `${sub ? `<span class="sg-r-sub">${escapeHtml(sub)}</span>` : ''}</span>`
+      + `<span class="${badgeCls}" style="${badgeStyle}">${isTopic ? '专题' : '需求'}</span>`
+      + '<span class="sg-r-arrow" aria-hidden="true">›</span>';
     return a;
   };
 
@@ -1585,7 +1656,7 @@ function setupSearchSuggest() {
       if (viewAllLabel && sgTotal > 0) viewAllLabel.textContent = `查看全部 ${sgTotal} 件`;
       sgPage = page;
       sgMore = !!(d && d.hasMore) && items.length > 0;
-      if (resultCount) resultCount.textContent = sgTotal ? `共 ${sgTotal} 件` : '';
+      syncSgResultCount();
       // 短关键词本来不发找找；字面结果弱（0 件 / 概念词近似 / 只有一两件）时补一次。
       // 截图里「我想制作ppt」正是「共 2 件但都不对」这一档 —— 原有兜底全挂在零命中上，
       // 这种「假命中」反而最该让找找接手。findKey 防同一句重复发。
@@ -1599,9 +1670,11 @@ function setupSearchSuggest() {
         if (!items.length) {
           const em = document.createElement('div');
           em.className = 'sg-r-empty';
-          em.textContent = findVisible ? '字面没对上，看看下面找找翻到的'
-            : '没找到，换个词试试，或让「找找」帮你翻';
+          em.textContent = navItems.length ? '字面没对上，看看上面的专题 / 需求，或让「找找」帮你翻'
+            : findVisible ? '字面没对上，看看下面找找翻到的'
+              : '没找到，换个词试试，或让「找找」帮你翻';
           resultsBox.appendChild(em);
+          paintNav();    // 零命中时把命中的专题 / 需求挂回列表顶部
           // 2026-12-15：零命中也在末尾留「搜不准」出口（有命中时同样有，见下方 syncSgTailFb）。
           syncSgTailFb(q);
           paintFind();   // sgSeen 刚清空，按新集合重画，别沿用上一批的去重结果
@@ -1618,6 +1691,7 @@ function setupSearchSuggest() {
       // 2026-12-16：AI 行已并进本列表，首页/翻页后都要按最新 sgSeen 重画去重，
       // 并把 AI 行挪到新追加的字面行之后（paintFind 里插在页脚前）。
       paintFind();
+      paintNav();
       if (!sgMore) {
         foot = sgFoot();
         if (foot) foot.textContent = sgTotal ? `已经到底了 · 共 ${sgTotal} 件` : '已经到底了';
@@ -1633,6 +1707,7 @@ function setupSearchSuggest() {
     } catch {
       if (seq !== sugSeq || panel.hidden) return;
       clearSgFoot();
+      if (!append) paintNav();
       foot = sgFoot();
       if (foot) {
         foot.className = 'sg-r-foot sg-r-error';
@@ -1666,7 +1741,9 @@ function setupSearchSuggest() {
     if (!resultsBox) return;
     resultsBox.textContent = '';
     if (resultCount) resultCount.textContent = '';
+    resetNav();   // 换词先收掉上一轮的专题/需求行，免得短暂挂在新词下面
     requestPage(q, 1, false, seq);
+    fetchNav(q, seq);
   };
 
   const showResults = (q, immediate) => {
@@ -1840,7 +1917,10 @@ function setupSearchSuggest() {
       pushSearchHistory(input.value);
       close();
       collapseMobile();
-      if (href) navigate(href);
+      // /use/:slug 是独立 SSR 页（SPA 路由没接管，navigate 会掉回首页），走整页跳转；
+      // /topic/:slug 和 /w/:id 照旧 SPA 切视图。
+      if (href && href.startsWith('/use/')) location.href = href;
+      else if (href) navigate(href);
       return;
     }
     const btn = e.target.closest('button[data-kw]');

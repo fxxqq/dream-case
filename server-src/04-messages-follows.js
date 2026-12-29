@@ -722,6 +722,9 @@ function announceWorkVisible(w, reason) {
   // 专题自动分类：作品首次上线（投稿直发/审核通过/预告上线/后台代建）都走这里，
   // 用智谱挑最贴的 1-2 个专题写回 w.topicSlugs（异步、不阻塞响应）。
   try { scheduleTopicCls(w); } catch (e) { console.log('[topicCls] 调度失败：' + e.message); }
+  // 需求自动分配：同一套智谱，从 /use 的 38 类需求里挑最贴合的写回 w.useSlugs
+  // （异步、不阻塞响应；USE_AI_ASSIGN=0 可关）。
+  try { scheduleUseAssign(w); } catch (e) { console.log('[useAssign] 调度失败：' + e.message); }
   try { notifyFollowersNewWork(w, reason); } catch (e) { console.log('[follow] 新作通知失败：' + e.message); }
   try { notifyTagFollowersNewWork(w); } catch (e) { console.log('[tagfollow] 标签新作通知失败：' + e.message); }
   // 若是「被邀请来的人」上架的第一件作品，顺手把邀请人的 1000 盏结算掉（幂等，重复调不会重发）

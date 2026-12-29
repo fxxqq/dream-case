@@ -40,6 +40,7 @@ async function init() {
     zmPath() === '/enterprise' ||   // 企业产品入驻页：同样整页 SSR
     zmPath() === '/app' ||          // App 下载页：整页 SSR，漏了会被当垃圾删掉
     zmPath() === '/open' ||
+    zmPath() === '/data' ||          // 站点数据页（2026-12-28）：整页 SSR，漏了会被当垃圾删掉
     zmPath() === '/column' || zmPath().startsWith('/column/') ||
     zmPath() === '/en' || zmPath() === '/en/column' ||   // 英文面整页 SSR（2026-12-03），漏了会被当垃圾删掉
     zmPath() === '/alipay/pay' || zmPath() === '/alipay/return' ||   // 支付宝付款页 / 回跳页：整页 SSR，漏了会被当垃圾删掉
@@ -119,7 +120,7 @@ async function init() {
   // 2026-12-04 首页右栏「酒馆最热」：容器是静态 HTML，画好就拉（pageshow 首次触发会再调一次，有并发标志合并）
   // 2026-12-23 首屏提速：右栏六路请求原来和 route() 里首屏列表请求同一刻发出，实测 2.4s 时同屏并发 19 个接口，
   // 把 /api/discover 挤到后面。错开 300ms：先让首屏列表请求出门，右栏容器是静态 HTML、稍后填充无感。
-  if (zmPath() === '/') setTimeout(() => { loadHomeStar(); loadSiteStats(); loadHomeLive(); loadHomeCollections(); loadHomeDailyTopics(); }, 300);   // 首页右栏与数据条：容器是静态 HTML，画好就拉（并发标志合并）
+  if (zmPath() === '/') setTimeout(() => { loadHomeStar(); loadSiteStats(); loadHomeLive(); loadHomeHotUses(); loadHomeCollections(); loadHomeDailyTopics(); }, 300);   // 首页右栏与数据条：容器是静态 HTML，画好就拉（并发标志合并）
   // 登录态回来了，补画依赖用户的部分；直进详情页且身份跟快照不一致时按真实登录态刷新一次按钮
   await meReady;
   // 2026-12-02：直接打开 /promote 时 route() 可能跑在 /api/me 之前（没有本机快照），
@@ -505,6 +506,9 @@ async function loadFooterStats() {
       `<span class="fs-sep" aria-hidden="true"></span>` +
       `<span class="fs-item"><span class="fs-tag fs-label">${ic('bars', 12)}访问数据</span>双端累计 <b>${fmt(s.totalUv)}</b> 人<span class="fs-dot">·</span><span class="fs-tag">网页</span>今日 <b>${fmt(s.pvToday)}</b> 次 / <b>${fmt(s.uvToday)}</b> 人<span class="fs-dot">·</span>累计 <b>${fmt(s.pv)}</b> 次 / <b>${fmt(s.uv)}</b> 人</span>` +
       `<span class="fs-sep" aria-hidden="true"></span>` +
+      // 2026-12-28 站长公开「站点数据」页（/data）：页脚访问数据旁直接挂入口，让人能点进去看近 30 天每天的 PV/UV/新增创作者
+      `<a class="fs-item fs-link" href="/data" title="最近 30 天每天的访问次数、访客人数与新增创作者">近 30 天数据 →</a>` +
+      `<span class="fs-sep" aria-hidden="true"></span>` +
       // 小程序渠道单独一组（接口里 mini* 与上面网页口径分开算）；「小程序」三个字点了开小程序弹窗
       `<span class="fs-item"><span class="fs-tag fs-mini" title="点开看看本站小程序">小程序</span>今日 <b>${fmt(s.miniPvToday)}</b> 次 / <b>${fmt(s.miniUvToday)}</b> 人<span class="fs-dot">·</span>累计 <b>${fmt(s.miniPv)}</b> 次 / <b>${fmt(s.miniUv)}</b> 人</span>`;
     // 「小程序」三个字 → 打开小程序码弹窗（与页脚「小程序版体验更佳」同一个 #miniModal）
@@ -678,6 +682,17 @@ function openSiteInfo() {
 let __swReg = null;        // SW registration
 let __swReloaded = false;  // 本轮已自动刷新过，防止反复刷新
 
+// 2026-12-28：发版换 SW 前先看用户在不在忙——输入框有焦点（正在打字）或开着任意弹窗/浮层。
+// 忙的时候不抢刷新（一刷正在填的内容就没了），改用底部提示条让用户自己挑时机点更新。
+function zmUserBusy() {
+  try {
+    const ae = document.activeElement;
+    if (ae && (/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) || ae.isContentEditable)) return true;
+    if (typeof modalStack !== 'undefined' && modalStack.length) return true;
+  } catch { /* 判断不了就按不忙走，跟老行为一致 */ }
+  return false;
+}
+
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
   if (location.protocol !== 'https:' && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return;
@@ -692,7 +707,9 @@ function registerServiceWorker() {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (hadController && !__swReloaded) {
         __swReloaded = true;
-        location.reload();
+        // 正在打字/开着弹窗：不抢刷新，提示用户自己点「立即更新」；其余情况照旧自动刷成新版
+        if (zmUserBusy()) showToast('新版本已就绪', 60000, undefined, { label: '立即更新', onClick: () => location.reload() });
+        else location.reload();
       }
       hadController = true;
     });

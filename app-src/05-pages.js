@@ -3637,7 +3637,25 @@ function syncSearchBoxPlacement(path) {
 }
 
 let routeStarted = false;
+// 无障碍（2026-12-28）：SPA 换页后焦点还留在被点的导航链接上，读屏器不会播报新页。
+// 落定后把焦点静默移到 <main tabindex="-1">；若新页输入框或弹窗已接管焦点则不抢。
+function focusMainOnRoute() {
+  setTimeout(function () {
+    const mainEl = document.getElementById('mainContent');
+    if (!mainEl) return;
+    if (typeof modalStack !== 'undefined' && modalStack.length) return;
+    const ae = document.activeElement;
+    if (ae && ae !== document.body && (/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) || ae.isContentEditable)) return;
+    try { mainEl.focus({ preventScroll: true }); } catch (e) { mainEl.focus(); }
+  }, 0);
+}
 function route() {
+  const initial = !routeStarted;
+  routeStarted = true;
+  routeImpl();
+  if (!initial) focusMainOnRoute();
+}
+function routeImpl() {
   // 2026-12-12 拆包：酒馆 / 投稿 / 成长三块的代码在分包里，没到位就进视图会满屏 undefined。
   // route() 是幂等的（每次都从「藏干净所有视图」重来），所以最省事的做法是：先把分包拉齐，
   // 到了再重跑一次 route。首页正常访问走不到这里——那时候分包已经在 warm 里预取回来了。
@@ -3654,8 +3672,6 @@ function route() {
       .then(function () { route(); });
     return;
   }
-  const initialRoute = !routeStarted;
-  routeStarted = true;
   const path = zmPath();
   // 2026-12-14：首页专用 body 标记（到路由末尾真正显示 homeView 时才加回）。
   //   原先「站点数据」卡上线后 body.has-ops-card 把所有桌面页面的页脚统计行都藏了——
@@ -3750,7 +3766,7 @@ function route() {
   // 场景作品榜落地页（2026-12-17）：/rank/scene/<场景key>，整页 SSR（与 /tag/:key 同款）；
   // title/正文由服务端写好，SPA 只藏首页、露出 #seoContent，不覆盖标题
   const isRankScenePage = path.startsWith('/rank/scene/');
-  const isStaticPage = isChronicle || isColumn || isEnPage || path === '/about' || path === '/rules' || path === '/install' || path === '/invite' || path === '/ads' || path === '/enterprise' || path === '/open' || path === '/app'
+  const isStaticPage = isChronicle || isColumn || isEnPage || path === '/about' || path === '/rules' || path === '/install' || path === '/invite' || path === '/ads' || path === '/enterprise' || path === '/open' || path === '/app' || path === '/data'
     || path === '/alipay/pay' || path === '/alipay/return' || path === '/waffo/pay' || path === '/waffo/return' || isCasePage || isStarsPage || isRankScenePage;   // 支付宝 / Waffo 网页支付：付款页与同步回跳结果页，整页 SSR，别被 SPA 当垃圾删掉
   document.body.classList.toggle('on-work', isWorkPage);
   // 2026-12-08：离开 /w/:id 时撤掉 showDetailPage 为防止 SSR→详情换稿跳动撑起的 minHeight。
@@ -3783,6 +3799,7 @@ function route() {
         : path === '/ads' ? '投放合作'
         : path === '/enterprise' ? '企业产品入驻'
         : path === '/open' ? '开源好物'
+        : path === '/data' ? '站点数据'
         : path === '/app' ? '造梦橱窗 App'
         : path === '/about' ? '关于造梦橱窗'
         : path === '/alipay/pay' ? '灯火包 · 支付宝支付'
@@ -4490,8 +4507,9 @@ function tfolSyncLocal(slug, following, followers) {
 }
 async function toggleTopicFollow(slug, btn) {
   if (!state.user) {
+    rememberAuthIntent({ type: 'topicFollow', slug: slug });
     openAuth('login');
-    showToast('登录后才能关注合集');
+    showToast('登录后自动帮你关注这份合集');
     return null;
   }
   if (!slug || (btn && btn.dataset.busy === '1')) return null;

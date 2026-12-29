@@ -1508,7 +1508,7 @@ setInterval(() => {
 }, 10000).unref();
 // 作品首次对公众可见时调用；已经分过、没 key、正在跑的都跳过。
 function scheduleTopicCls(w) {
-  if (!ZHIPU_API_KEY || !w || !w.id) return;
+  if (!ZHIPU_BATCH_KEY || !w || !w.id) return;
   if (Array.isArray(w.topicSlugs) && w.topicSlugs.length) return;
   if (topicClsBusy.has(w.id)) return;
   if (topicClsBusy.size >= TOPIC_CLS_CONCURRENCY) { topicClsWait.push(w); return; }
@@ -1614,7 +1614,7 @@ async function runTopicCls(w) {
     const reqOne = (async () => {
       const r = await fetch('https://open.bigmodel.cn/api/paas/v4/chat/completions', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ZHIPU_API_KEY, Connection: 'close' },
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ZHIPU_BATCH_KEY, Connection: 'close' },
         signal: ctrl.signal,
         body: JSON.stringify({
           model: ZHIPU_MODEL, temperature: 0.1, max_tokens: 128,
@@ -1653,6 +1653,133 @@ async function runTopicCls(w) {
     pumpTopicCls();
   }
 }
+
+// —— 作品自动分配到 /use 需求合集（2026-12-29）——
+// 与专题自动分类共用同一套智谱（ZHIPU_BATCH_KEY / ZHIPU_MODEL）和队列/超时/看门狗套路。
+// /use 的需求原来只靠 content/uses.json 的 kws 字面匹配作品标题/关键词/分类；
+// 2026-12-29 已逐件复核全部 1746 件作品并写回 w.useSlugs（含待发布），需求扩到 92 类；
+// 这里在作品首次上线时让 AI 从 content/uses.json 全量需求里挑最贴合的，写回 w.useSlugs，
+// 20-ssr-pages.js 的 useMatch 认 useSlugs（写过就以显式归属为准），于是 /use/<slug> 与详情页需求内链自动收录。
+// USE_AI_ASSIGN=0 可整体关闭；失败留空不写脏数据，字面匹配照常生效。
+const USE_ASSIGN_TIMEOUT = 12000;
+const USE_ASSIGN_CONCURRENCY = 6;
+const USE_ASSIGN_MAX = 3;
+const useAssignBusy = new Set();
+const useAssignWait = [];
+const useAssignSince = new Map();          // id -> 开始时刻，看门狗揪出假死请求
+const useAssignRan = new Set();            // 同一件作品本次上线只跑一次
+
+function pumpUseAssign() {
+  while (useAssignBusy.size < USE_ASSIGN_CONCURRENCY && useAssignWait.length) {
+    const w = useAssignWait.shift();
+    if (!w || useAssignBusy.has(w.id)) continue;
+    useAssignBusy.add(w.id);
+    runUseAssign(w);
+  }
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const [id, since] of useAssignSince) {
+    if (now - since > 30000) {
+      console.error('[useAssign] 看门狗强制释放卡住的请求:', id);
+      useAssignSince.delete(id);
+      useAssignBusy.delete(id);
+    }
+  }
+  if (useAssignWait.length) pumpUseAssign();
+}, 10000).unref();
+
+function scheduleUseAssign(w) {
+  if (process.env.USE_AI_ASSIGN === '0') return;
+  if (!ZHIPU_BATCH_KEY || !w || !w.id) return;
+  if (!isVisible(w) || useAssignRan.has(w.id) || useAssignBusy.has(w.id)) return;
+  useAssignRan.add(w.id);
+  if (useAssignBusy.size >= USE_ASSIGN_CONCURRENCY) { useAssignWait.push(w); return; }
+  useAssignBusy.add(w.id);
+  runUseAssign(w);
+}
+
+function useAssignSystemPrompt() {
+  const list = loadUses().list.map(u => '- ' + u.slug + '：' + u.name + '（关键词：' + u.kws.slice(0, 8).join('、') + '）').join('\n');
+  return '你是「造梦橱窗」的需求分类编辑。读作品信息，从下面的需求列表里挑最贴合的 1～3 类，用 slug 回答。\n'
+    + '需求列表：\n' + list + '\n'
+    + '你的回复必须且只能是一个 JSON 数组，例如 ["jizhang"]，开头就是 [，结尾就是 ]。'
+    + '绝对不要输出任何解释、前后缀、markdown 或列表里没有的 slug。\n'
+    + '原则是「只归这件作品真正能办成的需求」：绝大多数情况给 1 个，确实横跨 2～3 种不同用途才给多个；'
+    + '只沾一点边、或只是同属一个大类（如都是效率工具）不要选。没有合适的一类就返回 []。\n'
+    + '标题里的 iOS/安卓/macOS/小程序只是运行平台，不算需求，别据此分类；看它实际解决什么问题。';
+}
+function parseUseSlugs(raw) {
+  const valid = new Set(loadUses().list.map(u => u.slug));
+  let arr = null;
+  const s = String(raw || '').trim();
+  try { arr = JSON.parse(s); } catch {
+    const m = s.match(/\[[\s\S]*\]/);
+    if (m) { try { arr = JSON.parse(m[0]); } catch { /* 解析不了就走正则兜底 */ } }
+  }
+  if (Array.isArray(arr)) {
+    const ok = [...new Set(arr.map(x => String(x || '').trim().toLowerCase()).filter(x => valid.has(x)))].slice(0, USE_ASSIGN_MAX);
+    if (ok.length) return ok;
+  }
+  const found = String(raw).match(/[a-z][a-z0-9-]{2,}/g) || [];
+  return [...new Set(found.filter(x => valid.has(x)))].slice(0, USE_ASSIGN_MAX);
+}
+
+async function runUseAssign(w) {
+  useAssignSince.set(w.id, Date.now());
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), USE_ASSIGN_TIMEOUT);
+  try {
+    const cfg = loadUses();
+    if (!cfg.enabled || !cfg.list.length) return;
+    const info = [
+      w.title && '标题：' + w.title,
+      w.titleTag && '一句话：' + w.titleTag,
+      catsOf(w).length && '分类：' + catsOf(w).join('、'),
+      keyWordsOf(w).length && '关键词：' + keyWordsOf(w).slice(0, 12).join('、'),
+      w.positioning && '定位：' + w.positioning,
+      w.problem && '解决什么问题：' + String(w.problem).slice(0, 200),
+      w.prompt && '简介：' + String(w.prompt).replace(/[#*`>\n]/g, ' ').replace(/\s+/g, ' ').slice(0, 400)
+    ].filter(Boolean).join('\n').slice(0, 1000);
+    if (!info) throw new Error('empty material');
+    const reqOne = (async () => {
+      const r = await fetch('https://open.bigmodel.cn/api/paas/v4/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ZHIPU_BATCH_KEY, Connection: 'close' },
+        signal: ctrl.signal,
+        body: JSON.stringify({
+          model: ZHIPU_MODEL, temperature: 0.1, max_tokens: 128,
+          messages: [
+            { role: 'system', content: useAssignSystemPrompt() },
+            { role: 'user', content: info }
+          ]
+        })
+      });
+      if (!r.ok) throw new Error('use assign http ' + r.status);
+      const data = await r.json();
+      return (((data.choices || [])[0] || {}).message || {}).content || '';
+    })();
+    const content = await Promise.race([
+      reqOne,
+      new Promise((_, rej) => setTimeout(() => rej(new Error('use assign hard timeout')), USE_ASSIGN_TIMEOUT))
+    ]);
+    const slugs = parseUseSlugs(content);
+    if (slugs.length) {
+      w.useSlugs = slugs;
+      w.useAssignAt = new Date().toISOString();
+      saveWorks();
+      console.log('[useAssign]', w.id, '→', slugs.join(','));
+    }
+  } catch (e) {
+    console.error('[useAssign]', w.id, e.message);   // 失败不写脏数据，字面匹配照常生效
+  } finally {
+    clearTimeout(timer);
+    useAssignSince.delete(w.id);
+    useAssignBusy.delete(w.id);
+    pumpUseAssign();
+  }
+}
+
 // 存量/全量补跑：把符合条件的作品逐个丢进队列（已分过的自动跳过）。返回本次排队件数。
 function scheduleAllTopicCls() {
   let n = 0;
@@ -1783,7 +1910,7 @@ function ssrFeatCard(w, i) {
   // 否则 lazy 会让浏览器等到临近视口才解码，等于白 preload（2026-11-25）。
   // 其余 16 张继续 lazy：手机上「本周精选」整块 display:none，隐藏容器里一张都不拉。
   const imgLoad = i < 4 ? ' loading="eager" fetchpriority="high"' : ' loading="lazy"';
-  return '\n      <div class="featured-card" data-id="' + esc(w.id) + '" role="button" tabindex="0" aria-label="打开作品：' + esc(w.title) + '">'
+  return '\n      <div class="featured-card" data-id="' + esc(w.id) + '" role="button" tabindex="0">'
     + '<span class="feat-no">' + (i + 1) + '</span>'
     // 2026-12-02：与前端 cardHtml 同步补 width/height（预留宽高比降 CLS，不改视觉）。
     + '<img src="' + esc(ssrImgUrl(w.thumb, 400)) + '" srcset="' + esc(ssrImgSet(w.thumb)) + '" sizes="(max-width: 640px) 45vw, 240px" alt="' + esc(w.title) + '" width="800" height="600"' + imgLoad + ' />'

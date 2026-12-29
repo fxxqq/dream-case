@@ -52,6 +52,8 @@
             <!-- 2026-12-24 站长定：「昨日之星」（/stars 每日之星档案页）加进「更多」下拉，放第一项；
                  之前顶导没有 /stars 的 nav-btn 了，这里补回入口，首页和独立页共用这份模板一起出现。 -->
             <a class="nav-menu-item" href="/stars" role="menuitem" title="每天 0 点结算的全站冠军，这里是历届「昨日之星」档案"><i class="ico" data-ico="star"></i>昨日之星</a>
+            <!-- 2026-12-29：/use 需求长尾页（38 类按需求找作品）加入「更多」下拉，全站首页/独立页共用 -->
+            <a class="nav-menu-item" href="/use" role="menuitem" title="按具体需求找作品：记账、PDF、简历、菜谱等 38 类"><i class="ico" data-ico="compass"></i>按需求找</a>
             <!-- 2026-12-16 站长定：标签广场收回更多，给首页唯一搜索框让位。 -->
             <a class="nav-menu-item" href="/friends" role="menuitem" title="按来访人数看看和造梦橱窗互链的站点，也欢迎申请"><i class="ico" data-ico="link"></i>友情链接</a>
             <a class="nav-menu-item" href="/tags" role="menuitem" title="按标签逛作品，关注感兴趣的标签"><i class="ico" data-ico="layers"></i>标签广场</a>
@@ -94,27 +96,66 @@
 -->
 <!--FOOTER_START-->
 <footer class="site-footer">
-  <div class="ft-inner">
-    <div class="ft-grid">
-      <div class="ft-brand">
-        <b class="ft-name">造梦橱窗</b>
-        <span class="ft-desc">收录独立开发者、创作者自制的网站、小程序、智能体、软件、游戏</span>
-        <div class="ft-oss">
+  <div class="container footer-inner">
+    <div class="footer-grid">
+      <div class="footer-brand">
+        <b class="fm-brand">造梦橱窗</b>
+        <span class="fm-desc">收录独立开发者、创作者自制的网站、小程序、智能体、软件、游戏</span>
+        <div class="footer-oss">
           <span>本站开源在 <a href="https://github.com/fxxqq/dream-case" target="_blank" rel="noopener noreferrer">GitHub</a>，欢迎 Star / PR · 服务器部署在 <a href="https://www.aliyun.com/minisite/goods?userCode=tw6ffyfu" target="_blank" rel="nofollow sponsored noopener noreferrer">阿里云 <span aria-hidden="true">↗</span></a></span>
         </div>
       </div>
-      <nav class="ft-links" aria-label="页脚导航">
-        <div class="ft-group"><span class="ft-label">逛逛</span><a href="/tags">标签广场</a><a href="/new">今日上新</a><a href="/compare">作品对比</a><a href="/annual">年度盘点</a><a href="/about">关于本站</a></div>
-        <div class="ft-group"><span class="ft-label">参与</span><a href="/invite">邀请收录</a><a href="/howto">投稿指南</a><a href="/guide">外宣指南</a><a href="/column">软件精选</a><a href="/global">海外站</a></div>
-        <div class="ft-group"><span class="ft-label">合作</span><a href="/ads">投放合作</a><a href="/deals">工具优惠</a><a href="/?feedback=1">意见建议</a><a href="/?feedback=1">合作洽谈</a></div>
-        <div class="ft-group"><span class="ft-label">订阅</span><a href="/feed.xml">RSS</a><a href="/journals">往期周刊月刊</a><a href="/sitemap.xml">站点地图</a></div>
-        <div class="ft-group"><span class="ft-label">客户端</span><a href="/#install">安装到桌面</a><a href="/mini">小程序版体验更佳</a><a href="/app">App 下载</a></div>
-        <div class="ft-group"><span class="ft-label">站务</span><a href="/privacy">隐私政策</a><a href="/terms">服务条款</a><a href="/pricing">定价</a><a href="/admin">管理入口</a><a href="/admin?apply=1">申请管理员</a></div>
+      <nav class="footer-links" aria-label="页脚导航">
+        <div class="fgroup">
+          <span class="fg-label">逛逛</span>
+          <a href="/tags" class="footer-link">标签广场</a>
+          <a href="/new" class="footer-link">今日上新</a>
+          <a href="/compare" class="footer-link">作品对比</a>
+          <a href="/annual" class="footer-link">年度盘点</a>
+          <a href="/use" class="footer-link">按需求找</a>
+          <a href="/data" class="footer-link">站点数据</a>
+          <a href="/about" class="footer-link">关于本站</a>
+        </div>
+        <div class="fgroup">
+          <span class="fg-label">参与</span>
+          <a href="/invite" class="footer-link">邀请收录</a>
+          <a href="/howto" class="footer-link">投稿指南</a>
+          <a href="/guide" class="footer-link">外宣指南</a>
+          <a href="/column" class="footer-link">软件精选</a>
+          <a href="/global" class="footer-link">海外站</a>
+        </div>
+        <div class="fgroup">
+          <span class="fg-label">合作</span>
+          <a href="/ads" class="footer-link">投放合作</a>
+          <a href="/deals" class="footer-link">工具优惠</a>
+          <a href="/?feedback=1" class="footer-link">意见建议</a>
+          <a href="/?feedback=1" class="footer-link">合作洽谈</a>
+        </div>
+        <div class="fgroup">
+          <span class="fg-label">订阅</span>
+          <a href="/feed.xml" class="footer-link">RSS</a>
+          <a href="/journals" class="footer-link">往期周刊月刊</a>
+          <a href="/sitemap.xml" class="footer-link">站点地图</a>
+        </div>
+        <div class="fgroup">
+          <span class="fg-label">客户端</span>
+          <a href="/#install" class="footer-link">安装到桌面</a>
+          <a href="/mini" class="footer-link">小程序版体验更佳</a>
+          <a href="/app" class="footer-link">App 下载</a>
+        </div>
+        <div class="fgroup">
+          <span class="fg-label">站务</span>
+          <a href="/privacy" class="footer-link">隐私政策</a>
+          <a href="/terms" class="footer-link">服务条款</a>
+          <a href="/pricing" class="footer-link">定价</a>
+          <a href="/admin" class="footer-link">管理入口</a>
+          <a href="/admin?apply=1" class="footer-link">申请管理员</a>
+        </div>
       </nav>
     </div>
-    <div class="ft-base">
+    <div class="footer-base">
       <span class="fb-text">© 2026 造梦橱窗</span>
-      <a href="https://beian.miit.gov.cn/" target="_blank" rel="nofollow noopener noreferrer">沪ICP备2026057999号-4</a>
+      <a class="footer-icp" href="https://beian.miit.gov.cn/" target="_blank" rel="nofollow noopener noreferrer">沪ICP备2026057999号-4</a>
     </div>
   </div>
 </footer>

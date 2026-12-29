@@ -1,6 +1,115 @@
 // 造梦橱窗 - 前端逻辑
 'use strict';
 
+// ---------- 统一请求超时（2026-12-28）----------
+// 弱网下 fetch 可能长时间挂起，页面就停在「加载中」不动、按钮一直转圈。这里给普通 /api 请求
+// 统一加超时：15 秒没等到响应头就中断，按网络错误抛出（文案「网络有点慢，请重试」），
+// 调用方原来的 catch 就能兜住；AI 生成与「找找」这类本来就要等半分钟以上的接口放宽到 60 秒。
+// 不碰：带 signal 的调用（调用方自己管取消）、FormData/Blob/流式上传、keepalive 埋点、Request 对象、非 /api 地址。
+(function () {
+  const nativeFetch = window.fetch;
+  if (typeof nativeFetch !== 'function' || window.__zmFetchTimeout) return;
+  if (typeof AbortController === 'undefined') return;
+  window.__zmFetchTimeout = true;
+  const DEFAULT_MS = 15000;
+  const SLOW_API = /^\/api\/(?:ai\/|find(?:\/|\?|$))/;   // 慢接口：AI 代写与找找
+  window.fetch = function (input, init) {
+    try {
+      if (typeof input !== 'string' || input.indexOf('/api/') !== 0) return nativeFetch.call(this, input, init);
+      init = init || {};
+      if (init.signal || init.keepalive) return nativeFetch.call(this, input, init);
+      const body = init.body;
+      if (body != null && typeof body !== 'string') {
+        if (typeof FormData !== 'undefined' && body instanceof FormData) return nativeFetch.call(this, input, init);
+        if (typeof Blob !== 'undefined' && body instanceof Blob) return nativeFetch.call(this, input, init);
+        if (typeof ReadableStream !== 'undefined' && body instanceof ReadableStream) return nativeFetch.call(this, input, init);
+      }
+      const ms = SLOW_API.test(input) ? 60000 : DEFAULT_MS;
+      const ctrl = new AbortController();
+      let timedOut = false;
+      const timer = setTimeout(function () { timedOut = true; try { ctrl.abort(); } catch (_) {} }, ms);
+      const opts = Object.assign({}, init, { signal: ctrl.signal });
+      return nativeFetch.call(this, input, opts).then(function (res) {
+        clearTimeout(timer);
+        return res;
+      }, function (err) {
+        clearTimeout(timer);
+        // 2026-12-28：断网导致的失败记一笔，恢复联网后据此决定要不要自动刷新把数据拉回来
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) window.__zmNetFailed = true;
+        if (timedOut) throw new Error('网络有点慢，请重试');
+        throw err;
+      });
+    } catch (e) {
+      return nativeFetch.call(this, input, init);
+    }
+  };
+})();
+
+// ---------- 断网 / 恢复提示（2026-12-28）----------
+// 之前全站没听 online/offline：断网时点什么都只弹一句失败，用户不知道是没网。
+// 现在离线时顶部浮一条「当前离线，联网后自动刷新」；恢复联网后分两种：
+//   · 这一轮离线期间有接口因断网失败过，且用户没在填写 / 没开弹窗 → 直接刷新把数据拉回来；
+//   · 否则（页面数据本来是好的，或用户正打字 / 看着详情弹窗）只提示「网络已恢复 [刷新]」，不打断。
+(function () {
+  if (window.__zmNetStatus) return;
+  window.__zmNetStatus = true;
+  var el = null, hideTimer = null, wasOffline = false;
+  function busy() {
+    try {
+      if (typeof zmUserBusy === 'function' && zmUserBusy()) return true;
+      var ae = document.activeElement;
+      if (ae && (/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) || ae.isContentEditable)) return true;
+    } catch (e) { /* 判断不了按不忙处理 */ }
+    return false;
+  }
+  function ensure() {
+    if (el && el.parentNode) return el;
+    if (!document.body) return null;
+    el = document.createElement('div');
+    el.id = 'netStrip';
+    el.className = 'net-strip';
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    el.addEventListener('click', function (e) {
+      var t = e.target instanceof Element ? e.target.closest('.net-act') : null;
+      if (t) location.reload();
+    });
+    document.body.appendChild(el);
+    return el;
+  }
+  function show(html, cls, ms) {
+    var n = ensure();
+    if (!n) return;
+    clearTimeout(hideTimer);
+    n.className = 'net-strip' + (cls ? ' ' + cls : '');
+    n.innerHTML = html;
+    n.getBoundingClientRect();   // 强制回流，保证从隐藏态滑入的过渡能触发
+    n.classList.add('show');
+    if (ms) hideTimer = setTimeout(function () { n.classList.remove('show'); }, ms);
+  }
+  function down() { wasOffline = true; show('当前离线，联网后自动刷新', 'off', 0); }
+  window.addEventListener('offline', down);
+  window.addEventListener('online', function () {
+    if (!wasOffline) {
+      // 没见到 offline 事件（例如刚唤醒）：短暂提示后收起
+      hideTimer = setTimeout(function () { if (el) el.classList.remove('show'); }, 1200);
+      return;
+    }
+    wasOffline = false;
+    if (window.__zmNetFailed && !busy()) {
+      window.__zmNetFailed = false;
+      show('网络已恢复，正在刷新…', 'ok', 0);
+      setTimeout(function () { location.reload(); }, 350);
+      return;
+    }
+    window.__zmNetFailed = false;
+    show('网络已恢复<button type="button" class="net-act">刷新</button>', 'ok', 6000);
+  });
+  function boot() { if (navigator.onLine === false) down(); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true });
+  else boot();
+})();
+
 // ---------- 惰性分包加载器（2026-12-12）----------
 // 背景：/app.js 是 12 个模块拼成的整包（2.0MB 源码 / 351KB gzip），可首页也要把
 // 酒馆、投稿、成长三块（约 710KB 源码）一起下载解析，首屏一个都用不上。
@@ -128,6 +237,46 @@ function openWorkSlugModal(w) {
 // SEO 直出右栏的「AI 一句话点评」补画：拉包后再画（box 还在 DOM 里，晚一步无感）。
 function paintAiTakeBox(box, w) {
   ZMLazy.need('detail').then(function () { window.paintAiTakeBox(box, w); }, function () {});
+}
+
+// ---------- 成长分包（grow）在主包里的门面（2026-12-29）----------
+// 背景：10-grow.js 是惰性分包 frontend/app-grow.js（见 build.js 的 SPLIT），首屏要等 init 末尾
+// 的 warm 闲时预热才下载。主包里的头栏菜单（02-auth）、首页/全站推荐委托（03-cards-ads）、
+// 「我的」页（05-pages）、作者页（06-author-rank）、更多赚灯火（12-main）都可能先于分包绑定
+// 或点击，直接调这些函数就 ReferenceError（12-24~12-28 线上 openStats / openRedeem /
+// openGiftCode 三类报错；其中 /me 的 $('meGift').onclick = openGiftCode 在渲染取值时当场抛，
+// 会打断 renderMePage 后半段绑定，比点击才炸更严重）。
+// 做法同上面的详情分包门面：在主包先放同名占位 function（后加载的分包用同名 function 声明
+// 顶替全局绑定），包没到时先按需拉包、到了再调真实实现；拉包失败静默放弃，不再抛错。
+function openStats(mode) {
+  if (ZMLazy.failed('grow')) return Promise.resolve();
+  const args = arguments;
+  return ZMLazy.need('grow').then(function () { return window.openStats.apply(null, args); }, function () {});
+}
+function openRedeem() {
+  if (ZMLazy.failed('grow')) return undefined;
+  const args = arguments;
+  return ZMLazy.need('grow').then(function () { return window.openRedeem.apply(null, args); }, function () {});
+}
+function openGiftCode() {
+  if (ZMLazy.failed('grow')) return undefined;
+  const args = arguments;
+  return ZMLazy.need('grow').then(function () { return window.openGiftCode.apply(null, args); }, function () {});
+}
+function openCheckinAdQr(mode) {
+  if (ZMLazy.failed('grow')) return undefined;
+  const args = arguments;
+  return ZMLazy.need('grow').then(function () { return window.openCheckinAdQr.apply(null, args); }, function () {});
+}
+function openStarSync() {
+  if (ZMLazy.failed('grow')) return Promise.resolve();
+  const args = arguments;
+  return ZMLazy.need('grow').then(function () { return window.openStarSync.apply(null, args); }, function () {});
+}
+function shareWorkDirect(id) {
+  if (ZMLazy.failed('grow')) return Promise.resolve();
+  const args = arguments;
+  return ZMLazy.need('grow').then(function () { return window.shareWorkDirect.apply(null, args); }, function () {});
 }
 
 // Umami 自定义事件埋点（2026-12-18）：服务端账本只管作品位置/广告/外链点击，
@@ -661,6 +810,36 @@ const AUTO_MORE_KEY = 'dm_auto_more';
 function zmAutoMoreOn() {
   try { return localStorage.getItem(AUTO_MORE_KEY) === '1'; } catch { return false; }
 }
+// 2026-12-29：「下拉自动加载」常驻悬浮关闭入口。
+// 开关原本只在列表底部「加载更多」旁：开启后一滚到底就自动续页，新卡片把按钮行
+// 不断往下推，用户越想点关闭越追不上（「一开就关不掉」）。开启时左下角常驻一枚
+// 小胶囊，点一下即关；关闭后自动隐去，不遮挡内容，也不占右下角悬浮球的位置。
+let zmAutoMoreFloat = null;
+function zmSyncAutoMoreFloat() {
+  const on = zmAutoMoreOn();
+  if (on && !zmAutoMoreFloat) {
+    zmAutoMoreFloat = document.createElement('button');
+    zmAutoMoreFloat.type = 'button';
+    zmAutoMoreFloat.id = 'zmAutoMoreFloat';
+    zmAutoMoreFloat.className = 'auto-more-float';
+    zmAutoMoreFloat.setAttribute('aria-label', '关闭下拉自动加载');
+    zmAutoMoreFloat.title = '点击关闭下拉自动加载';
+    // 文本节点单独放「下拉自动加载：开」，命中 i18n.js 既有翻译规则，英文模式同步生效
+    zmAutoMoreFloat.innerHTML = '<span class="amf-dot" aria-hidden="true"></span>'
+      + '<span class="amf-text">下拉自动加载：开</span>'
+      + '<span class="amf-close" aria-hidden="true">×</span>';
+    zmAutoMoreFloat.addEventListener('click', () => {
+      zmSetAutoMore(false);
+      showToast('已关闭下拉自动加载', 2000, 'ok');
+    });
+    (document.body || document.documentElement).appendChild(zmAutoMoreFloat);
+  }
+  if (zmAutoMoreFloat) {
+    zmAutoMoreFloat.hidden = !on;
+    zmAutoMoreFloat.classList.toggle('is-on', on);
+    zmAutoMoreFloat.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+}
 function zmSetAutoMore(on) {
   const next = !!on;
   try { localStorage.setItem(AUTO_MORE_KEY, next ? '1' : '0'); } catch {}
@@ -669,12 +848,17 @@ function zmSetAutoMore(on) {
     btn.setAttribute('aria-pressed', next ? 'true' : 'false');
     btn.textContent = (btn.dataset.label || '下拉自动加载') + '：' + (next ? '开' : '关');
   });
+  zmSyncAutoMoreFloat();
   // 2026-12-23：打开开关时通知列表（已在底部就地续页，不用用户再滚一下才动）
   try { document.dispatchEvent(new CustomEvent('zm-auto-more-change', { detail: { on: next } })); } catch {}
 }
 function zmBindAutoMore(btn) {
   if (!btn) return;
-  btn.onclick = () => zmSetAutoMore(!zmAutoMoreOn());
+  btn.onclick = () => {
+    const next = !zmAutoMoreOn();
+    zmSetAutoMore(next);
+    if (next) showToast('已开启下拉自动加载，左下角可随时关闭', 3200, 'ok');
+  };
   zmSetAutoMore(zmAutoMoreOn());
 }
 function zmNearBottom(px) {
@@ -1527,7 +1711,14 @@ function errText(e, fallback) {
 }
 // action（可选）：{ label, onClick } —— 在 toast 右侧挂一个按钮，用于「撤销」这类可回退操作。
 // 挂了按钮的 toast 停留时间拉长到 6 秒，否则手还没移到按钮上提示就没了。
+// 轻触感反馈（2026-12-28）：点亮 / 收藏 / 点赞这类「操作已生效」的成功提示统一震 8ms，
+// 仅 Android 等支持 Vibrate API 的设备有效，iOS / 桌面静默降级，不弹权限也不报错。
+function haptic(ms) {
+  try { if (navigator.vibrate) navigator.vibrate(ms || 8); } catch (e) { /* 不支持就算了 */ }
+}
+
 function showToast(msg, ms, type, action) {   // type: 'ok' 绿勾 | 'err' 红叹号 | 不传 = 纯文字
+  if (type === 'ok') haptic(8);
   // 2026-12-03：编辑作品提交失败的截图里弹的是「[object Object]」——
   // 某条链路把接口回包 / Error 对象直接当文案传进来了。统一在这里兜底：
   // 只接受字符串，对象读它的 message / error 字段，再不行给一句通用文案，
@@ -1698,6 +1889,58 @@ function bumpFavCount(id, delta) {
 // 未登录时点收藏，记住是哪个作品，登录成功后自动补上
 let pendingFavId = null;
 
+// ---------- 登录后待办意图（2026-12-28）----------
+// 未登录点关注创作者 / 关注合集 / 追更 / 收藏帖子时只弹登录，用户登录完往往忘了刚才想干嘛。
+// 这里把「刚才那一下」记进 sessionStorage（10 分钟内有效，只留最后一个动作），
+// afterAuth 登录成功后由 runPendingAuthIntent() 自动补做。只补「开」方向的动作（关注/追更/收藏），
+// 不碰取关——未登录态不可能已完成过这些动作，补做不会做反。
+const AUTH_INTENT_KEY = 'zm_auth_intent';
+const AUTH_INTENT_TTL = 10 * 60 * 1000;
+let pendingAuthIntent = null;
+function rememberAuthIntent(intent) {
+  if (!intent || !intent.type) return;
+  const it = Object.assign({ t: Date.now() }, intent);
+  pendingAuthIntent = it;
+  try { sessionStorage.setItem(AUTH_INTENT_KEY, JSON.stringify(it)); } catch { /* 隐私模式写不进就只留内存 */ }
+}
+function takeAuthIntent() {
+  let it = pendingAuthIntent;
+  pendingAuthIntent = null;
+  try {
+    if (!it) {
+      const raw = sessionStorage.getItem(AUTH_INTENT_KEY);
+      if (raw) it = JSON.parse(raw);
+    }
+    sessionStorage.removeItem(AUTH_INTENT_KEY);
+  } catch { /* 忽略 */ }
+  if (!it || !it.type) return null;
+  if (!it.t || Date.now() - it.t > AUTH_INTENT_TTL) return null;   // 过期的不补做，免得隔很久登录突然关注了谁
+  return it;
+}
+async function runPendingAuthIntent() {
+  const it = takeAuthIntent();
+  if (!it) return false;
+  try {
+    if (it.type === 'follow' && typeof toggleFollow === 'function') {
+      const d = await toggleFollow(it.ref, null, it.label);
+      return !!(d && d.following);
+    }
+    if (it.type === 'topicFollow' && typeof toggleTopicFollow === 'function') {
+      const d = await toggleTopicFollow(it.slug, null);
+      return !!(d && d.following);
+    }
+    if (it.type === 'barWatch' && typeof toggleBarWatch === 'function') {
+      await toggleBarWatch(it.kind, it.id, null);
+      return true;
+    }
+    if (it.type === 'barFav' && typeof toggleBarFav === 'function') {
+      await toggleBarFav(it.kind, it.id, null);
+      return true;
+    }
+  } catch { /* 补做失败不打断登录流程 */ }
+  return false;
+}
+
 function isFav(id) { return (state.favs || []).includes(id); }
 
 // 返回 true=已收藏 / false=已取消 / null=未执行（未登录或失败）
@@ -1705,7 +1948,7 @@ async function toggleFav(id) {
   if (!state.user) {
     pendingFavId = id;
     openAuth('login');
-    showToast('登录后才能收藏，收藏会跟着账号走');
+    showToast('登录后自动帮你收藏，收藏会跟着账号走');
     return null;
   }
   const added = !isFav(id);

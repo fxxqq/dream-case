@@ -527,6 +527,7 @@ const ADSENSE_UNITS = {
   adsBarHalf: { label: '酒馆 · 右栏半页', size: '300×600', page: '/bar' },
   adsCreatorsBar: { label: '创作者 · 底部通栏', size: '728×90', page: '/creators' },
   adsRankBar: { label: '榜单 · 底部通栏', size: '728×90', page: '/rank' },
+  adsStarsBar: { label: '每日之星 · 底部通栏', size: '728×90', page: '/stars' },
   adsMiniBar: { label: '小程序专栏 · 底部通栏', size: '728×90', page: '/mini' },
   adsGuideBar: { label: '上手指南 · 底部通栏', size: '728×90', page: '/guide' },
   adsHowtoBar: { label: '玩法说明 · 底部通栏', size: '728×90', page: '/howto' },
@@ -537,10 +538,11 @@ const ADSENSE_UNITS = {
   adsListBar: { label: '列表/分类页 · 底部通栏', size: '自适应', page: '/list' },
   adsFooterBar: { label: '全站页脚通栏', size: '自适应', page: '*' },
   adsStandalone: { label: '独立内容页 · 底部通栏', size: '728×90', page: 'standalone' },
-  adsLiteDetail: { label: '极简版 · 详情底部横幅', size: '320×100', page: '/lite' }
+  adsLiteDetail: { label: '极简版 · 详情底部横幅', size: '320×100', page: '/lite' },
+  adsLiteHome: { label: '极简版 · 首页底部横幅', size: '自适应', page: '/lite' }
 };
 const ADSENSE_PAGE_LABEL = {
-  '/': '首页', '/rank': '榜单', '/discover': '发现页（专区）', '/find': '逛一逛（/find）', '/creators': '创作者',
+  '/': '首页', '/rank': '榜单', '/stars': '每日之星', '/discover': '发现页（专区）', '/find': '逛一逛（/find）', '/creators': '创作者',
   '/bar': '造梦酒馆', '/bar/new': '酒馆写长文', '/mini': '小程序专栏',
   '/guide': '上手指南', '/howto': '玩法说明', '/works-data': '作品数据',
   '/list': '列表 / 分类', '/w': '作品详情', '/u': '作者主页', '/tags': '标签广场',
@@ -3018,6 +3020,8 @@ function slotQueue(slot) {
 // 2026-12-24 站长：梦友推荐 5 席被站长代投（注册返佣等运营单）占满时，作者来投直接让位，
 // 不再让买家排在代投单后面等它到期。只撤 comp 单（无付款、无退款、无通知），到期最早的先撤；
 // 买家自己的在投单一律不动。返回本次腾出的席位数。
+// 2026-12-29 修：仅由「作者付费单」触发（下单路径或 promoteQueued 队头非 comp），
+// 站长自己点亮（comp）排队时不得触发让位，否则前台提示「排队第 1 位」却几秒就顶掉在投的代投单。
 function releaseCompSeatsForBuyers(slot) {
   const cfg = redeemCfg(slot);
   if (!cfg || !(cfg.capacity > 1)) return 0;
@@ -3071,14 +3075,17 @@ function promoteQueued(slot) {
     for (let guard = 0; guard < 50; guard++) {
       const q = slotQueue(slot);
       if (!q.length) break;
+      const next = q[0];
       let activeCount = redemptions.filter(r => r.slot === slot && r.status === 'active').length;
       if (activeCount >= cfg.capacity) {
-        // 2026-12-24 站长：有作者在排队、席位却被站长代投占着 → 代投先让位，队头直接扶正
+        // 2026-12-24 站长：有作者在排队、席位却被站长代投占着 → 代投先让位，队头直接扶正。
+        // 2026-12-29 修：只有队头是作者付费单（非 comp）才让位；站长自己点亮（comp）排队时
+        // 照等空位，不能把已在投的代投单顶掉，否则「排队第 1 位」几秒后就被自己顶掉。
+        if (next.comp === true) break;
         if (!releaseCompSeatsForBuyers(slot)) break;
         activeCount = redemptions.filter(r => r.slot === slot && r.status === 'active').length;
         if (activeCount >= cfg.capacity) break;
       }
-      const next = q[0];
       if (next.walletBilled && !next.comp) {
         const unit = redeemUnitOf(next, slot);
         if (shareStatsOf(next.userId).points < unit) {
@@ -3294,13 +3301,17 @@ function redeemSlotView(user) {
     // random-web 单在 redemptions 上没有 randomLanding，只有它自己的位会因首条精确匹配命中，
     // 不会被误算进那四个定点面（那四面的随机流量由下面的 randomUsers 单独标）。
     const activeMine = redemptions.filter(r => adMatchesSlot(r, c.key) && r.status === 'active');
-    const activeCount = activeMine.length;
+    // 2026-12-28 站长：梦友推荐·点亮一天首页右栏默认补 1 条返佣推荐作品（展示总数 = 在投点亮数 + 1，
+    // 满 5 席不再补；口径见 app-src/03-cards-ads.js SPOTLIGHT_FILL_SLOTS / mountSpotlight）。
+    // 投放页「N 人在投」把这条默认补位一起算上，和访客实际看到几条对齐（例：2 个在投 + 默认 1 条 = 3）。
+    const spotFill = c.key === 'spotlight' && activeMine.length < (c.capacity || 5) ? 1 : 0;
+    const activeCount = activeMine.length + spotFill;
     // 2026-12-25 站长：无主 / 匿名作品（userId 为空）的站长代投单也得算进「N 人在投 / N 人随机中」。
     // 以前 filter(Boolean) 把空 userId 直接丢掉：合集·右栏 16:24 明明挂着站长代投的「画地为牢」，
     // 投放页胶囊却显示「虚位以待 · 4 人随机中」（activeCount=1 但 activeUsers=0）。
     // 有账号的仍按 userId 去重（一位作者投多件只算 1 人）；没有账号的每条单各算 1 位（用 adId 做匿名键）。
     const actorKey = r => r.userId || ('anon:' + (r.adId || r.id || ''));
-    const activeUsers = new Set(activeMine.map(actorKey)).size;
+    const activeUsers = new Set(activeMine.map(actorKey)).size + spotFill;
     // 随机位（2026-12-02）：统计有多少人的随机单可能落在本面，给这五个面的胶囊标「N 人随机中」。
     // 每次展示只落一个面，但这五个人都可能落到本面，作为潜在竞争者标出来是对的。
     // 只对随机位覆盖的五个面算，别的面恒 0——不是每个位都看得到随机流量。

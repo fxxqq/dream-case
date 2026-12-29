@@ -173,11 +173,17 @@
         var left = Number(window.dmJarNextIn) || 0;
         actToast(left > 0 ? '罐子还在攒，下一颗星约 ' + Math.ceil(left / 60) + ' 分钟后好' : '罐子还在攒，待会儿再来看');
       },
-      /* 机器人：直接聚焦搜索框，省掉滚回顶部再点一下 */
+      /* 机器人：打开站内快捷搜索（跟按 / 和头部放大镜同一扇门）。
+         2026-12-28 站长反馈点「找件工具」没反应：首页首屏的搜索区（hero-search-combo）已整块收起，
+         #searchInput 还留在 display:none 的 #heroSearchSlot 里，scrollIntoView / focus 全都无效。
+         openQuickSearch 会把同一个 #searchInput 临时搬进顶部弹层，桌面/手机、首页/内页都能用；
+         拿不到（app.js 还没到）时才退回旧逻辑：先试聚焦，不行就回首页。 */
       robot: function(){
+        if (typeof window.openQuickSearch === 'function'){ window.openQuickSearch(); return; }
         var q = document.getElementById('searchInput');
         if (!q){ location.href = '/'; return; }
         var box = q.closest('.search-box');
+        if (!q.offsetParent){ location.href = '/'; return; }   // 搜索框被藏在看不到的容器里，聚焦也没用
         try { q.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e){ q.scrollIntoView(); }
         try { q.focus({ preventScroll: true }); } catch (e){ q.focus(); }
         if (box){ box.classList.add('is-focus'); setTimeout(function(){ box.classList.remove('is-focus'); }, 1200); }
@@ -397,6 +403,8 @@
     function setPanel(open){
       panel.classList.toggle('open', open);
       panel.setAttribute('aria-hidden', open ? 'false' : 'true');
+      /* aria-hidden 容器里仍有可聚焦按钮：同步 inert，关闭时 Tab 不再钻进看不见的窗口 */
+      if (open) panel.removeAttribute('inert'); else panel.setAttribute('inert', '');
       bot.setAttribute('aria-expanded', open ? 'true' : 'false');
       bot.closest('.bot-wrap').classList.toggle('panel-open', open);
       if (open){ bot.classList.remove('bot-hi'); void bot.offsetWidth; bot.classList.add('bot-hi'); wave(1600); }

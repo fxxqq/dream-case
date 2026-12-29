@@ -357,7 +357,7 @@ function featAuthorHtml(w) {
 // 240px 窄卡里两三位数加收藏数时，原来的「次打开 / 人看过」会顶到卡片右边框。
 function featCardHtml(w, i) {
   return `
-      <div class="featured-card" data-id="${w.id}" role="button" tabindex="0" aria-label="打开作品：${escapeHtml(w.title)}">
+      <div class="featured-card" data-id="${w.id}" role="button" tabindex="0">
         <span class="feat-no">${i + 1}</span>
         <img src="${imgUrl(w.thumb, 400)}" srcset="${imgSet(w.thumb)}" sizes="(max-width: 640px) 45vw, 240px" alt="${escapeHtml(w.title)}" loading="lazy" />
         <div class="feat-sub">${featReasonHtml(w)}${featAuthorHtml(w)}</div>
@@ -1316,7 +1316,42 @@ function paintWanderCount() {
     wc.textContent = `共 ${wanderTotal} 件 · 已全部翻完`;
   }
 }
-const wanderRevisitIds = new Set();            // 服务端标过「重温」的 id：本就在已看名单，不该递减 left
+const wanderRevisitIds = new Set();            // 真点开过详情的 id：随便逛逛用于「重温」，最新/最热用于「打开过」
+let homeRevisitReady = null;                  // 最新/最热共用一次轻量回访名单请求；清空标记后重置
+function loadHomeRevisitIds() {
+  if (homeRevisitReady) return homeRevisitReady;
+  homeRevisitReady = fetch('/api/discover/revisited?vid=' + encodeURIComponent(visitorId()), { cache: 'no-store' })
+    .then(r => r.json())
+    .then(d => {
+      (Array.isArray(d && d.ids) ? d.ids : []).forEach(id => wanderRevisitIds.add(String(id)));
+      return wanderRevisitIds;
+    })
+    .catch(() => wanderRevisitIds);
+  return homeRevisitReady;
+}
+// 最新/最热的「打开过」与随便逛逛同文案、同配色，只多承担一个职责：不参与排序、不去重。
+// 放在 DOM 层补，而不是改 cardHtml/listHtml，避免作者页、收藏页等复用卡片的地方被误标。
+function paintOpenedBadge(el) {
+  if (!el || !el.dataset || !el.dataset.id || el.dataset.nativePromo || el.classList.contains('promo-card') || el.classList.contains('promo-row')) return;
+  const id = String(el.dataset.id);
+  if (!wanderRevisitIds.has(id)) return;
+  if (el.classList.contains('work-row')) {
+    const title = el.querySelector('.row-title');
+    if (title && !title.querySelector('.row-re')) title.insertAdjacentHTML('afterbegin', '<span class="row-re">打开过</span>');
+    return;
+  }
+  const wrap = el.querySelector('.card-img-wrap');
+  if (!wrap || wrap.querySelector('.wander-re')) return;
+  // 右上角已有阶段/置顶/更新角标时往下让；阶段与更新同时存在时让到第三行。
+  let cls = '';
+  if (wrap.querySelector('.card-stage, .card-updated, .pin-badge')) cls = ' is-below';
+  if (wrap.querySelector('.card-stage') && wrap.querySelector('.card-updated')) cls = ' is-below-2';
+  wrap.insertAdjacentHTML('beforeend', '<span class="wander-re' + cls + '">打开过</span>');
+}
+function paintOpenedBadges(container) {
+  if (!container || !container.querySelectorAll) return;
+  container.querySelectorAll('.card[data-id], .work-row[data-id]').forEach(paintOpenedBadge);
+}
 // 尾部整行对齐的寄存队列（2026-12-11）：坑位卡是「额外插入」的，一批 40 件在 5 列下本来正好 8 行，
 // 多插 2 张就会甩出孤零零一行 2 个（站长截图反馈）。做法：本批渲染完（把整行跨两列的 AdSense
 // .ad-cell、工具卡、首屏卡全算进去）量一次实际占了多少列，末尾多出的那几件先寄存，
@@ -1495,6 +1530,13 @@ async function doWanderReset(clearMarks) {
     const what = d.cleared ? `已清空 ${d.cleared} 件，重新给你挑` : '已清空，重新给你挑';
     showToast(clearMarks ? what + '（打开过标记也清了）' : what + '（打开过标记保留）', 3600);
     wanderSeenLocal.clear();   // 服务端已看名单也清了，本地减过的记录一起清（2026-12-17）
+    if (clearMarks) {
+      wanderRevisitIds.clear();
+      homeRevisitReady = null;
+      document.querySelectorAll('#gallery .wander-re, #gallery .row-re').forEach(n => n.remove());
+      // 专区页也有一份按人缓存的回访名单，清标记后让它下次重新拉。
+      if (typeof discRevisitedIds !== 'undefined') discRevisitedIds = null;
+    }
     wanderClearState();
     wanderMode = 'pool'; wanderPage = 0;
     state.sort = 'wander'; state.q = ''; syncSortToggle();   // 即使从别的排序点进来也能看到重推结果
@@ -1749,7 +1791,13 @@ function stageReveal(g, startIndex, cols, onDone) {
     onDone();
     return;
   }
+  // 2026-12-29 CLS 根治：藏卡片之前先量整批的真实总高，给 gallery 设 min-height 预留。
+  // 之后逐行放开只是在预留里填空，下方 SEO 索引区 / 加载更多 / 页脚始终停在最终位置，不再被推走
+  // （4G 实测单次 CLS 0.93）。隐藏卡照旧 display:none，不进视口、不触发曝光观测，口径不变。
+  const fullH = Math.round(g.getBoundingClientRect().height);
   cells.slice(first).forEach(el => el.classList.add('dm-deferred'));
+  g.style.alignContent = 'start';   // 预留高度不做等分拉伸，否则每放一行所有行高都会重排
+  g.style.minHeight = fullH + 'px';
   stagedReveal = { g, cells, cols, shown: first, onDone, readyAt: Date.now() + 240 };
   if (btn) btn.style.display = 'none';   // 露满 10 行前按钮一直收着
   // 加载更多：新批接在列表尾巴，视口还停在旧批底部。浏览器的滚动锚定会把新卡
@@ -1772,19 +1820,24 @@ function stagedRevealTick(fill = false) {
   if (!fill && Date.now() < s.readyAt) return;   // 插卡/跳位的滚动不算「用户下拉」
   const rect = s.g.getBoundingClientRect();
   const vh = window.innerHeight || 800;
+  // 2026-12-29：gallery 已用 min-height 预留整批高度，rect.bottom 恒在最终位置，
+  // 改按「最后一张已露出的卡」底边判断滚动进度，保持原来「往下滚逐行放开」的节奏。
+  const lastShown = s.cells[s.shown - 1];
+  const shownBottom = lastShown ? lastShown.getBoundingClientRect().bottom : rect.top;
   // 2026-12-23 修：右栏「本周精选」是绝对定位，可能比左栏高 3000px+ 把整页撑高；
   // 列表/无图模式下左栏只露 3 行就滚完了右栏，gallery 早已滚出视口上方，
   // 只按 gallery 底部判断就永远不放行剩余行，「加载更多」和「下拉自动加载」一起卡死。
   // 页面已经滚到底时（用户无处可滚）直接补齐本批，亮出「加载更多」。
   const atPageBottom = (document.documentElement.scrollHeight - (window.scrollY + vh)) <= 420;
   if (atPageBottom) fill = true;
-  if (!fill && rect.bottom > vh + Math.min(420, vh * 0.5)) return;   // 还早，等用户往下滚
+  if (!fill && shownBottom > vh + Math.min(420, vh * 0.5)) return;   // 还早，等用户往下滚
   const next = atPageBottom ? s.cells.slice(s.shown) : s.cells.slice(s.shown, s.shown + s.cols);
   if (!next.length) return;
   next.forEach(el => el.classList.remove('dm-deferred'));
   s.shown += next.length;
   if (s.shown >= s.cells.length) {
     stagedReveal = null;
+    // 全部露出后保留预留高度，避免清除样式那一帧再做一次布局（下次 reset/下一批 stageReveal 会重写）
     if (atPageBottom) stagedFillAt = Date.now();
     s.onDone();
   } else if (fill && document.documentElement.scrollHeight <= vh + 4) {
@@ -1978,7 +2031,7 @@ async function loadWanderIntoGallery(reset = true, force = true) {
       return;
     }
     syncViewClass(g);
-    if (reset) stagedReveal = null;   // 整屏重取：上一批的露出进度作废
+    if (reset) { stagedReveal = null; g.style.minHeight = ''; g.style.alignContent = ''; }   // 整屏重取：上一批的露出进度与预留高度作废
     // 2026-12-10：reset 后 clearGalleryForRender 会留住广告格 .ad-cell，children.length 至少为 1；
     // 若照旧传它当 startIndex，stageReveal 里 startIndex>0 会把视口强行滚到列表第一排——
     // 刷新首页 / 切回首页 / 直接输入域名都中招。reset 传 0：新卡从 0 切，广告格由 filter 排除。
@@ -2218,7 +2271,14 @@ function bindWorkSurfaceClicks() {
     if (e.target.closest && e.target.closest('.card-actions, [data-fav], [data-likework], [data-share-work], [data-blockwork], [data-coll-pick], .cmp-pick, .lt-reward, a:not(.card-link)')) return;
     const el = e.target.closest && e.target.closest('.card[data-id], .work-row[data-id]');
     if (el && el.dataset.id && !el.dataset.nativePromo && !el.classList.contains('promo-card')
-        && !el.classList.contains('promo-row')) trackWorkSurface(el.dataset.id, s, 'clk');
+        && !el.classList.contains('promo-row')) {
+      // 真点进详情就当场贴标，返回列表不用重取；只改本地状态，不动统计口径。
+      if (state.sort === 'latest' || state.sort === 'hot') {
+        wanderRevisitIds.add(String(el.dataset.id));
+        paintOpenedBadge(el);
+      }
+      trackWorkSurface(el.dataset.id, s, 'clk');
+    }
   }, true);
 }
 let wsExtraClickBound = false;
@@ -2643,6 +2703,61 @@ async function loadHomeLive(silent) {
   }
 }
 
+// 2026-12-29 站长：右栏「近 7 日热门需求」——后端按近 7 天需求页进入 + 归属作品访问热度排前 25 类，
+// 前端每页 5 个、最多翻 5 页（只翻本地数组，切页不重复拉接口）；接口挂了或空榜整块收起不占位。
+const HOT_USE_PAGE_SIZE = 5, HOT_USE_MAX_PAGES = 5;
+let hotUseItems = [], hotUsePage = 1;
+function hotUseRowHtml(u, idx) {
+  const name = String(u.name || '未命名需求');
+  const heat = Number(u.heat) || 0, count = Number(u.count) || 0;
+  const meta = heat > 0 ? '热度 ' + heat.toFixed(1) : (count + ' 件');
+  return `<a class="hot-use-item" href="/use/${encodeURIComponent(u.slug)}"` +
+    ` title="${escapeHtml(name + ' · ' + meta)}">` +
+    `<span class="hu-rank">${idx + 1}</span>` +
+    `<span class="hu-name">${escapeHtml(name)}</span>` +
+    `<span class="hu-meta">${escapeHtml(meta)}</span>` +
+    `<span class="hu-go" aria-hidden="true">›</span>` +
+  `</a>`;
+}
+function renderHotUsesPage() {
+  const list = $('homeHotUsesList'), label = $('hotUsePageLabel');
+  const sec = $('homeHotUses');
+  if (!list || !sec) return;
+  const pages = Math.min(HOT_USE_MAX_PAGES, Math.max(1, Math.ceil(hotUseItems.length / HOT_USE_PAGE_SIZE)));
+  if (hotUsePage > pages) hotUsePage = pages;
+  const start = (hotUsePage - 1) * HOT_USE_PAGE_SIZE;
+  list.innerHTML = hotUseItems.slice(start, start + HOT_USE_PAGE_SIZE)
+    .map((u, i) => hotUseRowHtml(u, start + i)).join('');
+  sec.querySelectorAll('[data-hot-use-page]').forEach(b => {
+    b.disabled = b.dataset.hotUsePage === 'prev' ? hotUsePage <= 1 : hotUsePage >= pages;
+  });
+  if (label) label.textContent = hotUsePage + ' / ' + pages;
+}
+async function loadHomeHotUses() {
+  const sec = $('homeHotUses');
+  if (!sec) return;
+  // 手机端右栏整块隐藏，别白拉接口（同 loadHomeLive）
+  if (window.matchMedia && window.matchMedia('(max-width: 640px)').matches) return;
+  try {
+    const d = await (await fetch('/api/use/hot', { cache: 'no-store' })).json();
+    hotUseItems = Array.isArray(d && d.items) ? d.items.filter(u => u && u.slug && u.name) : [];
+    if (!hotUseItems.length) { sec.hidden = true; return; }
+    const pages = Math.min(HOT_USE_MAX_PAGES, Math.ceil(hotUseItems.length / HOT_USE_PAGE_SIZE));
+    if (hotUsePage > pages) hotUsePage = 1;
+    sec.hidden = false;
+    renderHotUsesPage();
+  } catch { sec.hidden = true; }
+}
+document.addEventListener('click', e => {
+  const btn = e.target.closest('[data-hot-use-page]');
+  if (!btn || btn.disabled) return;
+  const pages = Math.min(HOT_USE_MAX_PAGES, Math.max(1, Math.ceil(hotUseItems.length / HOT_USE_PAGE_SIZE)));
+  const next = hotUsePage + (btn.dataset.hotUsePage === 'prev' ? -1 : 1);
+  if (next < 1 || next > pages) return;
+  hotUsePage = next;
+  renderHotUsesPage();
+});
+
 function homeCollCardHtml(c) {
   // 档位只能取 400/800/1200/1600（server.js THUMB_SIZES）；这里只显示 30px 也走 400，
   // 传 200 会让 /t/ 直接 404，图片被 onerror 摘掉、封面位就空了（2026-12-08 实测踩过）。
@@ -2685,7 +2800,7 @@ async function loadHomeCollections() {
     if (zmPath() !== '/') return;
     loadFeatured();
     // 2026-12-10：数据条一并补拉——它只在 init 拉过一次，切回标签页/聚焦时若首屏那次失败就永远空着
-    loadHomeStar(); loadSiteStats(); loadHomeLive(); loadHomeCollections();   // 首页右栏跟着后台静默同步
+    loadHomeStar(); loadSiteStats(); loadHomeLive(); loadHomeHotUses(); loadHomeCollections();   // 首页右栏跟着后台静默同步
     if (state.sort === 'wander') loadWanderIntoGallery(true, false);   // 节流版：聚焦时不会反复取卡推进队列
   };
   if ('BroadcastChannel' in window) {
@@ -2718,6 +2833,7 @@ const LIST_DIM_DELAY = 140;   // 本地/缓存秒回的那几次别压暗闪一�
 function listLoadingStart() {
   const seq = ++listLoadSeq;
   const g = $('gallery');
+  if (g) g.setAttribute('aria-busy', 'true');   // 无障碍：读屏器知道列表正在更新
   const em = $('empty');
   // 有真卡片才压暗；空容器（只有「点灯」动画）压暗没意义，反而把动画也一起压灰了。
   // 空状态还挂着的（池空出口 / 无结果）也原地压暗：点了按钮画面不动，数据到了再换——
@@ -2739,7 +2855,7 @@ function listLoadingStart() {
 function listLoadingEnd(seq) {
   if (seq != null && seq !== listLoadSeq) return;   // 已被更新的那次加载接手，别抢着收
   const g = $('gallery');
-  if (g) { clearTimeout(g._dimTimer); g.classList.remove('is-loading'); }
+  if (g) { clearTimeout(g._dimTimer); g.classList.remove('is-loading'); g.removeAttribute('aria-busy'); }
   const em = $('empty');
   if (em) em.classList.remove('is-loading');
 }
@@ -2905,6 +3021,9 @@ async function loadWorks(reset = true) {
   }
   wanderStopObserve();   // 切回最新/最热就别再观测曝光了（连计时器一起清）
   wanderFoldGate = null;
+  // 2026-12-28 站长：最新/最热也显示「打开过」。名单请求与作品列表并行，命中缓存后零等待。
+  const showOpened = state.sort === 'latest' || state.sort === 'hot';
+  const openedReady = showOpened ? loadHomeRevisitIds() : Promise.resolve();
   // 第 1 页要给推荐卡留格：广告数据必须先到手，pageSize 才能算准。
   // 之前 route() 比 loadAds() 先跑，listPromoAd() 读到的是空 ADS，
   // 有推荐时第 1 页仍按满页拉，推荐卡插进来就多出一条尾巴（16+1=17）。
@@ -2946,6 +3065,7 @@ async function loadWorks(reset = true) {
       if (reset) worksCacheSet(cKey, data);   // 回填，下次切回来命中
     }
     if (reset) renderAltCompare(state.q ? data.alt : null);
+    await openedReady;   // 只等按人回访名单，不影响 /api/works 的缓存与排序
     // 英文模式海外优先（2026-12-03）：同一屏内把海外作品提到前面，其余相对顺序不动。
     // 用户明确搜了关键词时不动——那是「找某个具体东西」，不是「逛」，顶序会答非所问。
     // 最新/最热仍生效：那是屏内排序口径，海外优先只是同一口径下的二次分组。
@@ -2958,12 +3078,13 @@ async function loadWorks(reset = true) {
       : cardHtml(w, { eager: reset && i < 8 })).join('');
     syncViewClass(gallery);
     const ghBefore = Math.round(gallery.getBoundingClientRect().height);
-    if (reset) { clearGalleryForRender(gallery); stagedReveal = null; } // 数据到手再替换，旧内容保留期间页面高度稳定（广告格留住）
+    if (reset) { clearGalleryForRender(gallery); stagedReveal = null; gallery.style.minHeight = ''; gallery.style.alignContent = ''; } // 数据到手再替换，旧内容保留期间页面高度稳定（广告格留住）
     // 2026-12-10：reset 后广告格 .ad-cell 仍在，children.length>=1；照旧当 startIndex 会让
     // stageReveal 误判成「加载更多」并滚到列表第一排（刷新/切回首页/直接输域名都会跳）。
     // reset 传 0，广告格由 stageReveal 里的 filter 排除；加载更多仍按已有的格数切片。
     const stageFrom = reset ? 0 : gallery.children.length;   // 加载更多时前面几批不动，只藏这一批
     gallery.insertAdjacentHTML('beforeend', html);
+    if (showOpened) paintOpenedBadges(gallery);
     bindCards(gallery);
     wsObserveGallery();        // 最新/最热：露出过半 + 停留 1.5s 记一次曝光
     bindWorkSurfaceClicks();   // 最新/最热：点进详情记一次点击
@@ -3034,7 +3155,7 @@ async function loadWorks(reset = true) {
     if (!galleryCells(gallery).some(el => !el.classList.contains('dm-load'))) clearGalleryForRender(gallery);
     $('empty').style.display = galleryCells(gallery).length ? 'none' : 'block';
     if (!$('workCount').textContent.trim() || $('workCount').textContent === '加载中…') $('workCount').textContent = '';
-    showToast('加载失败，请检查网络或服务状态', undefined, 'err');
+    showToast('加载失败，请检查网络或服务状态', undefined, 'err', { label: '重试', onClick: () => loadWorks(reset) });
   } finally {
     if (reset) listLoadingEnd(loadSeq);   // 成功失败都收工，别让列表一直压着暗
     // 首屏这页已经落定，空闲时预热「最新/最热」——用户下一步最可能点这两个排序。

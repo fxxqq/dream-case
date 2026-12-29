@@ -905,8 +905,10 @@ function patchWorkInList(w) {
     if (!box) return;
     box.querySelectorAll(`.card[data-id="${id}"], .work-row[data-id="${id}"]`).forEach(el => {
       const isRow = el.classList.contains('work-row');
-      // 随便逛逛的「重温 / 新」角标是渲染时才挂的（作品数据里没有），换卡时原地读出来再贴回去
-      const wasRevisit = !!el.querySelector('.wander-re');
+      // 「打开过」角标是渲染时才挂的（作品数据里没有），换卡时原地读出来再贴回去
+      const preserveOpened = !!el.querySelector('.wander-re, .row-re');
+      const inHomeList = !!el.closest('#gallery');
+      const wasRevisit = state.sort === 'wander' && preserveOpened;
       // 2026-12-17：榜单名次角标同理，是 /api/discover 才算出来的字段，编辑返回的 w 没带，旧卡那枚原样搬过来
       const oldRank = el.querySelector('.wander-rank, .row-rank');
       // 作者主页的作品卡带操作行：编辑保存 / 上下架后就地换卡时，操作行要跟回去（首页 #gallery 不带）
@@ -921,6 +923,7 @@ function patchWorkInList(w) {
       const fresh = tpl.firstElementChild;
       if (!fresh) return;
       el.replaceWith(fresh);
+      if (preserveOpened && inHomeList && (state.sort === 'latest' || state.sort === 'hot')) paintOpenedBadge(fresh);
       bindCardNode(fresh);   // 只绑新节点：整批重绑会让收藏按钮一次点出两次请求
       hit++;
     });
@@ -1533,7 +1536,7 @@ function adRentHtml() {
 // 统一走 openRedeem()（直接跳独立页 /promote，未登录也能先看效果）；不做计费埋点，
 // 这行小字不是广告，是给作者的邀请函。
 function promoJoinHtml() {
-  return `<div class="ad-join"><a href="javascript:void(0)" data-join-promote
+  return `<div class="ad-join"><a href="/promote" data-join-promote
     title="用灯火给自己的作品换个推荐位">✦ 我也想推荐自己的作品 ›</a></div>`;
 }
 
@@ -1555,7 +1558,7 @@ function adStackHeadHtml() {
 // 不如自己给自己招商；文案里用《你的作品》占位，看的都是「换成我的」的想象空间。
 function promoDemoHtml() {
   return `<div class="ad-card-wrap ad-vacant-wrap">
-    <a class="ad-card ad-text-card ad-vacant" href="javascript:void(0)" data-join-promote
+    <a class="ad-card ad-text-card ad-vacant" href="/promote" data-join-promote
       title="用灯火给自己的作品换个推荐位">
       <span class="ad-body">
         <span class="ad-badge is-vacant">示例</span>
@@ -1802,6 +1805,17 @@ function parkRedeemSlotLast(el) {
   if (!el.querySelector('.ad-badge.is-redeem')) return;
   const rail = el.closest('.rank-side, #wishView .bar-rail, .cr-side, .tpw-side, .bp-aside, .detail-aside');
   if (!rail || rail !== el.parentElement) return;
+  // 2026-12-28 站长定榜单右栏顺序「梦友自荐 → 谷歌广告 → 群」：
+  // 自荐槽仍要挪出吸顶位置，但只挪到 #adsRankSide 之前，不能 append 到整栏末尾
+  // （否则会掉到谷歌广告和交流群下面，变成「群 → 谷歌广告 → 梦友自荐」）。
+  if (rail.classList.contains('rank-side')) {
+    const anchor = rail.querySelector('#adsRankSide');
+    if (anchor) {
+      if (el.compareDocumentPosition(anchor) & Node.DOCUMENT_POSITION_FOLLOWING) return; // 已在广告位之前
+      rail.insertBefore(el, anchor);
+      return;
+    }
+  }
   if (rail.lastElementChild !== el) rail.appendChild(el);
 }
 
@@ -2238,7 +2252,7 @@ function spotlightRow(w, flag, adId) {
   const paid = !!adId;
   // 付费条才挂 data-ad + data-native-promo：点击走全局委托、曝光由 observeAds 记；角标也只有付费条有。
   return `<div class="spotlight-cell"${paid ? ' data-paid="1"' : ''}>
-    <div class="spotlight-item" role="button" tabindex="0" data-id="${escapeHtml(w.id)}"${paid ? ` data-ad="${escapeHtml(adId)}" data-native-promo="1"` : ''} aria-label="打开作品：${escapeHtml(ctName || w.title)}">
+    <div class="spotlight-item" role="button" tabindex="0" data-id="${escapeHtml(w.id)}"${paid ? ` data-ad="${escapeHtml(adId)}" data-native-promo="1"` : ''}>
       <span class="spotlight-thumb">
         <img src="${imgUrl(w.thumb, 400)}" alt="${escapeHtml(w.title || '')}" loading="lazy" width="216" height="144"${imgFallback} />
         ${flag ? `<span class="spotlight-flag">${escapeHtml(flag)}</span>` : ''}

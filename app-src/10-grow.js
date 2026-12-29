@@ -955,7 +955,7 @@ function xpaySectionHtml() {
       <div class="redeem-sec-head">现金直购 <span>与小程序同一批套餐 · 支付在小程序里完成</span></div>
       <div class="xp-packs">${packs}</div>
       <p class="xp-tip">微信的虚拟支付只能在小程序内拉起，网页这边不收钱。用微信扫小程序码，进「我的 → 推荐」就能看到同样的四档，选一件自己的作品付款后立刻开始展示。</p>
-      <p class="xp-tip lp-legal">灯火与曝光套餐均为站内虚拟道具，不可提现、不可转让；除平台原因外不退款。推广返现的现金收益是另一笔账，满 ¥30 可走独立提现流程，与灯火无关。</p>
+      <p class="xp-tip lp-legal">灯火与曝光套餐均为站内虚拟道具，不可提现、不可转让；除平台原因外不退款。推广返现的现金收益是另一笔账，满 ¥5 可走独立提现流程，与灯火无关。</p>
       <button type="button" class="btn-primary xp-go" id="xpayGoMini">看小程序码 ›</button>
     </div>`;
 }
@@ -964,10 +964,13 @@ function xpaySectionHtml() {
 // 网页这端只做展示 + 出一张带参数的小程序码，付款在手机里完成、这边轮询到账。
 // 2026-12-10 改版：PC 首屏也要像小程序一样说清「为什么买、每盏多少钱、省多少」，
 // 单价/省幅全部按服务端 lamps + priceFen 现算，徽标只按真实最低单价给，不写死档位。
+// 2026-12-29：灯火小铺可用「我的余额」（充值 + 邀请返佣 + 鸡腿）直接买灯火包
+let lampBalance = null;
 function lampPackSectionHtml() {
   const lamps = ((xpayData && xpayData.goods) || []).filter(g => g && g.kind === 'lamp')
     .slice().sort((a, b) => (Number(a.priceFen) || 0) - (Number(b.priceFen) || 0));
   if (!lamps.length) return '';
+  const balFen = lampBalance ? (Number(lampBalance.balanceFen) || 0) : 0;
   // 2026-12-24 英文面（站长定）：灯火小铺整块按语言出文案；英文时国际卡 tab 排第一并默认选中。
   const enUi = /^\/en(\/|$)/.test(location.pathname) || !!(window.ZMI18n && window.ZMI18n.isEn && window.ZMI18n.isEn());
   // 英文包名与 Waffo 付款页（waffo-pay.js EN_PACK）保持同一套叫法
@@ -1056,12 +1059,20 @@ function lampPackSectionHtml() {
         ${aliOn ? `<a class="lp-ali" href="/alipay/pay?product=${pid}" target="_blank" rel="noopener noreferrer">${enUi ? 'Pay with Alipay ›' : '支付宝付款 ›'}</a>` : ''}
       </div>
       ${wfOn ? `<div class="lp-acts lp-only-intl"><a class="lp-wf" href="${wfHref}" target="_blank" rel="noopener noreferrer">${enUi ? 'Pay by card ›' : '国际卡付款 ›'}</a></div>` : ''}
+      ${lampBalance ? `<div class="lp-acts lp-bal-row">
+        <button type="button" class="lp-bal-pay${balFen >= (Number(g.priceFen) || 0) ? '' : ' is-short'}" data-bal-product="${pid}"${balFen >= (Number(g.priceFen) || 0) ? '' : ' disabled'}>${balFen >= (Number(g.priceFen) || 0)
+          ? (enUi ? `Pay ¥${((Number(g.priceFen) || 0) / 100).toFixed(2)} with balance (¥${(balFen / 100).toFixed(2)} available)` : `用余额付款 ¥${((Number(g.priceFen) || 0) / 100).toFixed(2)}（余额 ¥${(balFen / 100).toFixed(2)}）`)
+          : (enUi ? `Balance ¥${(balFen / 100).toFixed(2)} — not enough, top up first` : `余额 ¥${(balFen / 100).toFixed(2)}，不足可先充值`)}</button>
+      </div>` : ''}
     </div>`;
   }).join('');
-  const bal = (state.user && Number(state.user.points) > 0)
+  const cashBal = lampBalance
+    ? (enUi ? ` · <a href="/wallet" data-nav>My balance ¥${((Number(lampBalance.balanceFen) || 0) / 100).toFixed(2)}</a>` : ` · <a href="/wallet" data-nav>我的余额 ¥${((Number(lampBalance.balanceFen) || 0) / 100).toFixed(2)}</a>`)
+    : '';
+  const bal = (state.user && (Number(state.user.points) > 0 || lampBalance))
     ? (enUi
-      ? `<span class="lp-bal">Balance <b>${comma(Number(state.user.points))}</b> lanterns · <a href="/tasks" target="_blank" rel="noopener noreferrer">How to earn lanterns ›</a></span>`
-      : `<span class="lp-bal">当前 <b>${comma(Number(state.user.points))}</b> 盏 · <a href="/tasks" target="_blank" rel="noopener noreferrer">灯火怎么来 ›</a></span>`)
+      ? `<span class="lp-bal">Balance <b>${comma(Number(state.user.points) || 0)}</b> lanterns · <a href="/tasks" target="_blank" rel="noopener noreferrer">How to earn lanterns ›</a>${cashBal}</span>`
+      : `<span class="lp-bal">当前 <b>${comma(Number(state.user.points) || 0)}</b> 盏 · <a href="/tasks" target="_blank" rel="noopener noreferrer">灯火怎么来 ›</a>${cashBal}</span>`)
     : '';
   const domTip = enUi
     ? (aliOn
@@ -1089,7 +1100,7 @@ function lampPackSectionHtml() {
       <div class="lp-cards">${cards}</div>
       <p class="lp-tip lp-only-dom">${domTip}</p>
       ${wfOn ? `<p class="lp-tip lp-only-intl">${enUi ? 'International cards are processed by Waffo\'s hosted checkout (Visa / Mastercard / Apple Pay / Google Pay) and priced in USD. "Pay by card" opens a new window straight to that pack\'s checkout; lanterns are credited automatically after payment — the same lanterns as the CNY packs.' : '国际卡走 Waffo 托管收银台（Visa / Mastercard / Apple Pay / Google Pay），按美元（USD）计价；点「国际卡付款」会新开窗口直接打开这个档位的收银台，付款后灯火自动到账，与人民币档位是同一批灯火。'}</p>` : ''}
-      <p class="lp-tip lp-legal">${enUi ? 'Lanterns are virtual in-site items: no cash-out, no transfer, non-refundable except for platform errors. Cash rebates from referrals are a separate balance, withdrawable once you reach ¥30, and unrelated to lanterns.' : '灯火为站内虚拟道具，不可提现、不可转让；除平台原因外不退款。推广返现的现金收益是另一笔账，满 ¥30 可走独立提现流程，与灯火无关。'}</p>
+      <p class="lp-tip lp-legal">${enUi ? 'Lanterns are virtual in-site items: no cash-out, no transfer, non-refundable except for platform errors. Cash rebates from referrals are a separate balance, withdrawable once you reach ¥5, and unrelated to lanterns.' : '灯火为站内虚拟道具，不可提现、不可转让；除平台原因外不退款。推广返现的现金收益是另一笔账，满 ¥5 可走独立提现流程，与灯火无关。'}</p>
       <p class="lp-tip lp-price-link"><a href="${zmUrl('/pricing')}" style="color:var(--primary);font-weight:600;text-decoration:none">${enUi ? 'See full pricing, billing cycle and included benefits ›' : '完整定价、计费周期与包含权益说明 ›'}</a></p>
     </div>`;
 }
@@ -1245,9 +1256,13 @@ async function loadLampShop() {
     .then(r => r.json()).catch(() => null);
   const wfP = fetch('/api/waffo/goods?currency=USD', { cache: 'no-store' })
     .then(r => r.json()).catch(() => null);
-  const [, ali, wf] = await Promise.all([xpayP, aliP, wfP]);
+  // 2026-12-29：统一余额（充值 + 返佣 + 鸡腿），灯火小铺可选用余额直接买灯火包
+  const wbP = fetch('/api/me/wallet', { cache: 'no-store' })
+    .then(r => r.json()).catch(() => null);
+  const [, ali, wf, wb] = await Promise.all([xpayP, aliP, wfP, wbP]);
   alipayData = ali;
   waffoData = wf;
+  lampBalance = wb && wb.ok ? (wb.balance || null) : null;
   renderLampShopBody();
 }
 
@@ -1268,6 +1283,43 @@ function renderLampShopBody() {
   body.querySelectorAll('.lp-buy[data-product]').forEach(btn => {
     btn.onclick = () => openLampScanBuy(btn.dataset.product);
   });
+  // 2026-12-29：用「我的余额」直接买灯火包（余额够才可点）
+  body.querySelectorAll('.lp-bal-pay[data-bal-product]').forEach(btn => {
+    btn.onclick = () => buyLampWithBalance(btn.dataset.balProduct, btn);
+  });
+}
+
+// 用余额买灯火包：POST /api/me/wallet/buy-lamps → 原子扣余额（充值→返佣→鸡腿）+ 加灯火
+async function buyLampWithBalance(productId, btn) {
+  if (!state.user) { openAuth('login'); return; }
+  const enUi = /^\/en(\/|$)/.test(location.pathname) || !!(window.ZMI18n && window.ZMI18n.isEn && window.ZMI18n.isEn());
+  const label = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = enUi ? 'Paying with balance…' : '正在用余额支付…'; }
+  try {
+    const r = await fetch('/api/me/wallet/buy-lamps', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ productId: decodeURIComponent(productId || '') }),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d || !d.ok) {
+      showToast((d && d.error) || (enUi ? 'Balance payment failed, please retry.' : '余额支付失败，请重试'), undefined, 'warn');
+      if (btn) { btn.disabled = false; btn.textContent = label; }
+      return;
+    }
+    if (d.balance) lampBalance = d.balance;
+    if (typeof d.points === 'number') {
+      refreshPointsUI(d.points);
+      if (redeemData) redeemData.points = d.points;
+    }
+    showToast(enUi
+      ? `Paid with balance: +${d.lamps} lanterns · balance ¥${(Number(d.balance && d.balance.balanceFen || 0) / 100).toFixed(2)}`
+      : `余额支付成功：+${d.lamps} 盏灯火 · 余额剩 ¥${(Number(d.balance && d.balance.balanceFen || 0) / 100).toFixed(2)}`);
+    if (zmPath() === '/lamp-shop') loadLampShop();
+    else renderLampShopBody();
+  } catch (e) {
+    showToast(enUi ? 'Network error, please retry.' : '网络异常，请稍后重试');
+    if (btn) { btn.disabled = false; btn.textContent = label; }
+  }
 }
 
 // 推荐面板入口：各处按钮统一跳独立页面 /promote。
@@ -5669,7 +5721,7 @@ async function renderWorksDataPage() {
 }
 
 // ---------- 推广联盟独立页（/affiliate，2026-12-10）----------
-// 邀请成员看关系与贡献，返现明细看现金账：一级返佣、实付×30%、冷静期30天、满¥30提现、人工审核。
+// 邀请成员看关系与贡献，返现明细看现金账：一级返佣、实付×30%、冷静期30天、满¥5提现、人工审核。
 // 页面骨架在 index.html，这里只拉 /api/me/affiliate 并渲染，不再使用弹窗。
 let affTab = 'members';
 let affMemberUid = '';
@@ -5695,7 +5747,7 @@ async function loadAffiliatePanel() {
     // 2026-12-10 站长「这个页面未登录也能访问」：页面照旧开放（好让游客先看懂这是什么、右栏返佣卡也能曝光），
     // 但原来只有一个礼盒+一句话的登录框，白占一大片，看不出值不值得参与。改成引导落地页：
     // 讲清怎么玩、能拿多少、什么规则，底部才放登录/注册。数字全部取 affiliate.js 里站长定的真实口径
-    // （30% 返现 / 注册后 365 天内 / 冷静期 30 天 / 满 ¥30 提现 / 只做一级），改规则时这里要跟着改。
+    // （30% 返现 / 注册后 365 天内 / 冷静期 30 天 / 满 ¥5 提现 / 只做一级），改规则时这里要跟着改。
     body.innerHTML = affIntroHtml();
     const btn = body.querySelector('#affLoginBtn');
     if (btn) btn.onclick = () => openAuth('login');
@@ -5714,7 +5766,7 @@ async function loadAffiliatePanel() {
 
 // 未登录访客看到的引导落地页（2026-12-10）。只讲规则、不承诺做不到的事：
 // 30% 返现基数是他实付金额（退款则对应返现作废）、只认直接邀请、注册后 365 天内的充值算数、
-// 冷静期 30 天、满 ¥30 可提现到支付宝（人工审核）。价与规则变了改这里，别在别处另写一套。
+// 冷静期 30 天、满 ¥5 可提现到支付宝（人工审核）。价与规则变了改这里，别在别处另写一套。
 function affIntroHtml() {
   // 2026-12-11 站长要求：推广联盟页要把邀请注册的灯火奖励讲清楚，尤其是「满 5 人 +2000、
   // 此后每满 5 人 +3000」的里程碑（真实口径见 server.js payInviteMilestones，不封顶、每档终身各一次）。
@@ -5724,7 +5776,7 @@ function affIntroHtml() {
     <div class="aff-intro-hero">
       <span class="aff-intro-kicker">现金返现 · 30%</span>
       <h3 class="aff-intro-title">带朋友来造梦，他在站里花的钱，你拿三成</h3>
-      <p class="aff-intro-sub">造梦橱窗靠作品推广收的那点钱活着，也都是独立开发者自己掏的。你把对的人带进来，他充值消费的 30% 直接分给你——现金，不是站内积分。</p>
+      <p class="aff-intro-sub">造梦橱窗靠作品推广收的那点钱活着，也都是独立开发者自己掏的。你把对的人带进来，他买灯火消费的 30% 直接分给你——现金，不是站内积分。直接充值到「我的余额」不返佣，用余额买灯火才按消费计。</p>
       <div class="aff-intro-actions">
         <button type="button" class="btn-primary" id="affLoginBtn">登录 / 注册，生成我的邀请链接</button>
       </div>
@@ -5744,16 +5796,16 @@ function affIntroHtml() {
       </li>
       <li>
         <b>3</b>
-        <strong>他充值，你拿 30%</strong>
-        <span>按实付金额算，冷静期 30 天后进可提现余额。</span>
+        <strong>他买灯火，你拿 30%</strong>
+        <span>按实付金额算，冷静期 30 天后进可提现余额。直接充值进余额不算，用余额买灯火才计。</span>
       </li>
     </ol>
 
     <div class="aff-intro-calc">
       <span class="aff-intro-calc-label">算一下 · 现金返现</span>
-      <div class="aff-intro-calc-row"><span>朋友充值 ¥100</span><i aria-hidden="true">→</i><b>你 +¥30</b></div>
-      <div class="aff-intro-calc-row"><span>朋友充值 ¥300</span><i aria-hidden="true">→</i><b>你 +¥90</b></div>
-      <div class="aff-intro-calc-row"><span>朋友充值 ¥1000</span><i aria-hidden="true">→</i><b>你 +¥300</b></div>
+      <div class="aff-intro-calc-row"><span>朋友买灯火 ¥100</span><i aria-hidden="true">→</i><b>你 +¥30</b></div>
+      <div class="aff-intro-calc-row"><span>朋友买灯火 ¥300</span><i aria-hidden="true">→</i><b>你 +¥90</b></div>
+      <div class="aff-intro-calc-row"><span>朋友买灯火 ¥1000</span><i aria-hidden="true">→</i><b>你 +¥300</b></div>
     </div>
 
     <div class="aff-intro-calc aff-intro-lamp">
@@ -5765,10 +5817,10 @@ function affIntroHtml() {
     </div>
 
     <ul class="aff-intro-rules">
-      <li><b>返现 30%</b>，基数是他实际支付的金额，订单退款了这笔返现跟着作废。</li>
-      <li>他注册后 <b>365 天</b>内的充值都算，超过就不算了。</li>
+      <li><b>返现 30%</b>，基数是他实际支付的金额（买灯火包，含用余额买灯火；直接充值进余额不返佣），订单退款了这笔返现跟着作废。</li>
+      <li>他注册后 <b>365 天</b>内的消费都算，超过就不算了。</li>
       <li>支付成功先记「冷静期中」，<b>满 30 天</b>未退款才进可提现。</li>
-      <li>累计<b>满 ¥30</b> 可申请提现，填支付宝账号和真实姓名，站长核对后人工转账。</li>
+      <li>累计<b>满 ¥5</b> 可申请提现，填支付宝账号和真实姓名，站长核对后人工转账。</li>
       <li>灯火另算：邀请注册 <b>+100 盏</b>、好友上架首件作品 <b>+1000 盏</b>；累计邀请<b>满 5 人一次性 +2000 盏</b>，此后<b>每满 5 人（10 / 15 / 20 / 25…）再 +3000 盏，不封顶</b>，每档终身各一次，到账有站内通知。</li>
     </ul>
   </div>`;
@@ -5791,7 +5843,7 @@ function affAvatar(m) {
 function affRecordRows(records) {
   if (!(records || []).length) return '<div class="aff-empty">还没有返现记录。好友完成充值后，这里会显示每一笔返现和状态。</div>';
   return (records || []).map(r => {
-    const st = { pending: '冷静期中', available: '可提现', requested: '审核中', paid: '已打款', rejected: '已驳回', void: '已作废' }[r.status] || r.status;
+    const st = { pending: '冷静期中', available: '可提现', requested: '审核中', paid: '已打款', rejected: '已驳回', void: '已作废', spent: '已使用' }[r.status] || r.status;
     const when = r.status === 'pending' && r.availableAt ? ' · ' + affDate(r.availableAt) + ' 可提' : '';
     return `<div class="aff-record">
       <span>${escapeHtml(r.payerName || '好友')} 充值<small>${affYuan(r.paidFen)} · ${affDate(r.createdAt)} · ${escapeHtml(r.productName || '站内消费')}</small></span>
@@ -6012,14 +6064,14 @@ function renderAffiliatePanel(body, v) {
   const yuan = affYuan;
   const rate = Math.round((v.rate || 0.3) * 100);
   const summary = v.memberSummary || {};
-  const canWithdraw = (v.availableFen || 0) >= (v.minWithdrawFen || 3000);
+  const canWithdraw = (v.availableFen || 0) >= (v.minWithdrawFen || 500);
   const tile = (label, value, money) => `<div class="aff-stat${money ? ' is-money' : ''}"><b>${value}</b><span>${label}</span></div>`;
   const inviteLink = affRef() ? (location.origin || '') + '/r/' + encodeURIComponent(affRef()) : '';   // 2026-12-12：路径式邀请链接
   let content = '';
   if (affTab === 'records') {
     content = `<div class="aff-section-head"><div><h3>返现明细</h3><p>只统计注册后 ${v.windowDays || 365} 天内的有效充值，退款订单自动作废</p></div>${canWithdraw ? `<button type="button" class="btn-primary" id="affWithdrawBtn">申请提现 ${yuan(v.availableFen)}</button>` : ''}</div>
       <div class="aff-table"><div class="aff-tr aff-th"><span>成员 / 消费</span><span>订单</span><span>返现</span><span>状态</span></div><div style="padding:0 16px">${affRecordRows(v.records)}</div></div>
-      <p class="aff-note">返现按实付 ${rate}% 计算，冷静期 ${v.cooldownDays || 30} 天；累计满 ¥${((v.minWithdrawFen || 3000) / 100).toFixed(0)} 可申请人工审核打款。作废订单不计入累计收益。</p>`;
+      <p class="aff-note">返现按实付 ${rate}% 计算，冷静期 ${v.cooldownDays || 30} 天；累计满 ¥${((v.minWithdrawFen || 500) / 100).toFixed(0)} 可申请人工审核打款。作废订单不计入累计收益。</p>`;
   } else if (affMemberUid) {
     const m = (v.members || []).find(x => x.uid === affMemberUid);
     if (!m) { affMemberUid = ''; return renderAffiliatePanel(body, v); }
@@ -6347,9 +6399,9 @@ function walletIntroHtml() {
   return `
   <div class="aff-intro">
     <div class="aff-intro-hero">
-      <span class="aff-intro-kicker">鸡腿打赏 · 作者到手 95%</span>
-      <h3 class="aff-intro-title">读者请的鸡腿，95% 直接进你的口袋</h3>
-      <p class="aff-intro-sub">觉得某件作品对你有帮助，读者可以在作品页给作者「加个鸡腿」。打赏金额的 95% 计入你的可提现余额，满 ¥5 就能申请提现到支付宝；另外 5% 作为通道手续费与平台维护。</p>
+      <span class="aff-intro-kicker">我的余额 · 充值 + 邀请返佣 + 鸡腿收益</span>
+      <h3 class="aff-intro-title">充值、返佣、鸡腿收益，一个余额搞定</h3>
+      <p class="aff-intro-sub">充值、邀请好友消费的返佣、读者请的鸡腿（到手 95%）都计入「我的余额」。点亮作品、购买灯火包可直接用余额付款，余额满 ¥5 也可申请提现到支付宝（充值本身不参与邀请返现）。</p>
       <div class="aff-intro-actions">
         <button type="button" class="btn-primary" id="wgLoginBtn">登录后查看我的余额</button>
       </div>
@@ -6370,7 +6422,7 @@ function walletIntroHtml() {
       <li><b>谁在请客</b>：任何在作品页点「给作者加个鸡腿」的读者都可以，本站用户或游客都行，付款成功即刻到账，除平台原因外不退款。</li>
       <li><b>为什么是 95%</b>：每笔打赏都有支付通道手续费，平台留 5% 作为通道手续费与平台维护，剩下 95% 全部计入作者余额。</li>
       <li><b>可以关掉</b>：不想被打赏的话，登录后在余额页把「接收读者加鸡腿打赏」关掉，作品页就不再显示鸡腿按钮；已经收到的余额和提现不受影响。</li>
-      <li><b>提现门槛</b>：可提现余额满 ¥5 可申请；同一时间只能有一笔审核中的申请，被驳回的金额会自动回到可提现余额。</li>
+      <li><b>提现门槛</b>：可提现余额（充值余额 + 邀请返佣 + 鸡腿收益）满 ¥5 可申请；同一时间只能有一笔审核中的申请，被驳回的金额会自动回到可提现余额。</li>
       <li><b>多久到账</b>：站长人工核对实名后转账，一般 1–3 个工作日；请务必填写与支付宝实名一致的姓名，填错会打款失败。</li>
     </ul>
   </div>`;
@@ -6401,10 +6453,16 @@ async function loadWalletPanel() {
 }
 function renderWalletPanel(body, v) {
   const s = v.summary || {};
+  const bal = v.balance || {};
   const yuan = affYuan;
   const ratePct = Number(s.ratePct) || 95;
   const minFen = Number(s.minWithdrawFen) || 500;
-  const available = Number(s.availableFen) || 0;
+  const totalBal = Number(bal.balanceFen) || 0;
+  const rechargeBal = Number(bal.rechargeFen) || 0;
+  const rebateBal = Number(bal.rebateFen) || 0;
+  const rebatePending = Number(bal.rebatePendingFen) || 0;
+  const tipBal = Number(bal.tipFen) || 0;
+  const available = Number(bal.withdrawableFen != null ? bal.withdrawableFen : bal.balanceFen) || 0;   // 可提现 = 充值 + 返佣 + 鸡腿
   const pending = Number(s.pendingFen) || 0;
   const hasPending = (v.withdrawals || []).some(x => x.status === 'pending');
   const canWithdraw = available >= minFen && !hasPending;
@@ -6416,8 +6474,26 @@ function renderWalletPanel(body, v) {
   } else if (canWithdraw) {
     actionHtml = `<button type="button" class="btn-primary" id="wgWithdrawBtn">申请提现 ${yuan(available)}</button>`;
   } else {
-    actionHtml = `<span class="wg-wd-hint">满 ${wgIntYuan(minFen)} 可提现，还差 ${wgIntYuan(Math.max(0, minFen - available))}</span>`;
+    actionHtml = `<span class="wg-wd-hint">可提现余额满 ${wgIntYuan(minFen)} 可提现，还差 ${wgIntYuan(Math.max(0, minFen - available))}</span>`;
   }
+  const bucketLabel = { recharge: '充值余额', rebate: '邀请返佣', tip: '鸡腿收益' };
+  const ledgerRows = (v.ledger || []).length
+    ? (v.ledger || []).map(e => {
+      const isIn = e.kind === 'recharge_in' || e.kind === 'withdraw_back';
+      const isWd = e.kind === 'withdraw' || e.kind === 'withdraw_back';
+      const title = e.kind === 'recharge_in' ? '充值到账' : (e.note || (isWd ? '余额提现' : '余额消费'));
+      const sub = escapeHtml(bucketLabel[e.bucket] || '充值余额') + (e.kind === 'recharge_in' ? '' : (isWd ? (e.kind === 'withdraw_back' ? ' 退回' : ' 提现') : ' 支付'));
+      const sideSub = e.kind === 'recharge_in' ? '充入余额' : (e.kind === 'withdraw_back' ? '提现退回' : (e.kind === 'withdraw' ? '提现扣减' : '余额扣款'));
+      return `
+      <div class="wg-row">
+        <span class="wg-row-main">
+          <span class="wg-row-title">${escapeHtml(title)}</span>
+          <small>${wgDate(e.at, true)} · ${sub}</small>
+        </span>
+        <span class="wg-row-side"><b>${isIn ? '+' : '-'}${yuan(e.fen)}</b><small>${sideSub}</small></span>
+      </div>`;
+    }).join('')
+    : '<div class="aff-empty">还没有余额流水。充值、点亮作品、买灯火用余额抵扣后，这里会逐笔显示。</div>';
   const tipRows = (v.tips || []).length
     ? (v.tips || []).map(t => `
       <div class="wg-row">
@@ -6429,60 +6505,73 @@ function renderWalletPanel(body, v) {
       </div>`).join('')
     : '<div class="aff-empty">还没有收到鸡腿。读者在作品详情页给你加鸡腿后，这里会逐笔显示。</div>';
   const wdStatus = { pending: '审核中', paid: '已打款', rejected: '已驳回' };
+  const wdParts = p => (p && (p.rechargeFen || p.rebateFen || p.tipFen))
+    ? `充值 ${yuan(p.rechargeFen)} · 返佣 ${yuan(p.rebateFen)} · 鸡腿 ${yuan(p.tipFen)}` : '';
   const wdRows = (v.withdrawals || []).length
     ? (v.withdrawals || []).map(x => `
       <div class="wg-row">
         <span class="wg-row-main">
           <span class="wg-row-title">提现 ${yuan(x.amountFen)} <em class="wg-st wg-st-${escapeHtml(x.status)}">${wdStatus[x.status] || x.status}</em></span>
-          <small>${wgDate(x.createdAt, true)} 申请${x.paidAt ? ' · ' + wgDate(x.paidAt, true) + ' 已打款' : ''}${x.note ? ' · ' + escapeHtml(x.note) : ''}</small>
+          <small>${wgDate(x.createdAt, true)} 申请${wdParts(x.parts) ? ' · ' + wdParts(x.parts) : ''}${x.paidAt ? ' · ' + wgDate(x.paidAt, true) + ' 已打款' : ''}${x.note ? ' · ' + escapeHtml(x.note) : ''}</small>
         </span>
         <span class="wg-row-side"><small>${escapeHtml(x.alipayAccount || '')}</small></span>
       </div>`).join('')
     : '<div class="aff-empty">还没有提现记录。可提现余额满 ¥5 就可以申请。</div>';
   body.innerHTML = `<div class="aff-panel wg-panel">
     <div class="aff-hero">
-      <div class="aff-eyebrow">CREATOR WALLET</div>
-      <h3>读者请的鸡腿，95% 直接进你的口袋</h3>
-      <p>读者在作品页给作者「加个鸡腿」，打赏金额的 <b>${ratePct}%</b> 计入你的可提现余额，另外 ${100 - ratePct}% 作为通道手续费与平台维护。余额满 <b>${wgIntYuan(minFen)}</b> 可申请提现，站长核对实名后手动转账到支付宝。</p>
+      <div class="aff-eyebrow">MY BALANCE</div>
+      <h3>我的余额：充值、返佣、鸡腿都在这一本账</h3>
+      <p>充值、邀请返佣与读者请的鸡腿（到手 ${ratePct}%）都计入「我的余额」，<b>都能消费也能提现</b>。点亮作品、购买灯火包可直接用余额付款，付款时先扣充值余额、再扣邀请返佣、最后扣鸡腿收益；余额满 ${wgIntYuan(minFen)} 可申请提现到支付宝。充值本身不参与邀请返现。</p>
     </div>
     <div class="aff-summary wg-summary">
-      ${tile('可提现余额', yuan(available), true)}
-      ${tile('审核中', yuan(pending))}
-      ${tile('已提现', yuan(s.paidFen), false)}
-      ${tile('累计鸡腿收入', yuan(s.totalNetFen), true, '累计打赏 ' + yuan(s.totalGrossFen) + ' · 共 ' + (s.tipCount || 0) + ' 笔')}
+      ${tile('可用余额', yuan(totalBal), true, '充值 ' + yuan(rechargeBal) + ' + 返佣 ' + yuan(rebateBal) + ' + 鸡腿 ' + yuan(tipBal))}
+      ${tile('充值余额', yuan(rechargeBal), true, '可消费可提现 · 充值不返佣')}
+      ${tile('邀请返佣', yuan(rebateBal), false, '可消费可提现' + (rebatePending > 0 ? ' · 冷静期 ' + yuan(rebatePending) : ''))}
+      ${tile('鸡腿收益', yuan(tipBal), false, '累计到手 ' + yuan(s.totalNetFen) + ' · 共 ' + (s.tipCount || 0) + ' 笔')}
+    </div>
+    <div class="wg-hero-acts">
+      <button type="button" class="btn-primary" id="wgRechargeBtn">充值到余额</button>
+      <a class="wg-hlink" href="/lamp-shop" data-nav>去灯火小铺用余额买灯火 ›</a>
+      <a class="wg-hlink" href="/affiliate" data-nav>邀请返佣与提现 ›</a>
     </div>
     <div class="wg-breakdown">
-      <div class="wg-bd-main"><span>以读者打赏 ¥10 为例，钱这么分</span><b>你到手 ${yuan(Math.floor(1000 * ratePct / 100))}</b></div>
-      <div class="wg-bd-parts"><span>通道手续费与平台维护 ${100 - ratePct}%（${yuan(1000 - Math.floor(1000 * ratePct / 100))}）</span></div>
+      <div class="wg-bd-main"><span>余额付款顺序</span><b>充值 → 返佣 → 鸡腿</b></div>
+      <div class="wg-bd-parts"><span>充值不参与邀请返现（用余额买灯火才按消费计返现）；返佣满 30 天冷静期后到账、可消费可提现；鸡腿到手 ${ratePct}%，其余 ${100 - ratePct}% 为通道手续费与平台维护</span></div>
     </div>
     <div class="wg-switch-row">
       <div class="wg-sw-main"><b>接收读者「加鸡腿」打赏</b><small>关掉后，作品页不再显示鸡腿按钮；已经收到的余额和提现不受影响，随时可以再打开。</small></div>
       <button type="button" class="wg-switch${acceptTips ? ' is-on' : ''}" id="wgTipsToggle" role="switch" aria-checked="${acceptTips ? 'true' : 'false'}" aria-label="接收读者鸡腿打赏"><i></i></button>
     </div>
     <div class="aff-section-head wg-head-action">
-      <div><h3>收益与提现</h3><p>每笔鸡腿的到手金额、平台扣费与提现进度都在这</p></div>
+      <div><h3>收益与提现</h3><p>余额流水、鸡腿明细与提现进度都在这；提现会一次提走充值余额、返佣与鸡腿收益</p></div>
       ${actionHtml}
     </div>
     <div class="aff-tabs wg-tabs">
-      <button type="button" class="aff-tab is-on" data-wg-tab="tips">收益明细</button>
+      <button type="button" class="aff-tab is-on" data-wg-tab="ledger">余额流水</button>
+      <button type="button" class="aff-tab" data-wg-tab="tips">鸡腿明细</button>
       <button type="button" class="aff-tab" data-wg-tab="withdrawals">提现记录</button>
     </div>
-    <div class="wg-table" id="wgTips">${tipRows}</div>
+    <div class="wg-table" id="wgLedger">${ledgerRows}</div>
+    <div class="wg-table" id="wgTips" hidden>${tipRows}</div>
     <div class="wg-table" id="wgWithdrawals" hidden>${wdRows}</div>
-    <p class="aff-note">每笔打赏到手 ${ratePct}%：例如读者打赏 ¥10，你到手 ${yuan(Math.floor(1000 * ratePct / 100))}，另 ${yuan(1000 - Math.floor(1000 * ratePct / 100))} 用于支付通道手续费、平台扣费与服务器维护。同一时间只能有一笔审核中的提现，被驳回的金额会自动回到可提现余额。${hasPending ? '你有一笔提现正在审核中，审核完成后才能再次申请。' : ''}</p>
+    <p class="aff-note">余额可用于点亮作品与购买灯火包，也可满 ${wgIntYuan(minFen)} 申请提现到支付宝：提现一次提走充值余额、邀请返佣与鸡腿收益（驳回会原路退回余额）。充值不参与邀请返现，用余额买灯火才按消费计返现；返佣满 30 天冷静期后计入可提现余额，也可在推广联盟页单独申请提现；同一时间只能有一笔审核中的提现。${hasPending ? '你有一笔提现正在审核中，审核完成后才能再次申请。' : ''}</p>
   </div>`;
   // tab 切换只切显隐，避免重绘把滚动位置带跑
   body.querySelectorAll('[data-wg-tab]').forEach(btn => {
     btn.onclick = () => {
       const tab = btn.dataset.wgTab;
       body.querySelectorAll('[data-wg-tab]').forEach(b => b.classList.toggle('is-on', b === btn));
-      const tips = body.querySelector('#wgTips'), wds = body.querySelector('#wgWithdrawals');
-      if (tips) tips.hidden = tab !== 'tips';
-      if (wds) wds.hidden = tab !== 'withdrawals';
+      const map = { ledger: '#wgLedger', tips: '#wgTips', withdrawals: '#wgWithdrawals' };
+      Object.keys(map).forEach(k => {
+        const el = body.querySelector(map[k]);
+        if (el) el.hidden = k !== tab;
+      });
     };
   });
   const wd = body.querySelector('#wgWithdrawBtn');
   if (wd) wd.onclick = openWalletWithdrawForm;
+  const rc = body.querySelector('#wgRechargeBtn');
+  if (rc) rc.onclick = openWalletRechargeForm;
   // 作者开关：关掉 / 重新打开「接收读者鸡腿打赏」
   const sw = body.querySelector('#wgTipsToggle');
   if (sw) sw.onclick = async () => {
@@ -6500,19 +6589,114 @@ function renderWalletPanel(body, v) {
     } catch (e) { showToast('操作失败，请重试'); sw.disabled = false; }
   };
 }
+
+// 充值到「我的余额」：支付宝网页支付（复用 alipay-pay 的 recharge 单与 /api/support/confirm 查单）
+function openWalletRechargeForm() {
+  const body = $('walletBody');
+  if (!body || !walletData) return;
+  const presets = (walletData.balance && walletData.balance.rechargePresetsFen) || [100, 600, 3000, 10000];
+  const yuan = affYuan;
+  body.innerHTML = `<div class="aff-panel wg-panel">
+    <div class="aff-detail-head"><button type="button" class="aff-back" id="wgRcBack">← 返回我的余额</button><div><h3 style="margin:0;font-size:18px">充值到我的余额</h3><p class="aff-note" style="margin-top:4px">支付宝付款，到账后可消费也可提现（充值不返佣）</p></div></div>
+    <div class="aff-hero"><h3>充值进「我的余额」</h3><p>支付宝付款后立即到账，余额可直接用来点亮作品或购买灯火包，也可满 ¥5 申请提现到支付宝。充值本身不参与邀请返现——邀请人不会因为好友充值拿返佣，只有用余额买灯火消费时才按消费计返现。</p></div>
+    <div class="wg-rc-grid">${presets.map(fen => `<button type="button" class="wg-rc-opt" data-rc-fen="${fen}"><b>${wgIntYuan(fen)}</b><span>充入余额</span></button>`).join('')}</div>
+    <div class="wg-rc-pay" id="wgRcPay" hidden>
+      <div class="wg-rc-pay-head"><b id="wgRcAmt"></b><button type="button" class="btn-primary" id="wgRcOpen">打开支付宝收银台 ↗</button></div>
+      <div class="wg-rc-qr"><img id="wgRcQr" alt="支付宝充值二维码" width="200" height="200" /></div>
+      <p class="wg-rc-status" id="wgRcStatus" role="status">请用支付宝扫码或点上面的按钮付款</p>
+    </div>
+    <p class="aff-note">付款后自动到账，本页会自动提示；若关掉页面，稍后回到「我的余额」刷新也能看到余额。</p>
+  </div>`;
+  body.querySelector('#wgRcBack').onclick = () => loadWalletPanel();
+  const payBox = body.querySelector('#wgRcPay');
+  const amtEl = body.querySelector('#wgRcAmt');
+  const qrEl = body.querySelector('#wgRcQr');
+  const statusEl = body.querySelector('#wgRcStatus');
+  const openBtn = body.querySelector('#wgRcOpen');
+  const opts = Array.prototype.slice.call(body.querySelectorAll('.wg-rc-opt'));
+  let pollTimer = 0;
+  const stopPoll = () => { if (pollTimer) { clearInterval(pollTimer); pollTimer = 0; } };
+  opts.forEach(opt => {
+    opt.onclick = async () => {
+      const fen = Number(opt.dataset.rcFen) || 0;
+      if (!fen) return;
+      stopPoll();
+      opts.forEach(b => { b.disabled = true; });
+      payBox.hidden = false;
+      statusEl.textContent = '正在创建充值订单…';
+      let d;
+      try {
+        const r = await fetch('/api/me/wallet/recharge', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ amountFen: fen }),
+        });
+        d = await r.json().catch(() => ({}));
+        if (!r.ok || !d || !d.ok) {
+          showToast((d && d.error) || '下单失败，请重试');
+          statusEl.textContent = (d && d.error) || '下单失败，请重试';
+          payBox.hidden = true;
+          opts.forEach(b => { b.disabled = false; });
+          return;
+        }
+      } catch (e) {
+        showToast('网络异常，请稍后重试');
+        payBox.hidden = true;
+        opts.forEach(b => { b.disabled = false; });
+        return;
+      }
+      amtEl.textContent = `充值 ${yuan(fen)}`;
+      qrEl.src = d.qr || '';
+      statusEl.textContent = '等待支付…（付款后自动到账）';
+      openBtn.onclick = () => {
+        if (!d.paymentHtml) { window.open('/alipay/recharge/' + encodeURIComponent(d.outTradeNo), '_blank', 'noopener'); return; }
+        const win = window.open('', '_blank');
+        if (!win) { showToast('浏览器拦截了新标签，请允许弹窗或直接扫码', undefined, 'warn'); return; }
+        try { win.document.open(); win.document.write(d.paymentHtml); win.document.close(); }
+        catch (err) { win.location.href = '/alipay/recharge/' + encodeURIComponent(d.outTradeNo); }
+      };
+      let tries = 0;
+      pollTimer = setInterval(async () => {
+        const wb = $('walletBody');
+        if (!wb || !wb.contains(payBox)) { stopPoll(); return; }
+        tries++;
+        if (tries > 192) { stopPoll(); statusEl.textContent = '长时间未检测到付款，请重新选择档位或稍后刷新查看。'; return; }
+        try {
+          const cr = await fetch('/api/support/confirm', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ outTradeNo: d.outTradeNo }),
+          });
+          const c = await cr.json().catch(() => ({}));
+          if (c && c.status === 'delivered') {
+            stopPoll();
+            showToast(`充值到账：+${yuan(fen)}`);
+            loadWalletPanel();
+          } else if (c && c.tradeState === 'CLOSED') {
+            stopPoll();
+            statusEl.textContent = '订单已关闭，请重新选择档位。';
+            opts.forEach(b => { b.disabled = false; });
+          }
+        } catch (e) { /* 下一次再试 */ }
+      }, 2500);
+    };
+  });
+}
 function openWalletWithdrawForm() {
   const body = $('walletBody');
   if (!body || !walletData) return;
   const s = walletData.summary || {};
+  const bal = walletData.balance || {};
   const amountFen = Number(s.availableFen) || 0;
+  const pRecharge = Number(bal.rechargeFen) || 0;
+  const pRebate = Number(bal.rebateFen) || 0;
+  const pTip = Number(bal.tipFen) || 0;
   body.innerHTML = `<div class="aff-panel wg-panel">
-    <div class="aff-detail-head"><button type="button" class="aff-back" id="wgWdBack">← 返回我的余额</button><div><h3 style="margin:0;font-size:18px">申请提现</h3><p class="aff-note" style="margin-top:4px">本次可提现 ${affYuan(amountFen)}（全部余额）</p></div></div>
+    <div class="aff-detail-head"><button type="button" class="aff-back" id="wgWdBack">← 返回我的余额</button><div><h3 style="margin:0;font-size:18px">申请提现</h3><p class="aff-note" style="margin-top:4px">本次可提现 ${affYuan(amountFen)}（充值 ${affYuan(pRecharge)} + 返佣 ${affYuan(pRebate)} + 鸡腿 ${affYuan(pTip)}）</p></div></div>
     <div class="aff-hero"><h3>提现到支付宝</h3><p>请填写本人实名的支付宝账号，站长核对无误后手动转账。填错到账会失败。提交后可在「提现记录」查看审核状态；审核期间不能再申请第二笔。</p></div>
     <label class="wg-label" for="wgAcct">支付宝账号（手机号 / 邮箱）</label>
     <input id="wgAcct" class="wg-input" type="text" maxlength="120" placeholder="输入你的支付宝账号" autocomplete="off" />
     <label class="wg-label" for="wgName">真实姓名（须与支付宝实名一致）</label>
     <input id="wgName" class="wg-input" type="text" maxlength="40" placeholder="输入真实姓名" autocomplete="off" />
-    <p class="aff-note">提交金额为当前可提现余额 ${affYuan(amountFen)}；到手的打赏已经是扣除平台 ${100 - (Number(s.ratePct) || 95)}% 后的金额，提现时不再扣费。</p>
+    <p class="aff-note">提交金额为当前可提现余额 ${affYuan(amountFen)}，一次提走充值余额、邀请返佣与鸡腿收益；鸡腿收益已是扣除平台 ${100 - (Number(s.ratePct) || 95)}% 后的金额，提现时不再扣费。</p>
     <div class="aff-withdraw-actions"><button type="button" id="wgWdCancel" class="btn-primary wg-btn-ghost">再想想</button><button type="button" id="wgWdSubmit" class="btn-primary">提交申请</button></div>
   </div>`;
   const back = () => loadWalletPanel();

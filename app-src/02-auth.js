@@ -542,8 +542,10 @@ function maybeAutoOpenCheckin() {
       try { localStorage.setItem(CK_AUTO_POPUP_DAY_KEY, today); } catch { /* 存不了就本次会话不重复弹 */ }
       openStats('checkin');
     };
-    if (typeof openStats === 'function') pop();
-    else if (typeof ZMLazy !== 'undefined') ZMLazy.need('grow').then(pop).catch(() => {});
+    // 2026-12-29：主包已有 openStats 门面占位（01-core），typeof 恒为 function，不能再靠它
+    // 判断分包就绪；直接按 ZMLazy.has('grow') 等分包到了再弹，失败则不写当日标记。
+    if (typeof ZMLazy !== 'undefined' && !ZMLazy.has('grow')) ZMLazy.need('grow').then(pop).catch(() => {});
+    else pop();
   }, 3200);
 }
 
@@ -627,6 +629,9 @@ async function afterAuth(data, via) {
     paintFavButtons(id);
     renderDetailFav(id);
   }
+  // 2026-12-28：未登录点关注创作者 / 关注合集 / 追更 / 收藏帖子时记下的意图，登录成功后自动补做
+  // （收藏作品走上面 pendingFavId 那条老路，这里只补它没覆盖的动作）
+  try { await runPendingAuthIntent(); } catch { /* 补做失败不影响登录 */ }
   // 详情弹窗如果开着，刷新一次：评论区、编辑/删除按钮、认领入口等依赖登录态的内容
   loadMyClaims().then(() => {
     if (detailModal.style.display === 'flex' && state.currentWork) {

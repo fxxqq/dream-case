@@ -304,6 +304,20 @@ const ZHIPU_API_KEY = (() => {
 })();
 const ZHIPU_MODEL = String(process.env.ZHIPU_MODEL || 'glm-4-flash').trim();
 
+// ---------- 批量分类专用智谱 key（2026-12-29 站长指定）----------
+// 分主题（专题自动分类）、分需求（/use 自动归属）、从 GitHub Trending 录作品筛选
+// 这三条批量任务走 pocket-code 那把独立 key（前缀 e3f652），不再占用用户侧智谱 AI 的 key（ZHIPU_API_KEY）。
+// 优先环境变量 ZHIPU_BATCH_KEY，其次 data/trending-zhipu-key.txt（与 tools/github-trending-daily.cjs 共用同一文件）；
+// 都没配时退回 ZHIPU_API_KEY，保持旧行为不中断。
+const ZHIPU_BATCH_KEY = (() => {
+  if (process.env.ZHIPU_BATCH_KEY) return String(process.env.ZHIPU_BATCH_KEY).trim();
+  try {
+    const k = fs.readFileSync(path.join(DATA_DIR, 'trending-zhipu-key.txt'), 'utf-8').trim();
+    if (k) return k;
+  } catch { /* 没配独立 key 就走旧 key */ }
+  return ZHIPU_API_KEY;
+})();
+
 // ---------- GitHub OAuth 配置 ----------
 // 优先环境变量，其次 data/oauth.json（该目录不入库，适合直接在服务器上放密钥）：
 //   { "github": { "clientId": "xxx", "clientSecret": "yyy", "callbackUrl": "https://站点/api/auth/github/callback" } }

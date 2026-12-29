@@ -198,8 +198,26 @@
       //   3) Cannot read ... 'classList' / 'search'：本站调用点均已加空值保护，多为老缓存客户端；
       //   4) adsbygoogle.push() ... already have ads：AdSense 脚本自身断言，源码已三重过滤未 push 重复 ins；
       //   5) MonkeyConfig is not defined：油猴/浏览器扩展注入的变量，与本站无关。
+      //   6) 堆栈首帧落在 chrome-extension:// 等扩展协议：浏览器扩展注入脚本自己抛的错
+      //      （12-28 userScripts is not defined ×19、油猴 Maximize-Video 的 intermediate value 报错）；
+      //   7) 堆栈含 injectJsCode 且读 sendMessage：扩展 eval 注入脚本；wallet must has at least one account：
+      //      浏览器钱包插件抛错（本站 /wallet 是灯火钱包，无 Web3 代码）；
+      //   8) 无栈 Non-Error exception：iOS WebView 第三方脚本抛非 Error 值（本站源码只 throw Error，已核）。
+      //      以上 6~8 均先对照源码确认非本站调用点（2026-12-29）。
       window.umamiBeforeSend = function (type, payload) {
         try {
+          // 2026-12-29：Web Vitals 采集口径清洗（只丢明显的非首屏异常值，不修饰真实慢体验）。
+          // Umami 3.5 用 10s 定时器 / visibility hidden 上报 LCP，后台标签页节流或长会话里
+          // 晚到的懒加载大图会报出 20~58s 的 LCP，但同会话 TTFB/FCP 往往只有几百毫秒；
+          // 另有 SPA 长会话跨路由累积的 CLS（实测最高 3.695）。这类样本会把「路径 LCP」
+          // 榜单顶成几十秒，误导优化方向，所以在上报前滤掉。
+          if (type === 'performance' && payload) {
+            var lcp = Number(payload.lcp) || 0, fcp = Number(payload.fcp) || 0,
+                ttfb = Number(payload.ttfb) || 0, cls = Number(payload.cls) || 0;
+            if (lcp > 30000 || fcp > 30000 || ttfb > 30000) return null;
+            if (lcp > 10000 && fcp > 0 && fcp < 3000 && ttfb < 3000) return null;
+            if (cls > 2) return null;
+          }
           if (type === 'error' && payload && typeof payload.message === 'string') {
             var m = payload.message;
             if (/ResizeObserver loop/.test(m)) return null;
@@ -207,6 +225,11 @@
             if (/Cannot read properties of (undefined|null) \(reading '(classList|search)'\)/.test(m)) return null;
             if (/adsbygoogle\.push\(\)/.test(m) || /TagError: adsbygoogle/.test(m)) return null;
             if (/MonkeyConfig is not defined/.test(m)) return null;
+            var st = typeof payload.stack === 'string' ? payload.stack : '';
+            if (/^\s*at .*(?:chrome|moz|safari-web)-extension:\/\//m.test(st)) return null;
+            if (/reading 'sendMessage'/.test(m) && /injectJsCode/.test(st)) return null;
+            if (/^wallet must has at least one account$/.test(m) && !st) return null;
+            if (/^Non-Error exception$/.test(m) && !st) return null;
           }
         } catch (e) {}
         return payload;
@@ -536,7 +559,9 @@
     })();
   </script>
 
-  <main class="container">
+  <!-- 2026-12-28 网站质量体检：键盘用户第一条 Tab 直达主内容，聚焦才露出 -->
+  <a class="skip-link" href="#mainContent">跳到主要内容</a>
+  <main class="container" id="mainContent" tabindex="-1">
     <!--SEO_BODY-->
 
     <!-- 造梦酒馆帖子独立页（2026-11-30）：想法/闲聊共用一套三栏阅读布局 -->
@@ -569,7 +594,12 @@
              用 flex 行包住 h1 与胶囊，保证两者同一行左右分列，避免受 hero 多套 grid-template-areas 覆盖影响。 -->
         <div class="hero-title-row">
           <h1>独立开发者作品库<button type="button" class="hero-collapse" id="heroCollapseBtn" title="收起首页完整介绍">收起介绍</button><button type="button" class="hero-expand" id="heroExpandBtn" title="展开首页完整介绍">展开介绍</button></h1>
-          <a class="hero-update-pill" href="/new" data-nav title="查看最近持续上架的新作品" aria-label="独立作品，持续更新，查看最近上架的新作品">独立作品 · 持续更新</a>
+          <span class="hero-pills">
+            <a class="hero-update-pill" href="/new" data-nav title="查看最近上架的新作品" aria-label="独立作品，持续更新，查看最近上架的新作品">独立作品 · 持续更新</a>
+            <!-- 2026-12-28 站长：公开「站点数据」页 /data 的首页入口，跟「持续更新」并排挂在标题右侧（首屏可见）。
+                 独立页整页跳转，不加 data-nav；短文案保证 ≤720 宽度下与 H1、另一颗胶囊同排不换行。 -->
+            <a class="hero-update-pill hero-data-pill" href="/data" title="看最近 30 天每天的访问次数、访客人数与新增创作者">站点数据 →</a>
+          </span>
         </div>
         <!-- 手机端才显示的一行定位：大标题在窄屏是藏掉的，没有这行新访客不知道这是什么站 -->
         <!-- 2026-12-04：窄屏把 .site-header 整行收掉后（.header-inner height:0 + .logo display:none），
@@ -616,7 +646,9 @@
             <i class="hs-sep" aria-hidden="true"></i>
             <span class="hs-cell"><b id="hsCreators">—</b><small>位创作者</small></span>
             <i class="hs-sep" aria-hidden="true"></i>
-            <span class="hs-cell"><b id="hsVisitors">—</b><small>位访客</small></span>
+            <!-- 2026-12-28 站长：访客那格顺手做成入口 → /data（近 30 天逐日 PV/UV/新增创作者），
+                 不新增占位、不改宽度，靠 hover 主色 + 下划线提示可点。 -->
+            <a class="hs-cell hs-cell-link" href="/data" title="看最近 30 天每天的访问次数、访客人数与新增创作者"><b id="hsVisitors">—</b><small>位访客</small></a>
             <i class="hs-sep" aria-hidden="true"></i>
             <span class="hs-cell"><b id="hsViews">—</b><small>次作品浏览</small></span>
             <i class="hs-sep" aria-hidden="true"></i>
@@ -837,6 +869,20 @@
         </div>
         <div class="live-list" id="homeLiveList"></div>
       </section>
+      <!-- 2026-12-29 站长：此刻站里下方加「近 7 日热门需求」——按近 7 天需求页进入 + 归属作品访问热度排序，
+           取前 25 类，每页 5 个、可往后翻 5 页。数据走 /api/use/hot；接口挂了或没有数据时整块 hidden，不占空位。
+           需求页是整页 SSR，链接不加 data-nav（走正常跳转）。 -->
+      <section class="home-hot-uses" id="homeHotUses" hidden>
+        <div class="section-head hbh-head">
+          <h2><i class="ico" data-ico="fire"></i> 近 7 日热门需求</h2>
+          <div class="hot-use-pager" aria-label="热门需求分页">
+            <button type="button" class="hup-btn" data-hot-use-page="prev" aria-label="上一页" title="上一页" disabled>‹</button>
+            <span class="hup-page" id="hotUsePageLabel" aria-live="polite">1 / 5</span>
+            <button type="button" class="hup-btn" data-hot-use-page="next" aria-label="下一页" title="下一页" disabled>›</button>
+          </div>
+        </div>
+        <div class="hot-use-list" id="homeHotUsesList"></div>
+      </section>
       <!-- 2026-12-17 站长：此刻站里下方加「即将上架的作品」图标墙——把未来待上架作品的 favicon 铺两行。
            为什么独立成卡：顶部数据条那排 icon 是按宽度裁的预告、宽度随文案变，站长要一个固定两行的方块阵，
            看得见「后面还有一批东西要上」。数据复用 /api/site-scale 的 queuePreview（后端已去重、按上架时间排），
@@ -857,6 +903,14 @@
         </div>
         <div class="coll-list" id="homeCollList"></div>
       </section>
+      <!-- 2026-12-28 站长：公开「站点数据」页 /data 的首页入口，放右栏常驻入口卡最上面（问卷卡上方）。
+           为什么放这里：「此刻站里 / 即将上架」是站内实时动态，紧接着给「近 30 天每天的访问、访客与新增创作者」的明细账。
+           复用 .home-survey-card 同一套图标槽+两行文字+箭头，独立页整页跳转，不加 data-nav。 -->
+      <a class="home-survey-card" href="/data" title="看最近 30 天每天的访问次数、访客人数与新增创作者">
+        <span class="home-survey-icon"><i class="ico" data-ico="bars"></i></span>
+        <span class="home-survey-body"><strong>站点数据</strong><small>近 30 天每天的访问、访客与新增创作者</small></span>
+        <span class="home-survey-go" aria-hidden="true">›</span>
+      </a>
       <!-- 2026-12-11 站长：问卷入口固定放首页右栏最下方（站点数据之后）。独立页整页跳转，不走 SPA。 -->
       <a class="home-survey-card" href="/survey" title="花约 1 分钟告诉我们你的体验，全部题目选填">
         <span class="home-survey-icon"><i class="ico" data-ico="edit"></i></span>
@@ -890,6 +944,17 @@
             <b class="joinq-title"><i class="ico" data-ico="wechat" aria-hidden="true"></i>造梦橱窗交流群</b>
             <p class="joinq-lead">微信扫码加站长好友，备注「进群」，拉你进交流群。</p>
             <p class="joinq-sub">聊聊作品、提提建议，认识同路的独立开发者。</p>
+          </div>
+        </div>
+      </section>
+      <!-- 造梦橱窗小程序码（2026-12-28 站长：加在交流群二维码同一位置）：复用 .joinq 卡片样式；换码只换 /promo-icons/mini-qr.png。 -->
+      <section class="joinq joinq-mini" aria-label="造梦橱窗小程序">
+        <div class="joinq-inner">
+          <img class="joinq-qr" src="/promo-icons/mini-qr.png" alt="造梦橱窗小程序码" width="96" height="96" loading="lazy" decoding="async" />
+          <div class="joinq-txt">
+            <b class="joinq-title"><i class="ico" data-ico="mini" aria-hidden="true"></i>造梦橱窗小程序</b>
+            <p class="joinq-lead">微信扫码打开小程序，逛作品、看动态、攒灯火。</p>
+            <p class="joinq-sub">手机上随手翻，登录还能同步站内账号。</p>
           </div>
         </div>
       </section>
@@ -960,7 +1025,7 @@
                只在 state.q 有词时露出；点一下连输入框、地址栏 ?q= 和下方列表一起复位。 -->
           <button class="list-clear-search" id="listClearSearch" type="button" hidden>退出搜索，看全部作品 ×</button>
           <!-- 拼音搜索的落点提示：搜 jz 时这里显示「你是不是想搜「记账」」，点一下换成中文词重搜 -->
-          <button class="list-dym" id="searchDidYouMean" type="button" hidden></button>
+          <button class="list-dym" id="searchDidYouMean" type="button" aria-label="你是不是想搜" hidden></button>
           <!-- 排序说明 ⓘ 2026-11-11（二次挪）：贴着「还有 X 件没逛过」计数放，语义对口；常驻显示，
                不再只在池模式出现（id=countInfo，悬停/点按弹说明）。 -->
           <span class="feat-info count-info" id="countInfo">
@@ -984,8 +1049,8 @@
                屏幕放不下时自动减列（见 style.css 的 .gallery 分段）；窄屏只有 3 列一种可能时
                整块收起（app.js syncColsToggle）。双栏首页 ≥1024 也显示这组开关，不再固定 4 列。 -->
           <div class="cols-toggle" id="colsToggle" role="group" aria-label="每行显示数量">
-          <button class="ct-btn" data-cols="3" aria-label="每行显示 3 个作品" title="每行 3 个（大图）">3 列</button>
-          <button class="ct-btn" data-cols="4" aria-label="每行显示 4 个作品" title="每行 4 个（窗口变窄会自动减列）">4 列</button>
+          <button class="ct-btn" data-cols="3" aria-label="3 列（每行显示 3 个作品）" title="每行 3 个（大图）">3 列</button>
+          <button class="ct-btn" data-cols="4" aria-label="4 列（每行显示 4 个作品）" title="每行 4 个（窗口变窄会自动减列）">4 列</button>
           </div>
           <!-- 排序切换（随便逛逛/最新/最热）2026-11-11 挪到上面筛选行右端（id=sortToggle 不变） -->
           <!-- 展示方式：卡片 / 列表 / 无图 -->
@@ -1128,6 +1193,17 @@
               </div>
             </div>
           </section>
+          <!-- 造梦橱窗小程序码（2026-12-28 站长：加在交流群二维码同一位置）：复用 .joinq 卡片样式；换码只换 /promo-icons/mini-qr.png。 -->
+          <section class="joinq joinq-mini" aria-label="造梦橱窗小程序">
+            <div class="joinq-inner">
+              <img class="joinq-qr" src="/promo-icons/mini-qr.png" alt="造梦橱窗小程序码" width="96" height="96" loading="lazy" decoding="async" />
+              <div class="joinq-txt">
+                <b class="joinq-title"><i class="ico" data-ico="mini" aria-hidden="true"></i>造梦橱窗小程序</b>
+                <p class="joinq-lead">微信扫码打开小程序，逛作品、看动态、攒灯火。</p>
+                <p class="joinq-sub">手机上随手翻，登录还能同步站内账号。</p>
+              </div>
+            </div>
+          </section>
         </aside>
       </div>
       <!-- 谷歌广告位（2026-12-10）：造梦者书架内容底部横幅，视图可见时由页尾脚本 push -->
@@ -1245,6 +1321,8 @@
            2026-11-15 那条「推荐放上面、期刊跟后面」的旧口径同日起作废，别再倒回去。
            期刊架只摆本期 + 3 期往期（合计最多 4 期），底部「更多」跳 /journals 看全部往期。
            投放位 2026-11-12 站长拍板 PC 一次展示 5 条；11-16 改为最多 3 条，H5 / 小程序仍沿用以前的条数策略。
+           2026-12-28 站长定右栏顺序：梦友自荐作品（rank-side）→ 谷歌广告（#adsRankSide）→ 造梦橱窗交流群（.joinq），
+           自荐槽由 app.js 的 parkRedeemSlotLast 挪到 #adsRankSide 之前，不再 append 到栏尾压到群下面。
            以后还有合适的新模块（公告 / 活动 / 专题 …）继续往 .rank-side 里排，行内容由 app.js 渲染 -->
       <aside class="rank-side">
         <section class="jrn" id="journalRack" hidden>
@@ -1262,6 +1340,12 @@
           <div class="jrn-body" id="journalBody"></div>
         </section>
         <div class="ad-slot" data-ad-slot="rank-side"></div>
+        <!-- 谷歌广告位（2026-12-28 站长定）：榜单右栏 300×250 固定单元，夹在「梦友自荐作品」与交流群之间；
+             原先只有左栏底部 #adsRankBar，要滚到整张榜单最底才进视口，首屏右栏看不到谷歌广告。
+             slot 1506519636 与首页右栏 / 酒馆右栏 / 合集右栏同款同码。 -->
+        <div class="adsense-unit" id="adsRankSide">
+          <ins style="width:300px;height:250px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="1506519636"></ins>
+        </div>
         <!-- 造梦橱窗交流群（2026-12-24）：右栏底部卡片（站长原意「网站右侧底部」，不是页面底部通栏）。
              码图是站长个人微信（加好友后拉群，不是 7 天过期的群码），换图只换 /promo-icons/zm94-group-qr.jpg。 -->
         <section class="joinq" aria-label="造梦橱窗交流群" data-joinq>
@@ -1271,6 +1355,17 @@
               <b class="joinq-title"><i class="ico" data-ico="wechat" aria-hidden="true"></i>造梦橱窗交流群</b>
               <p class="joinq-lead">微信扫码加站长好友，备注「进群」，拉你进交流群。</p>
               <p class="joinq-sub">聊聊作品、提提建议，认识同路的独立开发者。</p>
+            </div>
+          </div>
+        </section>
+        <!-- 造梦橱窗小程序码（2026-12-28 站长：加在交流群二维码同一位置）：复用 .joinq 卡片样式；换码只换 /promo-icons/mini-qr.png。 -->
+        <section class="joinq joinq-mini" aria-label="造梦橱窗小程序">
+          <div class="joinq-inner">
+            <img class="joinq-qr" src="/promo-icons/mini-qr.png" alt="造梦橱窗小程序码" width="96" height="96" loading="lazy" decoding="async" />
+            <div class="joinq-txt">
+              <b class="joinq-title"><i class="ico" data-ico="mini" aria-hidden="true"></i>造梦橱窗小程序</b>
+              <p class="joinq-lead">微信扫码打开小程序，逛作品、看动态、攒灯火。</p>
+              <p class="joinq-sub">手机上随手翻，登录还能同步站内账号。</p>
             </div>
           </div>
         </section>
@@ -1360,7 +1455,7 @@
                 <button class="cmp-topic" type="button" data-topic="分享" aria-pressed="false">分享</button>
                 <button class="cmp-topic" type="button" data-topic="创作者故事" aria-pressed="false">创作者故事</button>
                 <!-- 自建主题落在这里：点「＋ 自建」输 5 个字，确认后就变成这一枚 chip -->
-                <button class="cmp-topic" type="button" id="cmpTopicCustom" data-topic="" hidden></button>
+                <button class="cmp-topic" type="button" id="cmpTopicCustom" data-topic="" aria-label="自定义对比主题" hidden></button>
                 <button class="cmp-topic cmp-topic-add" type="button" id="cmpTopicAdd"
                   title="自己起一个主题，最多 5 个字" aria-expanded="false">＋ 自建</button>
                 <input class="cmp-topic-input" id="cmpTopicInput" maxlength="5" autocomplete="off" hidden
@@ -1420,7 +1515,7 @@
                 <span class="cmp-media-tip">文字 + 图片一起发，最多 4 张；也可以直接粘贴截图</span>
                 <div class="cmp-media-list" id="cmpMediaList"></div>
               </div>
-              <input type="file" id="cmpMediaInput" accept="image/jpeg,image/png,image/gif,image/webp" multiple hidden />
+              <input type="file" id="cmpMediaInput" accept="image/jpeg,image/png,image/gif,image/webp" aria-label="上传对比配图" multiple hidden />
             </div>
           </section>
           </div><!-- /#cmpCardDock -->
@@ -1604,7 +1699,7 @@
               <button type="button" class="author-nick-btn" id="authorSlugBtn" style="display:none" title="把作者页链接换成好记的地址"><i class="ico" data-ico="link"></i> 个性地址</button>
               <!-- 别人的主页才显示：给作者直送灯火（不挂具体作品，全额转作者账上；每天对同一位作者限 50 盏 / 5 笔） -->
               <!-- 别人的主页才显示：关注这位创作者（他发新作会在站内消息里提醒你；粉丝数挂在按钮上） -->
-              <button type="button" class="author-follow-btn" id="authorFollowBtn" style="display:none"></button>
+              <button type="button" class="author-follow-btn" id="authorFollowBtn" aria-label="关注作者" style="display:none"></button>
               <button type="button" class="author-nick-btn" id="authorTipBtn" style="display:none" title="用你的灯火支持这位作者"><i class="ico" data-ico="lamp"></i> 送灯火</button>
               <!-- 别人的主页才显示：一对一发私信（不经过站长，对方在「私信」里直接看到） -->
               <button type="button" class="author-nick-btn" id="authorDmBtn" style="display:none" title="给这位作者发私信"><i class="ico" data-ico="chat"></i> 私信</button>
@@ -1678,7 +1773,7 @@
           <button type="button" class="ec-tab" data-efmt="md">Markdown</button>
           <button type="button" class="ec-tab" data-efmt="svg">图片直链</button>
         </div>
-        <textarea class="ec-code" id="authorEmbedCode" readonly spellcheck="false"></textarea>
+        <textarea class="ec-code" id="authorEmbedCode" readonly spellcheck="false" aria-label="嵌入代码"></textarea>
         <div class="ec-foot"><span id="authorEmbedTip">复制后贴到你的网站；点击同 IP 每天只记一次，注册按 7 天内归因、同一 IP 对同一作者只计一次</span><button type="button" class="btn-primary" id="authorEmbedCopy">复制代码</button></div>
       </div>
           <!-- 主页已隐藏提示条：仅本人可见，告诉作者「现在访客只看得到档案」，并留一个当场恢复的按钮 -->
@@ -1958,7 +2053,7 @@
                 <label class="cat-remember-main"><input type="checkbox" id="discPcRemember"><span>记住我的选择</span></label>
               </div>
               <label for="discPcSort">排序</label>
-              <select id="discPcSort">
+              <select id="discPcSort" aria-label="排序方式">
                 <option value="fair" selected>随便看看</option>
                 <option value="new">最新收录</option>
                 <option value="hot">最多浏览</option>
@@ -2127,6 +2222,17 @@
                   <b class="joinq-title"><i class="ico" data-ico="wechat" aria-hidden="true"></i>造梦橱窗交流群</b>
                   <p class="joinq-lead">微信扫码加站长好友，备注「进群」，拉你进交流群。</p>
                   <p class="joinq-sub">聊聊作品、提提建议，认识同路的独立开发者。</p>
+                </div>
+              </div>
+            </section>
+            <!-- 造梦橱窗小程序码（2026-12-28 站长：加在交流群二维码同一位置）：复用 .joinq 卡片样式；换码只换 /promo-icons/mini-qr.png。 -->
+            <section class="joinq joinq-mini" aria-label="造梦橱窗小程序">
+              <div class="joinq-inner">
+                <img class="joinq-qr" src="/promo-icons/mini-qr.png" alt="造梦橱窗小程序码" width="96" height="96" loading="lazy" decoding="async" />
+                <div class="joinq-txt">
+                  <b class="joinq-title"><i class="ico" data-ico="mini" aria-hidden="true"></i>造梦橱窗小程序</b>
+                  <p class="joinq-lead">微信扫码打开小程序，逛作品、看动态、攒灯火。</p>
+                  <p class="joinq-sub">手机上随手翻，登录还能同步站内账号。</p>
                 </div>
               </div>
             </section>
@@ -2576,7 +2682,7 @@
          点进详情再关掉要回到这里，所以不能给 SSR 裸链接另搞一套跳转。 -->
     <section id="listView" style="display:none">
       <div class="page-head">
-        <h2 class="page-title" id="listTitle">作品合集</h2>
+        <h2 class="page-title" id="collectionTitle">作品合集</h2>
         <p id="listMeta"></p>
       </div>
       <section class="gallery" id="listGallery"></section>
@@ -2671,6 +2777,8 @@
             <a href="/new" class="footer-link" data-nav>今日上新</a>
             <a href="/compare" class="footer-link" data-nav>作品对比</a>
             <a href="/annual" class="footer-link" data-nav>年度盘点</a>
+            <!-- 2026-12-29：/use 需求长尾页入口（38 类按需求找作品），站长定先加本地待发 -->
+            <a href="/use" class="footer-link">按需求找</a>
             <a href="/about" class="footer-link">关于本站</a>
           </div>
           <div class="fgroup">
@@ -4267,6 +4375,11 @@
           <div class="detail-stats" id="detailStats"></div>
         </div>
 
+        <!-- 历史战绩（2026-12-29）：这件作品在总榜 / 近30日榜 / 近7日榜 / 日榜拿过的最高荣誉，带达成日期。
+             数据来自详情接口 w.honors（服务端按每日榜单快照现算，只下发达标档位）；
+             由 app.js 的 paintDetailHonors 填充，一条都没有时整块隐藏。 -->
+        <div class="detail-honors" id="detailHonors" style="display:none"></div>
+
         <!-- 作者名片卡（2026-11-18）：已撤出详情弹窗，只保留完整页（/w/:id?full=1）右栏那张 #seoAuthorCard。
              弹窗里作者荣誉章看 headrow 作者名旁（只露一枚，悬停看全量），统计看作者主页。 -->
         </div><!-- /dc-identity -->
@@ -4961,7 +5074,7 @@
        app.js 的 PWA 安装 / 小程序弹窗 / 反馈红点逻辑仍挂在原按钮上；
        滚动整组收起沿用 #fabStack 容器逻辑（2026-11-07）。 -->
   <div class="fab-stack bot-wrap" id="fabStack">
-    <div class="bot-panel" id="botPanel" aria-hidden="true">
+    <div class="bot-panel" id="botPanel" aria-hidden="true" inert>
       <div class="bot-panel-head">
         <div class="bot-panel-avatar" id="botAvatar" aria-hidden="true"></div>
         <div class="bot-panel-id"><b>小住客</b><i><span class="dot"></span>在线</i></div>
@@ -5003,7 +5116,7 @@
       <p class="bot-trial" id="botTrial" hidden></p>
     </div>
     <div class="site-bot" id="siteBot" role="button" tabindex="0" aria-label="打开小住客" aria-expanded="false">
-      <div class="bot-bubble">按 / 搜索，也可以直接说「我想找……」</div>
+      <div class="bot-bubble" aria-hidden="true">按 / 搜索，也可以直接说「我想找……」</div>
       <!-- 形象由 mascots.js 注入，用户可以在窗口底部换；下面这份机器人 SVG 是无脚本时的兜底 -->
       <div class="bot-figure" id="botFigure">
       <svg class="bot-svg" viewBox="0 0 120 126" aria-hidden="true">
