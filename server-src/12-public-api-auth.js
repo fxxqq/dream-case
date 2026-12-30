@@ -107,6 +107,10 @@ app.get('/api/sms/status', async (req, res) => {
     // 否则会出现「前端不弹、后端拒收」的死循环：用户怎么点都发不出去，还不明白为什么。
     captcha: captchaRequired(),
     bound: !!(me && me.phoneHash),
+    // 2026-12-29：换绑 / 设置页展示当前绑定号码用，只给脱敏号；passSet=false（OAuth/微信自动建号还没设密码）
+    // 的账号不能直接换绑，要先在「账号与密码」里设密码（服务端换绑接口会验密码）
+    masked: (me && me.phone) ? maskPhone(sms.decPhone(me.phone)) : '',
+    passSet: !!(me && me.passSet !== false),
     // 预留态：通道还没开时前端据此显示「已预留，等核验开放」，并知道该发多少灯火
     kept: !!(me && me.phoneKeepHash),
     keepMasked: (me && me.phoneKeep) ? maskPhone(sms.decPhone(me.phoneKeep)) : '',
@@ -151,6 +155,11 @@ app.post('/api/me/phone', async (req, res) => {
   const hash = sms.hashPhone(norm);
   // 老用户重复绑同一个号：直接当成功，别让他再收一次短信
   if (me.phoneHash === hash) return res.json({ ok: true, already: true, bonus: awardPhoneBonus(me) });
+  // 2026-12-29：已绑定手机号的账号不能再用这个入口直接覆盖（原来只要新号码的验证码就能把号换走，
+  // 会话被偷的人可以悄悄改绑）。换号一律走 /api/me/phone/change：还要验当前登录密码。
+  if (me.phoneHash) {
+    return res.status(400).json({ error: '已绑定手机号，请到「账号设置 → 更换手机号」里换绑（需要验证当前登录密码）', code: 'USE_CHANGE' });
+  }
   const c = await sms.check(phone, code);
   if (!c.ok) {
     secLog('bind_phone', req, secCtx(req, { uid: me.id, u: me.username, ok: false, d: c.code, phone: maskPhone(norm) }));
@@ -171,6 +180,64 @@ app.post('/api/me/phone', async (req, res) => {
   secLog('bind_phone', req, secCtx(req, { uid: me.id, u: me.username, ok: true, phone: maskPhone(norm) }));
   // 首次核验通过才发奖励（phoneBonusAt 防重，解绑重绑不再发）
   res.json({ ok: true, bonus: awardPhoneBonus(me) });
+});
+
+// 更换手机号（2026-12-29）：手机号换了的人把实名核验 / 登录手机号更新到新号码。
+// 为什么要验当前登录密码：手机号既是登录凭证（手机号 + 密码）又是实名核验标识，
+// 只凭「新号码的短信验证码」就能覆盖的话，会话被偷的人可以悄悄把号换走；而丢了旧手机号的人
+// 收不到旧号验证码，所以走密码这条路（OAuth/微信自动建号还没设密码的，先去设密码再来）。
+// 新号码仍要过短信验证码 + 查重（已被别的账号绑定 / 被当作别人的登录名都拦，查重放在验码之后防探测）。
+// 换好后旧号码立即失效（phoneHash 被替换，按手机号登录 / 找回都只认新号），其他设备下线（同改密码口径）。
+app.post('/api/me/phone/change', async (req, res) => {
+  const me = requireUser(req, res);
+  if (!me) return;
+  if (!rateLimit('chgphone:' + me.id, 6, 3600e3)) {
+    return res.status(429).json({ error: '操作太频繁了，请一小时后再试' });
+  }
+  if (!me.phoneHash) {
+    return res.status(400).json({ error: '当前账号还没有绑定手机号，直接完成核验即可', code: 'NO_PHONE' });
+  }
+  if (me.passSet === false) {
+    return res.status(400).json({ error: '请先在「账号与密码」里设置登录密码，再来换绑手机号', code: 'NEED_PASSWORD' });
+  }
+  const body = req.body || {};
+  if (!checkPassword(me, String(body.password || ''))) {
+    secLog('rebind_phone', req, secCtx(req, { uid: me.id, u: me.username, ok: false, d: 'BAD_PASSWORD' }));
+    return res.status(400).json({ error: '当前登录密码不正确', code: 'BAD_PASSWORD' });
+  }
+  const phone = String(body.phone || '');
+  const code = String(body.code || '');
+  const norm = sms.normalizePhone(phone);
+  if (!sms.phoneOk(norm)) return res.status(400).json({ error: '手机号格式不正确' });
+  const hash = sms.hashPhone(norm);
+  if (me.phoneHash === hash) {
+    return res.status(400).json({ error: '新手机号和当前绑定的号码相同，不用更换', code: 'SAME_PHONE' });
+  }
+  const c = await sms.check(phone, code);
+  if (!c.ok) {
+    secLog('rebind_phone', req, secCtx(req, { uid: me.id, u: me.username, ok: false, d: c.code, phone: maskPhone(norm) }));
+    return res.status(400).json({ error: c.error, code: c.code });
+  }
+  const holder = users.find(u => u.phoneHash && u.phoneHash === hash && u.id !== me.id);
+  if (holder) return res.status(400).json({ error: '这个手机号已绑定其他账号' });
+  const nameHolder = users.find(u => u.id !== me.id && (u.username === norm || String(u.alias || '') === norm));
+  if (nameHolder) return res.status(400).json({ error: '这个手机号已被用作其他账号的登录名，换一个吧' });
+  const oldMasked = me.phone ? maskPhone(sms.decPhone(me.phone)) : '';
+  me.phone = sms.encPhone(norm);   // 只存密文；users.json 是明文 JSON，不能裸存号码
+  me.phoneHash = hash;             // 查重用的单向摘要
+  me.phoneAt = new Date().toISOString();
+  // 预留态是「还没核验时先登记」用的，换绑成功它就没意义了，顺手清掉不留旧号码密文
+  delete me.phoneKeep; delete me.phoneKeepHash; delete me.phoneKeepAt;
+  saveUsers();
+  secLog('rebind_phone', req, secCtx(req, { uid: me.id, u: me.username, ok: true, from: oldMasked, phone: maskPhone(norm) }));
+  // 换了登录凭证：其他设备一律下线（当前会话保留，免得自己被登出），口径同改密码
+  const sid = parseCookies(req).sid;
+  let kicked = 0;
+  for (const k of Object.keys(sessions)) {
+    if (sessions[k].uid === me.id && k !== sid) { delete sessions[k]; kicked++; }
+  }
+  if (kicked) saveSessions();
+  res.json({ ok: true, masked: maskPhone(norm), kicked });
 });
 
 // 「发布行为」计数口径（2026-11-28 定，12-12 后只用于展示，不再决定要不要核验）：
@@ -320,6 +387,10 @@ app.post('/api/register', async (req, res) => {
 
   const user = makeUser(name, String(password));
   if (nick.nick) user.nickname = nick.nick;   // 注：不写 nicknameChangedAt，注册后的第一次改名不受 7 天限制
+  // 2026-12-29 站长定：昵称不在注册表单填，注册成功后前端弹窗补全。
+  // 打 nickAutoAt 标记，避免 /api/me 的 ensureLegacyNick 抢先自动起名并推「给你起了个展示名」通知；
+  // 用户跳过补全就继续用账号名展示，之后仍可在账号设置里随时改名（未写 nicknameChangedAt，不受 7 天冷却）。
+  else user.nickAutoAt = new Date().toISOString();
   user.regIp = ipKeyOf(req);
   user.regIpRaw = ipRawOf(req);
   if (verifiedPhone) {
@@ -2044,6 +2115,8 @@ app.get('/api/me', (req, res) => {
         emailMasked: (user && user.email) ? maskEmailView(user.email) : '',
         // 实名核验状态：只下发 true/false，手机号本身绝不出这个接口（密文也不下，前端用不着）
         hasPhone: !!user.phoneHash,
+        // 脱敏手机号（2026-12-29）：设置页「更换手机号」行显示当前绑定用；完整号码绝不出接口
+        phoneMasked: (user && user.phone) ? maskPhone(sms.decPhone(user.phone)) : '',
         // 预留态（2026-11-19）：填过号码但还没验证。只给布尔值，号码同样不出接口；
         // 前端据此把「预留手机号」的入口换成「已预留，等核验开放」
         phoneKept: !!(user.phoneKeepHash && !user.phoneHash),
@@ -2392,7 +2465,8 @@ function resetAvatar(user) {
 // 上传通道：单文件、8MB 上限（头像用不着更大的，超了也白占内存）
 const uploadAvatarFile = multer({
   storage,
-  limits: { fileSize: 8 * 1024 * 1024, files: 1 }
+  limits: { fileSize: 8 * 1024 * 1024, files: 1 },
+  fileFilter: uploadTypeFilter
 }).single('avatar');
 // 前端据此显示「当前是哪种头像」，空串 = 首字母
 function avatarViewOf(user) {

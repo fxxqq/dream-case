@@ -11,24 +11,60 @@ const VIEW_AS_USER_VIA = 'admin-user-view';
 const VIEW_AS_USER_TTL = 2 * 3600 * 1000;
 const VIEW_AS_COOKIE = 'dm_viewas';        // 非 HttpOnly，只给前台横幅读，不含敏感信息
 const VIEW_AS_BACK_COOKIE = 'dm_viewas_back';  // 原 sid 备份，HttpOnly，退出代看时还原
-const ADMIN_TTL = 30 * 24 * 3600 * 1000;   // 勾「记住」时的票据有效期
-function adminToken() {
-  // 由口令派生的票据：改口令即让所有旧票据失效，票据本身不存盘
-  return crypto.createHmac('sha256', ADMIN_KEY || 'unset').update('dm-admin-v1').digest('hex');
+const ADMIN_TTL = 30 * 24 * 3600 * 1000;   // 勾「记住」时 cookie 最长保留 30 天
+const ADMIN_TICKET_TTL = 30 * 24 * 3600 * 1000; // 票据本身绝对有效期 30 天（防泄漏 cookie 长期可用）
+// 2026-12-30：?key= 明文口令会进 nginx access.log / 浏览器历史 / Referer。
+// 线上（配了 SITE_ORIGIN / SITE_URL）默认禁用，只留 header / HttpOnly cookie 两条路；
+// 本地开发或显式 ALLOW_QUERY_ADMIN_KEY=1 时兼容老脚本。
+const ALLOW_QUERY_ADMIN_KEY = process.env.ALLOW_QUERY_ADMIN_KEY === '1'
+  || (!process.env.SITE_ORIGIN && !process.env.SITE_URL && process.env.NODE_ENV !== 'production');
+function isHttpsReq(req) {
+  const proto = String((req && req.headers && req.headers['x-forwarded-proto']) || '').split(',')[0].trim();
+  return !!(req && req.secure) || proto === 'https';
+}
+// 2026-12-30：票据带签发/过期时间（iat.exp.sig），由 ADMIN_KEY 派生、不落盘。
+// 旧版无过期时间的静态 HMAC 票据随之作废，站长/名单管理员重新登录一次即可；
+// 改口令依旧会让全部旧票据立刻失效。
+function signAdminTicket(scope, iat, exp) {
+  const body = `${iat.toString(36)}.${exp.toString(36)}`;
+  const sig = crypto.createHmac('sha256', ADMIN_KEY || 'unset')
+    .update(`dm-admin-v3:${scope}:${body}`).digest('base64url');
+  return `${body}.${sig}`;
+}
+function issueAdminToken(scope) {
+  const iat = Date.now();
+  return signAdminTicket(scope, iat, iat + ADMIN_TICKET_TTL);
+}
+function verifyAdminTicket(ticket, scope) {
+  const parts = String(ticket || '').split('.');
+  if (parts.length !== 3) return false;
+  const [iat36, exp36] = parts;
+  if (!/^[0-9a-z]+$/.test(iat36) || !/^[0-9a-z]+$/.test(exp36)) return false;
+  const iat = parseInt(iat36, 36), exp = parseInt(exp36, 36);
+  const now = Date.now();
+  if (!Number.isFinite(iat) || !Number.isFinite(exp)) return false;
+  if (exp <= now || iat > now + 60000 || exp - iat > ADMIN_TICKET_TTL) return false;
+  return safeEqualStr(ticket, signAdminTicket(scope, iat, exp));
+}
+function adminCookieAttrs(scope, remember, secure) {
+  const attrs = [`${ADMIN_COOKIE}=${issueAdminToken(scope)}`, 'Path=/', 'HttpOnly', 'SameSite=Lax'];
+  if (remember) attrs.push(`Max-Age=${Math.floor(ADMIN_TTL / 1000)}`);
+  if (secure) attrs.push('Secure');
+  return attrs.join('; ');
 }
 function safeEqualStr(a, b) {
-  a = String(a || ''); b = String(b || '');
-  if (!a || !b || a.length !== b.length) return false;
-  let r = 0;
-  for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return r === 0;
+  if (!a || !b) return false;
+  // 先哈希再比固定 32 字节，避免逐字符长度差带来的时间侧信道
+  const ha = crypto.createHash('sha256').update(String(a)).digest();
+  const hb = crypto.createHash('sha256').update(String(b)).digest();
+  return crypto.timingSafeEqual(ha, hb);
 }
 function isAdmin(req) {
   if (!ADMIN_KEY) return false; // 未配置后台口令时后台整体禁用，避免空口令放行
   // 1) header 口令：curl / 本地回归脚本用（不进 URL，不会留日志）
   if (safeEqualStr(req.headers['x-admin-key'], ADMIN_KEY)) return true;
-  // 2) ?key= 兼容老脚本（后台页面已改走 cookie，不再有这条路径；别在页面上再用，会进 access.log）
-  if (safeEqualStr(req.query.key, ADMIN_KEY)) return true;
+  // 2) ?key= 仅本地开发兼容（线上禁用，避免口令进 access.log）
+  if (ALLOW_QUERY_ADMIN_KEY && safeEqualStr(req.query.key, ADMIN_KEY)) return true;
   // 3) 正常路径：登录换来的 HttpOnly 票据（站长口令票据 或 管理员名单内账号的票据）
   return !!adminTicketName(req);
 }
@@ -50,7 +86,7 @@ const ADMIN_PERMS = [
   { key: 'review',  label: '审核处理', desc: '投诉、认领申请、匿名投稿排查、意见反馈、微信客服、账号申诉、限时任务截图', tabs: ['reports','claims','anonip','feedback','wxkf','appeals','limited'] },
   // work-surface-stats（2026-12-10）：各浏览位置的作品曝光/点击账，跟流量构成同属只读数据查看
   { key: 'data',    label: '数据查看', desc: '搜索词、行为流水、注册统计、推荐效果、流量构成、作品位置统计、产品推荐、谷歌广告、对比工具', tabs: ['searchkw','behavior','regstats','redeem','traffic','worksurface','promos','adsense','comparestats'] },
-  { key: 'config',  label: '站点配置', desc: '分类 / 标签 / 形态 / 推荐位 / 广告 / 群发 / 进群二维码 / 定时消息 / 作者回复 / 兑换码 / 友链 / 实名核验', tabs: ['categories','tags','types','tools','ads','broadcast','groupqr','scheduled','schedmsg','replies','gift','friends','smsauth'] },
+  { key: 'config',  label: '站点配置', desc: '分类 / 标签 / 形态 / 推荐位 / 广告 / 群发 / 定时消息 / 作者回复 / 兑换码 / 友链 / 实名核验', tabs: ['categories','tags','types','tools','ads','broadcast','scheduled','schedmsg','replies','gift','friends','smsauth'] },
   // 四个独立小模块（2026-11-17 从 data / config 拆出）：给名单管理员只开「看」，
   // 写操作（巡检 / 白名单 / 定时 / 开源收录审核 / 逛逛开关与加权）在统一闸门里只认站长，见 ADMIN_OWNER_WRITE_SEGS。
   { key: 'discover',   label: '随便逛逛', desc: '首页随机推荐的曝光看板（只读）：模块开关 / 加权强度 / 手动加权只有站长', tabs: ['discover'] },
@@ -86,7 +122,7 @@ const ADMIN_API_PERM = {
   categories: 'config', tags: 'config', types: 'config', tools: 'config', ads: 'config', 'ad-gate': 'config', 'ad-display': 'config',
   'tag-pending': 'config', 'tag-created': 'config', 'tag-review-log': 'config',   // 标签待审池 / 用户新建标签台账 / 审核留痕（2026-12-10 补登记）
   redemptions: 'config', gift: 'config', friends: 'config', 'friend-requests': 'config',
-  discover: 'discover', broadcast: 'config', groupqr: 'config', 'guest-notice': 'config', 'image-upload': 'config',
+  discover: 'discover', broadcast: 'config', 'guest-notice': 'config', 'image-upload': 'config',
   'scheduled-messages': 'config', // 定时发消息：跟群发同属 config；写操作只认站长（见 ADMIN_OWNER_WRITE_SEGS）
   scenes: 'config',
   replies: 'config', open: 'opensub', starsync: 'opensub', 'notify-old-comments': 'config',
@@ -118,7 +154,8 @@ function adminApiSeg(p) {
 // 名单管理员一律不算——他不该能给自己加权限
 function adminIsOwner(req) {
   if (!isAdmin(req)) return false;
-  if (safeEqualStr(req.headers['x-admin-key'], ADMIN_KEY) || safeEqualStr(req.query.key, ADMIN_KEY)) return true;
+  if (safeEqualStr(req.headers['x-admin-key'], ADMIN_KEY)
+    || (ALLOW_QUERY_ADMIN_KEY && safeEqualStr(req.query.key, ADMIN_KEY))) return true;
   return adminTicketName(req) === '站长';
 }
 // 把前端传来的一堆 key 洗成合法权限数组（去重、丢掉不存在的、丢掉站长专属）
@@ -202,30 +239,26 @@ function isAdminName(username) {
   if (!n) return false;
   return loadAdmins().admins.some(a => String(a.username || '').trim().toLowerCase() === n);
 }
-// 名单管理员的票据：由口令 + 用户名派生（改口令即全体失效；票据本身不落盘）
-function adminNameToken(username) {
-  return crypto.createHmac('sha256', ADMIN_KEY || 'unset').update('dm-admin-v2:' + String(username).toLowerCase()).digest('hex');
-}
-// 当前票据对应的管理员名：站长口令 → '站长'；名单管理员 → 用户名；无效 → null
+// 当前票据对应的管理员名：站长票 → '站长'；名单管理员票 → 用户名；无效/过期 → null
 function adminTicketName(req) {
   const c = parseCookies(req)[ADMIN_COOKIE];
   if (!c) return null;
-  if (safeEqualStr(c, adminToken())) return '站长';
+  if (verifyAdminTicket(c, 'root')) return '站长';
   const list = loadAdmins().admins;
   for (const a of list) {
-    if (a && safeEqualStr(c, adminNameToken(a.username))) return a.username;
+    if (a && verifyAdminTicket(c, 'admin:' + String(a.username).toLowerCase())) return a.username;
   }
   return null;
 }
 function adminWho(req) {
-  // 操作留痕用：header / query 口令也认成「站长」
-  if (safeEqualStr(req.headers['x-admin-key'], ADMIN_KEY) || safeEqualStr(req.query.key, ADMIN_KEY)) return '站长(口令)';
+  // 操作留痕用：header / 允许的 query 口令也认成「站长」
+  if (safeEqualStr(req.headers['x-admin-key'], ADMIN_KEY)
+    || (ALLOW_QUERY_ADMIN_KEY && safeEqualStr(req.query.key, ADMIN_KEY))) return '站长(口令)';
   return adminTicketName(req) || '';
 }
 // 代看视角：切身份时站长原票暂存在 dm_admin_root，凭它能切回站长 / 直接再切别人
 function adminRootOk(req) {
-  const c = parseCookies(req)[ADMIN_ROOT_COOKIE];
-  return !!c && safeEqualStr(c, adminToken());
+  return verifyAdminTicket(parseCookies(req)[ADMIN_ROOT_COOKIE], 'root');
 }
 // 把一笔后台写操作翻成人话：按接口 + 关键参数拼一句「干了啥」。
 // 注意：留痕发生在 handler 校验之前，参数可能不完整/操作可能没成功，所以宁可少说不可说错；
@@ -468,12 +501,8 @@ app.post('/api/admin/session', (req, res) => {
   }
   const key = String((req.body && req.body.key) || req.headers['x-admin-key'] || '').trim();
   if (!safeEqualStr(key, ADMIN_KEY)) return res.status(403).json({ error: '口令错误' });
-  const attrs = [`${ADMIN_COOKIE}=${adminToken()}`, 'Path=/', 'HttpOnly', 'SameSite=Lax'];
-  if (isRemember(req.body)) attrs.push(`Max-Age=${Math.floor(ADMIN_TTL / 1000)}`);
   // 线上走 nginx https；本地 http 调试不加 Secure，否则 cookie 写不进去
-  const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
-  if (req.secure || proto === 'https') attrs.push('Secure');
-  res.setHeader('Set-Cookie', attrs.join('; '));
+  res.setHeader('Set-Cookie', adminCookieAttrs('root', isRemember(req.body), isHttpsReq(req)));
   res.json({ ok: true });
 });
 
@@ -492,15 +521,14 @@ app.post('/api/admin/identity', (req, res) => {
   const rootOk = adminRootOk(req);
   // 站长本人（口令票据/口令头）或正在代看（root 票）都允许发；普通名单管理员不行
   if (!adminIsOwner(req) && !rootOk) return res.status(403).json({ error: '只有站长能切换后台视角' });
-  const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
-  const secure = req.secure || proto === 'https' ? '; Secure' : '';
+  const secure = isHttpsReq(req) ? '; Secure' : '';
   if (action === 'view') {
     const name = String(body.username || '').trim();
     const a = loadAdmins().admins.find(x => String(x.username || '').toLowerCase() === name.toLowerCase());
     if (!a) return res.status(404).json({ error: '名单里没有这个管理员' });
     res.setHeader('Set-Cookie', [
-      `${ADMIN_COOKIE}=${adminNameToken(a.username)}; Path=/; HttpOnly; SameSite=Lax${secure}`,
-      `${ADMIN_ROOT_COOKIE}=${adminToken()}; Path=/; HttpOnly; SameSite=Lax${secure}`
+      `${ADMIN_COOKIE}=${issueAdminToken('admin:' + String(a.username).toLowerCase())}; Path=/; HttpOnly; SameSite=Lax${secure}`,
+      `${ADMIN_ROOT_COOKIE}=${issueAdminToken('root')}; Path=/; HttpOnly; SameSite=Lax${secure}`
     ]);
     try {
       const f = path.join(DATA_DIR, 'admin-audit.json');
@@ -523,7 +551,7 @@ app.post('/api/admin/identity', (req, res) => {
   if (action === 'restore') {
     if (!rootOk) return res.status(403).json({ error: '本地没有站长票据，无法切回；请用口令重新登录' });
     res.setHeader('Set-Cookie', [
-      `${ADMIN_COOKIE}=${adminToken()}; Path=/; HttpOnly; SameSite=Lax${secure}`,
+      `${ADMIN_COOKIE}=${issueAdminToken('root')}; Path=/; HttpOnly; SameSite=Lax${secure}`,
       `${ADMIN_ROOT_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`
     ]);
     return res.json({ ok: true });
@@ -644,11 +672,7 @@ app.post('/api/admin/login', (req, res) => {
     secLog('admin-login', req, secCtx(req, { uid: user.id, u: user.username, ok: false, d: 'notadmin' }));
     return res.json({ ok: false, notAdmin: true, username: user.username, nickname: user.nickname || '' });
   }
-  const attrs = [`${ADMIN_COOKIE}=${adminNameToken(user.username)}`, 'Path=/', 'HttpOnly', 'SameSite=Lax'];
-  if (isRemember(req.body)) attrs.push(`Max-Age=${Math.floor(ADMIN_TTL / 1000)}`);
-  const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
-  if (req.secure || proto === 'https') attrs.push('Secure');
-  res.setHeader('Set-Cookie', attrs.join('; '));
+  res.setHeader('Set-Cookie', adminCookieAttrs('admin:' + String(user.username).toLowerCase(), isRemember(req.body), isHttpsReq(req)));
   secLog('admin-login', req, secCtx(req, { uid: user.id, u: user.username, ok: true, d: 'admin' }));
   res.json({ ok: true, name: user.username, nickname: user.nickname || '' });
 });

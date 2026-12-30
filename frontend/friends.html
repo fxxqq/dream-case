@@ -299,12 +299,12 @@ button{cursor:pointer}
     </div>
   </header>
 
-  <!-- 2026-12-18 站长改三组口径：热门(近30天来访>5 或 常驻) / 最近新上(30天内) / 更多(其余按来访人数) -->
+  <!-- 2026-12-30 站长改三组口径：热门(近30天来访>=3 或 常驻) / 最近新上(30天内) / 更多(其余按来访人数) -->
   <!-- 数据全部来自 /api/friends/board，服务端已分好组、排好序、只吐 group 布尔不吐人数 -->
   <section class="sec" id="hotSec" hidden>
     <div class="sec-hd">
       <div class="sec-title"><span class="sec-index">01</span><h2>热门友链</h2></div>
-      <span class="note">近 30 天常有人来，或常驻的老朋友</span>
+      <span class="note">近 30 天来访人数 ≥ 3，或常驻的老朋友</span>
       <span class="rule"></span>
       <span class="sec-count" id="hotSectionCount">0</span>
     </div>

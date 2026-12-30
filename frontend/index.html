@@ -4274,6 +4274,8 @@
             <button class="owner-btn is-edit" id="editWork" title="修改作品信息、图片和链接"><i class="ico b-ico" data-ico="edit"></i> 编辑作品</button>
             <!-- 站长视角「点亮一天」（2026-12-23）：只对站长弹显隐（07-detail.js paintDetailSpotBtn），免费挂首页「梦友推荐」24 小时 -->
             <button class="owner-btn is-spot" id="detailSpotBtn" style="display:none" title="免费把这件作品挂到首页「梦友推荐」24 小时（站长代投，不用作者的灯火）"><i class="ico b-ico" data-ico="lamp"></i> 点亮一天</button>
+            <!-- 站长视角「站长代投」（2026-12-29）：自选推荐位 + 城市 / 省份 / 海外定点投放，只对站长弹显隐 -->
+            <button class="owner-btn is-comp" id="detailCompBtn" style="display:none" title="自选推荐位与城市，免费给这件作品做定点代投"><i class="ico b-ico" data-ico="promo"></i> 站长代投 · 选位置/城市</button>
             <!-- 站长视角「复制认领链接」（2026-12-24）：仅未归属作品显示，没设暗号时点击自动生成一次性暗号 -->
             <button class="owner-btn is-claim" id="detailClaimLinkBtn" style="display:none" title="复制可直接发给作者的认领链接；未设暗号时自动生成一次性暗号"><i class="ico b-ico" data-ico="claim"></i> 复制认领链接</button>
             <button class="owner-btn is-promo" id="ownerPromoBtn" title="用灯火把这件作品换到首页、榜单等推荐位"><i class="ico b-ico" data-ico="sparkle"></i> 推荐</button>
@@ -4345,6 +4347,10 @@
              内容由 app.js 的 paintRelatedTopic 填充，取不到（合集里没别件）整块隐藏。
              2026-12-24 站长要求随 AI 点评一起排在「喜欢这件作品」下边。 -->
         <div class="detail-rtopic" id="detailRelatedTopic" style="display:none"></div>
+
+        <!-- 相关需求（2026-12-29）：与完整详情页「按需求找」同源，数据由详情接口 w.uses 下发。
+             放在相关合集下面；只列已经达到收录件数的正式需求页，没有命中时整块隐藏。 -->
+        <div class="detail-ruse" id="detailRelatedUses" style="display:none"></div>
       </div>
 
       <div class="detail-info">
@@ -4776,6 +4782,7 @@
         <label>联系方式（选填）</label>
         <input type="text" name="contact" maxlength="100" placeholder="邮箱 / 微信，方便管理员向你核实" />
         <button type="submit" class="btn-primary btn-block" id="claimBtn">提交认领申请</button>
+        <button type="button" class="btn-ghost btn-block" id="claimWxBtn" style="margin-top:10px">直接加站长微信认领</button>
       </form>
     </div>
   </div>
@@ -4796,7 +4803,7 @@
           placeholder="例如 abc123" />
         <button type="submit" class="btn-primary btn-block" id="claimByCodeBtn">用暗号立即认领</button>
       </form>
-      <p class="form-hint">没有暗号？去那件作品的详情页点「认领作品」提交创作证据，由管理员人工审核。</p>
+      <p class="form-hint">没有暗号？去那件作品的详情页点「认领作品」提交创作证据，也可以直接加站长微信认领。</p>
     </div>
   </div>
   </template>
@@ -4903,16 +4910,11 @@
       </form>
 
       <form id="registerForm" style="display:none">
-        <!-- 2026-12-03：昵称挪到用户名上面——先定作品上显示的名字，再填只用于登录的用户名；填表时第一眼看到的也是要展示给别人的身份。 -->
-        <label for="regNick">昵称（作品上显示这个名字）</label>
-        <div class="nick-pick">
-          <input type="text" name="nickname" id="regNick" maxlength="16" autocomplete="off" placeholder="点「随机」生成，或自己填一个" required />
-          <button type="button" class="nick-dice" id="regNickDice" title="随机生成一个昵称"><span class="ico" data-ico="sparkle"></span>随机</button>
-        </div>
+        <!-- 2026-12-29 站长定：昵称挪到注册成功后弹窗补全（dm-tpl-nickSetupModal），注册表单只留登录必需的账号/密码/手机核验 -->
         <label>用户名（2-50 位，只用于登录）</label>
         <input type="text" name="username" required maxlength="50" autocomplete="username" />
-        <!-- 2026-11-30：去掉「也别留微信/QQ/网址」——有人就想用微信号当账号名，好记；字符限制本来就写在上一行，不必再劝退。冒充站方的名字仍不能注册（服务端会拦）。 -->
-        <p class="form-hint">可用中文、字母、数字、下划线，也可直接用手机号或邮箱当账号，不分大小写。不能用 admin、官方、客服、管理员这类容易被当成站方的名字。</p>
+        <!-- 2026-12-29 站长定：长串规则说明不再常驻（抬高注册表单），只在不符合某一条时就地显示那一条，规则与服务端 /api/register 一致。 -->
+        <p class="form-err" id="regUserErr" hidden></p>
         <label>密码（至少 6 位）</label>
         <div class="pw-wrap">
           <input type="password" name="password" id="regPass" required minlength="6" autocomplete="new-password" />
@@ -4958,6 +4960,29 @@
         <p class="wxscan-expired" id="wxScanRefresh" style="display:none">二维码已过期，<a href="#" id="wxScanRefreshBtn">刷新重试</a></p>
         <button type="button" class="auth-upgrade-cancel" id="wxScanBack">返回账号密码登录</button>
       </div>
+    </div>
+  </div>
+  </template>
+
+  <!-- 注册成功后补全昵称（2026-12-29 站长定：昵称不占注册表单高度，注册成功再弹一次；可随机、可自填、可跳过） -->
+  <template id="dm-tpl-nickSetupModal" data-modal-root>
+  <div class="modal-mask" id="nickSetupModal" style="display:none">
+    <div class="modal auth-modal">
+      <div class="modal-head">
+        <h2>起个展示名</h2>
+        <button class="close-btn" id="nickSetupClose" aria-label="关闭">✕</button>
+      </div>
+      <p class="form-hint">作品上显示这个名字，以后也能在账号设置里改。</p>
+      <form id="nickSetupForm">
+        <label for="nickSetupInput">昵称（作品上显示这个名字）</label>
+        <div class="nick-pick">
+          <input type="text" name="nickname" id="nickSetupInput" maxlength="16" autocomplete="off" placeholder="点「随机」生成，或自己填一个" />
+          <button type="button" class="nick-dice" id="nickSetupDice" title="随机生成一个昵称"><span class="ico" data-ico="sparkle"></span>随机</button>
+        </div>
+        <p class="form-err" id="nickSetupErr" hidden></p>
+        <button type="submit" class="btn-primary btn-block" id="nickSetupSave">保存昵称</button>
+        <button type="button" class="auth-upgrade-cancel" id="nickSetupSkip">先跳过，用账号名展示</button>
+      </form>
     </div>
   </div>
   </template>
@@ -5041,6 +5066,34 @@
         <button type="submit" class="btn-primary btn-block" id="bindBtn">核验并继续</button>
       </form>
       <button type="button" class="auth-upgrade-cancel" id="phoneModalCancel">先不核验，稍后再说</button>
+    </div>
+  </div>
+  </template>
+
+  <!-- 更换手机号弹窗（2026-12-29）：设置页 → 更换手机号。验证当前登录密码 + 新号码短信验证码；
+       丢旧号收不到旧短信的人正是这条路的受众，所以身份靠密码验，不靠旧号验证码。 -->
+  <template id="dm-tpl-phoneChangeModal" data-modal-root>
+  <div class="modal-mask" id="phoneChangeModal" style="display:none">
+    <div class="modal auth-modal">
+      <div class="modal-head">
+        <h2>更换手机号</h2>
+        <button class="close-btn" id="phoneChangeClose" type="button" title="关闭">✕</button>
+      </div>
+      <p class="form-hint" id="phoneChangeHint">当前绑定：—。换绑需要验证当前登录密码，并给新手机号发一条短信验证码；换好后旧号码不能再用来登录。</p>
+      <form id="phoneChangeForm" novalidate>
+        <label>当前登录密码</label>
+        <input type="password" id="chgPhonePass" maxlength="64" autocomplete="current-password" placeholder="验证身份，防止他人误改" />
+        <label>新手机号</label>
+        <input type="tel" id="chgPhoneNew" maxlength="11" inputmode="numeric" autocomplete="tel" placeholder="11 位大陆手机号" />
+        <label>新号码收到的验证码</label>
+        <div class="sms-code-wrap">
+          <input type="text" id="chgPhoneCode" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="6 位数字" />
+          <button type="button" class="sms-send" id="chgPhoneSend">获取验证码</button>
+        </div>
+        <p class="form-err" id="chgPhoneErr" hidden></p>
+        <button type="submit" class="btn-primary btn-block" id="chgPhoneBtn">确认换绑</button>
+      </form>
+      <button type="button" class="auth-upgrade-cancel" id="phoneChangeCancel">取消</button>
     </div>
   </div>
   </template>
@@ -5220,6 +5273,42 @@
   </div>
   </template>
 
+  <!-- 认领作品快捷通道（2026-12-29 站长）：认领弹窗点「直接加站长微信认领」弹站长微信码，备注「认领」+作品名。
+       二维码与 /ads 投放、审核咨询弹窗同源 /promo-icons/zm94-group-qr.jpg（站长个人微信）。 -->
+  <template id="dm-tpl-claimWxModal" data-modal-root>
+  <div class="modal-mask" id="claimWxModal" style="display:none">
+    <div class="modal modal-adwx">
+      <div class="modal-head">
+        <h2>加站长微信认领</h2>
+        <button class="close-btn" id="closeClaimWx" aria-label="关闭">✕</button>
+      </div>
+      <div class="adwx-body">
+        <img class="adwx-qr" src="/promo-icons/zm94-group-qr.jpg" alt="站长微信二维码" width="220" height="220" loading="lazy" decoding="async" />
+        <p class="adwx-lead">微信扫一扫，加站长好友，备注「认领」+ 作品名</p>
+        <p class="adwx-tip">把作品名和创作证明（仓库地址、后台截图、最早发布链接等）发给站长，核实后直接归到你名下，不用等站内审核。手机在看：长按二维码识别，或截图后用微信「扫一扫」从相册选这张图。</p>
+        <button type="button" class="adwx-alt" data-fb="认领咨询" data-fb-title="认领作品咨询" data-fb-hint="想认领作品：留下作品名、你的账号和创作证明，站长核实后会把作品归到你名下。" data-fb-content="想认领作品：">不方便扫码？留个联系方式，我回你</button>
+      </div>
+    </div>
+  </div>
+  </template>
+
+  <!-- 站长代投弹窗（2026-12-29 站长）：站长视角卡点开，自选推荐位 + 城市 / 省份 / 海外定点投放，不扣灯火 -->
+  <template id="dm-tpl-detailCompModal" data-modal-root>
+  <div class="modal-mask" id="detailCompModal" style="display:none">
+    <div class="modal dcm-modal">
+      <div class="modal-head">
+        <h2>站长代投 · 选位置与城市</h2>
+        <button class="close-btn" id="dcmClose" aria-label="关闭">✕</button>
+      </div>
+      <div class="dcm-body">
+        <p class="dcm-lead" id="dcmWork"></p>
+        <div class="dcm-msg" id="dcmMsg" style="display:none"></div>
+        <div id="dcmContent">加载中…</div>
+      </div>
+    </div>
+  </div>
+  </template>
+
   <template id="dm-tpl-feedbackModal" data-modal-root>
   <div class="modal-mask" id="feedbackModal" style="display:none">
     <div class="modal">
@@ -5362,31 +5451,6 @@
       </div>
       <button type="button" class="mini-link" id="miniToInstall">想在手机桌面装网页版橱窗（PWA）？看安装指引 ›</button>
       <button type="button" class="btn-primary btn-block" id="miniKnow">知道了</button>
-    </div>
-  </div>
-  </template>
-
-  <!-- 独立开发者产品交流村（2026-11-27）：站头「更多 → 开发者群」打开的微信群码。
-       这张码 12-04 过期，换码只换 /promo-icons/dev-group-qr.jpg，弹窗文案不用动。 -->
-  <template id="dm-tpl-groupModal" data-modal-root>
-  <div class="modal-mask" id="groupModal" style="display:none">
-    <div class="modal modal-group">
-      <div class="modal-head">
-        <h2>独立开发者产品交流村</h2>
-        <button class="close-btn" id="closeGroup" title="关闭">✕</button>
-      </div>
-      <p class="wxgroup-lead">一个聊产品、聊体验、也聊怎么把产品养活自己的微信群。做网站、小程序、App、AI 应用的都有——踩过的坑和挣到钱的路子，在这儿都能聊。</p>
-      <div class="wxgroup-body">
-        <!-- 二维码/有效期后台可配（后台「进群二维码」tab）：这里的内置值只是没配置时的兜底，打开弹窗时会被 /api/group-config 覆盖 -->
-        <!-- 2026-12-04：弹窗里的图不进首屏预算。loading=lazy 在 display:none 时不取图，点开弹窗进了视口才加载；
-             后台换码只改 src，不影响这个属性能不能拦住首屏请求。 -->
-        <img class="wxgroup-qr" id="groupQrImg" src="/promo-icons/dev-group-qr.jpg" alt="独立开发者产品交流村微信群二维码" loading="lazy" />
-        <div class="wxgroup-side">
-          <p><b>微信扫一扫</b>，或手机长按图片识别；群满扫不进来时，加微信 <b>v5pc-com</b>，手动拉你进群。</p>
-          <p class="wxgroup-expire">这张群码 <b id="groupExpire">2026-12-04 前有效</b>，过期了就扫不进来了。</p>
-        </div>
-      </div>
-      <button type="button" class="btn-primary btn-block" id="groupKnow">知道了</button>
     </div>
   </div>
   </template>

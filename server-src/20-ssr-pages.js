@@ -11,7 +11,7 @@ const SITE_SHELL_TPL = path.join(__dirname, 'frontend', 'site-shell.html');
 // 2026-12-19 站长定：全站「更多」菜单统一，只留 友情链接 / 标签广场 / 体验问卷 3 项；
 // 这四项不管首页(spa)还是独立页(plain)都不再输出——之前只撤了首页、独立页还留着链接，
 // 导致 /friends 等页面比首页多出 4 项，被站长抓到。各入口自有去处：小程序=首屏「小程序版更顺手」与页脚、
-// App=页脚「客户端」组、公众号=页脚「订阅」组、开发者群=站内消息/活动入口（/?group=1 弹窗逻辑保留）。
+// App=页脚「客户端」组、公众号=页脚「订阅」组；开发者群弹窗及后台配置已于 2026-12-30 彻底下线。
 // 占位符与 pickShellItem 留着，以后要加回只改这里一处。
 const SHELL_MINI_ITEM = { spa: '', plain: '' };
 const SHELL_GZH_ITEM = { spa: '', plain: '' };
@@ -402,14 +402,14 @@ function footerFriendsHtml() {
     return '<span class="ff-label">热门友链</span><div class="ff-body"><div class="ff-list"><span class="ff-empty">虚位以待</span>' + applyBtn + '</div></div>';
   }
   // 2026-12-18 站长：首页底部只展示热门友链，其余的收进 /friends 独立页。
-  // 热门口径与 /friends 榜单一致（近 30 天来访 > FRIEND_HOT_UV 或后台置顶），
+  // 热门口径与 /friends 榜单一致（近 30 天来访 >= FRIEND_HOT_UV 或后台置顶），
   // 但这里只做显示分组，不吐人数。非热门不能从 DOM 删掉——对方站的互检爬虫
   // 不跑 JS，靠抓首页 HTML 里的 <a> 判断造梦橱窗有没有链回它，删了就会被判「未检测到」。
   // 所以把它们塞进 hidden 的 ff-extra 保留链接，视觉上仍只有热门一条横排。
   const { uv30 } = friendRefStats();
   const hotOf = f => {
     const k = friendRefKey(f.url);
-    return (k ? (uv30[k] || 0) : 0) > FRIEND_HOT_UV || !!f.pinned;
+    return (k ? (uv30[k] || 0) : 0) >= FRIEND_HOT_UV || !!f.pinned;
   };
   const hot = friends.filter(hotOf);
   const rest = friends.filter(f => !hotOf(f));
@@ -4281,7 +4281,7 @@ require('./ads-page').register({
 });
 
 // ---------- 后台通用图片上传（2026-12-21：/brand/:slug 品牌橱窗页删除，上传口从 brand-page.js 迁来） ----------
-// 后台「进群二维码」等图片上传还走这里：只收图、压缩、返回 /uploads/xxx，不再带任何品牌页逻辑。
+// 后台图片上传（/api/admin/image-upload）走这里：只收图、压缩、返回 /uploads/xxx，不再带任何品牌页逻辑。
 app.post('/api/admin/image-upload', requireAdmin, (req, res) => {
   upload(req, res, async err => {
     if (err) return res.status(400).json({ error: '上传失败：' + err.message });
@@ -6736,7 +6736,7 @@ function useLinksForWork(w) {
   const pool = visibleWorks();
   return cfg.list.filter(u => useMatch(u, hay, w)).map(u => {
     const hit = useWorksOf(u, pool);
-    return hit.length >= cfg.min ? { name: u.name, href: '/use/' + encodeURIComponent(u.slug) } : null;
+    return hit.length >= cfg.min ? { slug: u.slug, name: u.name, href: '/use/' + encodeURIComponent(u.slug), count: hit.length } : null;
   }).filter(Boolean);
 }
 
@@ -6857,6 +6857,51 @@ app.get('/api/use/hot', (req, res) => {
     pages: Math.min(USE_HOT_PAGES, Math.ceil(items.length / USE_HOT_PAGE_SIZE)),
     total: list.length,
     items
+  });
+});
+
+// 小程序「按需求找」两个 JSON 接口（2026-12-30）：与 /use 索引页、/use/:slug 同源同口径。
+// GET /api/uses         需求列表：只列达到 minWorks 的正式需求页（同 usePages），按 seo.USE_GROUPS 分组回给端上，
+//                       另给 hot（近 30 天热度前 8）做「热门需求」条；每个需求带 slug/name/count/intro/heat。
+// GET /api/uses/:slug   某个需求下的作品：publicWork 卡片（与 /api/tags/:key/works 同一形状，小程序端 decorate 直接可用），
+//                       按 sortUseWorks 排序分页；进入记一次热度（recordUseHit，同网页 /use/:slug，小程序 UA 带 MicroMessenger 能过真人闸）。
+app.get('/api/uses', (req, res) => {
+  const cfg = loadUses();
+  if (!cfg.enabled) return res.json({ ok: true, enabled: false, total: 0, groups: [], items: [], hot: [] });
+  const pages = usePages();
+  const items = pages.map(p => {
+    const h = useHeatOf(p.slug);
+    const g = seo.useGroupOf(p.slug);
+    return { slug: p.slug, name: p.name, count: p.works.length, intro: p.intro, heat: h.heat,
+      group: { key: g.key, name: g.name } };
+  });
+  // 分组顺序照网页 /use 索引：配置里的组在前，配置外的 slug 落「其他需求」放最后；空组不下发
+  const groups = seo.USE_GROUPS
+    .concat([{ key: 'more', name: '其他需求', slugs: [] }])
+    .map(g => ({ key: g.key, name: g.name, items: items.filter(u => u.group.key === g.key) }))
+    .filter(g => g.items.length);
+  const hot = items.slice().sort((a, b) => (b.heat - a.heat) || (b.count - a.count)).slice(0, 8);
+  res.setHeader('Cache-Control', 'public, max-age=60');
+  res.json({ ok: true, enabled: true, total: items.length, groups, items, hot });
+});
+app.get('/api/uses/:slug', (req, res) => {
+  const cfg = loadUses();
+  const slug = String(req.params.slug || '');
+  const use = cfg.enabled ? cfg.list.find(u => u.slug === slug) : null;
+  if (!use) return res.status(404).json({ ok: false, error: '这个需求页不存在' });
+  recordUseHit(req, slug);
+  const page = Math.max(1, parseInt(req.query.page) || 1);
+  const size = Math.min(48, Math.max(1, parseInt(req.query.pageSize) || 20));
+  const user = currentUser(req);
+  // 与 /api/tags/:key/works 同样走 publicWorks(req)：屏蔽 / 下架 / 英文面口径全站统一；
+  // 排序同网页需求页（赞 ×5 + 收藏 ×6 + log 浏览）
+  const all = sortUseWorks(useWorksOf(use, publicWorks(req)));
+  const items = all.slice((page - 1) * size, page * size).map(w => publicWork(w, user));
+  const g = seo.useGroupOf(slug);
+  res.json({
+    ok: true, slug, name: use.name, intro: use.intro, count: all.length,
+    items, page, pageSize: size, hasMore: page * size < all.length,
+    heat: useHeatOf(slug).heat, group: { key: g.key, name: g.name }
   });
 });
 

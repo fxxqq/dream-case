@@ -3967,35 +3967,6 @@ function setupInstall() {
     });
   }
 
-  // 独立开发者产品交流村（?group=1 弹窗；2026-12-24 起站头「更多」已无「公众号」入口，
-  // 造梦星选公众号整体下线，改由 /promo-icons/zm94-group-qr.jpg 静态贴在首页/榜单/创造者/合集底部）。
-  // document 委托照顾「关于本站」克隆的页脚/站头，?group=1 照顾不引 app.js 的独立页。
-  const group = $('groupModal');
-  if (group) {
-    // 群码/有效期后台可配（后台「进群二维码」tab）：一次会话只拉一次，打开弹窗时覆盖内置兜底
-    let groupCfgP = null;
-    const applyGroupCfg = cfg => {
-      if (!cfg) return;
-      const img = $('groupQrImg'); if (img && cfg.qr) img.src = cfg.qr;
-      const exp = $('groupExpire');
-      if (exp) {
-        const wrap = exp.closest('.wxgroup-expire');
-        if (cfg.expire) { if (wrap) wrap.style.display = ''; exp.textContent = cfg.expire + ' 前有效'; }
-        else if (wrap) wrap.style.display = 'none';   // 后台清空有效期 = 不展示这句，别留旧日期误导人
-      }
-    };
-    const openGroup = () => {
-      hideModal(modal); if (mini) hideModal(mini); showModal(group);
-      if (!groupCfgP) groupCfgP = fetch('/api/group-config').then(r => r.ok ? r.json() : null).catch(() => null);
-      groupCfgP.then(applyGroupCfg);
-    };
-    const closeGroup = () => hideModal(group);
-    document.addEventListener('click', e => { if (e.target.closest('[data-group-open]')) openGroup(); });
-    $('closeGroup').onclick = closeGroup;
-    $('groupKnow').onclick = closeGroup;
-    bindMaskClose(group, closeGroup);
-    if (new URLSearchParams(location.search).has('group')) setTimeout(openGroup, 0);
-  }
 }
 
 // ---------- PWA 安装奖励 ----------

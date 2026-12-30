@@ -263,7 +263,7 @@ async function loadFooterFriends() {
   try {
     // 2026-12-18 站长：首页底部只展示「热门友链」，其余收进 /friends 独立页，
     // 别把 20 多条全铺在页脚。热门口径与 /friends 页一致，直接吃 board 接口的 group=hot
-    // （近 30 天来访 >5 或后台置顶），人数口径只在服务端算、不外露。
+    // （近 30 天来访 >=3 或后台置顶），人数口径只在服务端算、不外露。
     const list = await (await fetch('/api/friends/board')).json();
     const hot = Array.isArray(list) ? list.filter(f => f.group === 'hot') : [];
     if (!hot.length) {

@@ -264,6 +264,15 @@ a{color:var(--primary);text-decoration:none}
 .d-gallery::-webkit-scrollbar{display:none}
 .d-g-img{flex:none;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:16px;background:#eef0f6;scroll-snap-align:start;display:block}
 .d-gallery .d-g-img.ph{display:flex;align-items:center;justify-content:center;color:#c2c7d6;font-size:56px}
+/* 图集多图导航（2026-12-30 站长：多图没有左右按钮，很容易让人以为只有一张）：多图才出左右按钮 + 「当前/总数」角标，单图不出 */
+.d-gwrap{position:relative}
+.d-gnav{position:absolute;top:50%;margin-top:-17px;width:34px;height:34px;border-radius:50%;border:0;padding:0;display:flex;align-items:center;justify-content:center;background:rgba(20,22,32,.55);color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.18);z-index:2;cursor:pointer;-webkit-appearance:none;transition:opacity .15s}
+.d-gnav::before{content:'';position:absolute;inset:-8px}   /* 扩大可点区域，手指好点 */
+.d-gnav.prev{left:10px}
+.d-gnav.next{right:10px}
+.d-gnav svg{width:18px;height:18px;display:block;position:relative}
+.d-gnav[disabled]{opacity:.28;cursor:default}
+.d-gnum{position:absolute;right:12px;bottom:14px;z-index:2;font-size:12px;font-weight:700;line-height:18px;padding:0 9px;border-radius:999px;color:#fff;background:rgba(20,22,32,.6);font-variant-numeric:tabular-nums;pointer-events:none}
 .d-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:var(--shadow);margin-top:12px}
 .d-h1{font-size:21px;font-weight:800;line-height:1.35;margin:0 0 6px}
 .d-tag{font-size:14px;color:var(--primary);font-weight:600;margin-bottom:12px}
@@ -3325,6 +3334,42 @@ html[data-theme="dark"] .dm-in:disabled{background:#232939;color:#7b8399}
     }).join('');
     return '<div class="d-card d-open">' + qrHtml + (btns ? '<div class="d-open-btns">' + btns + '</div>' : '') + '</div>';
   }
+  // 图集左右按钮 + 角标（2026-12-30 站长：多图没有左右按钮，很容易让人以为只有一张）：
+  // 多图才绑定；按当前吸附位置算第几张（步长 = 相邻两张 offsetLeft 差），点按钮平滑滚到相邻一张，到头置灰；横滑/手滑也同步角标。
+  function setupDetailGallery() {
+    var wrap = document.querySelector('.d-gwrap');
+    if (!wrap) return;
+    var gal = wrap.querySelector('.d-gallery');
+    var imgs = gal ? gal.querySelectorAll('.d-g-img') : null;
+    if (!gal || !imgs || imgs.length < 2) return;
+    var prev = wrap.querySelector('.d-gnav.prev');
+    var next = wrap.querySelector('.d-gnav.next');
+    var num = document.getElementById('dGnum');
+    var n = imgs.length;
+    var step = function () { var s = imgs[1].offsetLeft - imgs[0].offsetLeft; return s > 0 ? s : gal.clientWidth; };
+    var index = function () { return Math.max(0, Math.min(n - 1, Math.round(gal.scrollLeft / step()))); };
+    var sync = function () {
+      var i = index();
+      if (num) num.textContent = (i + 1) + ' / ' + n;
+      if (prev) prev.disabled = i <= 0;
+      if (next) next.disabled = i >= n - 1;
+    };
+    var smooth = 'scrollBehavior' in document.documentElement.style;
+    var go = function (dir) {
+      var i = Math.max(0, Math.min(n - 1, index() + dir));
+      var left = i * step();
+      if (smooth) gal.scrollTo({ left: left, behavior: 'smooth' });
+      else gal.scrollLeft = left;
+    };
+    if (prev) prev.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); go(-1); });
+    if (next) next.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); go(1); });
+    var raf = 0;
+    gal.addEventListener('scroll', function () {
+      if (raf) return;
+      raf = requestAnimationFrame(function () { raf = 0; sync(); });
+    }, { passive: true });
+    sync();
+  }
   function renderDetail(id) {
     app.innerHTML = '<div class="backbar" id="back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>返回</div><div class="list-tip">正在加载…</div>';
     document.getElementById('back').addEventListener('click', goBackFromDetail);
@@ -3361,9 +3406,16 @@ html[data-theme="dark"] .dm-in:disabled{background:#232939;color:#7b8399}
 
       // 图集：多图横滑，单图铺满；2026-12-26 任意一张点开进大图画廊，从当前这张起可左右翻完这一组
       var imgs = (w.images && w.images.length) ? w.images : (w.image || w.thumb ? [w.image || w.thumb] : []);
-      var gallery = '<div class="d-gallery" data-zgroup="1">' + (imgs.length
+      var galleryImgs = imgs.length
         ? imgs.map(function (im) { return '<img class="d-g-img" src="' + esc(imgUrl(im, 800)) + '"' + imgSetAttr(im, '(max-width: 520px) 94vw, 720px') + ' alt="" loading="lazy" data-z="1" data-zsrc="' + esc(imgUrl(im, 1600)) + '" onerror="this.className=\'d-g-img ph\';this.textContent=\'✦\'" />'; }).join('')
-        : '<div class="d-g-img ph">✦</div>') + '</div>';
+        : '<div class="d-g-img ph">✦</div>';
+      // 多图才出左右按钮 + 「当前/总数」角标（2026-12-30 站长：多图没有左右按钮，很容易让人以为只有一张）；单图 / 占位图保持原样
+      var gNav = imgs.length > 1
+        ? '<button type="button" class="d-gnav prev" data-dir="-1" aria-label="上一张"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>' +
+          '<button type="button" class="d-gnav next" data-dir="1" aria-label="下一张"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>' +
+          '<span class="d-gnum" id="dGnum">1 / ' + imgs.length + '</span>'
+        : '';
+      var gallery = '<div class="d-gwrap"><div class="d-gallery" data-zgroup="1">' + galleryImgs + '</div>' + gNav + '</div>';
 
       // 标题 / 作者行（纯文字，不跳 PC）/ 数据条
       var av = w.authorAvatar ? '<img class="d-av" src="' + esc(imgUrl(w.authorAvatar, 80)) + '" alt="" onerror="this.style.display=\'none\'" />' : '<span class="d-av ph">✦</span>';
@@ -3423,6 +3475,7 @@ html[data-theme="dark"] .dm-in:disabled{background:#232939;color:#7b8399}
         head + openBlock + pos + main + gallery + steps + cmt + relSec +
         '<div class="ad-slot" id="adSlot"><div class="ad-hint">广告</div><ins class="lite-ad-ins" data-ad-client="' + ADS_CLIENT + '" data-ad-slot="' + ADS_SLOT_MOBILE + '" data-ad-format="auto"></ins></div>';
       document.getElementById('back').addEventListener('click', goBackFromDetail);
+      setupDetailGallery();   // 多图：左右按钮 + 「当前/总数」角标（单图内部直接 return，不出）
       // 小程序码 / 二维码：点图或「放大 / 长按识别」放大，顺手记一次看码意图（同主站 scan_intent 口径）
       var dQrImg = document.getElementById('dQrImg');
       if (dQrImg) {
@@ -6270,8 +6323,9 @@ html[data-theme="dark"] .dm-in:disabled{background:#232939;color:#7b8399}
       });
     };
   }
-  // 手机号绑定 / 预留（2026-12-19）：跟主站同一口径——
-  // 短信通道开着就走「滑块 + 验证码 + POST /api/me/phone」；没开就先登记号码（/api/me/phone-keep）。
+  // 手机号绑定 / 换绑 / 预留（2026-12-19，2026-12-29 加换绑）：跟主站同一口径——
+  // 未绑定：通道开着走「滑块 + 验证码 + POST /api/me/phone」；没开先登记号码（/api/me/phone-keep）。
+  // 已绑定：换绑走 POST /api/me/phone/change，要验当前登录密码 + 新号码验证码（与主站设置页一致）。
   function loadCaptchaScript() {
     return new Promise(function (resolve) {
       if (window.ZmCaptcha) return resolve(true);
@@ -6293,18 +6347,31 @@ html[data-theme="dark"] .dm-in:disabled{background:#232939;color:#7b8399}
       var body = document.getElementById('phoneBody');
       var sub = document.getElementById('phoneSub');
       if (!body) return;
-      var bound = !!d.bound, kept = !!d.kept, reqd = !!d.required || bound;
+      var bound = !!d.bound, kept = !!d.kept, reqd = !!d.required;
       var notes = [];
-      if (bound) notes.push('当前已绑定手机号');
+      if (bound) notes.push('当前绑定 ' + (d.masked || '手机号'));
       if (!bound && kept) notes.push('已预留 ' + esc(d.keepMasked || '号码') + '，还没完成核验');
       sub.textContent = notes.length ? notes.join(' · ') : '绑定后可用于登录和账号找回';
       var html;
-      if (reqd) {
+      if (bound) {
+        // 2026-12-29 换绑手机号：验证当前登录密码 + 新号码短信验证码（/api/me/phone/change）。
+        // 不能只凭新号验证码覆盖；丢旧号收不到旧短信的人正是靠密码来证明身份。
+        if (d.passSet === false) {
+          body.innerHTML = '<div class="list-tip">你的账号还没有设置登录密码。请先回上一层「修改密码」里设置密码，再回来换绑手机号。</div>';
+          return;
+        }
+        html = '<div class="field"><label>当前登录密码</label><input id="phPass" type="password" autocomplete="current-password" placeholder="验证身份，防止他人误改" /></div>' +
+          '<div class="field"><label>新手机号</label><input id="phNum" type="tel" inputmode="numeric" maxlength="11" autocomplete="tel" placeholder="11 位手机号" /></div>' +
+          '<div class="field"><label>新号码收到的验证码</label><div style="display:flex;gap:8px"><input id="phCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="收到短信后填写" style="flex:1;min-width:0" />' +
+          '<button type="button" class="acct-btn" id="phSend" style="width:112px;flex:none;margin:0;height:46px;line-height:44px;font-size:13.5px;border-radius:12px;color:var(--primary);border-color:#dcdcf2">获取验证码</button></div></div>' +
+          '<div class="prof-tip" style="margin:0 0 12px">换好后旧号码不能再用来登录，其他设备会退出登录。</div>' +
+          '<button type="button" class="auth-submit" id="phSave">确认换绑</button>';
+      } else if (reqd) {
         html = '<div class="field"><label>手机号</label><input id="phNum" type="tel" inputmode="numeric" maxlength="11" autocomplete="tel" placeholder="11 位手机号" /></div>' +
           '<div class="field"><label>短信验证码</label><div style="display:flex;gap:8px"><input id="phCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="收到短信后填写" style="flex:1;min-width:0" />' +
           '<button type="button" class="acct-btn" id="phSend" style="width:112px;flex:none;margin:0;height:46px;line-height:44px;font-size:13.5px;border-radius:12px;color:var(--primary);border-color:#dcdcf2">获取验证码</button></div></div>' +
           (d.bonus ? '<div class="prof-tip" style="margin:0 0 12px">首次核验通过可得 ' + (d.bonus | 0) + ' 盏灯火</div>' : '') +
-          '<button type="button" class="auth-submit" id="phSave">' + (bound ? '验证并更换' : '完成核验') + '</button>';
+          '<button type="button" class="auth-submit" id="phSave">完成核验</button>';
       } else {
         html = (kept ? '<div class="prof-tip" style="margin:0 0 12px">已预留 <b>' + esc(d.keepMasked || '') + '</b>，可以改成新号码。</div>' : '') +
           '<div class="field"><label>手机号</label><input id="phNum" type="tel" inputmode="numeric" maxlength="11" autocomplete="tel" placeholder="11 位手机号" /></div>' +
@@ -6348,12 +6415,26 @@ html[data-theme="dark"] .dm-in:disabled{background:#232939;color:#7b8399}
       saveBtn.onclick = function () {
         if (saveBtn.disabled) return;
         var p = phoneVal(); if (!p) return;
+        if (bound) {
+          var pw = (document.getElementById('phPass').value || '');
+          if (!pw) { toast('请填写当前登录密码'); return; }
+          var cd = (document.getElementById('phCode').value || '').trim();
+          if (!/^\d{4,8}$/.test(cd)) { toast('请填写短信验证码'); return; }
+          saveBtn.disabled = true; saveBtn.textContent = '换绑中…';
+          api('/api/me/phone/change', { method: 'POST', body: { password: pw, phone: p, code: cd } }).then(function (r) {
+            saveBtn.disabled = false; saveBtn.textContent = '确认换绑';
+            if (!r.ok) { toast((r.data && r.data.error) || '换绑失败，请稍后再试'); return; }
+            closeSheet();
+            toast((r.data && r.data.kicked) ? '手机号已换绑，其他设备已退出登录' : '手机号已换绑', 3500);
+          });
+          return;
+        }
         if (reqd) {
           var code = (document.getElementById('phCode').value || '').trim();
           if (!/^\d{4,8}$/.test(code)) { toast('请填写短信验证码'); return; }
           saveBtn.disabled = true; saveBtn.textContent = '核验中…';
           api('/api/me/phone', { method: 'POST', body: { phone: p, code: code } }).then(function (r) {
-            saveBtn.disabled = false; saveBtn.textContent = bound ? '验证并更换' : '完成核验';
+            saveBtn.disabled = false; saveBtn.textContent = '完成核验';
             if (!r.ok) { toast((r.data && r.data.error) || '核验失败，请稍后再试'); return; }
             var bonus = Number((r.data && r.data.bonus) || 0);
             closeSheet();
@@ -6376,7 +6457,7 @@ html[data-theme="dark"] .dm-in:disabled{background:#232939;color:#7b8399}
       var b = document.getElementById('profPhoneBtn');
       if (!b) return;
       var d = res.ok && res.data ? res.data : {};
-      b.textContent = d.bound ? '手机号 · 已绑定' : (d.kept ? '手机号 · 已预留' : '手机号 · 未绑定');
+      b.textContent = d.bound ? ('手机号 · ' + (d.masked || '已绑定') + ' · 更换') : (d.kept ? '手机号 · 已预留' : '手机号 · 未绑定');
     });
   }
   // 发现页设置（2026-12-19）：一个开关——别人在「发现」里看到我的动态时，要不要显示我的名字。

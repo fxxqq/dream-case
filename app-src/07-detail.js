@@ -346,6 +346,26 @@ function relatedTopicHtml(t, list) {
       </button>`).join('')}</div>
     <a class="drt-more" href="${url}" data-nav>进合集看全部 ${Number(t.count) || list.length} 件 <span aria-hidden="true">›</span></a>`;
 }
+// ---------- 相关需求（2026-12-29：站内详情弹窗与完整页「按需求找」口径一致） ----------
+// 数据直接取详情接口 w.uses（服务端 useLinksForWork 只返回已达 minWorks 的正式需求页），
+// 不额外发请求；/use/:slug 是 SSR 独立页，因此这里用普通链接整页跳转，不走 SPA data-nav。
+function paintRelatedUses(w) {
+  const box = $('detailRelatedUses');
+  if (!box) return;
+  const uses = w && Array.isArray(w.uses) ? w.uses.filter(x => x && x.name && x.href) : [];
+  box.style.display = uses.length ? '' : 'none';
+  box.innerHTML = uses.length ? `<div class="dru-head">
+      <span class="drt-badge"><i class="ico">${ic('compass')}</i> 相关需求</span>
+      <span class="drt-no">${uses.length} 类</span>
+    </div>
+    <p class="dru-tip">这件作品可以满足这些需求</p>
+    <div class="dru-list">${uses.map(x => `
+      <a class="dru-chip" href="${escapeHtml(x.href)}" title="查看「${escapeHtml(x.name)}」需求合集${Number(x.count) ? ' · ' + Number(x.count) + ' 件作品' : ''}">
+        <span>${escapeHtml(x.name)}</span>${Number(x.count) ? `<em>${Number(x.count)}</em>` : ''}<i aria-hidden="true">›</i>
+      </a>`).join('')}</div>
+    <a class="drt-more" href="/use">查看全部需求 <span aria-hidden="true">›</span></a>` : '';
+}
+
 function paintRelatedTopic(w) {
   const box = $('detailRelatedTopic');
   if (!box) return;
@@ -1327,6 +1347,46 @@ function paintDetailSpotBtn(w) {
     btn.title = '这件作品正由作者自己投放「梦友推荐」，撤下请到后台「产品推荐」';
   }
 }
+// 站长视角「站长代投 · 选位置/城市」（2026-12-29）：与「点亮一天」同为站长专属，
+// 点开弹窗自选推荐位 + 城市 / 省份 / 海外定点投放，交互绑定在 08-upload.js。
+function paintDetailCompBtn(w) {
+  const btn = $('detailCompBtn');
+  if (!btn) return;
+  btn.style.display = (w && w.adminEdit === true && !w.owned) ? '' : 'none';
+}
+
+// 站长视角「曝光 / 点开」数据条（2026-12-30）：卡内标题下方一行四格——曝光次数 / 曝光人数 / 点开次数 / 点开人数，
+// 数据来自详情接口的 adminExpo（只对站长看别人的作品下发）。位置账 2026-12-10 才开始记、只留 90 天，
+// 起算日由服务端随数据给出，这里原样标出，别让人把数字当成「上线以来」。
+// 节点按需注入到标题与按钮之间（不动 index.html），切回自己的作品时整条隐藏。
+function paintDetailExpoRow(w) {
+  const bar = $('ownerBar');
+  if (!bar) return;
+  const siteEdit = !!(w && w.adminEdit === true && !w.owned);
+  const d = w && w.adminExpo;
+  if (!siteEdit || !d) {
+    const old = $('ownerBarStats');
+    if (old) old.style.display = 'none';
+    return;
+  }
+  let row = $('ownerBarStats');
+  if (!row) {
+    row = document.createElement('div');
+    row.id = 'ownerBarStats';
+    row.className = 'owner-bar-stats';
+    bar.insertBefore(row, bar.querySelector('.owner-bar-acts'));
+  }
+  const fmt = v => (Number(v) || 0).toLocaleString('zh-CN');
+  const cell = (k, v) => `<span class="obs-cell"><b>${fmt(v)}</b><i>${k}</i></span>`;
+  const since = String(d.since || '').slice(5).replace('-', '/');
+  row.innerHTML =
+    `<span class="obs-cells">${cell('曝光次数', d.impPv)}${cell('曝光人数', d.impUv)}${cell('点开次数', d.clkPv)}${cell('点开人数', d.clkUv)}</span>` +
+    `<span class="obs-note">自 ${since || '—'} 起记 · 不含作者本人</span>`;
+  row.title = d.wanderUv > 0
+    ? `「随便逛逛」信息流累计被 ${fmt(d.wanderUv)} 人看到（更早的一本账，按人去重）`
+    : '';
+  row.style.display = '';
+}
 
 async function openWork(id, push = true, opts = {}) {
   if (!id) return;   // 没有 id（比如被误绑的工具卡）就别去请求 /api/works/undefined 报「作品不存在」
@@ -1480,6 +1540,7 @@ async function openWork(id, push = true, opts = {}) {
     dp.innerHTML = w.introHtml || (w.intro ? escapeHtml(w.intro).replace(/\n/g, '<br>') : '');
     paintAiTake(w);   // AI 一句话点评：简介之后的「外部视角」，没有缓存会自己发起一次懒生成
     paintRelatedTopic(w);   // 右栏相关合集：排在 AI 点评下边，每次随机 3 件（2026-12-21）
+    paintRelatedUses(w);   // 右栏相关需求：紧跟相关合集，数据随详情接口一起下发（2026-12-29）
     // 2026-12-23：右栏最下方「加鸡腿 + 点亮作品」卡片。是否显示由服务端开关决定
     // （alipay-pay.js 的 SUPPORT_PAY_ON）：关闭时接口返回 enabled:false，这里会自己隐藏，不用改前端。
     paintDetailSupport(w);
@@ -1950,6 +2011,10 @@ async function openWork(id, push = true, opts = {}) {
     $('delWork').style.display = '';
     // 站长视角「点亮一天」（2026-12-23）：按详情接口的 adminSpotlight 画按钮状态，点击绑定在 08-upload
     paintDetailSpotBtn(w);
+    // 站长视角「站长代投 · 选位置/城市」（2026-12-29）：同上只对站长看别人的作品显示
+    paintDetailCompBtn(w);
+    // 站长视角「曝光 / 点开」数据条（2026-12-30）：同上只对站长看别人的作品显示
+    paintDetailExpoRow(w);
     // 站长视角「复制认领链接」（2026-12-24）：只给未归属 + 认领开放的作品，已认领/关闭认领不显示
     const claimLinkBtn = $('detailClaimLinkBtn');
     if (claimLinkBtn) claimLinkBtn.style.display = (siteEdit && !w.claimed && w.claimable) ? '' : 'none';

@@ -9452,23 +9452,6 @@ button.install-mini b { display: block; margin-top: 2px; color: var(--primary); 
   .wxmini-hero { flex-direction: column; align-items: center; }
   .wxmini-steps { width: 100%; }
 }
-/* 独立开发者产品交流村（2026-11-27）：站头「更多 → 开发者群」的扫码弹窗。
-   码图自带群名和「7 天内有效」说明，弹窗里不再重复一遍群名，只补一句过期提醒。 */
-.modal.modal-group { max-width: 470px; }
-.wxgroup-lead { margin: 0 0 14px; font-size: 12.5px; line-height: 1.75; color: var(--muted); }
-.wxgroup-body { display: flex; gap: 18px; align-items: flex-start; margin-bottom: 16px; }
-.wxgroup-qr {
-  flex: none; width: 230px; height: auto; object-fit: contain;
-  border: 1px solid var(--border); border-radius: 12px; background: #fff;
-}
-.wxgroup-side p { margin: 0 0 10px; font-size: 12.5px; line-height: 1.85; color: var(--muted); }
-.wxgroup-side b { color: var(--text); font-weight: 600; }
-.wxgroup-expire { color: #b45309; }
-.wxgroup-expire b { color: #b45309; }
-@media (max-width: 460px) {
-  .wxgroup-body { flex-direction: column; align-items: center; text-align: left; }
-  .wxgroup-qr { width: 100%; max-width: 300px; }
-}
 .mini-link {
   display: block; width: 100%; margin: 2px 0 12px; padding: 0; border: none; background: none;
   font-size: 12.5px; color: var(--primary); cursor: pointer; font-family: inherit; text-align: center;
@@ -11383,9 +11366,10 @@ html[data-theme="dark"] .pub-bar-warn { color: #fcd98a; }
 .jrn-row img { width: 56px; height: 42px; border-radius: 8px; object-fit: cover; flex-shrink: 0; background: var(--tk96); }
 .jrn-row-main { flex: 1; min-width: 0; }
 .jrn-row-main b {
-  display: block; font-size: 13.5px; font-weight: 600;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  display: flex; align-items: center; gap: 2px; font-size: 13.5px; font-weight: 600;
 }
+.jrn-row-main b .jrn-row-ttl { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jrn-row-main b .jrn-own { flex-shrink: 0; font-size: 10.5px; font-weight: 500; color: var(--muted); }
 .jrn-row-main em { display: block; font-style: normal; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
 .jrn-row-score { flex-shrink: 0; text-align: right; }
 .jrn-row-score b { display: block; font-size: 15px; color: var(--primary); }
@@ -19755,6 +19739,26 @@ body.on-work #detailModal .detail-aside > .owner-bar.is-admin { order: 9; }
   font-size: 12.5px; line-height: 1.4; color: var(--primary); text-decoration: none;
 }
 .drt-more:hover { text-decoration: underline; }
+/* 相关需求（2026-12-29）：右栏「相关合集」下的轻量入口卡，与完整页 /use 内链同源。
+   底色/边框/文字全部走主题变量；需求是整页 SSR 路由，点击后正常跳转。 */
+.detail-ruse {
+  width: 100%; margin: 16px 0; flex: none; padding: 14px 16px;
+  background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+  box-shadow: 0 2px 10px rgba(24, 22, 52, .04);
+}
+body.on-work #detailModal .detail-aside > .detail-ruse { margin: 0; order: 6; }
+.dru-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dru-tip { margin: 6px 0 10px; font-size: 12px; line-height: 1.6; color: var(--muted); }
+.dru-list { display: flex; flex-wrap: wrap; gap: 7px; }
+.dru-chip {
+  display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 6px 9px;
+  border: 1px solid var(--border); border-radius: 9px; background: var(--tk98);
+  color: var(--text); font-size: 12.5px; line-height: 1.25; text-decoration: none;
+}
+.dru-chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dru-chip em { flex: none; color: var(--muted); font-size: 11px; font-style: normal; font-variant-numeric: tabular-nums; }
+.dru-chip i { flex: none; color: var(--muted); font-style: normal; }
+.dru-chip:hover { border-color: var(--primary); color: var(--primary); text-decoration: none; }
 /* 手机窄屏（≤640）：「相关作品」那组行卡会改成横滑（见下方 12-11 移动端精简批次），
    右栏这块只有 3 条、处在纵向流里，回竖排更紧凑（三条一眼看全，不出现半张横滑卡）。
    选择器多带 .detail-rtopic 一档，盖住文件后面那条横滑规则。 */
@@ -25868,4 +25872,61 @@ body.publish-page-mode .auto-more-float { bottom: 84px; }
     bottom: calc(84px + env(safe-area-inset-bottom, 0px));
     padding: 7px 11px; font-size: 12px;
   }
+}
+
+/* 2026-12-29 站长视角「站长代投 · 选位置/城市」：按钮与轻量弹窗，全部走主题变量 */
+.owner-bar.is-admin .owner-btn.is-comp {
+  order: 4; flex: 1 1 100%; height: 34px; font-size: 13px;
+  background: color-mix(in srgb, var(--primary) 8%, var(--card, #fff));
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+  color: var(--primary); font-weight: 600;
+}
+.owner-bar.is-admin .owner-btn.is-comp:hover {
+  background: color-mix(in srgb, var(--primary) 14%, var(--card, #fff));
+  border-color: var(--primary);
+}
+.owner-bar.is-admin .owner-btn.is-claim { order: 5; }
+#detailCompModal { z-index: 120; }   /* 详情弹窗之上、手机核验弹窗(140)之下 */
+.dcm-modal { max-width: 620px; }
+.dcm-body { padding: 14px 20px 20px; max-height: min(72vh, 680px); overflow: auto; }
+.dcm-lead { margin: 0 0 12px; font-size: 13px; color: var(--muted); line-height: 1.6; }
+.dcm-sec { margin: 0 0 14px; }
+.dcm-sec > label { display: block; margin-bottom: 7px; font-size: 13px; font-weight: 700; }
+.dcm-sec > label small { margin-left: 6px; font-size: 11.5px; font-weight: 400; color: var(--muted); }
+.dcm-slots { max-height: 190px; overflow: auto; padding-right: 2px; }
+.dcm-active {
+  padding: 10px 12px; background: var(--tk98); border: 1px solid var(--tk92);
+  border-radius: 10px; font-size: 12px; line-height: 1.7;
+}
+.dcm-active-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dcm-active-row + .dcm-active-row { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--tk92); }
+.dcm-cancel {
+  flex: 0 0 auto; padding: 3px 9px; border: 1px solid var(--border); border-radius: 999px;
+  background: var(--card, #fff); color: var(--muted); font-size: 11.5px; cursor: pointer;
+}
+.dcm-cancel:hover { border-color: var(--primary); color: var(--primary); }
+.dcm-msg { margin-bottom: 12px; padding: 9px 12px; border-radius: 10px; font-size: 12.5px; line-height: 1.65; background: var(--tk98); border: 1px solid var(--tk92); }
+.dcm-msg.is-ok { border-color: color-mix(in srgb, var(--primary) 45%, var(--border)); color: var(--primary); }
+.dcm-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.dcm-days { width: 96px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--card, #fff); color: var(--text); font-size: 13px; }
+@media (max-width: 640px) {
+  .dcm-body { padding: 12px 14px 16px; }
+  .dcm-modal { max-width: 100%; }
+}
+
+/* 2026-12-30 站长视角「曝光 / 点开」数据条：插在琥珀卡的标题和按钮之间，一行四格 + 一行起算说明。
+   数字是只读信息、不是按钮，所以不用 .owner-btn：无 hover、无手型、底色比按钮再淡一档，
+   免得和下面的操作抢注意力。四格等分，窄栏（右栏 ~300px）也放得下；再窄就两两一行。 */
+.owner-bar.is-admin .owner-bar-stats { flex: 1 1 100%; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.owner-bar-stats .obs-cells { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.owner-bar-stats .obs-cell {
+  display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0;
+  padding: 7px 4px 6px; box-sizing: border-box;
+  background: rgba(255, 255, 255, .66); border: 1px solid #eedfbd; border-radius: 9px;
+}
+.owner-bar-stats .obs-cell b { font-size: 14px; font-weight: 700; color: #6b4a0c; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.owner-bar-stats .obs-cell i { font-style: normal; font-size: 11px; color: #a58a52; line-height: 1.3; white-space: nowrap; }
+.owner-bar-stats .obs-note { display: block; font-size: 11px; color: #a58a52; line-height: 1.4; }
+@media (max-width: 380px) {
+  .owner-bar-stats .obs-cells { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

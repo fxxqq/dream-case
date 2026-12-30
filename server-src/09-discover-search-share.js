@@ -1520,7 +1520,7 @@ async function ipGeoOf(ip) {
 }
 
 // ---------- 定点投放（2026-12-22 站长）----------
-// 按曝光投放可选「投给哪个地区的访客」：6 个热门城市 / 6 个热门省份 / 海外（海外及港澳台汇总 + 5 个国家），默认不选 = 全部访客。
+// 按曝光投放可选「投给哪个地区的访客」：中国大陆汇总 / 6 个热门城市 / 6 个热门省份 / 海外（海外及港澳台汇总 + 5 个国家），默认不选 = 全部访客。
 // 规则：定点每次曝光多收 1 盏灯火（GEO_TARGET_EXTRA）；只支持按曝光的位（fixedPack 固定位、点击包都不吃定点）；
 // 访客归属沿用站内同一套离线 ip2region（ipPlaceOf 同源），只在请求内存里判一次、不落 IP、不发外网请求。
 // 近 30 天「访问次数」来自 Umami 会话表（可识别到城市/省份的部分，非全量），
@@ -1531,6 +1531,7 @@ async function ipGeoOf(ip) {
 //   原子写入 data/geo-audience.json；这里按文件 mtime 惰性重载（全局 60 秒最多 stat 一次，mtime 没变就不读盘，
 //   请求路径零查库，不影响性能），Cities/省份名单、次数、「数据截至」时间都跟着变；
 //   JSON 缺失 / 解析失败 / 校验不过时退回下面 12-22 的内置快照（GEO_AUDIENCE_FALLBACK）兜底，面板不会开天窗。
+// 中国大陆汇总 = country=CN 的全部次数（不含港澳台，与「海外及港澳台」互补，只投大陆就选它）；
 // 城市/省份取「近 30 天 distinct_id」Top6（省份剔除直辖市，直辖市单列在城市）；海外汇总含港澳台，
 // 具体国家取前 5，港澳台不算国家不单列；country 必须与 ip2region 返回的国家名一致。
 const GEO_TARGET_EXTRA = 1;
@@ -1539,6 +1540,9 @@ const GEO_AUDIENCE_FALLBACK = {
   days: 30,
   totalVisitors: 6350,
   groups: [
+    { type: 'mainland', name: '中国大陆', items: [
+      { key: 'mainland', label: '中国大陆', visitors: 5927 }
+    ] },
     { type: 'city', name: '热门城市', items: [
       { key: 'city:beijing',   label: '北京', prov: '北京', city: '北京', visitors: 1145 },
       { key: 'city:guangzhou', label: '广州', prov: '广东', city: '广州', visitors: 230 },
@@ -1567,7 +1571,7 @@ const GEO_AUDIENCE_FALLBACK = {
 };
 let GEO_AUDIENCE = GEO_AUDIENCE_FALLBACK;
 const GEO_TARGETS = {};
-const GEO_AUDIENCE_TYPES = new Set(['city', 'province', 'overseas']);
+const GEO_AUDIENCE_TYPES = new Set(['mainland', 'city', 'province', 'overseas']);
 function geoAudienceBuildTargets() {
   for (const k of Object.keys(GEO_TARGETS)) delete GEO_TARGETS[k];
   GEO_AUDIENCE.groups.forEach(g => g.items.forEach(it => { GEO_TARGETS[it.key] = Object.assign({ type: g.type, group: g.name }, it); }));
@@ -1592,7 +1596,7 @@ function geoAudienceClean(raw) {
       } else if (g.type === 'province') {
         if (typeof it.prov !== 'string' || !it.prov) continue;
         row.prov = it.prov.slice(0, 30);
-      } else if (typeof it.country === 'string' && it.country) {
+      } else if (g.type === 'overseas' && typeof it.country === 'string' && it.country) {
         row.country = it.country.slice(0, 30);
       }
       list.push(row); items++;
@@ -1676,6 +1680,8 @@ function geoAudienceMatchOne(target, area) {
     return area.kind === 'oversea' || area.kind === 'hmt';
   }
   if (area.kind !== 'cn') return false;
+  // 2026-12-29 站长：单独「中国大陆」档 = 全部大陆访客（不含港澳台，与「海外及港澳台」互补）
+  if (target.type === 'mainland') return true;
   if (target.type === 'city') return area.prov === target.prov && area.city === target.city;
   if (target.type === 'province') return area.prov === target.prov;
   return false;

@@ -1778,8 +1778,39 @@ function journalEntries(pool, agg) {
     });
   }
   out.sort((a, b) => b.score - a.score || (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0));
-  out.forEach((x, i) => { x.rank = i + 1; });
-  return out;
+  const ranked = journalYieldOwnerTop3(out);
+  ranked.forEach((x, i) => { x.rank = i + 1; });
+  return ranked;
+}
+
+// 2026-12-29 站长定：站长自己的作品照常参展、分数照实计，但不占星梦期刊前三，
+// 把前三的曝光、灯火与「一梦当先」留给其他创作者（周榜月榜同一口径，每期自动生效）。
+// 做法：先按真实分数排好，再把站长作品让到「第 3 件非站长作品之后」；
+// 第 4 名起站长与其余作品仍按分数正常竞争，所以本期 110.6 分的站长作品落在第 4。
+// 只影响未定稿的期（攒分中实时算 + 定稿那一刻），已定稿存档不回改。
+function journalYieldOwnerTop3(list) {
+  const owners = [], others = [];
+  for (const e of list) {
+    const u = e.authorId ? users.find(x => x.id === e.authorId) : null;
+    if (isSiteOwner(u)) { e.owner = 1; owners.push(e); }
+    else others.push(e);
+  }
+  if (!owners.length) return list;
+  const merged = [];
+  let oi = 0, ri = 0;
+  while (ri < others.length || oi < owners.length) {
+    if (merged.length < 3) {
+      if (ri < others.length) merged.push(others[ri++]);
+      else merged.push(owners[oi++]);   // 非站长不足 3 件时兜底，不丢作品
+    } else if (oi < owners.length && (ri >= others.length || owners[oi].score >= others[ri].score)) {
+      merged.push(owners[oi++]);
+    } else if (ri < others.length) {
+      merged.push(others[ri++]);
+    } else {
+      merged.push(owners[oi++]);
+    }
+  }
+  return merged;
 }
 
 // 一期窗口内作品详情页被打开的总次数（PV）：累加 viewPages 里的 /w/ 与英文 /en/w/ 路径。
@@ -1837,7 +1868,8 @@ function journalStatsOut(issue) {
 function journalCard(e) {
   return {
     id: e.id, title: e.title, thumb: e.thumb, author: e.author,
-    anonymous: e.anonymous, authorId: e.authorId, score: e.score, rank: e.rank
+    anonymous: e.anonymous, authorId: e.authorId, score: e.score, rank: e.rank,
+    owner: e.owner ? 1 : undefined
   };
 }
 

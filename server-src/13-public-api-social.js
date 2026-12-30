@@ -1258,6 +1258,41 @@ function outClickReqIsAuthor(req, workId) {
   const u = currentUser(req);
   return !!(u && outAuthorMap().get(workId) === 'u:' + u.id);
 }
+// 2026-12-30 站长：外链点击统计与详情页浏览同闸（反刷）。
+// 12-29 实测：单个机房 IP 45.8.204.112 在 2 小时内换 372 个 dm_vid、轮换 11 种常规 UA、
+// 带同源 Referer 打 /out，把 Mimi 的「打开产品主页」刷成 158 人 / 160 次；而浏览侧有
+// 同 IP 每小时 30 PV / 每天 100 PV、每 IP 每天 50 台设备 UV 的闸，只留下 76 个当日 UV，
+// 于是出现了「点出去的人比看过详情页的人还多」的怪数。
+// 外链原来只有 240 次/小时/IP 且没有设备配额，脚本压着上限就能把次数变成人数；
+// 现在对齐浏览侧三道闸，超限只不记统计，302 跳转照常，不影响真实访客。
+const OUT_CLICK_PER_IP_HOUR = 30;
+const OUT_CLICK_PER_IP_DAY = 100;
+const OUT_CLICK_UV_DEVICES_PER_IP = 50;
+const outClickUvIpDevices = new Map();   // '<workId>|<日期>' → Map<ipHash, Set<v>>
+function outClickUvDeviceAllowed(workId, ipHash, v) {
+  const dk = dateKey();
+  if (outClickUvIpDevices.size > 5000) {
+    for (const k of outClickUvIpDevices.keys()) if (!k.endsWith('|' + dk)) outClickUvIpDevices.delete(k);
+  }
+  const key = workId + '|' + dk;
+  let m = outClickUvIpDevices.get(key);
+  if (!m) { m = new Map(); outClickUvIpDevices.set(key, m); }
+  let set = m.get(ipHash);
+  if (!set) { set = new Set(); m.set(ipHash, set); }
+  if (set.has(v)) return true;
+  if (set.size >= OUT_CLICK_UV_DEVICES_PER_IP) return false;
+  set.add(v);
+  return true;
+}
+function outClickAllowedToLog(req, workId) {
+  if (!outClickIsHuman(req) || outClickReqIsAuthor(req, workId)) return false;
+  const ipHash = ipKeyOf(req);
+  if (!rateLimit('out:' + workId + ':' + ipHash, OUT_CLICK_PER_IP_HOUR, 3600000)) return false;
+  if (!rateLimit('outd:' + workId + ':' + ipHash, OUT_CLICK_PER_IP_DAY, 86400000)) return false;
+  // 登录用户 u: 与 trackWorkVisit 一致不按设备配额卡；匿名按 v:（dm_vid）/ ip: 兜底归同 IP 设备配额
+  if (currentUser(req)) return true;
+  return outClickUvDeviceAllowed(workId, ipHash, outVisitorKey(req));
+}
 // ---------- 出站链接拼 utm_source ----------
 // 给「真的跳出站外」的链接带上来源标记（utm_source=zm94.com）：对方装了 GA / 百度统计这类
 // utm 体系的，就能在自家后台认出「这波流量来自造梦橱窗」，与本站 /out 的点击留痕一内一外对上账。
@@ -1320,21 +1355,21 @@ app.get('/api/out/resolve', (req, res) => {
   res.set('Cache-Control', 'no-store');
   res.json({ url: r.url });
 });
-// 点击上报接口：sendBeacon 异步调用，不阻塞新窗口打开；仍按原机器人闸过滤统计。
+// 点击上报接口：sendBeacon 异步调用，不阻塞新窗口打开；统计闸与详情页浏览同口径。
+// 保留一道宽松的接口防滥用限频（240/h），真正决定「记不记账」的是 outClickAllowedToLog。
 app.post('/api/out/click', (req, res) => {
-  if (!rateLimit('out:' + clientIp(req), 240, 3600e3)) return res.status(429).end();
+  if (!rateLimit('out-req:' + clientIp(req), 240, 3600e3)) return res.status(429).end();
   const r = resolveOutLink(req);
   if (r.status !== 200) return res.status(r.status).end();
-  if (outClickIsHuman(req) && !outClickReqIsAuthor(req, r.id)) outClickLog({ ts: new Date().toISOString(), workId: r.id, k: r.k, host: r.host, v: outVisitorKey(req) });
+  if (outClickAllowedToLog(req, r.id)) outClickLog({ ts: new Date().toISOString(), workId: r.id, k: r.k, host: r.host, v: outVisitorKey(req) });
   res.status(204).end();
 });
 app.get('/out/:workId', (req, res) => {
-  if (!rateLimit('out:' + clientIp(req), 240, 3600e3)) return outLinkError(res, { status: 429, msg: '请求太频繁，稍后再试' });
   const r = resolveOutLink(req);
   if (r.status !== 200) return outLinkError(res, r);
-  // 只给真人留痕；机器人照常 302，但不再污染作者/站长的外链点击看板。
+  // 只给真人留痕；机器人和超闸流量照常 302，但不再污染作者/站长的外链点击看板。
   // v 从 2026-12-11 起写入：飙升榜「产品主页点击」要按人去重，老日志没有这个字段（按行计一次，见 outClickIndex）。
-  if (outClickIsHuman(req) && !outClickReqIsAuthor(req, r.id)) outClickLog({ ts: new Date().toISOString(), workId: r.id, k: r.k, host: r.host, v: outVisitorKey(req) });
+  if (outClickAllowedToLog(req, r.id)) outClickLog({ ts: new Date().toISOString(), workId: r.id, k: r.k, host: r.host, v: outVisitorKey(req) });
   res.set('Cache-Control', 'no-store');
   res.redirect(302, r.url);
 });

@@ -11,6 +11,8 @@
  *    口径与页脚 /api/site-stats 完全一致（扣排除名单与单日 50 次上限、双端合并去重、
  *    注册按非企业账号含微信辅助号），页面上把口径写清楚。
  * 3. 样式前缀 dp- 内联收口，不改全站 style.css。
+ * 4. 2026-12-29 站长要求右侧加谷歌广告：≥1120px 分两栏（左栏内容 + 右栏 300px 广告，
+ *    与首页/榜单/酒馆/推广联盟同宽同码），窄屏收起右栏、保留底部横幅。
  */
 'use strict';
 
@@ -33,8 +35,19 @@ function mmdd(d) {
 
 const STYLE = `
 <style>
-  .dp-wrap { max-width: 1080px; }
+  .dp-wrap { max-width: 1220px; }
   .dp-wrap * { box-sizing: border-box; }
+  /* 2026-12-29：右栏 300px 谷歌广告，与全站双栏（1fr / 300px + 24px）拉齐；
+     1120px 以下收起右栏，单栏仍由页面底部 #adsDataBar 承载广告 */
+  .dp-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; align-items: start; }
+  .dp-main { min-width: 0; }
+  .dp-rail { width: 300px; max-width: 100%; }
+  .dp-rail .adsense-unit { text-align: center; }
+  .dp-rail .adsense-unit ins.adsbygoogle { display: inline-block; margin: 0 auto 16px; }
+  @media (max-width: 1119px) {
+    .dp-grid { grid-template-columns: minmax(0, 1fr); }
+    .dp-rail { display: none; }
+  }
   .dp-hero { position: relative; overflow: hidden; padding: 44px 44px 38px; margin: 18px 0 22px;
     border: 1px solid #e6e8f0; border-radius: 22px;
     background: radial-gradient(720px 340px at 8% -12%, rgba(91,91,214,.16), transparent 70%),
@@ -272,6 +285,8 @@ function render(o) {
   ${STYLE}
   ${seo.breadcrumbHtml(base, [{ name: '首页', href: '/' }, { name: '站点数据' }])}
 
+  <div class="dp-grid">
+  <div class="dp-main">
   <header class="dp-hero">
     <span class="dp-kicker">造梦橱窗 · 站点数据</span>
     <h1>每天，都有人在这里<br /><em>发现好用的独立作品</em></h1>
@@ -318,6 +333,20 @@ function render(o) {
     <p class="dp-sub" style="margin-bottom:16px">造梦橱窗免费收录独立开发者自制的网站、小程序、App、软件、游戏与智能体。</p>
     <a href="/invite" style="display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:10px 22px;border-radius:11px;background:#5b5bd6;color:#fff;font-size:14px;font-weight:600;text-decoration:none">了解收录方式 →</a>
   </section>
+  </div>
+
+  <aside class="dp-rail" aria-label="谷歌广告">
+    <!-- 谷歌广告位（2026-12-29 站长定）：站点数据右栏 300×250 方图 + 300×600 半页，
+         槽位与酒馆 / 推广联盟右栏同码；.view-ad 由页尾 pushViewAds 在可见时排队，
+         未填充时由 .adsense-unit:not(.has-ad) 收起为 0 高，不留灰板 -->
+    <div class="adsense-unit view-ad" id="adsDataSide">
+      <ins style="width:300px;height:250px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="1506519636"></ins>
+    </div>
+    <div class="adsense-unit view-ad" id="adsDataHalf">
+      <ins style="width:300px;height:600px" data-ad-client="ca-pub-5526491839331555" data-ad-slot="5964639395"></ins>
+    </div>
+  </aside>
+  </div>
 
   <!-- 谷歌广告位：新页面必带，.view-ad 由页尾 pushViewAds 在可见时排队 -->
   <div class="adsense-unit view-ad" id="adsDataBar">

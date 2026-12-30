@@ -222,6 +222,16 @@ function worksForTopic(t, byId) {
   return [...ids].map(id => byId.get(id)).filter(Boolean)
     .sort((a, b) => (b.views || 0) - (a.views || 0));
 }
+// 一件作品归属哪些专题（2026-12-30 小程序详情页「所属专题」维度入口）：
+// 口径与 worksForTopic 相同（topics.json 静态 workIds + 作品上的 topicSlugs 两条路合并），只回 slug + 标题，
+// 按专题编号排。只在详情接口下发（workDetailPayload），列表卡不背这个字段。
+function topicLinksOfWork(w) {
+  if (!w || !w.id) return [];
+  return topicsData().topics
+    .filter(t => (Array.isArray(t.workIds) && t.workIds.includes(w.id))
+      || (Array.isArray(w.topicSlugs) && w.topicSlugs.includes(t.slug)))
+    .map(t => ({ slug: t.slug, title: t.title }));
+}
 // 专题墙作品卡的公平轮转（2026-12-21 站长：4 件作品老是被浏览量前 4 霸占，不公平）。
 // 思路跟首页专题轮转一致：每个专题一条洗牌队列 + 游标，每次请求往后取 4 件、游标前移；
 // 一轮走完重新洗牌开下一轮。这样刷新看到的会变（站长要的「随机」），但每件作品每轮恰好
@@ -301,23 +311,32 @@ function topicWorkPick(slug, liveIds, need) {
 }
 // 专题列表（发现页专题墙）：每个专题带 4 件作品卡 + 热度。全部已上线、已过滤。
 // 2026-12-20 站长：专题墙按热度从高到低排（热度相同——比如都还是 0——按原编号，不来回跳）。
-// 2026-12-21 站长：露出的 4 件改成公平轮转（见上），不再固定浏览量前 4。
-app.get('/api/work-topics', (req, res) => {
+  // 2026-12-21 站长：露出的 4 件改成公平轮转（见上），不再固定浏览量前 4。
+  // ?lite=1（2026-12-30 小程序专题列表页）：不带 4 件作品卡，只多回一个 cover（轮到的那组里第一张图），
+  // 整份响应从 ~290KB 降到几 KB——手机列表页只画标题 / 简介 / 件数，点进专题页再拉作品。
+  app.get('/api/work-topics', (req, res) => {
   const data = topicsData();
   const byId = new Map(publicWorks(req).map(w => [w.id, w]));
   const user = currentUser(req);
   const bot = deviceOf(req, false) === 'bot';
+  const lite = String(req.query.lite || '') === '1';
   // 爬虫只读：快照整份轮转状态，算完回滚（同 /daily，别让搜索引擎抓一次就吃掉一次露出）
   const snap = bot ? JSON.parse(JSON.stringify(topicWorkRotState)) : null;
   const topics = data.topics.map(t => {
     const all = worksForTopic(t, byId);
     const picked = topicWorkPick(t.slug, all.map(w => w.id), 4);
-    const works = picked.map(id => byId.get(id)).filter(Boolean).map(w => discoverCardWork(w, user));
+    const pickedWorks = picked.map(id => byId.get(id)).filter(Boolean);
     const h = topicHeatOf(t.slug);
-    return { slug: t.slug, no: t.no, title: t.title, subtitle: t.subtitle, summary: t.summary,
-      tags: t.tags || [], count: all.length, works,
+    const out = { slug: t.slug, no: t.no, title: t.title, subtitle: t.subtitle, summary: t.summary,
+      tags: t.tags || [], count: all.length,
       heat: h.heat, uv: h.uv, pv: h.pv,
       followers: topicFollowerCount(t.slug), following: !!(user && isTopicFollowing(user.id, t.slug)) };
+    if (lite) {
+      out.cover = pickedWorks.map(w => w.image || w.thumb || '').filter(Boolean)[0] || '';
+    } else {
+      out.works = pickedWorks.map(w => discoverCardWork(w, user));
+    }
+    return out;
   }).filter(t => t.count > 0)
     .sort((a, b) => (b.heat - a.heat) || ((Number(a.no) || 0) - (Number(b.no) || 0)));
   if (bot) topicWorkRotState = snap; else topicWorkRotSave();

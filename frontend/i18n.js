@@ -201,13 +201,36 @@
     '忘记密码？': 'Forgot password?',
     '用手机号 / 邮箱验证码注册 →': 'Sign up with a phone / email code →',
     '用户名（2-50 位，只用于登录）': 'Username (2-50 characters, for login only)',
-    '可用中文、字母、数字、下划线，也可直接用手机号或邮箱当账号，不分大小写。不能用 admin、官方、客服、管理员这类容易被当成站方的名字。':
-      'Chinese characters, letters, digits and underscores are allowed; your phone number or email can also be used as the account, case-insensitive. Names like admin, official or support that could be mistaken for the site are not allowed.',
+    // 2026-12-29：注册用户名长提示改为「不符合哪条只提示哪条」，补齐逐条提示的英文翻译
+    '用户名需 2-50 位': 'Username must be 2-50 characters',
+    '用户名只能用中文、字母、数字、下划线或 emoji': 'Use only Chinese characters, letters, digits, underscores or emoji',
+    '账号名不能全是 emoji': 'Username cannot be all emoji',
+    '账号名最多 3 个 emoji': 'Username can contain at most 3 emoji',
+    '账号名不能全是符号': 'Username cannot be all symbols',
+    '账号名不能只有数字和下划线': 'Username cannot be only digits and underscores',
+    '账号名不要用连续重复的字符': 'Avoid 4 or more repeated characters in a row',
+    '这个名字不可用，换一个吧': 'This name is unavailable, please pick another',
+    '这个名字容易被误认为站方，换一个吧': 'This name may be mistaken for the site staff, please pick another',
+    '名字里不要留联系方式或推广语': 'Do not include contact details or promotional text',
+    '名字里不要带网址': 'Do not include a URL',
+    '名字里不要留联系方式': 'Do not include contact details',
+    '用户名包含敏感词，换一个吧': 'Username contains a restricted word, please pick another',
+    '用户名已被占用（不区分大小写）': 'Username is already taken (case-insensitive)',
+    '这个手机号已被绑定其他账号，不能直接当账号名': 'This phone number is bound to another account',
+    '这个邮箱已被绑定其他账号，不能直接当账号名': 'This email is bound to another account',
+    '这个用户名刚被别人用作个性地址，换一个吧': 'This username is taken as a profile address, please pick another',
+    '这个用户名和站内的账号 ID 撞了，换一个吧': 'This username conflicts with an account ID, please pick another',
     '昵称（作品上显示这个名字）': 'Nickname (shown on your works)',
-    // 2026-12-16：昵称改成留空必填、点「随机」才生成，placeholder / 按钮 / title 都换了整句
+    // 2026-12-29：昵称挪到注册成功后的补全弹窗，可随机 / 自填 / 跳过；placeholder 与按钮沿用
     '点「随机」生成，或自己填一个': 'Click "Random" to generate, or type your own',
     '随机生成一个昵称': 'Generate a random nickname',
     '随机': 'Random',
+    '起个展示名': 'Pick a display name',
+    '作品上显示这个名字，以后也能在账号设置里改。': 'This name appears on your works. You can change it later in account settings.',
+    '保存昵称': 'Save nickname',
+    '保存中…': 'Saving…',
+    '先跳过，用账号名展示': 'Skip for now, use my username',
+    '填一个昵称，或点「随机」生成，也可以先跳过': 'Enter a nickname, click "Random", or skip for now',
     '密码（至少 6 位）': 'Password (at least 6 characters)',
     '手机号': 'Phone number',
     '手机号（实名核验，之后登录不再验）': 'Phone number (one-time identity check; not needed to log in)',
@@ -1027,6 +1050,7 @@
     '不限地区': 'All regions',
     '近30天': '30d',
     '次访问': 'visits',
+    '中国大陆': 'Mainland China',
     '热门城市': 'Top cities',
     '热门省份': 'Top provinces',
     '海外及港澳台': 'Overseas, HK, Macao & Taiwan',
@@ -1034,7 +1058,7 @@
     '武汉': 'Wuhan', '杭州': 'Hangzhou', '广东': 'Guangdong', '湖北': 'Hubei',
     '浙江': 'Zhejiang', '江苏': 'Jiangsu', '山东': 'Shandong', '陕西': 'Shaanxi',
     '美国': 'United States', '日本': 'Japan', '新加坡': 'Singapore', '韩国': 'South Korea', '法国': 'France',
-    '不选就是全站所有访客，原价不变。下面的城市 / 省份 / 海外卡片可多选（再点一次取消），选了以后每次曝光多收': 'Leave it empty and the ad goes to all visitors at the base price. The city / province / overseas cards below can be multi-selected (tap again to clear); picking any region adds ',
+    '不选就是全站所有访客，原价不变。下面的城市 / 省份 / 海外卡片可多选（再点一次取消），选了以后每次曝光多收': 'Leave it empty and the ad goes to all visitors at the base price. The mainland / city / province / overseas cards below can be multi-selected (tap again to clear); picking any region adds ',
     // 灯火小铺入口卡（投放页底部，2026-12-14 版）
     '灯火小铺 · 站内通用': 'Lamp Shop · Site-wide',
     '给作品多添一把火，让对的人看见': 'Add fuel to your work and put it in front of the right people',
@@ -1532,9 +1556,9 @@
     [/^按被看到扣费（点开不另收费），位置多；可挑城市定点投放（每次曝光 \+(\d+) 盏）$/, function (s) {
       return s.replace(/^按被看到扣费（点开不另收费），位置多；可挑城市定点投放（每次曝光 \+(\d+) 盏）$/, 'Charged per view (clicks are free), many placements; optionally target cities (+$1 lanterns per view)');
     }],
-    [/^近 30 天访问次数：按访问 IP 归属地统计的访问次数（同一访客多次访问重复计，非去重人数；数据截至 (.+?)（每 10 分钟自动更新），全站 ([\d,]+) 次访问中可识别归属地的部分），仅作选地区参考。$/, function (s) {
-      return s.replace(/^近 30 天访问次数：按访问 IP 归属地统计的访问次数（同一访客多次访问重复计，非去重人数；数据截至 (.+?)（每 10 分钟自动更新），全站 ([\d,]+) 次访问中可识别归属地的部分），仅作选地区参考。$/,
-        'Visits in the last 30 days: counted from visitor IP region (repeat visits count again, not unique people; data as of $1, auto-updated every 10 minutes, showing the geo-identifiable part of $2 site-wide visits), for region selection reference only.');
+    [/^近 30 天访问次数：按访问 IP 归属地统计的访问次数（同一访客多次访问重复计，非去重人数；数据截至 (.+?)（每 10 分钟自动更新），全站 ([\d,]+) 次访问中可识别归属地的部分），仅作选地区参考。「中国大陆」不含港澳台，港澳台计入「海外及港澳台」。$/, function (s) {
+      return s.replace(/^近 30 天访问次数：按访问 IP 归属地统计的访问次数（同一访客多次访问重复计，非去重人数；数据截至 (.+?)（每 10 分钟自动更新），全站 ([\d,]+) 次访问中可识别归属地的部分），仅作选地区参考。「中国大陆」不含港澳台，港澳台计入「海外及港澳台」。$/,
+        'Visits in the last 30 days: counted from visitor IP region (repeat visits count again, not unique people; data as of $1, auto-updated every 10 minutes, showing the geo-identifiable part of $2 site-wide visits), for region selection reference only. "Mainland China" excludes HK, Macao & Taiwan, which are included in "Overseas, HK, Macao & Taiwan".');
     }],
     [/^¥(\d+(?:\.\d+)?) 起 · ([\d,]+) 盏灯火$/, function (s) {
       return s.replace(/^¥(\d+(?:\.\d+)?) 起 · ([\d,]+) 盏灯火$/, 'From ¥$1 · $2 lanterns');

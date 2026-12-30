@@ -2705,7 +2705,7 @@ function renderRedeem() {
     </div>`;
 
   // ---------- 定点投放：投给谁看（2026-12-22 站长）----------
-  // 按曝光 · 曝光包才可选：默认「不限地区」；6 个热门城市 / 6 个热门省份 / 海外（海外及港澳台汇总 + 5 个国家）多选（并集，再点取消），
+  // 按曝光 · 曝光包才可选：默认「不限地区」；中国大陆汇总 / 6 个热门城市 / 6 个热门省份 / 海外（海外及港澳台汇总 + 5 个国家）多选（并集，再点取消），
   // 每档直接标「近 30 天访问次数」（2026-12-23 站长：这是访问次数不是去重人数，别写「访客」）；
   // 选了任意地区后每次曝光多收 1 盏（多选不叠加；价格由 curSlotCfg 统一 +1，这里只展示口径）。
   const geoExtraBase = Math.max(1, Math.round(Number(geoData.extraPerView) || 1));
@@ -2738,7 +2738,7 @@ function renderRedeem() {
         <p class="geo-note">${hasGeo
           ? `已选 <b>${geoItemsSel.length}</b> 个地区：<b>${escapeHtml(geoLabel)}</b>，只投给其中任一地区的访客（按访问 IP 归属地识别，查不到地区的访客不会看到）· 每次曝光多收 <b>+${geoExtraBase} 盏</b>（多选不叠加）${noSlot ? '' : `（这一位 ${cfg.showPoints - geoExtra} + ${geoExtra} = <b>${cfg.showPoints} 盏/次</b>）`}`
           : `不选就是全站所有访客，原价不变。下面的城市 / 省份 / 海外卡片可多选（再点一次取消），选了以后每次曝光多收 <b>+${geoExtraBase} 盏</b>，只投给所选地区的访客；选多个地区也还是加 ${geoExtraBase} 盏，不叠加。`}</p>
-        <p class="geo-source">近 30 天访问次数：按访问 IP 归属地统计的访问次数（同一访客多次访问重复计，非去重人数；数据截至 ${escapeHtml(geoData.updatedAt || '')}（每 10 分钟自动更新），全站 ${geoNum(geoData.totalVisitors || 0)} 次访问中可识别归属地的部分），仅作选地区参考。</p>
+        <p class="geo-source">近 30 天访问次数：按访问 IP 归属地统计的访问次数（同一访客多次访问重复计，非去重人数；数据截至 ${escapeHtml(geoData.updatedAt || '')}（每 10 分钟自动更新），全站 ${geoNum(geoData.totalVisitors || 0)} 次访问中可识别归属地的部分），仅作选地区参考。「中国大陆」不含港澳台，港澳台计入「海外及港澳台」。</p>
       </div>`);
 
   body.innerHTML = `

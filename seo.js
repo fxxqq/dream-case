@@ -1328,7 +1328,36 @@ function docShell(headHtml, mainHtml) {
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   ${headHtml}
   <link rel="stylesheet" href="/style.css" />
+  <script defer src="/ad-stats.js"></script>
   <script>
+    // 2026-12-29：SSR 页与 SPA 同口径——style.css 把 .adsense-unit:not(.has-ad) 收成 0 高，
+    // 拿到创意（data-ad-status=filled）才加 .has-ad 展开；缺这段监听时 /use 等 SSR 页的广告
+    // 填充了也看不见。放 head、赶在 async 的 adsbygoogle.js 之前挂，避免错过首次状态变更。
+    (function () {
+      function syncAdSlot(ins) {
+        var st = ins.getAttribute && ins.getAttribute('data-ad-status');
+        if (st === 'unfilled') {
+          ins.classList.add('is-unfilled');
+          var unit0 = ins.closest ? ins.closest('.adsense-unit') : ins.parentNode;
+          if (unit0) unit0.classList.remove('has-ad');
+        } else if (st === 'filled') {
+          ins.classList.remove('is-unfilled');
+          var unit = ins.closest ? ins.closest('.adsense-unit') : ins.parentNode;
+          if (unit) unit.classList.add('has-ad');
+        }
+      }
+      if (window.MutationObserver) {
+        new MutationObserver(function (changes) {
+          for (var i = 0; i < changes.length; i++) {
+            if (changes[i].attributeName === 'data-ad-status') syncAdSlot(changes[i].target);
+          }
+        }).observe(document.documentElement, { attributes: true, subtree: true, attributeFilter: ['data-ad-status'] });
+      }
+      document.addEventListener('DOMContentLoaded', function () {
+        var ins = document.querySelectorAll('ins[data-ad-slot]');
+        for (var i = 0; i < ins.length; i++) syncAdSlot(ins[i]);
+      });
+    })();
     (function () {
       var s = document.createElement('script');
       s.async = true;
@@ -1444,6 +1473,16 @@ function usePage(base, { slug, name, intro, works, others = [], categories = [],
       }
     ]
   });
+  // 2026-12-29：需求长尾页补长条 Google 广告位（PC 728×90 / 移动 320×100，沿用已批 slot）。
+  // 作品多（≥6 件）时把作品网格拆成两段、中间插一条，避免塞进 grid 破坏列排布；
+  // 短页只在 hero 下与底部各一条，控制广告密度（AdSense 不欢迎短内容堆广告）。
+  const cards = works.map(w => cardHtml(w));
+  const mid = n >= 6 ? Math.ceil(n / 2) : 0;
+  const galleryHtml = mid
+    ? `<div class="gallery">${cards.slice(0, mid).join('')}</div>
+    ${adBannerHtml('adsUseDetailMid')}
+    <div class="gallery">${cards.slice(mid).join('')}</div>`
+    : `<div class="gallery">${cards.join('') || '<div class="empty"><p>这个需求暂时没有匹配的作品</p></div>'}</div>`;
   const mainHtml = `  <div class="use-page use-detail" id="useDetail">
   <section class="use-hero use-hero-detail">
     <div class="use-hero-main">
@@ -1466,9 +1505,10 @@ function usePage(base, { slug, name, intro, works, others = [], categories = [],
     </aside>
   </section>
 
+  ${adBannerHtml('adsUseDetailTop')}
   <section class="use-detail-works">
     <div class="use-sec-head"><h2>${svgIco('cards')} ${esc(name)}代表作品</h2><span class="use-sec-note">共 ${n} 件 · 按点赞、收藏与浏览热度排序</span></div>
-    <div class="gallery">${works.map(w => cardHtml(w)).join('') || '<div class="empty"><p>这个需求暂时没有匹配的作品</p></div>'}</div>
+    ${galleryHtml}
   </section>
 
   <section class="use-faq">
@@ -1666,6 +1706,8 @@ module.exports = {
   workDefinition, workLongTailTerms, workTitle, workDescription, workKeywords,
   breadcrumbHtml, breadcrumbLd, cardHtml,
   workArticle, workLd, workFaq, homeBlock, listPage, altPage, usePage, usesIndex,
+  // 2026-12-30：小程序 /api/uses 按 /use 索引同一份分组回给端上
+  useGroupOf, USE_GROUPS,
   langAlternates, enTitleOf, enTopicTitle, enHomeBody, enColumnBody,
   sitemapXml, robotsTxt, rssXml, websiteLd
 };

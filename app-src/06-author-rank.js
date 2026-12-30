@@ -3290,7 +3290,7 @@ function jrnLiveHtml(d) {
   const row = ch
     ? `<span class="jrn-live-row">
          <img src="${imgUrl(ch.thumb, 400)}" alt="" loading="lazy" />
-         <span class="jrn-live-txt"><b>${escapeHtml(ch.title)}</b><em>${ch.anonymous ? '匿名' : '@' + escapeHtml(ch.author)} · ${ch.score} 分</em></span>
+         <span class="jrn-live-txt"><b>${escapeHtml(ch.title)}${ch.owner ? '（站长让位）' : ''}</b><em>${ch.anonymous ? '匿名' : '@' + escapeHtml(ch.author)} · ${ch.score} 分</em></span>
        </span>`
     : '<span class="jrn-live-empty">这一期还没有作品上榜，先到先得</span>';
   return `<button type="button" class="jrn-live" data-jno="${live.no}">
@@ -3313,7 +3313,7 @@ function jrnPastHtml(d) {
           ${ch && ch.thumb ? `<img src="${imgUrl(ch.thumb, 400)}" alt="" loading="lazy" />` : '<span class="jrn-item-noimg">休刊</span>'}
           <span class="jrn-item-main">
             <b>第 ${it.no} 期<i>${jrnRange(it.from, it.to)}${it.phase === 'closing' ? ' · 攒分中' : ''}</i></b>
-            <em>${ch ? escapeHtml(ch.title) : '这一期没有新作品上架'}</em>
+            <em>${ch ? escapeHtml(ch.title) + (ch.owner ? '（站长让位）' : '') : '这一期没有新作品上架'}</em>
           </span>
           ${ch ? `<span class="jrn-item-score">${ch.score}</span>` : ''}
         </button>`;
@@ -3332,7 +3332,7 @@ function jrnPendingHtml(d) {
       <p class="jrn-pending-line">建站月按整月算，<b>${jrnCN(live.to)}</b>截稿，<b>${jrnCN(d.firstPublishAt)}</b>出刊</p>
       <div class="jrn-bar"><i style="width:${pct}%"></i></div>
       <p class="jrn-pending-meta">已走过 ${prog.passed}/${prog.total} 天 · 在册 ${live.works || 0} 件作品</p>
-      ${ch ? `<button type="button" class="jrn-lead" data-jno="${live.no}">当前领跑《${escapeHtml(ch.title)}》 ${ch.score} 分 ›</button>` : ''}
+      ${ch ? `<button type="button" class="jrn-lead" data-jno="${live.no}">当前领跑《${escapeHtml(ch.title)}${ch.owner ? '（站长让位）' : ''}》 ${ch.score} 分 ›</button>` : ''}
     </div>`;
 }
 
@@ -3486,7 +3486,7 @@ function journalSheetHtml(it) {
          <span class="jrn-cover-shade"></span>
          <div class="jrn-cover-text">
            <span class="jrn-cover-label">本期榜首</span>
-           <h3>${escapeHtml(ch.title)}</h3>
+           <h3>${escapeHtml(ch.title)}${ch.owner ? '（站长让位）' : ''}</h3>
            <p>${ch.anonymous ? '匿名' : '@' + escapeHtml(ch.author)} · ${ch.score} 分${closing ? '（暂定）' : ''}</p>
          </div>
        </div>`
@@ -3498,7 +3498,7 @@ function journalSheetHtml(it) {
       <li class="jrn-row" data-jwork="${e.id}">
         <span class="jrn-row-no${e.rank <= 3 ? ' is-top' : ''}">${e.rank}</span>
         <img src="${imgUrl(e.thumb, 400)}" alt="" loading="lazy" />
-        <span class="jrn-row-main"><b>${escapeHtml(e.title)}</b><em>${e.anonymous ? '匿名' : '@' + escapeHtml(e.author)}</em></span>
+        <span class="jrn-row-main"><b><span class="jrn-row-ttl">${escapeHtml(e.title)}</span>${e.owner ? '<span class="jrn-own">（站长让位）</span>' : ''}</b><em>${e.anonymous ? '匿名' : '@' + escapeHtml(e.author)}</em></span>
         <span class="jrn-row-score"><b>${e.score}</b><i>${e.likes} 赞 · ${e.favs} 藏 · ${e.uv} 访客${grow ? ' · 攒分中' : ''}</i>${prizeOf[e.rank] ? `<em class="jrn-prize">+${prizeOf[e.rank]} 灯火</em>` : ''}</span>
       </li>`;
   }).join('');
@@ -3525,7 +3525,7 @@ function journalSheetHtml(it) {
         <span>${it.next ? '下一期：第 ' + it.next.no + ' 期 · ' + jrnRange(it.next.from, it.next.to) : '下一期正在收稿'}</span>
         <button type="button" class="btn-ghost" data-jrank="${isMonth ? 'month' : 'week'}">去看${isMonth ? '月榜' : '周榜'} ›</button>
       </div>
-      <p class="jrn-note">计分与榜单同一套：获赞×2 + 收藏×3 + 评论×3 + 访客×1（超 40 人部分按 0.4 折算）+ 回访加分（回访次数×0.01，第 2 次打开起算，同一人最多计 10 次、最多再 +0.1 分；2026-12-04 起灯火不计分，此前出刊的期次按当时口径存档、不回改）。每件作品只计<b>上架后头 7 天</b>的增量——周日上架的窗口会跨过截稿点往后面借几天，同样攒满 7 天，谁也不吃亏。出刊时的名次是暂定的，攒满 7 天落定；定稿后不再改写名次。${prizeConf.length ? `前三名有灯火：冠军 ${prizeConf[0]} 盏、亚军 ${prizeConf[1]} 盏、季军 ${prizeConf[2]} 盏，<b>定稿当天发放</b>（暂定榜期间名次还会变，先不发）。` : ''}</p>
+      <p class="jrn-note">计分与榜单同一套：获赞×2 + 收藏×3 + 评论×3 + 访客×1（超 40 人部分按 0.4 折算）+ 回访加分（回访次数×0.01，第 2 次打开起算，同一人最多计 10 次、最多再 +0.1 分；2026-12-04 起灯火不计分，此前出刊的期次按当时口径存档、不回改）。每件作品只计<b>上架后头 7 天</b>的增量——周日上架的窗口会跨过截稿点往后面借几天，同样攒满 7 天，谁也不吃亏。出刊时的名次是暂定的，攒满 7 天落定；定稿后不再改写名次。${prizeConf.length ? `前三名有灯火：冠军 ${prizeConf[0]} 盏、亚军 ${prizeConf[1]} 盏、季军 ${prizeConf[2]} 盏，<b>定稿当天发放</b>（暂定榜期间名次还会变，先不发）。` : ''}${list.some(e => e.owner) ? '标注「站长让位」的是站长本人的作品：照常参展、分数照实计，但不占前三，把前三的位置和灯火留给其他创作者。' : ''}</p>
     </div>`;
 }
 

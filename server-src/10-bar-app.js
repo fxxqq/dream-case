@@ -652,29 +652,53 @@ app.use(express.static(path.join(__dirname, 'frontend'), {
   }
 }));
 
+// 2026-12-30 上传安全：uploads/ 由 Nginx 直接托管，落盘扩展名必须白名单化。
+// 之前直接取 path.extname(originalname)，把 .html / .svg / .php 改名上传也会原样落盘；
+// 现在所有 multer 实例（共用 storage）只落白名单扩展名，其余一律 .bin（不可执行）。
+const UPLOAD_EXT_IMAGE = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.avif', '.tif', '.tiff', '.ico', '.bmp']);
+const UPLOAD_EXT_VIDEO = new Set(['.mp4', '.webm']);
+const UPLOAD_MIME_IMAGE = /^image\/(jpeg|png|gif|webp|avif|tiff|x-icon|vnd\.microsoft\.icon|bmp)$/i;
+const UPLOAD_MIME_VIDEO = /^video\/(mp4|webm)$/i;
+const IMAGE_TYPES = /\.(jpe?g|png|gif|webp|avif|tiff?|ico|bmp)$/i;
+function safeUploadExt(file) {
+  const ext = String(path.extname(file.originalname || '').toLowerCase());
+  if (UPLOAD_EXT_IMAGE.has(ext) || UPLOAD_EXT_VIDEO.has(ext)) return ext;
+  const mime = String(file.mimetype || '').toLowerCase();
+  if (UPLOAD_MIME_IMAGE.test(mime)) return '.jpg';
+  if (UPLOAD_MIME_VIDEO.test(mime)) return '.mp4';
+  return '.bin';
+}
 const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, UPLOAD_DIR),
   filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname || '.jpg') || '.jpg';
-    cb(null, Date.now() + '-' + Math.random().toString(36).slice(2, 8) + ext);
+    cb(null, Date.now() + '-' + Math.random().toString(36).slice(2, 8) + safeUploadExt(file));
   }
 });
 // 2026-12-21 站长：作品「实况图」——作者可选传一段短视频，卡片悬停 / 详情长按播放，像 iOS 实况照片。
 // 视频字段单独一个（不并进 image/thumb，压缩流水线只管图片）。类型在 fileFilter 里卡 mp4/webm，
 // 体积沿用 25MB 上限（本地无 ffmpeg，不做转码；短视频压到 10MB 内体验最好，前端有提示）。
 const VIDEO_TYPES = /\.(mp4|webm)$/i;
+// 统一图片/视频类型闸门：扩展名与 MIME 至少一项命中白名单，避免 .html/.svg 等直接近似落盘。
+function uploadTypeFilter(req, file, cb) {
+  const ext = String(path.extname(file.originalname || '').toLowerCase());
+  const mime = String(file.mimetype || '').toLowerCase();
+  if (file.fieldname === 'liveVideo') {
+    const extOk = VIDEO_TYPES.test(file.originalname || '');
+    const mimeOk = UPLOAD_MIME_VIDEO.test(mime);
+    // 有些浏览器上传 webm 时 mimetype 为空，扩展名对就放行；反之扩展名怪但声明是 video 也放行
+    if (!extOk && !mimeOk) return cb(new Error('实况视频只支持 mp4 / webm 格式'));
+    if (ext && !UPLOAD_EXT_VIDEO.has(ext)) return cb(new Error('实况视频只支持 mp4 / webm 格式'));
+    return cb(null, true);
+  }
+  if (!IMAGE_TYPES.test(file.originalname || '') && !UPLOAD_MIME_IMAGE.test(mime)) {
+    return cb(new Error('只支持 jpg / png / gif / webp / avif / tiff 图片'));
+  }
+  cb(null, true);
+}
 const upload = multer({
   storage,
   limits: { fileSize: 25 * 1024 * 1024 },
-  fileFilter: (req, file, cb) => {
-    if (file.fieldname === 'liveVideo') {
-      const extOk = VIDEO_TYPES.test(file.originalname || '');
-      const mimeOk = /^video\/(mp4|webm)$/i.test(file.mimetype || '');
-      // 有些浏览器上传 webm 时 mimetype 为空，扩展名对就放行；反之扩展名怪但声明是 video 也放行
-      if (!extOk && !mimeOk) return cb(new Error('实况视频只支持 mp4 / webm 格式'));
-    }
-    cb(null, true);
-  }
+  fileFilter: uploadTypeFilter
 }).fields([
   { name: 'image', maxCount: 1 },
   { name: 'thumb', maxCount: 1 },

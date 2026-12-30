@@ -417,6 +417,7 @@ function switchAuth(mode) {
   $('loginForm').style.display = mode === 'login' ? 'block' : 'none';
   $('registerForm').style.display = mode === 'register' ? 'block' : 'none';
   setLoginErr('');                       // 切换视图清掉上一次的报错
+  setRegUserErr('');                     // 用户名逐条提示同样清空，别留着上次的红字
   const upgrade = $('loginUpgrade'); if (upgrade) upgrade.style.display = 'none';
   // 2026-11-30：注册弹窗顶部那句「注册就能投稿 · 昵称先给一个，不满意点「换一个」」去掉——
   // 投稿入口和昵称旁的「换一个」按钮已经把这两件事说清楚了，重复一遍是废话。
@@ -670,6 +671,11 @@ async function afterAuth(data, via) {
   if (pendingDiscLayout) { const l = pendingDiscLayout; pendingDiscLayout = null; postDiscLayout(l); showToast('分类设置已同步到账号', undefined, 'ok'); }
   // 匿名投过稿、但当时没账号：按投稿 IP 认出来问一句「这些是你投的吗」，确认即当场归属
   await maybeOfferIpClaim();
+  // 2026-12-29 站长定：昵称不占注册表单，注册成功后再弹一次补全（可随机 / 自填 / 跳过）。
+  // 放最后并稍延迟：让投稿、认领等已排队的弹窗先开，昵称弹窗落在最上层，不打断它们。
+  if (via === 'register' && state.user && !state.user.nickname) {
+    setTimeout(() => { try { openNickSetupModal(); } catch { /* 模板没就绪就不弹 */ } }, 300);
+  }
 }
 
 async function doLogout() {
@@ -729,9 +735,11 @@ async function loadMe() {
           aliasNextAt: Number(data.aliasNextAt || 0),
           // 微信/OAuth 自动建的临时号：「账号与密码」弹窗里才给登录名栏（正式账号只改密码）
           tempAcct: data.tempAcct === true,
-          // 实名核验状态（手机号只下发 true/false，号码本身不出接口）：
+          // 实名核验状态（手机号只下发 true/false + 脱敏号，完整号码不出接口）：
           // 投稿 / 酒馆 / 私信这些发布动作前，false 的在这里弹绑手机窗
           hasPhone: data.hasPhone !== false,
+          // 脱敏手机号（2026-12-29）：设置页「更换手机号」行展示当前绑定用
+          phoneMasked: data.phoneMasked || '',
           // 预留态（2026-11-19）：填过手机号但还没验证。true 时「我的」页入口改成「已预留」
           phoneKept: data.phoneKept === true,
           // 首次核验通过的灯火额度：服务端下发，后台改数字这里跟着变，别在前端写死 300
@@ -2103,6 +2111,148 @@ function setLoginErr(msg) {
   if (msg) { el.textContent = msg; el.hidden = false; } else { el.hidden = true; }
 }
 
+// ---------- 注册用户名逐条校验（2026-12-29） ----------
+// 站长定：常驻那一段「可用中文、字母…不能用 admin…」把注册表单撑得太高，
+// 改成不常驻、不符合哪一条只提示哪一条。规则逐条对齐服务端
+// /api/register（NAME_RE + nameShapeError + nameImpersonation + contactAccountKind），
+// 只做「提前提示 + 减少无效请求」，最终判定仍以服务端为准（敏感词、查重等留在服务端返回时就地显示）。
+const REG_RESERVED_NAMES = ['admin', 'administrator', '管理员', '匿名', 'root', 'system', '官方', 'official'];
+const REG_RESERVED_ROOTS_EN = ['admin', 'administrator', 'moderator', 'webmaster', 'sysadmin', 'superuser', 'official', 'support', 'noreply'];
+const REG_RESERVED_WORDS_EN = ['root', 'system', 'staff', 'team', 'help', 'security', 'mod', 'mods', 'service'];
+const REG_RESERVED_ROOTS_ZH = ['管理', '管理員', '官方', '客服', '站长', '站長', '小编', '小編', '审核', '審核',
+  '版主', '系统', '系統', '公告', '通知', '站务', '站務', '版务', '版務', '小助手', '小住客'];
+const REG_RESERVED_BRANDS = ['造梦酒馆', '造梦酒館', '酒馆官方', '酒館官方', 'zaomeng', 'dreamsaloon'];
+const REG_AD_NAME_WORDS = ['加v', '加微', '加我', '代做', '接单', '刷单', '包过', '招代理', '免费领', '私聊'];
+const REG_NAME_RE = /^[\w\u4e00-\u9fa5·\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u200D\uFE0F]{2,50}$/u;
+const REG_EMOJI_ALL_RE = /[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}]/gu;
+const REG_NON_EMOJI_RE = /[^\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u200D\uFE0F]/u;
+
+function regFingerprint(name) {
+  let s = String(name || '');
+  try { s = s.normalize('NFKC'); } catch (e) { /* 老浏览器不支持就跳过 */ }
+  return s.toLowerCase()
+    .replace(/[\u200b-\u200f\u202a-\u202e\ufeff]/g, '')
+    .replace(/[_\-·・.“”"'`、]/g, '')
+    .replace(/[1l|!íìîï]/g, 'i')
+    .replace(/0/g, 'o')
+    .replace(/rn/g, 'm')
+    .replace(/vv/g, 'w');
+}
+
+function regUsernameError(raw) {
+  const name = String(raw || '').trim();
+  if (name.length < 2 || name.length > 50) return '用户名需 2-50 位';
+  // 手机号 / 邮箱可直接当账号名：跳过字符与冒充校验（服务端 contactAccountKind 同口径）
+  const phoneDigits = name.replace(/[\s\-()]/g, '').replace(/^\+?86/, '');
+  if (/^1[3-9]\d{9}$/.test(phoneDigits) || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(name)) return '';
+  // 1) 字符集合
+  if (!REG_NAME_RE.test(name)) return '用户名只能用中文、字母、数字、下划线或 emoji';
+  // 2) 形状 / emoji
+  const emojis = name.match(REG_EMOJI_ALL_RE) || [];
+  if (emojis.length) {
+    if (!REG_NON_EMOJI_RE.test(name)) return '账号名不能全是 emoji';
+    if (emojis.length > 3) return '账号名最多 3 个 emoji';
+  }
+  if (/^[^A-Za-z0-9\u4e00-\u9fa5]+$/.test(name)) return '账号名不能全是符号';
+  if (/^[\d_]+$/.test(name)) return '账号名不能只有数字和下划线';
+  if (/(.)\1{3,}/.test(name)) return '账号名不要用连续重复的字符';
+  // 3) 冒充站方 / 品牌 / 导流
+  const low = name.toLowerCase();
+  if (REG_RESERVED_NAMES.includes(low)) return '这个名字不可用，换一个吧';
+  const fp = regFingerprint(name);
+  const roots = REG_RESERVED_ROOTS_EN.concat(REG_RESERVED_ROOTS_ZH, REG_RESERVED_BRANDS);
+  if (roots.some(w => fp.includes(regFingerprint(w)))) return '这个名字容易被误认为站方，换一个吧';
+  let spaced = low;
+  try { spaced = spaced.normalize('NFKC'); } catch (e) { /* 忽略 */ }
+  spaced = spaced.replace(/[_\-·・.\s]+/g, ' ');
+  if (REG_RESERVED_WORDS_EN.some(w => new RegExp('(^|[^a-z])' + w + '([^a-z]|$)').test(spaced))) {
+    return '这个名字容易被误认为站方，换一个吧';
+  }
+  if (REG_AD_NAME_WORDS.some(w => fp.includes(regFingerprint(w)))) return '名字里不要留联系方式或推广语';
+  if (/(https?:|www[._-]|\.(com|cn|net|org|top|xyz|cc)\b)/i.test(name)) return '名字里不要带网址';
+  if (/(^|[^a-z])(wx|vx|wechat|weixin|qq)([^a-z]|$)/i.test(spaced)) return '名字里不要留联系方式';
+  return '';
+}
+
+function setRegUserErr(msg) {
+  const el = $('regUserErr');
+  if (!el) return;
+  el.textContent = msg || '';
+  el.hidden = !msg;
+}
+
+// ---------- 注册后补全昵称弹窗（2026-12-29） ----------
+// 昵称从注册表单挪到这里：注册成功后再弹一次，可点「随机」、自填或跳过；
+// 保存走既有 /api/me/nickname，沿用服务端昵称校验 + AI 初审，新号不受 7 天冷却限制。
+function setNickSetupErr(msg) {
+  const el = $('nickSetupErr');
+  if (!el) return;
+  el.textContent = msg || '';
+  el.hidden = !msg;
+}
+function openNickSetupModal() {
+  const box = $('nickSetupModal');
+  if (!box || !state.user || state.user.nickname) return;
+  setupNickSetup();
+  const inp = $('nickSetupInput');
+  if (inp) { inp.value = ''; inp.dataset.auto = ''; }
+  setNickSetupErr('');
+  showModal(box);
+  setTimeout(() => { const i = $('nickSetupInput'); if (i) i.focus(); }, 60);
+}
+function closeNickSetupModal() {
+  const box = $('nickSetupModal');
+  if (box) hideModal(box);
+}
+function setupNickSetup() {
+  const box = $('nickSetupModal');
+  if (!box || box.dataset.wired) return;
+  box.dataset.wired = '1';
+  const inp = $('nickSetupInput'), dice = $('nickSetupDice'), form = $('nickSetupForm');
+  if (inp) inp.addEventListener('input', () => {
+    inp.dataset.auto = '';
+    setNickSetupErr('');
+  });
+  if (dice) dice.onclick = () => {
+    const n = randomNick();
+    if (!n) return;
+    inp.value = n;
+    inp.dataset.auto = '1';
+    setNickSetupErr('');
+    dice.classList.remove('is-roll');
+    void dice.offsetWidth;
+    dice.classList.add('is-roll');
+  };
+  $('nickSetupClose').onclick = closeNickSetupModal;
+  $('nickSetupSkip').onclick = closeNickSetupModal;
+  bindMaskClose(box, closeNickSetupModal);
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const raw = (inp && inp.value || '').trim();
+    if (!raw) { setNickSetupErr('填一个昵称，或点「随机」生成，也可以先跳过'); if (inp) inp.focus(); return; }
+    const btn = $('nickSetupSave');
+    btn.disabled = true; btn.textContent = '保存中…';
+    setNickSetupErr('');
+    try {
+      const r = await fetch('/api/me/nickname', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nickname: raw })
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || d.error) throw new Error(d.error || '保存失败，稍后再试');
+      if (state.user) state.user.nickname = d.nickname || '';
+      renderAuthBox();
+      saveMeSnapshot();
+      closeNickSetupModal();
+      showToast(d.nickname ? `昵称已设好：「${d.nickname}」` : '已恢复用账号名展示', undefined, 'ok');
+    } catch (err) {
+      setNickSetupErr(err.message || '保存失败，稍后再试');
+    } finally {
+      btn.disabled = false; btn.textContent = '保存昵称';
+    }
+  });
+}
+
 // 2026-12-22 站长定：注册即手机实名后「验证码注册」与普通注册完全重复，合并为单一「注册」入口（自选用户名）。
 // 原 codereg 表单/逻辑已删（备份 02-auth.js.bak-mergeauth-20261222-2020）；后台 /api/register/code 接口暂留兼容，无前端入口。
 function setupAuthForms() {
@@ -2120,19 +2270,20 @@ function setupAuthForms() {
   };
   wirePwEye('loginPassEye', 'loginPass');
   wirePwEye('regPassEye', 'regPass');
+  // 用户名：输入中只在已有明确违规时就地提示对应那一条（长度不足 2 位先不报，避免边打边红）；
+  // 失焦 / 提交再做完整校验，合规时完全不占位，注册表单不增高。
+  const regUser = $('registerForm') && $('registerForm').querySelector('input[name="username"]');
+  if (regUser) {
+    regUser.addEventListener('input', () => {
+      const v = regUser.value.trim();
+      setRegUserErr(v.length < 2 ? '' : regUsernameError(v));
+    });
+    regUser.addEventListener('blur', () => setRegUserErr(regUsernameError(regUser.value)));
+  }
   // 登录/注册弹窗不绑遮罩点击关闭：填了一半的账号密码不该被一次误触清掉，只留右上 ✕ 关闭
   $('toRegister').onclick = e => { e.preventDefault(); switchAuth('register'); };
   $('toLogin').onclick = e => { e.preventDefault(); switchAuth('login'); };
-  // 昵称：默认留空必填，点「随机」才生成；可以反复点，每次都是新名字（randomNick 会避开上一个）
-  const regNick = $('regNick');
-  const dice = $('regNickDice');
-  if (regNick) regNick.addEventListener('input', () => { regNick.dataset.auto = ''; });
-  if (dice) dice.onclick = () => {
-    fillRegNick(true);
-    dice.classList.remove('is-roll');
-    void dice.offsetWidth;   // 强制回流，动画才重新播
-    dice.classList.add('is-roll');
-  };
+  // 昵称已挪到注册成功后的补全弹窗（openNickSetupModal），注册表单不再有 #regNick / #regNickDice
   const ghBtn = $('ghLoginBtn');
   if (ghBtn) ghBtn.onclick = startGithubLogin;
   const gBtn = $('gLoginBtn');
@@ -2194,6 +2345,14 @@ function showLoginUpgrade(username, password, remember) {
 
   $('registerForm').addEventListener('submit', async e => {
     e.preventDefault();
+    const regUser = $('registerForm').querySelector('input[name="username"]');
+    const userErr = regUsernameError(regUser ? regUser.value : '');
+    if (userErr) {
+      setRegUserErr(userErr);
+      if (regUser) regUser.focus();
+      return;
+    }
+    setRegUserErr('');
     const btn = $('registerBtn');
     btn.disabled = true; btn.textContent = '注册中...';
     try {
@@ -2210,29 +2369,23 @@ function showLoginUpgrade(username, password, remember) {
       } else { delete payload.phone; delete payload.code; }
       // 带上来路分享者：注册后由服务端判断是否给邀请人加分（同 IP 有严格上限）
       payload.ref = (refStore() || {}).ref || '';
-      // 告诉服务端这个名字是系统摇的还是用户自己写的：摇出来的撞了名可以让服务端直接换，自己写的要尊重
-      const regNickEl = $('regNick');
-      payload.nickAuto = regNickEl && regNickEl.dataset.auto === '1' ? 1 : 0;
+      // 2026-12-29：昵称不再随注册提交，注册成功后由 openNickSetupModal 单独补全
       const res = await fetch('/api/register', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
       const data = await res.json();
-      if (!res.ok) {
-        // 昵称撞了别人的账号名（随机名偶尔会撞）：换一个再让用户点，别停在一个用不了的名字上
-        const msg = String(data.error || '注册失败');
-        if (msg.includes('昵称') && payload.nickAuto) {
-          fillRegNick(true);
-          throw new Error(msg + '，已经换了一个，再点一次就好');
-        }
-        throw new Error(msg);
-      }
+      if (!res.ok) throw new Error(String(data.error || '注册失败'));
       smsForgetSent(payload.phone);    // 注册成功 = 这个码已经消费掉，别再提示还能用
       afterAuth(data, 'register');
-      // 预填的随机名刚好被别人占了：服务端换了一个，告诉用户一声（名字变了别以为是 bug）
-      if (data.nickAdjusted && data.nickname) showToast(`「${payload.nickname}」刚被别人用了，给你换成了「${data.nickname}」`, undefined, 'ok');
       if (data.phoneVerified && Number(data.bonus) > 0) showToast(`注册完成，实名奖励 +${data.bonus} 盏灯火已到账`, 4000, 'ok');
-    } catch (err) { showToast(err.message, undefined, 'err'); }
+    } catch (err) {
+      // 服务端才握有的规则（敏感词 / 撞号 / 撞个性地址 / 撞账号 ID）：就地贴在用户名框下，同样只提示这一条
+      const msg = err.message || '注册失败';
+      const isUserErr = regUser && /用户名|账号名|名字|个性地址|账号 ID/.test(msg);
+      if (isUserErr) { setRegUserErr(msg); regUser.focus(); }
+      else showToast(msg, undefined, 'err');
+    }
     finally { btn.disabled = false; btn.textContent = '注册并登录'; }
   });
 }
@@ -2609,6 +2762,32 @@ function openPhoneVerifyStandalone() {
   phoneBindAfter = null;
   showBindModal('按《网络安全法》等法规要求，发布作品前需核验真实身份：仅用于身份核验、加密保存，验证一次永久有效，通过后还有灯火奖励。验完继续填表即可。');
 }
+
+// 更换手机号（2026-12-29）：设置页「更换手机号」行的弹窗。
+// 流程：验证当前登录密码（防止会话被偷就悄悄把号换走）+ 新手机号收 SMS 验证码 → POST /api/me/phone/change。
+// 旧手机号收不到也没关系——丢旧号的人正是这条路的受众，所以身份靠密码验，不靠旧号验证码。
+// OAuth/微信自动建号还没设密码的（passSet=false）先去「账号与密码」设密码，这里直接拦住不发码。
+function openPhoneChangeModal() {
+  const u = state.user || {};
+  const modal = $('phoneChangeModal');
+  if (!modal) return;
+  const noPass = u.passSet === false;
+  $('chgPhonePass').value = '';
+  $('chgPhoneNew').value = '';
+  $('chgPhoneCode').value = '';
+  const errEl = $('chgPhoneErr');
+  errEl.hidden = true; errEl.textContent = '';
+  const hint = $('phoneChangeHint');
+  if (hint) hint.textContent = noPass
+    ? '你的账号还没有设置登录密码。请先到「账号与密码」里设置一个登录密码，再回来换绑手机号。'
+    : `当前绑定：${u.phoneMasked || '已绑定'}。换绑需要验证当前登录密码，并给新手机号发一条短信验证码；换好后旧号码不能再用来登录。`;
+  const pass = $('chgPhonePass');
+  if (pass) pass.disabled = noPass;
+  const btn = $('chgPhoneBtn');
+  if (btn) { btn.disabled = noPass; btn.textContent = '确认换绑'; }
+  showModal(modal);
+  if (!noPass) setTimeout(() => { try { $('chgPhonePass').focus(); } catch { /* 弹窗已被关掉 */ } }, 80);
+}
 // 海外投稿确认弹窗（2026-12-17 站长定）：非大陆出口 IP 的未核验账号可以跳过手机号核验直接投稿，
 // 但不能静默放行——必须先在这个弹窗里点一次确认；确认后本次提交继续往下走，服务端会把这类作品
 // 并入 needReview 送智谱 AI 初审（见 /api/works 的 gateOverseas）。每次都弹（投稿是低频动作，
@@ -2703,6 +2882,44 @@ function setupPhoneVerify() {
       errEl.textContent = err2.message;
       errEl.hidden = false;
     } finally { btn.disabled = false; btn.textContent = '核验并继续'; }
+  });
+
+  // 更换手机号弹窗（2026-12-29）：设置页「更换手机号」入口；发码复用 smsSendCode（滑块/倒计时/投递回执都同一套）
+  const chgSend = $('chgPhoneSend');
+  if (chgSend) chgSend.onclick = () => smsSendCode($('chgPhoneNew') && $('chgPhoneNew').value, chgSend);
+  const closeChg = () => hideModal($('phoneChangeModal'));
+  if ($('phoneChangeClose')) $('phoneChangeClose').onclick = closeChg;
+  if ($('phoneChangeCancel')) $('phoneChangeCancel').onclick = closeChg;
+  bindMaskClose($('phoneChangeModal'), closeChg);
+  const cform = $('phoneChangeForm');
+  if (cform) cform.addEventListener('submit', async e => {
+    e.preventDefault();
+    const errEl = $('chgPhoneErr');
+    errEl.hidden = true;
+    const fail = msg => { errEl.textContent = msg; errEl.hidden = false; };
+    const btn = $('chgPhoneBtn');
+    const password = $('chgPhonePass').value || '';
+    const phone = ($('chgPhoneNew').value || '').trim();
+    const code = ($('chgPhoneCode').value || '').trim();
+    if ((state.user || {}).passSet === false) { fail('请先到「账号与密码」里设置登录密码，再来换绑手机号'); return; }
+    if (!password) { fail('请填写当前登录密码'); return; }
+    if (!/^1[3-9]\d{9}$/.test(phone)) { fail('请填写正确的新手机号'); return; }
+    if (!/^\d{4,8}$/.test(code)) { fail('请填写新手机号收到的短信验证码'); return; }
+    btn.disabled = true; btn.textContent = '换绑中…';
+    try {
+      const r = await fetch('/api/me/phone/change', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password, phone, code })
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) throw new Error(d.error || '换绑失败，请稍后再试');
+      smsForgetSent(phone);                          // 码已经用掉了，别再拿它提示「还能用」
+      if (state.user) { state.user.hasPhone = true; state.user.phoneMasked = d.masked || ''; }
+      hideModal($('phoneChangeModal'));
+      showToast(d.kicked ? `手机号已换绑为 ${d.masked || '新号码'}，其他设备已退出登录` : `手机号已换绑为 ${d.masked || '新号码'}`, undefined, 'ok');
+      renderSettingsPage();
+    } catch (err2) { fail(err2.message || '换绑失败，请稍后再试'); }
+    finally { btn.disabled = false; btn.textContent = '确认换绑'; }
   });
 }
 

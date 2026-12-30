@@ -543,6 +543,22 @@ function workDetailPayload(w, req, user) {
   // 这里下发累计去重访客数，与 w.views（累计打开次数）配成「X 人看过 · Y 次浏览」。
   // 只给详情接口：列表 500 张卡不背这个字段；uv 口径与榜单「访问人数」同源（账号/本机/设备去重）。
   out.viewsUv = workPvUv(w.id, 36500).uv;
+  // 站长视角「曝光 / 点开」数据条（2026-12-30）：只对站长看别人的作品下发（adminEdit 由 publicWork 带出）。
+  // 口径：work-surface-stats 全部在册日期 × 全部位置（含推广位）的曝光 / 点击；pv 是次数，
+  // uv 按访客键跨天、跨位置去重 = 人数；作者本人看自己的作品在上报时就挡掉了，不计入。
+  // 位置账 2026-12-10 才开始记、只留 90 天，「自哪天起」随数据下发、前端原样标出，别让人误读成上线以来。
+  // wanderUv 是「随便逛逛」信息流那本更早的账（按人去重、只增不减），只作参考，不与位置账相加。
+  if (out.adminEdit) {
+    const expoDays = Object.keys(workSurfaceStats).sort();
+    const expoSum = workSurfaceSum(w.id, expoDays, '');
+    const wanderRec = expoData.works[w.id];
+    out.adminExpo = {
+      since: expoDays[0] || '',
+      impPv: expoSum.impPv, impUv: expoSum.impUv.size,
+      clkPv: expoSum.clkPv, clkUv: expoSum.clkUv.size,
+      wanderUv: wanderRec && Array.isArray(wanderRec.s) ? wanderRec.s.length : 0
+    };
+  }
   // 详情页体验指标（2026-12-12）：只给单件详情下发，列表不背这些字段。
   // visit/download 是按钮点击次数，scan 是短链真实扫码，scan_intent 是查看/保存小程序码；
   // 产品主页跳出只认 /out 网关 k=site 的真实跳转，和「访问按钮点过」是两本账。
@@ -582,6 +598,12 @@ function workDetailPayload(w, req, user) {
   // 作者的其他作品（2026-11-27）：独立模块排在相关作品前面，帮创作者导流。
   // 相关位不再兜底同作者件，两个模块不会重复出同一件；匿名作品服务端直接返回空数组。
   out.moreByAuthor = sameAuthorWorksOf(w, user, 3);
+  // 相关需求（2026-12-29）：与 SSR 完整详情页共用 useLinksForWork，只下发已公开作品命中的正式需求页。
+  // 列表接口不带；没有命中（或需求页还没达到 minWorks）时返回空数组，前端整块隐藏。
+  out.uses = (stageOf(w) === 'live' && !w.hidden) ? useLinksForWork(w) : [];
+  // 所属专题（2026-12-30 小程序详情页「专题 / 需求」两个维度入口）：与专题页同一份归属口径（topicLinksOfWork），
+  // 只回 slug + 标题；没归属任何专题回空数组，端上整块隐藏。
+  out.topics = (stageOf(w) === 'live' && !w.hidden) ? topicLinksOfWork(w) : [];
   // AI 一句话点评（2026-11-26）：有缓存才下发；作者关掉的一律不给（前端据此整块不渲染）。
   // 只放详情接口，列表 500 张卡不背这个字段。
   out.aiTake = (!w.aiTakeOff && w.aiTake && w.aiTake.text) ? { text: w.aiTake.text } : null;
@@ -3273,7 +3295,7 @@ app.delete('/api/drafts/:id', (req, res) => {
 //   · 单张 ≤ 8MB，jpg/png/gif/webp，落 /uploads（与封面同一套命名与兜底压缩）
 //   · 内容安全闸（imgSecCheck）在上传这一刻就过，违规图不落 URL
 //   · 不和作品绑定：传了没提交的图就是孤儿文件 —— 量很小，不值得为它建引用计数
-const uploadIntroImg = multer({ storage, limits: { fileSize: 8 * 1024 * 1024 } }).single('file');
+const uploadIntroImg = multer({ storage, limits: { fileSize: 8 * 1024 * 1024 }, fileFilter: uploadTypeFilter }).single('file');
 // 类型看文件头不看扩展名：改名的 .exe / .html 冒充图片一律不收
 const INTRO_IMG_MAGIC = [
   { mime: 'image/jpeg', test: b => b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF },

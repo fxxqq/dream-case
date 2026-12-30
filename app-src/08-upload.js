@@ -4930,6 +4930,24 @@ function setupDetailActions() {
   $('closeClaim').onclick = () => hideModal(claimModal);
   bindMaskClose(claimModal, () => hideModal(claimModal));
 
+  // 直接加站长微信认领（2026-12-29 站长）：与站内交证据并行的快捷通道，弹站长微信码直接核实归属。
+  // 弹窗模板懒注入，所以等首次点击时再绑定关闭与「不方便扫码」降级，避免初始化时拿到 null。
+  let claimWxBound = false;
+  const claimWxBtn = $('claimWxBtn');
+  if (claimWxBtn) claimWxBtn.onclick = () => {
+    const wxModal = $('claimWxModal');
+    const closeWx = $('closeClaimWx');
+    if (!wxModal || !closeWx) return;
+    if (!claimWxBound) {
+      claimWxBound = true;
+      const close = () => hideModal(wxModal);
+      closeWx.onclick = close;
+      bindMaskClose(wxModal, close);
+      wxModal.querySelectorAll('[data-fb]').forEach(b => b.addEventListener('click', close));
+    }
+    showModal(wxModal);
+  };
+
   $('claimForm').addEventListener('submit', async e => {
     e.preventDefault();
     const w = state.currentWork;
@@ -5243,6 +5261,191 @@ function setupDetailActions() {
       delete detailSpotBtn.dataset.busy;
       paintDetailSpotBtn(w);
     }
+  };
+
+  // 站长视角「站长代投 · 选位置/城市」（2026-12-29）：自选推荐位 + 城市 / 省份 / 海外定点投放，
+  // 与后台「＋站长代投」共用 createCompPromo，不扣灯火、不占作者名额，弹窗模板懒注入。
+  let dcmBound = false;
+  let dcmState = null;
+  const dcmNum = n => (Number(n) || 0).toLocaleString('zh-CN');
+  const dcmMsgShow = (html, ok) => {
+    const el = $('dcmMsg');
+    if (!el) return;
+    el.style.display = '';
+    el.className = 'dcm-msg' + (ok ? ' is-ok' : '');
+    el.innerHTML = html;
+  };
+  const dcmRender = () => {
+    const box = $('dcmContent');
+    if (!box || !dcmState) return;
+    const d = dcmState.data;
+    const slots = Array.isArray(d.slots) ? d.slots : [];
+    const geoGroups = Array.isArray((d.geo || {}).groups) ? d.geo.groups : [];
+    const curSlot = slots.find(s => s.key === dcmState.slot) || slots[0] || {};
+    const geoKeys = dcmState.geoKeys;
+    const geoNames = [];
+    geoGroups.forEach(g => (g.items || []).forEach(it => { if (geoKeys.includes(it.key)) geoNames.push(it.label); }));
+    const active = Array.isArray(d.active) ? d.active : [];
+    const chipHtml = (key, label, visitors) => {
+      const on = key ? geoKeys.includes(key) : geoKeys.length === 0;
+      return `<button type="button" class="geo-chip${on ? ' is-on' : ''}${key ? '' : ' geo-chip-all'}" data-dcmgeo="${escapeHtml(key)}" aria-pressed="${on}">
+          <span class="gch-top"><b>${escapeHtml(label)}</b>${on ? '<i class="gch-on">✓</i>' : ''}</span>
+          ${key ? `<small>近30天 <b>${dcmNum(visitors)}</b> 次访问</small>` : ''}
+        </button>`;
+    };
+    const prioText = {
+      user: '让位买家单：这个位有作者买的单时先让买家上',
+      tie: '齐平随机：和买家单一起随机，各家机会均等',
+      owner: '优先这条：压过买家单先展示'
+    };
+    box.innerHTML = `
+      ${active.length ? `<div class="dcm-sec">
+        <label>这件作品当前的站长代投</label>
+        <div class="dcm-active">${active.map(a => `<div class="dcm-active-row">
+          <span><b>${escapeHtml(a.slotName || a.slot)}</b>${a.status === 'queued' ? ' · 排队中' : ' · 在投'}${a.geo ? ` · 定点 ${escapeHtml(a.geo)}` : ''}${a.status === 'active' && a.endsAt ? ` · 最迟 ${new Date(a.endsAt).toLocaleDateString('zh-CN')} 下线` : ''}</span>
+          <button type="button" class="dcm-cancel" data-dcmcancel="${escapeHtml(a.slot)}">撤下</button>
+        </div>`).join('')}</div>
+      </div>` : ''}
+      <div class="dcm-sec">
+        <label>投放位置 <small>选一个位置，不扣灯火、不占作者名额</small></label>
+        <div class="os-picker dcm-slots">${slots.map(s => `
+          <label class="os-opt"><input type="radio" name="dcmSlot" value="${escapeHtml(s.key)}"${s.key === curSlot.key ? ' checked' : ''} /><span>${escapeHtml(s.name || s.key)}</span></label>`).join('')}</div>
+        ${curSlot.where ? `<p class="geo-source">${escapeHtml(curSlot.where)}</p>` : ''}
+      </div>
+      ${geoGroups.length ? `<div class="dcm-sec">
+        <label>投给哪个城市 / 地区 <small>${geoNames.length ? `已选 ${geoNames.length} 个：${escapeHtml(geoNames.join('、'))}（并集）` : '不选 = 全站访客；可多选，命中任一即展示'}</small></label>
+        <div class="geo-all-row">${chipHtml('', '不限地区', (d.geo || {}).totalVisitors || 0)}</div>
+        <div class="geo-groups">${geoGroups.map(g => `<div class="geo-group geo-group-${escapeHtml(g.type || '')}">
+          <div class="geo-group-name">${escapeHtml(g.name || '')}</div>
+          <div class="geo-group-chips">${(g.items || []).map(it => chipHtml(it.key, it.label, it.visitors)).join('')}</div>
+        </div>`).join('')}</div>
+        <p class="geo-source">按访问 IP 归属地识别（查不到地区的访客不会看到），近 30 天访问次数每 10 分钟自动更新${(d.geo || {}).updatedAt ? ' · ' + escapeHtml(d.geo.updatedAt) : ''}。</p>
+      </div>` : ''}
+      <div class="dcm-sec">
+        <label>挂几天 <small>${curSlot.fixedDays ? '这个位固定 1 天' : '1-30 天，从真正开始展示算（排队等待不算）'}</small></label>
+        <input type="number" class="dcm-days" id="dcmDays" min="1" max="30" value="${curSlot.fixedDays || 7}"${curSlot.fixedDays ? ' disabled' : ''} />
+      </div>
+      <div class="dcm-sec">
+        <label>展示优先级 <small id="dcmPrioHint">${escapeHtml(prioText[dcmState.prio] || prioText.tie)}</small></label>
+        <div class="os-picker">
+          <label class="os-opt"><input type="radio" name="dcmPrio" value="user"${dcmState.prio === 'user' ? ' checked' : ''} /><span>让位买家单</span></label>
+          <label class="os-opt"><input type="radio" name="dcmPrio" value="tie"${dcmState.prio === 'tie' ? ' checked' : ''} /><span>齐平随机</span></label>
+          <label class="os-opt"><input type="radio" name="dcmPrio" value="owner"${dcmState.prio === 'owner' ? ' checked' : ''} /><span>优先这条</span></label>
+        </div>
+      </div>
+      <div class="dcm-foot"><button type="button" class="btn btn-primary" id="dcmSubmit">挂上去</button></div>
+    `;
+  };
+  const detailCompBtn = $('detailCompBtn');
+  if (detailCompBtn) detailCompBtn.onclick = async () => {
+    const w = state.currentWork;
+    if (!w || w.adminEdit !== true || w.owned) return;
+    const m = $('detailCompModal');
+    if (!m) return;
+    if (!dcmBound) {
+      dcmBound = true;
+      const close = () => hideModal(m);
+      $('dcmClose').onclick = close;
+      bindMaskClose(m, close);
+      $('dcmContent').addEventListener('change', e => {
+        if (!dcmState) return;
+        if (e.target.name === 'dcmSlot') { dcmState.slot = e.target.value; dcmRender(); }
+        else if (e.target.name === 'dcmPrio') {
+          dcmState.prio = e.target.value;
+          const hint = $('dcmPrioHint');
+          if (hint) hint.textContent = ({
+            user: '让位买家单：这个位有作者买的单时先让买家上',
+            tie: '齐平随机：和买家单一起随机，各家机会均等',
+            owner: '优先这条：压过买家单先展示'
+          })[dcmState.prio] || '';
+        }
+      });
+      $('dcmContent').addEventListener('click', async e => {
+        if (!dcmState) return;
+        const chip = e.target.closest('[data-dcmgeo]');
+        if (chip) {
+          const key = chip.dataset.dcmgeo;
+          if (!key) dcmState.geoKeys = [];
+          else {
+            const i = dcmState.geoKeys.indexOf(key);
+            if (i >= 0) dcmState.geoKeys.splice(i, 1);
+            else dcmState.geoKeys.push(key);
+          }
+          dcmRender();
+          return;
+        }
+        const cancelBtn = e.target.closest('[data-dcmcancel]');
+        if (cancelBtn) {
+          if (!confirm('确定撤下这条站长代投吗？撤下后前台立即不再展示。')) return;
+          cancelBtn.disabled = true;
+          try {
+            const res = await fetch('/api/works/' + encodeURIComponent(dcmState.workId) + '/comp', {
+              method: 'DELETE', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ slot: cancelBtn.dataset.dcmcancel })
+            });
+            const d = await res.json().catch(() => ({}));
+            if (!res.ok || !d.ok) { dcmMsgShow(escapeHtml(d.error || '撤下失败')); return; }
+            dcmState.data = d.options || dcmState.data;
+            if (state.currentWork && state.currentWork.id === dcmState.workId) {
+              state.currentWork.adminSpotlight = d.spotlight || null;
+              paintDetailSpotBtn(state.currentWork);
+            }
+            dcmMsgShow('已撤下这条站长代投', true);
+            dcmRender();
+            showToast('已撤下站长代投', undefined, 'ok');
+          } catch { dcmMsgShow('网络异常，请稍后再试'); }
+          return;
+        }
+        if (e.target.id === 'dcmSubmit') {
+          const btn = e.target;
+          if (btn.disabled) return;
+          const slots = Array.isArray(dcmState.data.slots) ? dcmState.data.slots : [];
+          const cur = slots.find(s => s.key === dcmState.slot) || {};
+          const days = cur.fixedDays || Math.round(Number(($('dcmDays') || {}).value));
+          if (!(days >= 1) || days > 30) { dcmMsgShow('天数填 1-30 之间的整数'); return; }
+          btn.disabled = true;
+          btn.textContent = '提交中…';
+          try {
+            const res = await fetch('/api/works/' + encodeURIComponent(dcmState.workId) + '/comp', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ slot: dcmState.slot, days, prio: dcmState.prio, geo: dcmState.geoKeys })
+            });
+            const d = await res.json().catch(() => ({}));
+            if (!res.ok || !d.ok) { dcmMsgShow(escapeHtml(d.error || '代投失败')); return; }
+            dcmState.data = d.options || dcmState.data;
+            if (state.currentWork && state.currentWork.id === dcmState.workId) {
+              state.currentWork.adminSpotlight = d.spotlight || null;
+              paintDetailSpotBtn(state.currentWork);
+            }
+            const geoLabel = d.geo && d.geo.label ? `，定点 ${d.geo.label}` : '，全部访客';
+            const tip = d.queued
+              ? `已加入「${escapeHtml(cur.name || dcmState.slot)}」排队（第 ${d.queuePos || 1} 位）${escapeHtml(geoLabel)}，轮到后开始计时`
+              : `已挂到「${escapeHtml(cur.name || dcmState.slot)}」${escapeHtml(geoLabel)}，最多展示 ${days} 天`;
+            dcmMsgShow(tip, true);
+            dcmRender();
+            showToast(d.queued ? '已加入代投排队' : '站长代投已挂上', undefined, 'ok');
+            if (typeof notifyAds === 'function') notifyAds();
+          } catch { dcmMsgShow('网络异常，请稍后再试'); }
+          finally {
+            const again = $('dcmSubmit');
+            if (again) { again.disabled = false; again.textContent = '挂上去'; }
+          }
+        }
+      });
+    }
+    $('dcmWork').textContent = `作品：${w.title || w.id} · 不扣作者灯火，不占作者投放名额`;
+    $('dcmMsg').style.display = 'none';
+    $('dcmContent').innerHTML = '加载中…';
+    showModal(m);
+    dcmState = { workId: w.id, data: null, slot: 'spotlight', geoKeys: [], prio: 'tie' };
+    try {
+      const res = await fetch('/api/works/' + encodeURIComponent(w.id) + '/comp-options', { cache: 'no-store' });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok || !d.ok) { $('dcmContent').innerHTML = `<div class="dcm-msg">${escapeHtml(d.error || '加载失败')}</div>`; return; }
+      dcmState.data = d;
+      dcmState.slot = (d.slots || []).some(s => s.key === 'spotlight') ? 'spotlight' : ((d.slots || [])[0] || {}).key || '';
+      dcmRender();
+    } catch { $('dcmContent').innerHTML = '<div class="dcm-msg">网络异常，请稍后再试</div>'; }
   };
 
   // 站长视角「复制认领链接」（2026-12-24）：未归属作品一键复制 /w/<id>?c=<暗号> 发给作者；

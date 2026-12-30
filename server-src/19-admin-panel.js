@@ -1244,6 +1244,7 @@ function redeemOverview(daysRaw) {
       createdAt: Number(r.createdAt) || 0, startsAt: Number(r.startsAt) || 0, endsAt: Number(r.endsAt) || 0,
       days: redemptionDaysOf(r), extLink: r.extLink === true, link: r.link || '',
       comp: r.comp === true,   // 站长代投单：后台列表挂「站长代投」标，不显示额度进度与消耗
+      geo: r.geo && r.geo.label ? { label: String(r.geo.label).slice(0, 80), keys: Array.isArray(r.geo.keys) ? r.geo.keys : [] } : null,
       // 代投单的展示优先级：老单没有这个字段，空串＝跟随右上角的全局投放权重
       prio: r.comp === true && COMP_PRIO_MODES.includes(String(r.prio || '')) ? String(r.prio) : '',
       prioLabel: r.comp === true ? (COMP_PRIO_LABEL[String(r.prio || '')] || '跟随全局') : '',
@@ -1416,6 +1417,8 @@ function redeemOverview(daysRaw) {
     // 但服务端 comp 接口用 REDEEM_SALE_KEYS 校验并拦 offSale，勾了只会报「请选择推荐位」。
     // 跟 redeemSlotView 同一把尺子（!legacy && !offSale），别让 UI 和接口各说一套。
     slotsCfg: REDEEM_SLOTS.filter(c => !c.legacy && !c.offSale).map(c => ({ key: c.key, name: c.name || c.key })),
+    // 2026-12-29 站长代投定点投放：代投弹窗直接拿实时地区名单（含近 30 天访问次数）
+    geo: geoAudiencePayload(),
     totals, slots, authors, daily,
     orders: rows.sort((a, b) => b.createdAt - a.createdAt)
   };
@@ -4012,14 +4015,14 @@ app.get('/api/friends', (req, res) => {
 // 友链榜单（公开，2026-12-17 建，2026-12-18 站长改分组）：/friends 独立页用，按「来访人数」排名但绝不吐人数。
 // 人数口径复用 friendRefStats 的 uv30（来源域名跨天去重访客）——这是友链真把人带进站的下限：
 // 微信/App 内打开、复制粘贴、对方加 noreferrer 都统计不到，摆出来既偏低又不公平，还会诱导友链刷量。
-// 2026-12-18 三组口径（站长定；14:40 门槛 10→5）：
-//   热门 = 近 30 天来访人数 > 5「或」后台置顶（常住）；
+// 2026-12-30 三组口径（站长定：近 30 天来访人数 ≥3 进热门）：
+//   热门 = 近 30 天来访人数 >= 3「或」后台置顶（常住）；
 //   最新 = 收录 30 天内（addedAt / appliedAt），只收最近 30 天的；
 //   更多 = 其余链接，按来访人数降序。
-// 顺序与互斥优先级：热门 > 最新 > 更多（刚上的若来访已 >5 也算热门，符合「热门优先」；置顶老链不会是最新）。
+// 顺序与互斥优先级：热门 > 最新 > 更多（刚上的若来访已 >=3 也算热门，符合「热门优先」；置顶老链不会是最新）。
 // 只吐 group + hot/pinned/fresh 布尔给前端分组挂徽章；uv / by 次数一律不外露。数组顺序即排名。
 const FRIEND_BOARD_NEW_MS = 30 * 24 * 60 * 60 * 1000;
-const FRIEND_HOT_UV = 5;
+const FRIEND_HOT_UV = 3;
 app.get('/api/friends/board', (req, res) => {
   const { uv30 } = friendRefStats();
   const now = Date.now();
@@ -4028,7 +4031,7 @@ app.get('/api/friends/board', (req, res) => {
     const uv = k ? (uv30[k] || 0) : 0;
     const t = Date.parse((f && (f.addedAt || f.appliedAt)) || '') || 0;
     const fresh = !!t && (now - t < FRIEND_BOARD_NEW_MS);
-    const hot = (uv > FRIEND_HOT_UV) || !!f.pinned;
+    const hot = (uv >= FRIEND_HOT_UV) || !!f.pinned;
     return { f, uv, t, fresh, hot };
   });
   // 组内排序：热门按人数降序(置顶先)、新上按时间降序(越新越前)、更多按人数降序。
@@ -5644,6 +5647,26 @@ function createCompPromo(opts) {
   if (!work || work.deleted) return { error: '作品不存在' };
   if (!isVisible(work)) return { error: '这件作品还没正式上线，上线后才能投放' };
 
+  // 定点投放（2026-12-29 站长）：站长代投也能选「投给哪个城市 / 省份 / 海外」。
+  // 与作者自投共用 data/geo-audience.json 白名单和 adGeoOf/geoAudienceMatch 下发过滤，
+  // 默认不选 = 全部访客；多选取并集，命中任一地区即展示，不收加价（代投本就不扣灯火）。
+  const geoRaw = body.geo;
+  const geoKeys = [...new Set((Array.isArray(geoRaw) ? geoRaw : (geoRaw ? [geoRaw] : []))
+    .map(k => String(k || '').trim()).filter(Boolean))];
+  if (geoKeys.length > 30) return { error: '投放地区选得太多了，请精简后再试' };
+  const geoItems = [];
+  for (const k of geoKeys) {
+    const t = geoAudienceTargetOf(k);
+    if (!t) return { error: '投放地区选项不存在，请刷新页面重新选择' };
+    geoItems.push(t);
+  }
+  const geoTarget = geoItems.length ? {
+    type: 'multi',
+    keys: geoItems.map(t => t.key),
+    label: geoItems.map(t => t.label).join('、'),
+    items: geoItems.map(t => ({ key: t.key, type: t.type, label: t.label, prov: t.prov || '', city: t.city || '', country: t.country || '' }))
+  } : null;
+
   expireRedemptions();   // 先把到期 / 投完的收尾，空位才能算准
   promoteQueued(slot);
 
@@ -5680,6 +5703,7 @@ function createCompPromo(opts) {
     queued: occupied,
     source: 'redeem',         // 前台当「推荐」卡渲染，与作者买的同款
     comp: true,               // 站长代投标记：不计费、不退款、不按额度判活
+    geo: geoTarget,           // 定点投放：只投给所选城市 / 省份 / 海外的访客（null = 全部访客）
     prio,                     // 这条代投的展示优先级（user 让位 / tie 齐平 / owner 抢位）
     ownerId: work.userId,
     redemptionId,
@@ -5696,6 +5720,7 @@ function createCompPromo(opts) {
     id: redemptionId, adId, userId: work.userId, workId: work.id, slot,
     views: 0, clicks: 0, showPrice: 0, clickPrice: 0, price: 0,
     comp: true,
+    geo: geoTarget,           // 与 ad.geo 同一份快照，后台投放单可查这次定点投给了哪
     prio,                     // 与 ad.prio 同一口径：后台列表按它标「让位 / 齐平 / 优先这条」
     // 站长代投同样留一份发布者身份快照（口径同上，留档 3 年）
     publisher: (() => {
@@ -5719,14 +5744,14 @@ function createCompPromo(opts) {
     kind: 'ad',
     key: `ad-compstart-${redemptionId}`,
     title: `你的作品被站长推荐到「${cfg.name}」`,
-    text: `「${work.title}」由站长代投到「${cfg.name}」，最多展示 ${days} 天，这次推荐不消耗你的灯火。`
+    text: `「${work.title}」由站长代投到「${cfg.name}」${geoTarget ? `（定点投给 ${geoTarget.label} 的访客）` : ''}，最多展示 ${days} 天，这次推荐不消耗你的灯火。`
       + (occupied
         ? '这个位置目前有人在投，你的作品在队列里，轮到后开始计时；在「推荐」里可以随时查看或撤下。'
         : '在「推荐」里能看到实时曝光 / 点击，不想投了也可以随时撤下。'),
     workId: work.id
   }, deferSave);
   const queuedPos = occupied ? slotQueue(slot).findIndex(r => r.id === redemptionId) + 1 : 0;
-  return { ok: true, id: redemptionId, queued: occupied, queuePos: queuedPos, prio };
+  return { ok: true, id: redemptionId, queued: occupied, queuePos: queuedPos, prio, geo: geoTarget };
 }
 
 app.post('/api/admin/redemptions/comp', requireAdmin, (req, res) => {
@@ -5750,7 +5775,7 @@ app.post('/api/admin/redemptions/comp-batch', requireAdmin, (req, res) => {
   let added = 0;
   for (const slot of slots) {
     let out;
-    try { out = createCompPromo({ workId, slot, days: body.days, prio: body.prio, _defer: true }); }
+    try { out = createCompPromo({ workId, slot, days: body.days, prio: body.prio, geo: body.geo, _defer: true }); }
     catch (e) { out = { error: '提交失败：' + (e && e.message || '未知错误') }; }
     if (out && out.error) results.push({ slot, ok: false, error: out.error });
     else { added++; results.push({ slot, ok: true, queued: !!out.queued, queuePos: out.queuePos || 0, prio: out.prio || 'user' }); }
@@ -5851,6 +5876,69 @@ app.delete('/api/works/:id/spotlight', (req, res) => {
   auditSiteOwnerWorkAction(req, user, 'DELETE', '/api/works/' + w.id + '/spotlight',
     '站长前台撤下点亮一天「' + String(w.title || w.id).slice(0, 40) + '」的梦友推荐');
   res.json({ ok: true, spotlight: null });
+});
+
+// ---------- 前台详情页「站长视角」卡 · 站长代投（2026-12-29 站长） ----------
+// 与后台「＋站长代投」共用 createCompPromo：不扣灯火、可多选位置与城市 / 省份 / 海外，
+// 权限按前台登录的站长账号（isSiteOwner）判，不要求后台票据；每次操作写 admin-audit.json。
+function compOptionsOfWork(workId) {
+  return {
+    geo: geoAudiencePayload(),
+    slots: REDEEM_SLOTS.filter(c => !c.legacy && !c.offSale)
+      .map(c => ({ key: c.key, name: c.name || c.key, where: c.where || '', fixedDays: c.fixedDays ? (c.defaultDays || 1) : 0 })),
+    active: redemptions
+      .filter(r => r.workId === workId && r.comp === true && (r.status === 'active' || r.status === 'queued'))
+      .map(r => ({
+        id: r.id, slot: r.slot, slotName: (redeemCfg(r.slot) || {}).name || r.slot,
+        status: r.status, endsAt: r.endsAt || 0, days: redemptionDaysOf(r),
+        geo: r.geo && r.geo.label ? r.geo.label : '',
+        prio: r.prio || 'user'
+      }))
+  };
+}
+app.get('/api/works/:id/comp-options', (req, res) => {
+  const user = requireUser(req, res);
+  if (!user) return;
+  if (!isSiteOwner(user)) return res.status(403).json({ error: '只有站长可以使用' });
+  const w = works.find(x => x.id === req.params.id);
+  if (!w || w.deleted) return res.status(404).json({ error: '作品不存在' });
+  res.set('Cache-Control', 'no-store');
+  res.json({ ok: true, ...compOptionsOfWork(w.id) });
+});
+app.post('/api/works/:id/comp', (req, res) => {
+  const user = requireUser(req, res);
+  if (!user) return;
+  if (!isSiteOwner(user)) return res.status(403).json({ error: '只有站长可以使用' });
+  const w = works.find(x => x.id === req.params.id);
+  if (!w || w.deleted) return res.status(404).json({ error: '作品不存在' });
+  const body = req.body || {};
+  const out = createCompPromo({
+    workId: w.id, slot: body.slot, days: body.days, prio: body.prio || 'tie', geo: body.geo
+  });
+  if (out.error) return res.status(out.status || 400).json({ error: out.error });
+  const slotName = (redeemCfg(String(body.slot || '')) || {}).name || body.slot;
+  const geoLabel = out.geo && out.geo.label ? '，定点 ' + out.geo.label : '';
+  auditSiteOwnerWorkAction(req, user, 'POST', '/api/works/' + w.id + '/comp',
+    '站长前台代投「' + String(w.title || w.id).slice(0, 40) + '」→ ' + slotName + geoLabel
+    + (out.queued ? '（排队第 ' + out.queuePos + ' 位）' : ''));
+  res.json({ ok: true, queued: out.queued, queuePos: out.queuePos, geo: out.geo || null,
+    spotlight: spotlightStateOfWork(w.id), options: compOptionsOfWork(w.id) });
+});
+app.delete('/api/works/:id/comp', (req, res) => {
+  const user = requireUser(req, res);
+  if (!user) return;
+  if (!isSiteOwner(user)) return res.status(403).json({ error: '只有站长可以使用' });
+  const w = works.find(x => x.id === req.params.id);
+  if (!w || w.deleted) return res.status(404).json({ error: '作品不存在' });
+  const slot = String((req.body && req.body.slot) || req.query.slot || '');
+  const r = redemptions.find(x => x.workId === w.id && x.comp === true
+    && (x.status === 'active' || x.status === 'queued') && (!slot || x.slot === slot));
+  if (!r) return res.status(400).json({ error: '这件作品当前没有站长代投单' });
+  const slotName = (redeemCfg(r.slot) || {}).name || r.slot;
+  adminCancelPromo(r);
+  auditSiteOwnerWorkAction(req, user, 'DELETE', '/api/works/' + w.id + '/comp',
+    '站长前台撤下「' + String(w.title || w.id).slice(0, 40) + '」在 ' + slotName + ' 的代投');
+  res.json({ ok: true, spotlight: spotlightStateOfWork(w.id), options: compOptionsOfWork(w.id) });
 });
 
 // 改单条代投的展示优先级（2026-11-16）：后台列表里直接改，不用撤了重挂。
@@ -6940,7 +7028,7 @@ app.post('/api/admin/broadcast', requireAdmin, (req, res) => {
   const t = String(title || '').trim().slice(0, 60);
   const body = String(text || '').trim().slice(0, 300);
   if (!t && !body) return res.status(400).json({ error: '标题和正文至少填一个' });
-  // 可选站内链接（2026-11-27）：填了就随消息带上，用户点消息直接跳（如 /?group=1 弹群码）
+  // 可选站内链接（2026-11-27）：填了就随消息带上，用户点消息直接跳（如 /?topics 打开合集）
   const link = noticeLinkOf(String(req.body.link || '').trim());
   // 分区只影响铃铛里的分栏，不影响投递：
   //   system → announce（站方公告，可被「系统消息提示」开关静音）
@@ -7152,36 +7240,6 @@ app.post('/api/admin/broadcast/resend-unread', requireAdmin, (req, res) => {
   if (broadcasts.length > 200) broadcasts = broadcasts.slice(0, 200);
   saveBroadcasts();
   res.json({ ok: true, sent, unread, neverGot, skippedRead: Math.max(0, targets.length - sent), guest: !!guestItem, key: newKey });
-});
-
-// ---- 进群二维码配置（2026-11-27）----
-// 「更多 → 开发者群」弹窗里的二维码和有效期做成后台可配：微信群码 7 天就过期，
-// 换码不该改代码发版。数据在 data/group-config.json；没配置时回落到站里内置的那张。
-const GROUP_QR_DEFAULT = {
-  qr: '/promo-icons/dev-group-qr.jpg',
-  expire: '2026-12-04'
-};
-function readGroupCfg() {
-  const cfg = readJSON('group-config.json', null);
-  return (cfg && typeof cfg === 'object') ? cfg : GROUP_QR_DEFAULT;
-}
-app.get('/api/group-config', (req, res) => {
-  const cfg = readGroupCfg();
-  res.json({ qr: cfg.qr || GROUP_QR_DEFAULT.qr, expire: cfg.expire || '' });
-});
-app.get('/api/admin/group-config', requireAdmin, (req, res) => {
-  const cfg = readGroupCfg();
-  res.json({ qr: cfg.qr || GROUP_QR_DEFAULT.qr, expire: cfg.expire || '' });
-});
-app.post('/api/admin/group-config', requireAdmin, (req, res) => {
-  const { qr, expire } = req.body || {};
-  const q = String(qr || '').trim();
-  // 只认站内路径：外链图有防盗链和随时失效的风险，群码失效是最难看的死法
-  if (q && !/^\/(uploads|promo-icons)\//.test(q)) return res.status(400).json({ error: '二维码图必须是站内地址（先点上传拿到 /uploads/... 再保存）' });
-  const d = String(expire || '').trim();
-  if (d && !/^\d{4}-\d{2}-\d{2}$/.test(d)) return res.status(400).json({ error: '有效期格式是 YYYY-MM-DD，比如 2026-12-04' });
-  writeJSON('group-config.json', { qr: q || GROUP_QR_DEFAULT.qr, expire: d });
-  res.json({ ok: true, qr: q || GROUP_QR_DEFAULT.qr, expire: d });
 });
 
 // ---- 定时发消息（2026-11-23）----

@@ -5,7 +5,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node search-selftest.js --check",
+    "test": "node test/run.cjs",
     "lint": "node --check server.js && node app-src/build.js --check && node server-src/build.js --check"
   },
   "engines": {
@@ -18,7 +18,7 @@
     "ip2region-ts": "^2.0.1",
     "multer": "^1.4.5-lts.1",
     "qrcode": "^1.5.4",
-    "sharp": "^0.33.5",
+    "sharp": "^0.35.6",
     "terser": "^5.39.0"
   },
   "devDependencies": {

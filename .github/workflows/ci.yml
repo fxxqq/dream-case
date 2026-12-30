@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   check:
-    name: 语法检查 + 搜索自测
+    name: 语法检查 + 构建一致性 + 回归测试 + 依赖审计
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -36,5 +36,11 @@ jobs:
           done
           exit $fail
 
-      - name: Search self-test
-        run: node search-selftest.js --check
+      - name: Build consistency
+        run: npm run lint
+
+      - name: Regression tests
+        run: npm test
+
+      - name: Dependency audit (production)
+        run: npm audit --omit=dev

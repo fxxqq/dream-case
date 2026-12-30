@@ -2442,6 +2442,13 @@ function renderSettingsPage() {
       <span class="st-val${u.hasEmail ? '' : ' st-dim'}">${u.hasEmail ? escapeHtml(u.emailMasked || '已绑定') : '未绑定'}</span>
       <span class="st-more">›</span>
     </button>
+    ${u.hasPhone ? `
+    <button type="button" class="st-row" id="stPhone">
+      <span class="st-ico">${ic('mobile', 18)}</span>
+      <span class="st-main"><b>更换手机号</b><i>验证当前登录密码 + 新号码短信验证码，换好后旧号码不能再登录</i></span>
+      <span class="st-val">${escapeHtml(u.phoneMasked || '已绑定')}</span>
+      <span class="st-more">›</span>
+    </button>` : ''}
     <button type="button" class="st-row" id="stPubKey">
       <span class="st-ico">${ic('key', 18)}</span>
       <span class="st-main"><b>AI 发布密钥</b><i>把产品资料交给你的 AI 助手，它按投稿说明书替你一键投稿</i></span>
@@ -2490,6 +2497,8 @@ function renderSettingsPage() {
   $('stPass').onclick = openPassModal;
   const stEmail = $('stEmail');
   if (stEmail) stEmail.onclick = openEmailBindModal;
+  const stPhone = $('stPhone');
+  if (stPhone) stPhone.onclick = openPhoneChangeModal;
   // 设置页里的行是动态生成的，渲染完重新拉一次通道状态决定是否显示
   loadEmailStatus();
   $('stPubKey').onclick = openPubKeyModal;
