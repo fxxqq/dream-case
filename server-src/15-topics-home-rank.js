@@ -456,9 +456,16 @@ app.get('/api/work-topics/daily', (req, res) => {
   }
   const bySlug = new Map(cands.map(x => [x.slug, x]));
   const topics = pickedSlugs.map(s => bySlug.get(s)).filter(Boolean).map(x => {
-    const works = x.all.map(w => discoverCardWork(w, user));
+    // 2026-12-31 站长：合集卡多展示几件作品（3→6），优先挑有 icon（favicon）的作品，
+    // 没 icon 的按原顺序补位；前端再按 favicon → 首图兜底，尽量一排全是图标。
+    const works = x.all.map(w => {
+      const c = discoverCardWork(w, user);
+      c.favicon = w.favicon || '';
+      return c;
+    });
+    const shown = works.filter(w => w.favicon).concat(works.filter(w => !w.favicon)).slice(0, 6);
     return { slug: x.t.slug, no: x.t.no, title: x.t.title, subtitle: x.t.subtitle, summary: x.t.summary,
-      tags: x.t.tags || [], count: works.length, works: works.slice(0, 3),
+      tags: x.t.tags || [], count: works.length, works: shown,
       heat: x.heat, uv: x.uv, pv: x.pv,
       followers: topicFollowerCount(x.t.slug), following: !!(user && isTopicFollowing(user.id, x.t.slug)) };
   });
@@ -1527,7 +1534,7 @@ setInterval(() => {
 }, 10000).unref();
 // 作品首次对公众可见时调用；已经分过、没 key、正在跑的都跳过。
 function scheduleTopicCls(w) {
-  if (!ZHIPU_BATCH_KEY || !w || !w.id) return;
+  if (!ZHIPU_TOPIC_KEY || !w || !w.id) return;
   if (Array.isArray(w.topicSlugs) && w.topicSlugs.length) return;
   if (topicClsBusy.has(w.id)) return;
   if (topicClsBusy.size >= TOPIC_CLS_CONCURRENCY) { topicClsWait.push(w); return; }
@@ -1633,7 +1640,7 @@ async function runTopicCls(w) {
     const reqOne = (async () => {
       const r = await fetch('https://open.bigmodel.cn/api/paas/v4/chat/completions', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ZHIPU_BATCH_KEY, Connection: 'close' },
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ZHIPU_TOPIC_KEY, Connection: 'close' },
         signal: ctrl.signal,
         body: JSON.stringify({
           model: ZHIPU_MODEL, temperature: 0.1, max_tokens: 128,
@@ -1674,7 +1681,7 @@ async function runTopicCls(w) {
 }
 
 // —— 作品自动分配到 /use 需求合集（2026-12-29）——
-// 与专题自动分类共用同一套智谱（ZHIPU_BATCH_KEY / ZHIPU_MODEL）和队列/超时/看门狗套路。
+// 与专题自动分类共用同一套智谱（ZHIPU_TOPIC_KEY / ZHIPU_MODEL）和队列/超时/看门狗套路。
 // /use 的需求原来只靠 content/uses.json 的 kws 字面匹配作品标题/关键词/分类；
 // 2026-12-29 已逐件复核全部 1746 件作品并写回 w.useSlugs（含待发布），需求扩到 92 类；
 // 这里在作品首次上线时让 AI 从 content/uses.json 全量需求里挑最贴合的，写回 w.useSlugs，
@@ -1710,7 +1717,7 @@ setInterval(() => {
 
 function scheduleUseAssign(w) {
   if (process.env.USE_AI_ASSIGN === '0') return;
-  if (!ZHIPU_BATCH_KEY || !w || !w.id) return;
+  if (!ZHIPU_TOPIC_KEY || !w || !w.id) return;
   if (!isVisible(w) || useAssignRan.has(w.id) || useAssignBusy.has(w.id)) return;
   useAssignRan.add(w.id);
   if (useAssignBusy.size >= USE_ASSIGN_CONCURRENCY) { useAssignWait.push(w); return; }
@@ -1764,7 +1771,7 @@ async function runUseAssign(w) {
     const reqOne = (async () => {
       const r = await fetch('https://open.bigmodel.cn/api/paas/v4/chat/completions', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ZHIPU_BATCH_KEY, Connection: 'close' },
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ZHIPU_TOPIC_KEY, Connection: 'close' },
         signal: ctrl.signal,
         body: JSON.stringify({
           model: ZHIPU_MODEL, temperature: 0.1, max_tokens: 128,
@@ -2594,8 +2601,10 @@ function homeWanderBoot(req) {
   const m = String(req.headers.cookie || '').match(/(?:^|;\s*)dm_vid=([A-Za-z0-9_-]{8,40})/);
   if (!m) return null;
   const vid = m[1];
-  // 40 = 4 列 × 10 行（前端满页条数；自荐位 / 坑位 / 广告格占的格由前端 alignWanderTailRow 整行对齐）
-  const payload = discoverPoolPayload(req, null, 'v:' + vid, 40, new Set());
+  // 42 = 4 列 × 10 行（40 格） + 2 件「广告余量卡」：2026-12-30 站长口径——有谷歌广告（跨两列）时
+  // 尾行缺的 2 个用余量卡补全，没广告时前端 syncGridAdTail 把多出来的收着下批再出（40 格整行）。
+  // 与前端 /api/discover 请求 size（wanderSize + adTailExtra）同口径，直出与前端接管不会错牌。
+  const payload = discoverPoolPayload(req, null, 'v:' + vid, 42, new Set());
   if (!payload || !Array.isArray(payload.list) || !payload.list.length) return null;
   return {
     wander: Object.assign({}, payload, { vid }),

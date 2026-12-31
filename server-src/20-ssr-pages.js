@@ -6939,11 +6939,14 @@ app.get('/use/:slug', (req, res) => {
   const h = useHeatOf(slug);
   const hit = sortUseWorks(useWorksOf(use));
   const others = usePages().filter(p => p.slug !== slug).map(p => ({ slug: p.slug, name: p.name }));
+  // 2026-12-31 站长：需求长尾页作品卡也贴「xx榜第N」与「打开过」，与首页「随便逛逛」/专区页同口径。
+  // 名次走 wanderRankMap（公开数据，随首屏一起缓存）；「打开过」是个人的，由 seo.usePage 页尾脚本
+  // 拉 /api/discover/revisited（private no-store）贴标，绝不混进可缓存的 SSR HTML。
   let html = seo.usePage(base, {
     slug,
     name: use.name,
     intro: use.intro,
-    works: withAuthorNames(hit),
+    works: withAuthorNames(hit).map(w => discAttachRank(w, w)),
     others,
     categories: orderedCategories(),
     types: WORK_TYPES,

@@ -49,15 +49,12 @@
       // 节日主题（2026-12-15 圣诞定稿；2026-12-16 扩展出元旦/新春，三档同一套机制）：
       // 按访客本地日期判断，只写 data-theme、绝不碰 localStorage 里的 dm_theme——
       // 用户原主题（含夜色）原样留着，窗口一过这里不再注入，自然回落原主题。
-      // 圣诞主题 2026-12-24 站长反馈后已下线（自动/手动窗口一并撤销）；元旦/新春仍用同一套机制。
-      // 窗口：元旦 12/31–1/3 自动、12/30–1/3 可手动选；
-      // 新春 2/4–20 自动（2027 除夕 2/5、正月十五 2/20）、2/1–20 可手动选。手动窗口与 app.js 的 applySiteTheme 对齐。
+      // 圣诞主题 2026-12-24、元旦主题 2026-12-31 站长反馈后已下线（自动/手动窗口一并撤销）；新春仍用同一套机制。
+      // 窗口：新春 2/4–20 自动（2027 除夕 2/5、正月十五 2/20）、2/1–20 可手动选。手动窗口与 app.js 的 applySiteTheme 对齐。
       var _fNow = new Date(), _fMd = (_fNow.getMonth() + 1) * 100 + _fNow.getDate();
       var _fIn = function (a, b) { return a <= b ? (_fMd >= a && _fMd <= b) : (_fMd >= a || _fMd <= b); };
       var _fest = '';
-      if (_fIn(1231, 103)) _fest = 'yuandan';
-      else if (_fIn(204, 220)) _fest = 'chunjie';
-      else if (t === 'yuandan' && _fIn(1230, 103)) _fest = 'yuandan';
+      if (_fIn(204, 220)) _fest = 'chunjie';
       else if (t === 'chunjie' && _fIn(201, 220)) _fest = 'chunjie';
       if (_fest) {
         document.documentElement.setAttribute('data-theme', _fest);
@@ -595,9 +592,9 @@
         <div class="hero-title-row">
           <h1>独立开发者作品库<button type="button" class="hero-collapse" id="heroCollapseBtn" title="收起首页完整介绍">收起介绍</button><button type="button" class="hero-expand" id="heroExpandBtn" title="展开首页完整介绍">展开介绍</button></h1>
           <span class="hero-pills">
-            <a class="hero-update-pill" href="/new" data-nav title="查看最近上架的新作品" aria-label="独立作品，持续更新，查看最近上架的新作品">独立作品 · 持续更新</a>
-            <!-- 2026-12-28 站长：公开「站点数据」页 /data 的首页入口，跟「持续更新」并排挂在标题右侧（首屏可见）。
-                 独立页整页跳转，不加 data-nav；短文案保证 ≤720 宽度下与 H1、另一颗胶囊同排不换行。 -->
+            <!-- 2026-12-30 站长定：撤掉「独立作品 · 持续更新」胶囊——副标题与右栏创作者入口卡已把
+                 「收录网站/小程序/软件」说了两遍，第三遍是噪音；上新入口仍在页脚「今日上新」与顶导。
+                 12-23 设计稿那颗不再输出，标题行右侧只留「站点数据」。 -->
             <a class="hero-update-pill hero-data-pill" href="/data" title="看最近 30 天每天的访问次数、访客人数与新增创作者">站点数据 →</a>
           </span>
         </div>
@@ -733,12 +730,15 @@
           <span class="home-publish-eyebrow">创作者入口</span>
           <!-- 2026-12-16 站长定：卡片第二个入口由「投递灵感(酒馆)」换成「推荐自己作品」——酒馆不常用，
                而灯火自荐位是作品的推广出口，和「提交作品」正好凑成投稿→推广的闭环。 -->
+          <!-- 2026-12-30 站长定：正文压成一行——副标题已交代收录范围，这里只说「投进来 + 能换推荐位」。
+               第二个入口从半透明按钮改为文字链接：两颗同款按钮看着都像「提交」，分不清一个是免费收录、
+               一个是花灯火换推荐位（整段可删回滚：恢复 <p> 原文与 .hero-link-go 类名）。 -->
           <h2 id="homePublishTitle">有作品？发布并推广</h2>
-          <p>把你的网站、小程序或软件放进作品库，让同好第一时间发现它；也能用灯火换推荐位，让它被更多人看见。</p>
+          <p>把作品放进作品库，也能用灯火换推荐位。</p>
           <div class="hero-links" id="heroLinks">
             <button type="button" class="hero-link hero-link-go" id="heroSubmitLink" title="提交你的作品">提交作品<span class="hl-arrow" aria-hidden="true">→</span></button>
             <!-- 走 openRedeem() 全站委托（未登录也能先看效果），别加 data-nav，会和捕获委托的路由冲突。 -->
-            <a class="hero-link hero-link-go" href="/promote" data-join-promote title="用灯火给自己的作品换个推荐位">推荐自己作品<span class="hl-arrow" aria-hidden="true">→</span></a>
+            <a class="hero-link hero-link-text" href="/promote" data-join-promote title="用灯火给自己的作品换个推荐位">想上推荐位？用灯火兑换<span class="hl-arrow" aria-hidden="true">→</span></a>
           </div>
         </section>
         <!-- 2026-12-16 站长定：「找工具」从「昨日之星／本周精选」之间上移到创作者入口卡正下方（红箭头位置）。
@@ -991,8 +991,9 @@
              让整行读成「排序 │ 筛选」两段（窄屏折行时由 CSS 藏掉） -->
         <span class="bar-sep" aria-hidden="true"></span>
         <div class="filter-row" id="filterRow"></div>
-        <!-- 记住开关紧跟筛选胶囊：它记住的就是左边这五项，别甩到最右让人摸不着头脑。
-             文案写清「筛选条件」+ 常驻说明，用户一眼知道记住的是什么、下次会怎样。 -->
+        <!-- 2026-12-30 站长定：「记住」是偏好设置、不是筛选条件，从筛选胶囊堆里拿出来放到筛选行最右端
+             （样式 margin-left:auto + 左侧竖线，见 style.css 末尾）。tooltip 仍写明记的是哪五项。
+             11-17 那条「紧跟筛选」的考虑由竖线 + tooltip 承担；窄屏折行时仍随筛选行走。 -->
         <div class="remember-filters">
           <label class="remember-filters-main" title="勾选后记住上方形态/场景/分类/开源/时间这五项筛选，下次打开仍按它们显示；不勾则每次刷新都回到全部">
             <input type="checkbox" data-remember-filters><i class="ico" data-ico="pin"></i><span>记住</span>
@@ -1056,10 +1057,12 @@
           <!-- 展示方式：卡片 / 列表 / 无图 -->
           <!-- 2026-11-07：选中态由 app.js 依 state.view 设置（手机默认列表 / PC 默认卡片），
                这里不写死 active，否则手机首屏会先亮一下卡片图标再跳成列表 -->
+          <!-- 2026-12-30 站长定：三颗视图图标补上文字（卡片 / 列表 / 无图），宽屏显示文字、窄屏只留图标——
+               原先和左边「3 列 / 4 列」并排时，一眼分不出两组各管什么（整段文字可删回滚，样式见 style.css 末尾 .vt-txt）。 -->
           <div class="view-toggle" id="viewToggle" role="group" aria-label="展示方式">
-            <button class="vt-btn" data-view="card" title="卡片视图" aria-label="卡片视图"><i class="ico" data-ico="viewcard"></i></button>
-            <button class="vt-btn" data-view="list" title="列表视图" aria-label="列表视图"><i class="ico" data-ico="viewlist"></i></button>
-            <button class="vt-btn" data-view="compact" title="无图模式" aria-label="无图模式"><i class="ico" data-ico="viewnoimg"></i></button>
+            <button class="vt-btn" data-view="card" title="卡片视图" aria-label="卡片视图"><i class="ico" data-ico="viewcard"></i><span class="vt-txt">卡片</span></button>
+            <button class="vt-btn" data-view="list" title="列表视图" aria-label="列表视图"><i class="ico" data-ico="viewlist"></i><span class="vt-txt">列表</span></button>
+            <button class="vt-btn" data-view="compact" title="无图模式" aria-label="无图模式"><i class="ico" data-ico="viewnoimg"></i><span class="vt-txt">无图</span></button>
           </div>
         </div>
       </div>
@@ -3165,7 +3168,8 @@
         <p class="form-hint ai-write-row">
           <button type="button" class="ai-write-btn" id="aiPolishBtn"><i class="ico" data-ico="bolt"></i> AI 润色</button>
           <button type="button" class="ai-write-btn" id="aiIntroBtn"><i class="ico" data-ico="bolt"></i> AI 帮写</button>
-          写不动先点「帮写」起草，有草稿点「润色」扩写到 80 字以上 —— 有真实介绍的页面更容易被点开、被搜到
+          <button type="button" class="ai-write-btn ai-package-btn" id="aiPackageBtn" hidden><i class="ico" data-ico="bolt"></i> AI 全套包装 <span id="aiPackagePrice">¥0.5</span></button>
+          写不动先点「帮写」起草，有草稿点「润色」扩写到 80 字以上；想一次配齐中英文、搜索词和推广文案，点「全套包装」—— 这是付费 AI 模型生成服务，不是免费 AI 帮写，生成失败自动退款；有真实介绍的页面更容易被点开、被搜到
         </p>
 
         <!-- 「一眼看懂」内容结构：五个短句，详情页排成一张速览卡。
@@ -3640,6 +3644,69 @@
       </div>
     </div>
   </div>
+  </template>
+
+  <!-- AI 全套文案包：确认付费 → 生成 → 预览/复制/填入表单。只生成草稿，不自动发布。 -->
+  <template id="dm-tpl-aiPackageModal" data-modal-root>
+    <div class="modal-mask" id="aiPackageModal" style="display:none">
+      <div class="modal modal-ai-package">
+        <div class="modal-head">
+          <h2>AI 全套包装</h2>
+          <button class="close-btn" id="aiPackageClose" title="关闭">✕</button>
+        </div>
+        <div class="aipkg-confirm" id="aiPackageConfirm">
+          <p class="aipkg-lead">把你已经填好的资料，一次整理成能直接用的上架与推广文案。</p>
+          <ul class="aipkg-list">
+            <li>中文作品介绍 + 英文标题、摘要、介绍</li>
+            <li>一句话定位 + 6 个搜索关键词</li>
+            <li>公众号 / V2EX / 掘金 / X 四版推广文案</li>
+          </ul>
+          <div class="aipkg-bill">
+            <span>本次费用 <b id="aiPackageConfirmPrice">¥0.5</b></span>
+            <span>我的余额 <b id="aiPackageBalance">¥0.00</b></span>
+          </div>
+          <p class="aipkg-tip"><b>费用说明：</b>这是付费 AI 模型生成服务。支付 <span id="aiPackageTipPrice">¥0.5</span> 后，由 <span id="aiPackageProvider">当前 AI 模型</span> 根据你的作品资料，一次生成以上全套上架与推广文案。不是免费 AI 帮写，也不是模型会员；不按 token 额外收费，生成失败自动退款。结果只是草稿，不会自动发布，也不会覆盖你已填写的内容，除非你主动勾选覆盖。</p>
+          <div class="aipkg-actions">
+            <button type="button" class="btn-ghost" id="aiPackageCancel">再想想</button>
+            <button type="button" class="btn-primary" id="aiPackageGo">确认生成</button>
+          </div>
+        </div>
+        <div class="aipkg-loading" id="aiPackageLoading" hidden>
+          <div class="aipkg-spin" aria-hidden="true"></div>
+          <b>正在整理你的作品资料…</b>
+          <p>通常 10–30 秒。可以先去倒杯水，生成期间别关掉这个窗口。</p>
+        </div>
+        <div class="aipkg-error" id="aiPackageError" hidden>
+          <p id="aiPackageErrorText"></p>
+          <div class="aipkg-actions">
+            <button type="button" class="btn-ghost" id="aiPackageErrorClose">关闭</button>
+            <button type="button" class="btn-primary" id="aiPackageRetry">重试</button>
+          </div>
+        </div>
+        <div class="aipkg-result" id="aiPackageResult" hidden>
+          <p class="aipkg-done">草稿已生成。AI 可能写错细节，复制或填入前请核对。</p>
+          <div class="aipkg-field"><label>中文作品介绍</label><textarea id="aiPkgIntro" rows="5" readonly></textarea></div>
+          <div class="aipkg-grid">
+            <div class="aipkg-field"><label>英文标题</label><textarea id="aiPkgTitleEn" rows="2" readonly></textarea></div>
+            <div class="aipkg-field"><label>英文摘要</label><textarea id="aiPkgSummaryEn" rows="2" readonly></textarea></div>
+          </div>
+          <div class="aipkg-field"><label>英文介绍</label><textarea id="aiPkgIntroEn" rows="4" readonly></textarea></div>
+          <div class="aipkg-field"><label>一句话定位</label><textarea id="aiPkgPositioning" rows="2" readonly></textarea></div>
+          <div class="aipkg-field"><label>搜索关键词</label><textarea id="aiPkgKeywords" rows="2" readonly></textarea></div>
+          <div class="aipkg-promos">
+            <div class="aipkg-field"><label>公众号文案</label><textarea id="aiPkgWechat" rows="4" readonly></textarea><button type="button" class="aipkg-copy" data-copy="aiPkgWechat">复制</button></div>
+            <div class="aipkg-field"><label>V2EX 文案</label><textarea id="aiPkgV2ex" rows="4" readonly></textarea><button type="button" class="aipkg-copy" data-copy="aiPkgV2ex">复制</button></div>
+            <div class="aipkg-field"><label>掘金文案</label><textarea id="aiPkgJuejin" rows="4" readonly></textarea><button type="button" class="aipkg-copy" data-copy="aiPkgJuejin">复制</button></div>
+            <div class="aipkg-field"><label>X 文案</label><textarea id="aiPkgX" rows="4" readonly></textarea><button type="button" class="aipkg-copy" data-copy="aiPkgX">复制</button></div>
+          </div>
+          <label class="aipkg-overwrite"><input type="checkbox" id="aiPkgOverwrite" /> 填入时覆盖已填写的介绍、英文、定位和关键词</label>
+          <div class="aipkg-actions">
+            <button type="button" class="btn-ghost" id="aiPkgCopyAll">复制全部</button>
+            <button type="button" class="btn-primary" id="aiPkgApply">填入表单</button>
+          </div>
+        </div>
+      </div>
+    </div>
   </template>
 
   <!-- 分享选作品：从推荐弹窗的「去分享作品」进来，选中后打开分享卡片 -->
@@ -4706,7 +4773,7 @@
             <p>就是详情页里那颗「跳转产品主页」按钮（以及「源码」「小程序」「下载」这类站外按钮）——点了就真的离开本站、去对方那边看了。以前榜行上只有一个箭头图标加数字，看不出是什么东西；2026-12-13 起统一写成汉字，并且用单位把两套口径分开说清楚：</p>
             <p><b>总榜写「跳转 24 次」——数的是跳出次数，点一次记一次。</b>同一个人点十次就是十次；同一件作品挂了产品主页和小程序两个链接，各点一次算两次。这一列只做展示；综合分里计的是按人去重后的「跳转人数×0.1」，<b>不是</b>这列累计次数。</p>
             <p><b>计分榜（日榜 / 7日飙升榜 / 30日飙升榜 / 近7日榜 / 近30日榜）写「跳转 5 人」——数的是人。</b>同一个人在一个统计窗口里只算 1 个，同一件作品挂了多个形态的链接也只合并算 1 个。综合分里这一项就是 5×0.1 = 0.5 分，行上的数字和总分能直接对上。</p>
-            <p><b>为什么只给 0.1 这么轻：</b>微信不允许小程序跳到外部网站，小程序作品天生产生不了这类点击，权重给高了等于给网页作品白送分；但真有人点出去看，说明作品确实值得细看，所以留一个轻维度——4 次跳转才顶 1 次点赞（2 分）。总榜那列「累计次数」只做展示，打分统一按「按人去重的人数×0.1」；高光榜是逐窗口回放，拿不到按人去重的跳转，不计这一项。</p>
+            <p><b>为什么只给 0.1 这么轻：</b>微信不允许小程序跳到外部网站，小程序作品天生产生不了这类点击，权重给高了等于给网页作品白送分；但真有人点出去看，说明作品确实值得细看，所以留一个轻维度——20 次跳转才顶 1 次点赞（2 分）。总榜那列「累计次数」只做展示，打分统一按「按人去重的人数×0.1」；高光榜是逐窗口回放，拿不到按人去重的跳转，不计这一项。</p>
           </div>
         </details>
         <details class="rr-qa">
@@ -4722,9 +4789,9 @@
           </div>
         </details>
         <details class="rr-qa">
-          <summary>为什么访客只值 2 分</summary>
+          <summary>为什么访客只值 1 分</summary>
           <div class="rr-a">
-            <p>点开看一眼是最轻的动作，所以单个访客的分低于评论（3 分）、点赞（5 分）、收藏（8 分）这些要动手的表态。但真实来看的人越多，分数照样往上走：100 个访客 = 200 分，相当于 40 个赞。这样既不会让「随手点开」压过「真心喜欢」，也不至于让刚上架、还没攒下互动的作品在榜上一片空白。</p>
+            <p>点开看一眼是最轻的动作，所以单个访客的分低于评论（3 分）、点赞（2 分）、收藏（3 分）这些要动手的表态；超 40 人之后，多出来的访客每人只按 0.4 折算，防止一件被外链推了一把的作品光靠人流把认真攒互动的作品压下去。但真实来看的人越多，分数照样往上走：40 个访客 = 40 分，相当于 20 个赞。这样既不会让「随手点开」压过「真心喜欢」，也不至于让刚上架、还没攒下互动的作品在榜上一片空白。</p>
           </div>
         </details>
         <details class="rr-qa">

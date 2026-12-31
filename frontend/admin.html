@@ -87,7 +87,7 @@
     .home-inc-hd h3 { margin:0; font-size:13.5px; font-weight:600; color:var(--text); }
     .home-inc-hd span { font-size:11.5px; color:var(--muted); }
     .home-inc-hd a { color:var(--primary); text-decoration:none; font-size:11.5px; }
-    .home-inc-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+    .home-inc-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(185px,1fr)); gap:8px; }
     .home-inc-cell { min-width:0; padding:9px 12px; background:#fff; border:1px solid var(--border); border-radius:10px; }
     .home-inc-cell em { display:block; font-style:normal; font-size:12px; font-weight:600; color:var(--text); margin-bottom:3px; }
     .home-inc-cell b { display:block; font-size:19px; font-weight:700; color:var(--text); font-variant-numeric:tabular-nums; line-height:1.2; }
@@ -2932,11 +2932,13 @@
     // 后台首页收入卡（2026-12-24 站长）：点亮挂首页 + 加鸡腿，PC/移动端在后台首页都可见。
     // 复用 loadIncomeBanner 已经拉到的 xpay / alipay 订单（都是 requireOwner 站长接口），不额外请求。
     let HOME_INCOME_ORDERS = { xp: null, al: null };
+    let HOME_AI_INCOME = null;   // 2026-12-31：AI 全套包装收入（成功扣费次数，/api/admin/ai-package/stats）
     function homeIncomeStats() {
       const paid = o => o && (o.status === 'paid' || o.status === 'delivered') && !o.refunded;
       const src = [].concat((HOME_INCOME_ORDERS.xp && HOME_INCOME_ORDERS.xp.orders) || [],
                             (HOME_INCOME_ORDERS.al && HOME_INCOME_ORDERS.al.orders) || []);
-      const s = { lightFen: 0, lightCnt: 0, tipFen: 0, tipCnt: 0, tipAuthorFen: 0, tipFeeFen: 0 };
+      const s = { lightFen: 0, lightCnt: 0, tipFen: 0, tipCnt: 0, tipAuthorFen: 0, tipFeeFen: 0,
+        aiFen: 0, aiCnt: 0, aiTodayFen: 0, aiTodayCnt: 0 };
       for (const o of src) {
         if (!paid(o)) continue;
         const fen = Number(o.priceFen) || 0;
@@ -2947,22 +2949,30 @@
           s.tipAuthorFen += net; s.tipFeeFen += Math.max(0, fen - net);
         }
       }
+      if (HOME_AI_INCOME) {
+        s.aiFen = Number(HOME_AI_INCOME.incomeFen) || 0;
+        s.aiCnt = Number(HOME_AI_INCOME.count) || 0;
+        s.aiTodayFen = Number(HOME_AI_INCOME.todayFen) || 0;
+        s.aiTodayCnt = Number(HOME_AI_INCOME.todayCount) || 0;
+      }
       s.netFen = s.lightFen + s.tipFeeFen;
       return s;
     }
     const homeYuan = fen => '¥' + (fen / 100).toFixed(2);
     function homeIncomeCardInner() {
       const s = homeIncomeStats();
+      const aiUnit = HOME_AI_INCOME && Number(HOME_AI_INCOME.priceFen) ? `¥${(Number(HOME_AI_INCOME.priceFen) / 100).toFixed(2)}/次` : '按次';
       return `<div class="home-inc-hd">
-          <h3>收入一览 · 点亮挂首页 / 加鸡腿</h3>
-          <span>已支付未退款 · 微信 + 支付宝 · <a href="javascript:void(0)" id="homeIncOrders">看订单明细 ›</a></span>
+          <h3>收入一览 · 点亮挂首页 / 加鸡腿 / AI 全套包装</h3>
+          <span>已支付未退款 · 微信 + 支付宝 + 余额扣费 · <a href="javascript:void(0)" id="homeIncOrders">看订单明细 ›</a></span>
         </div>
         <div class="home-inc-grid">
           <div class="home-inc-cell"><em>点亮挂首页</em><b>${homeYuan(s.lightFen)}</b><small>¥1 挂 1 天 / ¥10 挂 14 天 · ${s.lightCnt} 单 · 全额归平台</small></div>
           <div class="home-inc-cell"><em>加鸡腿打赏</em><b>${homeYuan(s.tipFen)}</b><small>${s.tipCnt} 单 · 作者应付 ${homeYuan(s.tipAuthorFen)}（95%）· 平台 ${homeYuan(s.tipFeeFen)}（5%）</small></div>
           <div class="home-inc-cell"><em>这两项站长净得</em><b>${homeYuan(s.netFen)}</b><small>点亮全额 + 鸡腿 5% 通道费</small></div>
+          <div class="home-inc-cell"><em>AI 全套包装</em><b>${homeYuan(s.aiFen)}</b><small>${aiUnit} · 累计 ${s.aiCnt} 次 · 今日 ${s.aiTodayCnt} 次（${homeYuan(s.aiTodayFen)}）· 成功生成才计，失败已退款</small></div>
         </div>
-        <p class="home-inc-foot">顶栏「在账金额」把鸡腿全额也计入了，所以会比这里的净得高；待支付（扫码未付）的订单不计入。点「刷新」可更新数字。</p>`;
+        <p class="home-inc-foot">顶栏「在账金额」把鸡腿全额也计入了，所以会比这里的净得高；待支付（扫码未付）的订单不计入。AI 包装按成功生成次数记收入（余额扣费成功、失败自动退款，不另计 token），历史明细存 data/ai-package-income.json。点「刷新」可更新数字。</p>`;
     }
     function bindHomeIncomeLink() {
       const a = document.getElementById('homeIncOrders');
@@ -2979,14 +2989,16 @@
       bindHomeIncomeLink();
     }
     async function loadIncomeBanner() {
-      if (!ADMIN_ME || !ADMIN_ME.isOwner) { HOME_INCOME_ORDERS = { xp: null, al: null }; updateIncomeBanner(); return; }
+      if (!ADMIN_ME || !ADMIN_ME.isOwner) { HOME_INCOME_ORDERS = { xp: null, al: null }; HOME_AI_INCOME = null; updateIncomeBanner(); return; }
       try {
-        const [xp, al, wf] = await Promise.all([
+        const [xp, al, wf, ai] = await Promise.all([
           api('/api/admin/xpay-orders'),
           api('/api/admin/alipay-orders').catch(() => null),
           api('/api/admin/waffo-orders').catch(() => null),
+          api('/api/admin/ai-package/stats').catch(() => null),
         ]);
         HOME_INCOME_ORDERS = { xp: xp || null, al: al && !al.error ? al : null };
+        HOME_AI_INCOME = ai && !ai.error ? ai : null;
         updateIncomeBanner(xp, al && !al.error ? al : null, wf && !wf.error ? wf : null);
         refreshHomeIncome();
       } catch { /* 钱的接口暂时拿不到就先不显示，别打断后台其它数据 */ }

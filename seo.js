@@ -1407,6 +1407,12 @@ ${mainHtml}
 /** 需求词根：类名本身以「工具」结尾（编程与代码工具等）不再重复加「工具」 */
 const useToolWordOf = name => /工具$/.test(name) ? name : (/[A-Za-z0-9]$/.test(name) ? `${name} 工具` : `${name}工具`);
 
+// 2026-12-31：需求长尾页榜单角标文案与首页「随便逛逛」/专区页 WANDER_RANK_LABEL 同一套口径
+const USE_WANDER_RANK_LABEL = {
+  peak: '高光榜', all: '总榜', month: '近30日榜', monthhot: '30日飙升',
+  week: '近7日榜', weekhot: '7日飙升', day: '日榜'
+};
+
 /** 需求聚合页（/use/:slug）：可索引；薄页由调用方传 noindex='follow' */
 function usePage(base, { slug, name, intro, works, others = [], categories = [], types = [], heat = 0, uv = 0, noindex = false }) {
   const n = works.length;
@@ -1476,7 +1482,16 @@ function usePage(base, { slug, name, intro, works, others = [], categories = [],
   // 2026-12-29：需求长尾页补长条 Google 广告位（PC 728×90 / 移动 320×100，沿用已批 slot）。
   // 作品多（≥6 件）时把作品网格拆成两段、中间插一条，避免塞进 grid 破坏列排布；
   // 短页只在 hero 下与底部各一条，控制广告密度（AdSense 不欢迎短内容堆广告）。
-  const cards = works.map(w => cardHtml(w));
+  // 2026-12-31 站长：作品卡补「xx榜第N」公开角标（服务端由 wanderRankMap 附 rankKind/rankNo），
+  // 颜色与让行沿用 style.css 的 .wander-rank 系列（和首页/专区页同一套）。
+  const cards = works.map(w => {
+    const html = cardHtml(w);
+    const label = USE_WANDER_RANK_LABEL[w && w.rankKind];
+    const no = Number(w && w.rankNo);
+    if (!label || !(no > 0)) return html;
+    return html.replace(/(<div class="card-img-wrap"[^>]*>)/,
+      m => m + '<span class="wander-rank rk-' + esc(w.rankKind) + '">' + esc(label + '第' + no) + '</span>');
+  });
   const mid = n >= 6 ? Math.ceil(n / 2) : 0;
   const galleryHtml = mid
     ? `<div class="gallery">${cards.slice(0, mid).join('')}</div>
@@ -1522,7 +1537,59 @@ function usePage(base, { slug, name, intro, works, others = [], categories = [],
   </section>` : ''}
   ${adBannerHtml('adsListBar', true)}
   </div>`;
-  return docShell(headHtml, mainHtml).replace('</head>', '  <link rel="stylesheet" href="/use.css" />\n</head>');
+  // 2026-12-31：「打开过」属个人化数据，不进可缓存 SSR；页尾按访客拉 /api/discover/revisited
+  // （与首页/专区页同源、尊重「连标记一起清」），dm_vid 认人口径与主站 visitorId() 一致。
+  const revisitScript = `<script>
+(function () {
+  var KEY = 'dm_vid', mem = '', ids = null;
+  function vid() {
+    if (mem) return mem;
+    try {
+      var v = localStorage.getItem(KEY) || '';
+      var m = document.cookie.match(/(?:^|;\\s*)dm_vid=([A-Za-z0-9_-]{8,40})/);
+      var cv = m ? m[1] : '';
+      if (!/^[A-Za-z0-9_-]{8,40}$/.test(v)) {
+        if (cv) { v = cv; localStorage.setItem(KEY, v); }
+        else { v = Date.now().toString(36) + Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10); localStorage.setItem(KEY, v); }
+      }
+      if (cv !== v) { try { document.cookie = KEY + '=' + v + '; path=/; max-age=31536000; SameSite=Lax'; } catch (e2) {} }
+      mem = v;
+    } catch (e) { mem = 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
+    return mem;
+  }
+  function mark() {
+    if (!ids) return;
+    var cards = document.querySelectorAll('#useDetail a.card.seo-card[href^="/w/"]');
+    for (var i = 0; i < cards.length; i++) {
+      var a = cards[i], id = a.getAttribute('href').slice(3).split('?')[0];
+      if (!ids.has(id)) continue;
+      var wrap = a.querySelector('.card-img-wrap');
+      if (!wrap || wrap.querySelector('.wander-re')) continue;
+      var tag = document.createElement('span');
+      tag.className = 'wander-re';
+      tag.textContent = '打开过';
+      wrap.appendChild(tag);
+    }
+  }
+  function load() {
+    fetch('/api/discover/revisited?vid=' + encodeURIComponent(vid()), { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) { ids = new Set((d && d.ids) || []); mark(); })
+      .catch(function () { ids = ids || new Set(); });
+  }
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest && e.target.closest('#useDetail a.card.seo-card[href^="/w/"]');
+    if (!a) return;
+    var id = a.getAttribute('href').slice(3).split('?')[0];
+    if (id) { if (!ids) ids = new Set(); ids.add(id); }
+  }, true);
+  window.addEventListener('pageshow', function (e) { if (e.persisted) { ids = null; load(); } });
+  load();
+})();
+</script>`;
+  return docShell(headHtml, mainHtml)
+    .replace('</head>', '  <link rel="stylesheet" href="/use.css" />\n</head>')
+    .replace('</body>', '  ' + revisitScript + '\n</body>');
 }
 
 // 需求分组与卡片图标（2026-12-29 /use 改版）：配置之外的 slug 自动落「其他需求」，不丢入口
@@ -1542,7 +1609,8 @@ const USE_ICONS = {
   yuyin: 'bulb', yuyinshuru: 'bulb', peiyin: 'megaphone', qushuiyin: 'image',
   baiyinxing: 'week', xiguan: 'checkin', huiyi: 'journal', touxiang: 'image',
   siweidaotu: 'shapes', qrcode: 'link', jianji: 'image', zimu: 'cards',
-  ppt: 'chart', markdown: 'edit', biji: 'journal', dingyue: 'mail'
+  ppt: 'chart', markdown: 'edit', biji: 'journal', dingyue: 'mail',
+  zidonghua: 'workflow'
 };
 const useGroupOf = slug => USE_GROUPS.find(g => g.slugs.includes(slug)) || { key: 'more', name: '其他需求', ico: 'layers', slugs: [] };
 const useTitleOf = name => `${useToolWordOf(name)}推荐`;

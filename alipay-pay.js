@@ -315,7 +315,8 @@ function register(deps) {
     const pendingFen = wds.filter(x => x.status === 'pending').reduce((s, x) => s + tipPartOf(x), 0);
     const paidFen = wds.filter(x => x.status === 'paid').reduce((s, x) => s + tipPartOf(x), 0);
     const spentFen = ledgerSum(uid, 'spend', 'tip');
-    return Math.max(0, totalNetFen - pendingFen - paidFen - spentFen);
+    const refundFen = ledgerSum(uid, 'spend_back', 'tip');
+    return Math.max(0, totalNetFen - pendingFen - paidFen - spentFen + refundFen);
   }
 
   // 充值余额：充值到账 − 余额消费 − 已提现（提现申请时即扣，驳回退回）
@@ -324,7 +325,8 @@ function register(deps) {
       ledgerSum(uid, 'recharge_in')
       - ledgerSum(uid, 'spend', 'recharge')
       - ledgerSum(uid, 'withdraw', 'recharge')
-      + ledgerSum(uid, 'withdraw_back', 'recharge'));
+      + ledgerSum(uid, 'withdraw_back', 'recharge')
+      + ledgerSum(uid, 'spend_back', 'recharge'));
   }
 
   // 统一「我的余额」：充值（不返佣）+ 已过冷静期返佣 + 鸡腿，三者都可消费、都可提现
@@ -366,6 +368,23 @@ function register(deps) {
     if (takeTip > 0) { ledgerAdd(user.id, 'spend', 'tip', takeTip, ref, note); left -= takeTip; }
     if (left > 0) return { ok: false, error: '余额扣减失败，请重试' };
     return { ok: true, detail: { recharge: takeRecharge, rebate: takeRebate, tip: takeTip } };
+  }
+
+  // 消费失败原路退回：recharge / tip 写 spend_back 流水；rebate 调 affiliate 的按 ref 退回。
+  // ref 必须与 chargeBalance 时完全一致，否则不退款（防止串单）。
+  function refundBalance(user, detail, ref, note) {
+    if (!user || !detail || !ref) return { ok: false, error: '退款参数不完整' };
+    let recharge = Math.max(0, Math.round(Number(detail.recharge) || 0));
+    let rebate = Math.max(0, Math.round(Number(detail.rebate) || 0));
+    let tip = Math.max(0, Math.round(Number(detail.tip) || 0));
+    if (!recharge && !rebate && !tip) return { ok: true, detail: { recharge: 0, rebate: 0, tip: 0 } };
+    if (recharge) ledgerAdd(user.id, 'spend_back', 'recharge', recharge, ref, note || '消费失败退回');
+    if (tip) ledgerAdd(user.id, 'spend_back', 'tip', tip, ref, note || '消费失败退回');
+    if (rebate && affiliateApi && typeof affiliateApi.refundConsumed === 'function') {
+      const back = affiliateApi.refundConsumed(user.id, rebate, ref);
+      if (back !== rebate) console.error('[refundBalance] 返佣退回不足', user.id, rebate, back, ref);
+    }
+    return { ok: true, detail: { recharge, rebate, tip } };
   }
 
   // 我的余额：统一现金账（充值 + 返佣 + 鸡腿）与鸡腿提现明细
@@ -1419,6 +1438,7 @@ body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:c
   // 2026-12-25：Waffo 国际卡复用同一套支持档位与作者余额/点亮口径，避免两处价源与权益分家
   return {
     activeLights, lightActiveOf, supportOn,
+    chargeBalance, refundBalance, balanceSummaryOf,
     registerSupportOrdersSource,
     supportConfig: {
       LIGHT_PLANS, EGG_PRESETS_FEN, EGG_AUTHOR_RATE, EGG_MIN_WITHDRAW_FEN,

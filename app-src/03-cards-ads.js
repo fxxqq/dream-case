@@ -86,8 +86,8 @@ function trendSegHtml(w) {
     const d = cur - prev;
     // 2026-12-17 站长：趋势胶囊 hover 要用自定义气泡把口径说清（原生 title 要等一秒才冒）。
     // 文案复用原来的 title，去掉 title 避免和气泡双重弹；aria-label 给读屏兜底。
-    if (d > 0) return `<span class="stat-seg trend-seg is-up" data-cot-tip="本周 ${cur} 人看过，比上周多 ${d} 人" aria-label="本周 ${cur} 人看过，比上周多 ${d} 人"><span class="ico s-ico">${TREND_SVG.up}</span>+${d}</span>`;
-    if (d < 0) return `<span class="stat-seg trend-seg is-down" data-cot-tip="本周 ${cur} 人看过，比上周少 ${-d} 人" aria-label="本周 ${cur} 人看过，比上周少 ${-d} 人"><span class="ico s-ico">${TREND_SVG.down}</span>${-d}</span>`;
+    if (d > 0) return `<span class="stat-seg trend-seg is-up" data-cot-tip="本周 ${cur} 人看过，比上周多 ${d} 人" aria-label="本周 ${cur} 人看过，比上周多 ${d} 人"><span class="ico s-ico">${TREND_SVG.up}</span>本周 +${d}</span>`;
+    if (d < 0) return `<span class="stat-seg trend-seg is-down" data-cot-tip="本周 ${cur} 人看过，比上周少 ${-d} 人" aria-label="本周 ${cur} 人看过，比上周少 ${-d} 人"><span class="ico s-ico">${TREND_SVG.down}</span>本周 ${-d}</span>`;
     return `<span class="stat-seg trend-seg is-flat" data-cot-tip="本周 ${cur} 人看过，与上周持平" aria-label="本周 ${cur} 人看过，与上周持平"><span class="ico s-ico">${TREND_SVG.flat}</span>${cur}</span>`;
   }
   return '';
@@ -2262,7 +2262,7 @@ function spotlightRow(w, flag, adId) {
         ${ctIntro && ctIntro !== ctName ? `<span class="spotlight-desc">${escapeHtml(ctIntro)}</span>` : ''}
         <span class="spotlight-meta">
           ${author ? `<span class="sp-author" title="作者：${author}">${author}</span>` : ''}
-          <span class="sp-stat" title="累计被打开 ${views} 次"><span class="ico s-ico">${ic('eye')}</span>${views}</span>
+          <span class="sp-stat" title="累计被打开 ${views} 次">浏览 ${views}</span>
         </span>
       </span>
     </div>

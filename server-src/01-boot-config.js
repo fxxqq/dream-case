@@ -304,6 +304,39 @@ const ZHIPU_API_KEY = (() => {
 })();
 const ZHIPU_MODEL = String(process.env.ZHIPU_MODEL || 'glm-4-flash').trim();
 
+// ---------- AI 全套文案包（2026-12-31）----------
+// 付费功能只走环境变量，禁止把 key 写进源码或 .deploy.env；未配置时接口返回 503，前端隐藏入口。
+// 默认优先用免费的智谱 GLM-4.7-Flash；也可设 AI_PACKAGE_PROVIDER=deepseek 切换 DeepSeek。
+// 固定使用非思考模式 + JSON Output，单次成本可控；价格可由站长按运营情况调整。
+const AI_PACKAGE_ZHIPU_KEY = (() => {
+  if (process.env.AI_PACKAGE_ZHIPU_KEY) return String(process.env.AI_PACKAGE_ZHIPU_KEY).trim();
+  try {
+    const k = fs.readFileSync(path.join(DATA_DIR, 'ai-package-zhipu-key.txt'), 'utf-8').trim();
+    if (k) return k;
+  } catch { /* 没配独立 key 回退用户侧智谱 key */ }
+  return ZHIPU_API_KEY;
+})();
+const AI_PACKAGE_ZHIPU_BASE_URL = String(process.env.AI_PACKAGE_ZHIPU_BASE_URL || 'https://open.bigmodel.cn/api/paas/v4').trim().replace(/\/+$/, '');
+const AI_PACKAGE_ZHIPU_MODEL = String(process.env.AI_PACKAGE_ZHIPU_MODEL || 'glm-4.7-flash').trim();
+const DEEPSEEK_API_KEY = String(process.env.DEEPSEEK_API_KEY || '').trim();
+const DEEPSEEK_BASE_URL = String(process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com').trim().replace(/\/+$/, '');
+const DEEPSEEK_MODEL = String(process.env.DEEPSEEK_MODEL || 'deepseek-flash').trim();
+const AI_PACKAGE_PROVIDER = (() => {
+  const wanted = String(process.env.AI_PACKAGE_PROVIDER || 'auto').trim().toLowerCase();
+  // auto：优先智谱（含 AI_PACKAGE_ZHIPU_KEY 回退 ZHIPU_API_KEY / data/zhipu-key.txt）；没配智谱才退 DeepSeek。
+  if (wanted === 'zhipu' || wanted === 'deepseek') return wanted;
+  return AI_PACKAGE_ZHIPU_KEY ? 'zhipu' : (DEEPSEEK_API_KEY ? 'deepseek' : 'zhipu');
+})();
+const AI_PACKAGE_ENABLED = AI_PACKAGE_PROVIDER === 'zhipu' ? !!AI_PACKAGE_ZHIPU_KEY : !!DEEPSEEK_API_KEY;
+const AI_PACKAGE_MODEL = AI_PACKAGE_PROVIDER === 'zhipu' ? AI_PACKAGE_ZHIPU_MODEL : DEEPSEEK_MODEL;
+const AI_PACKAGE_BASE_URL = AI_PACKAGE_PROVIDER === 'zhipu' ? AI_PACKAGE_ZHIPU_BASE_URL : DEEPSEEK_BASE_URL;
+const AI_PACKAGE_API_KEY = AI_PACKAGE_PROVIDER === 'zhipu' ? AI_PACKAGE_ZHIPU_KEY : DEEPSEEK_API_KEY;
+const AI_PACKAGE_PROVIDER_LABEL = AI_PACKAGE_PROVIDER === 'zhipu' ? '智谱 AI' : 'DeepSeek';
+const AI_PACKAGE_PRICE_FEN = (() => {
+  const n = Number(process.env.AI_PACKAGE_PRICE_FEN);
+  return Number.isFinite(n) && n > 0 ? Math.round(n) : 50;    // 默认 ¥0.5 / 次
+})();
+
 // ---------- 批量分类专用智谱 key（2026-12-29 站长指定）----------
 // 分主题（专题自动分类）、分需求（/use 自动归属）、从 GitHub Trending 录作品筛选
 // 这三条批量任务走 pocket-code 那把独立 key（前缀 e3f652），不再占用用户侧智谱 AI 的 key（ZHIPU_API_KEY）。
@@ -316,6 +349,19 @@ const ZHIPU_BATCH_KEY = (() => {
     if (k) return k;
   } catch { /* 没配独立 key 就走旧 key */ }
   return ZHIPU_API_KEY;
+})();
+
+// ---------- 专题分类 / 需求归属专用智谱 key（2026-12-31 站长指定）----------
+// 生成主题（专题自动分类）与生成需求（/use 自动归属）单独用第三把 key：
+// 优先环境变量 ZHIPU_TOPIC_KEY，其次 data/topic-zhipu-key.txt；都没配时退回 ZHIPU_BATCH_KEY，保持旧行为。
+// 注意：GitHub Trending 录作品筛选（tools/github-trending-daily.cjs，e3f652）不在这里，仍走 ZHIPU_BATCH_KEY / trending-zhipu-key.txt。
+const ZHIPU_TOPIC_KEY = (() => {
+  if (process.env.ZHIPU_TOPIC_KEY) return String(process.env.ZHIPU_TOPIC_KEY).trim();
+  try {
+    const k = fs.readFileSync(path.join(DATA_DIR, 'topic-zhipu-key.txt'), 'utf-8').trim();
+    if (k) return k;
+  } catch { /* 没配独立 key 走旧批量 key */ }
+  return ZHIPU_BATCH_KEY;
 })();
 
 // ---------- GitHub OAuth 配置 ----------

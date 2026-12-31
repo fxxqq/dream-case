@@ -1719,58 +1719,73 @@ function placeAdCellAfter(g, cardsBefore) {
 // ---------- 尾部整行对齐（2026-12-11）----------
 // 坑位卡（在投作品）是额外插进网格的：一批 40 件在 5 列下本来正好 8 行，多插 2 张就甩出
 // 孤零零一行 2 个（站长截图）。这里在本批渲染完成后量一次实际占用的列数——
-// AdSense 的 .ad-cell 拿到创意时横跨两列，没创意时压成 0 高但仍占两格（见 wanderGridColsUsed），
-// 两种都要算对，否则怎么量都对不上——把末尾多出来的作品先摘下来寄存，
-// 下一批开头接着出：页面永远整行，作品一件不丢。
-// 占列数：AdSense 的 .ad-cell 有创意时跨两列（CSS grid-column: span 2）；
-// 没拿到创意时它被 height:0 + order:99 压到队尾——**仍然占着两格**，
-// 但视觉上是空的，所以这里按 0 算：只要作品排满整行，它自己会被挤到下一行，
-// 不会在最后一行挖出两个空洞（2026-12-11 站长截图那「最后一行只有 2 个」就是这么来的）。
-function wanderGridColsUsed(g) {
-  let n = 0;
-  Array.prototype.forEach.call(g.children, el => {
-    if (el.classList.contains('ad-cell')) { if (el.classList.contains('has-ad')) n += 2; return; }
-    n += 1;
-  });
-  return n;
+// ---------- 尾行统一收尾（2026-12-30 站长口径：有谷歌广告时尾行缺的补全，没有广告就不补）----------
+// 首页那枚 AdSense 是 gallery 里跨两列的一格（.ad-cell）：
+//   · 没拿到创意（:not(.has-ad)）时 CSS 让它脱离文档流不占位（见 style.css），作品自然排满；
+//   · 拿到创意（.has-ad）时占 2 列，同一批的总格数比整行多出 2 格 → 尾行会缺 2 个。
+// 现在每批请求多要 adTailExtra()（列数-1）件「余量卡」，渲染后统一收尾：
+//   r = (其它占格 + 广告占格 + 作品卡数) % 列数
+//   把 DOM 尾部的 r 张普通作品卡先收进 .dm-ad-extra（display:none，不占格），页面永远整行；
+//   广告拿到创意（has-ad，多占 2 列）时 r 变小，被收的 2 件自动放出来把尾行补满——
+//   没有广告时 r 不变，一件也不多补；下一批渲染时先把上一轮收的放回来再统一收尾，
+//   作品一件不丢。最后一批（state.hasMore 为 false）不藏：藏了就没地方再出，宁可尾行不满。
+function adTailExtra() {
+  return Math.max(1, galleryCols() - 1);
 }
-
-function alignWanderTailRow(g, fresh) {
+let adTailBusy = false;
+function syncGridAdTail(g) {
+  g = g || $('gallery');
+  if (!g || adTailBusy || isRowView()) return;
   const cols = galleryCols();
-  if (!g || !cols || cols < 2) return;
-  let rem = wanderGridColsUsed(g) % cols;
-  if (!rem) return;
-  const byId = new Map();
-  (fresh || []).forEach(w => byId.set(String(w.id), w));
-  const carry = [];
-  for (let i = g.children.length - 1; i >= 0 && rem > 0; i--) {
-    const el = g.children[i];
-    if (!el.matches || !el.matches('.card, .work-row')) continue;
-    if (el.hasAttribute('data-native-promo')) continue;   // 在投卡留在原位：这次露出要算投放额度
-    const w = byId.get(String(el.dataset.id || ''));
-    if (!w) continue;                                     // 不是本批的（前面批次的尾巴）别动
-    el.remove();
-    carry.unshift(w);
-    rem -= 1;
-  }
-  if (carry.length) wanderTailCarry = carry.concat(wanderTailCarry);
+  if (!cols || cols < 2) return;
+  adTailBusy = true;
+  try {
+    const kids = Array.prototype.slice.call(g.children).filter(el => el.nodeType === 1);
+    kids.forEach(el => el.classList.remove('dm-ad-extra'));   // 上一轮收起来的先全部放回，再统一重算
+    if (!state.hasMore) return;
+    const cards = [];
+    let others = 0;
+    let adCols = 0;
+    kids.forEach(el => {
+      if (el.classList.contains('ad-cell')) {
+        if (el.classList.contains('has-ad')) adCols = 2;
+        return;
+      }
+      if (el.classList.contains('dm-load') || el.classList.contains('wander-foot')) return;   // 整行占位不算格
+      const isWork = el.matches('.card[data-id], .work-row[data-id]')
+        && !el.hasAttribute('data-native-promo') && !el.closest('.promo-slot');
+      if (isWork) cards.push(el); else others += 1;   // 自荐卡 / 工具卡 / 在投坑位卡各占 1 格
+    });
+    const rem = (others + adCols + cards.length) % cols;
+    if (!rem || rem > cards.length) return;
+    for (let i = 0; i < rem; i++) cards[cards.length - 1 - i].classList.add('dm-ad-extra');
+  } finally { adTailBusy = false; }
 }
 
-// AdSense 是异步填的：本批排版时那格还是 0 高（按 0 列算），创意一到就变成跨两列，
-// 整行基准随之变化，尾部又可能甩出半行。这里盯住 .ad-cell 的 class（has-ad 增删）重对齐一次。
-// 只往「摘卡」方向走，不会往回加，所以观察器触发多次也不会抖。
-let wanderAdWatch = null;
-let wanderLastFresh = [];
+// AdSense 是异步填的：拿到/失去创意时 head 里的监听会增删 .ad-cell 上的 .has-ad，
+// 盯住这个 class 变化重算一次尾行（广告一来就把被收的余量卡放出来补满尾行）。
+let adTailWatch = null;
+let adTailWatchRaf = 0;
+const adTailWatched = typeof WeakSet === 'function' ? new WeakSet() : null;
 function watchAdCellFill(g) {
   if (!g || !window.MutationObserver) return;
-  if (!wanderAdWatch) {
-    wanderAdWatch = new MutationObserver(() => {
-      if (state.sort !== 'wander' || isRowView()) return;
-      alignWanderTailRow(g, wanderLastFresh);
+  if (!adTailWatch) {
+    adTailWatch = new MutationObserver(() => {
+      if (adTailWatchRaf) return;
+      adTailWatchRaf = requestAnimationFrame(() => { adTailWatchRaf = 0; syncGridAdTail(); });
     });
   }
-  Array.prototype.forEach.call(g.querySelectorAll('.ad-cell'), el => wanderAdWatch.observe(el, { attributes: true, attributeFilter: ['class'] }));
+  Array.prototype.forEach.call(g.querySelectorAll('.ad-cell'), el => {
+    if (adTailWatched) { if (adTailWatched.has(el)) return; adTailWatched.add(el); }
+    adTailWatch.observe(el, { attributes: true, attributeFilter: ['class'] });
+  });
 }
+// 窗口变宽窄会换列数（4 列 ↔ 3 列等），整行基准随之变化，防抖后再收一次尾
+let adTailResizeT = 0;
+window.addEventListener('resize', () => {
+  clearTimeout(adTailResizeT);
+  adTailResizeT = setTimeout(() => syncGridAdTail(), 160);
+}, { passive: true });
 
 // ---------- 分批露出（2026-12-08 站长口径）----------
 // 一批 10 行，先只露 3 行；往下滚到接近底部就再放一行，10 行全露出来才亮「加载更多」。
@@ -1783,7 +1798,7 @@ function stageReveal(g, startIndex, cols, onDone) {
   // 广告格（.ad-cell）不算一格：它横跨两列，混进 cells 会让「每行几格」的露出进度错位，
   // 也万万不能被加 .dm-deferred——藏起来 AdSense 就量不到尺寸了
   const cells = Array.from(g.children).slice(startIndex)
-    .filter(el => el.nodeType === 1 && !el.classList.contains('ad-cell'));
+    .filter(el => el.nodeType === 1 && !el.classList.contains('ad-cell') && !el.classList.contains('dm-ad-extra'));
   const first = Math.max(1, cols * ROWS_INITIAL);
   const btn = $('loadMore');
   if (cells.length <= first) {
@@ -1873,7 +1888,9 @@ async function loadWanderIntoGallery(reset = true, force = true) {
   try {
     try { await ensureAds(); } catch { /* 广告数据异常不该拖死列表加载（wanderBusy 必须能释放） */ }
     const reserve = wanderPromoReserve(reset);
-    let size = wanderSize(reserve);
+    // 2026-12-30：多要 adTailExtra() 件余量卡——没广告时尾行多出来的会被 syncGridAdTail 先收着
+    // （下批放出不丢），有广告（跨两列）时正好放出来把尾行补满。上限 72 与服务端一致。
+    let size = Math.min(72, wanderSize(reserve) + adTailExtra());
     // 随机翻翻是「同 nonce 按 size 切片发牌」，同一轮里换 size 会漏项；整轮锁死首屏那次算出来的张数
     if (wanderMode === 'random') {
       if (reset || !wanderRandSize) wanderRandSize = size;
@@ -2052,14 +2069,9 @@ async function loadWanderIntoGallery(reset = true, force = true) {
     }
     if (reset) mountWanderPromo();   // 首屏最前面插首页第一格推荐卡（只插一张，其余全是正常作品）
     if (reset) mountToolCards();     // 企业合作工具卡：随便逛逛也插（2026-11-17），随机落在第 3 张以后；看完了不插
-    // 尾部整行对齐：坑位卡、工具卡、首屏卡、AdSense 广告格全算进来之后再对一次。
-    // 只在「后面还有下一批」时做——最后一批摘下来的作品没地方再出，宁可留个不满行。
-    const moreComing = data.state === 'full' || (data.state === 'random' && list.length >= size);
-    if (!isRowView() && moreComing) {
-      wanderLastFresh = fresh;
-      alignWanderTailRow(g, fresh);
-      watchAdCellFill(g);   // 广告格异步填创意后再对一次（见 watchAdCellFill）
-    }
+    // 2026-12-30 尾行整行收尾旧逻辑（摘卡寄存）退役：改由 syncGridAdTail 统一收尾——
+    // 请求多要了 adTailExtra() 余量卡，广告 filled 时放出来补满尾行、没广告时收着下批放出，
+    // 作品一件不丢（见 syncGridAdTail 注释）。
     // 广告格落到「首屏自荐卡 + 第一排作品」之后（2026-12-13 晚站长：一进来就是大广告很难看）。
     // 放在 mountWanderPromo（自荐卡插到广告后）/ mountToolCards / 尾部对齐都做完之后，
     // 这样前移的「前一排卡」里含自荐卡，自荐仍是视觉第一张，广告排在它和后面作品之后。
@@ -2077,6 +2089,10 @@ async function loadWanderIntoGallery(reset = true, force = true) {
     } else {
       state.hasMore = true;   // 随机翻翻：服务端洗牌按页发牌，翻到头会回空批次给「从头再翻」出口
     }
+    // 2026-12-30 尾行统一收尾：有广告时把尾行缺的用余量作品补全，没广告时把尾行多的先收着下批放出
+    // （要放在 state.hasMore 定稿之后：最后一批不藏，藏了没地方再出）
+    syncGridAdTail(g);
+    watchAdCellFill(g);   // 广告格异步拿到/失去创意后再算一次
     // 一批 10 行先露 3 行，滚到 10 行齐了才亮按钮 / 挂到底出口
     stageReveal(g, stageFrom, galleryCols(), () => {
       $('loadMore').style.display = state.hasMore ? 'inline-block' : 'none';
@@ -2459,10 +2475,11 @@ async function loadHomeStar() {
 // 容器是静态 HTML 且默认 hidden，拉不到就整块不露，不影响其它首页模块；5 分钟冷却防来回切页打接口。
 let homeDailyAt = 0, homeDailyList = null, homeDailyInflight = null;
 function homeDailyCardHtml(t) {
-  const works = (t.works || []).slice(0, 3);
+  // 2026-12-31 站长：一排多展示几件（3→6），优先作品 icon（favicon），没 icon 才用首图；坏图直接摘掉不留破框
+  const works = (t.works || []).slice(0, 6);
   const thumbs = works.map(w => {
-    const src = w.thumb || w.image || w.favicon || '';
-    return src ? `<span class="hdd-th"><img src="${escapeHtml(imgUrl(src, 400))}" alt="" loading="lazy" /></span>` : '';
+    const src = w.favicon || w.thumb || w.image || '';
+    return src ? `<span class="hdd-th"><img src="${escapeHtml(imgUrl(src, 400))}" alt="" loading="lazy" onerror="this.parentNode.remove()" /></span>` : '';
   }).join('');
   const heat = Number(t.heat) || 0;
   const heatTip = `近 30 天 ${Number(t.uv) || 0} 人进过 · ${Number(t.pv) || 0} 次进入（热度 = 人数 + 次数÷4）`;
@@ -2978,7 +2995,7 @@ function warmWorksSorts() {
     warmStarted = true;
     const base = new URLSearchParams({
       sort: 'hot', type: state.type, category: state.category,
-      page: '1', pageSize: String(pageSizeOf()), brief: '1'
+      page: '1', pageSize: String(Math.min(72, pageSizeOf() + adTailExtra())), brief: '1'
     });
     if (state.q) base.set('q', state.q);
     if (state.scene !== '全部') base.set('scene', state.scene);
@@ -3037,7 +3054,7 @@ async function loadWorks(reset = true) {
   if (reset && isPlainListView() && !adsReady) await ensureAds();
   const params = new URLSearchParams({
     sort: state.sort, type: state.type, category: state.category,
-    page: state.page, pageSize: pageSizeOf()
+    page: state.page, pageSize: Math.min(72, pageSizeOf() + adTailExtra())
   });
   if (state.q) params.set('q', state.q);
   if (state.scene !== '全部') params.set('scene', state.scene);
@@ -3143,6 +3160,9 @@ async function loadWorks(reset = true) {
     // mountListPromo/mountToolCards 之后、stageReveal 之前：这样前移的才是最终这一排的卡，
     // 分批露出也按移动后的顺序算「前 3 行」。
     if (reset) placeAdCellAfter(gallery, galleryCols());
+    // 2026-12-30 尾行统一收尾：有广告时把尾行缺的用余量作品补全，没广告时把尾行多的先收着下批放出
+    syncGridAdTail(gallery);
+    watchAdCellFill(gallery);   // 广告格异步拿到/失去创意后再算一次
     // 一批 10 行先露 3 行，滚到 10 行齐了才亮「加载更多」
     stageReveal(gallery, stageFrom, galleryCols(), () => {
       $('loadMore').style.display = state.hasMore ? 'inline-block' : 'none';

@@ -144,6 +144,32 @@ function register(deps) {
     if (used > 0) save();
     return used;
   }
+  // 2026-12-31：统一余额消费失败时原路退回（AI 工作台用）。只退 ref 对应且仍记在
+  // usedFen 里的部分；已提现 / 已过账的不动。退回后恢复 available，防止重复消费同一笔钱。
+  function refundConsumed(uid, fen, ref) {
+    fen = Math.max(0, Math.round(Number(fen) || 0));
+    if (!uid || fen <= 0 || !ref) return 0;
+    let left = fen;
+    const rows = data.records
+      .filter(r => r.inviterUid === uid && r.spendRef === String(ref))
+      .sort((a, b) => (b.spentAt || 0) - (a.spentAt || 0));
+    for (const r of rows) {
+      if (left <= 0) break;
+      const back = Math.min(Number(r.usedFen) || 0, left);
+      if (back <= 0) continue;
+      r.usedFen = Math.max(0, (Number(r.usedFen) || 0) - back);
+      if (r.status === 'spent' && r.usedFen < (Number(r.rebateFen) || 0)) {
+        r.status = 'available';
+        delete r.spentAt;
+        delete r.spendRef;
+      }
+      left -= back;
+    }
+    const used = fen - left;
+    if (used > 0) save();
+    return used;
+  }
+
   // 2026-12-29：统一余额提现（充值 + 返佣 + 鸡腿）由钱包提现单（/api/me/wallet/withdraw）一次性提走，
   // 返佣部分在这里按可用余量锁进 requested（withdrawId = 钱包提现单号、withdraw.wallet=true），
   // 结算由钱包提现审核统一调 settleWalletWithdraw，返佣审核台不再重复列出/审核这类单。
@@ -401,5 +427,5 @@ function register(deps) {
 
   if (typeof adminApiPermRegister === 'function') adminApiPermRegister('affiliate-rebates', 'promote');
 
-  return { record, voidForOrder, sweep, viewOf, consumeAvailable, lockForWalletWithdraw, settleWalletWithdraw };
+  return { record, voidForOrder, sweep, viewOf, consumeAvailable, refundConsumed, lockForWalletWithdraw, settleWalletWithdraw };
 }

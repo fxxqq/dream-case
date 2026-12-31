@@ -43,6 +43,13 @@ function setUnreadNotices(n) {
   if (prev !== v) saveMeSnapshot();
 }
 
+// 站头灯火余额（2026-12-30 站长定）：原先是一个裸数字（如 69562），既没有图标也没有单位，
+// 和左边「签到 +5」并排时看不出是什么。统一成「灯图标 + 千分位数字 + 单位」，
+// 首绘（renderAuthBox）和兑换后刷新（10-grow.js syncPointsBadge）共用这一份。
+function lampPtsHtml(pts) {
+  const n = Number(pts) || 0;
+  return `<span class="ico ck-ico">${ic('lamp')}</span><span class="ck-num">${n.toLocaleString('en-US')}</span><span class="ck-unit">灯火</span>`;
+}
 function renderAuthBox() {
   const box = $('authBox');
   if (state.user) {
@@ -59,7 +66,7 @@ function renderAuthBox() {
     box.innerHTML =
       `<button class="link-btn notice-entry${unread ? ' has-new' : ''}" id="noticeBtn" title="${unread ? unread + ' 条未读消息' : '站内消息'}"><span class="nb-ico"><span class="ico">${ic('bell')}</span></span><span class="nb-dot"${unread ? '' : ' style="display:none"'}>${unread > 99 ? '99+' : unread}</span></button>` +
       `<button class="link-btn checkin-entry${ckDone ? ' is-done' : ' is-todo'}" id="checkinBtn"
-         title="${ckDone ? `今天已签 · 连续 ${ck.streak || 0} 天 · 点开看进度和签到累计榜` : `每日签到领 ${ck.todayPoints || 5} 盏灯火，越签越多 · 点开签到`}"><span class="ck-label">${ckDone ? `已签` : `签到`}<span class="ck-plus num">+${ck.todayPoints || 5}</span></span><span class="ck-pts num" title="灯火余额，看明细走签到弹窗或头像菜单里的「灯光明细」">${pts}</span></button>` +
+         title="${ckDone ? `今天已签 · 连续 ${ck.streak || 0} 天 · 点开看进度和签到累计榜` : `每日签到领 ${ck.todayPoints || 5} 盏灯火，越签越多 · 点开签到`}"><span class="ck-label">${ckDone ? `已签` : `签到`}<span class="ck-plus num">+${ck.todayPoints || 5}</span></span><span class="ck-pts num" title="灯火余额，看明细走签到弹窗或头像菜单里的「灯光明细」">${lampPtsHtml(pts)}</span></button>` +
       `<div class="user-menu" id="userMenu">
         <button class="user-chip" id="userMenuBtn" title="个人菜单">${avaHtml(state.user.nickname || state.user.username || '?', state.user.avatar, 'uc-ava', true)} <span class="uc-name">${escapeHtml(state.user.nickname || state.user.username)}</span><svg class="um-caret" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
         <div class="user-dropdown" id="userDropdown">

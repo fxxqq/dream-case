@@ -304,6 +304,39 @@ const ZHIPU_API_KEY = (() => {
 })();
 const ZHIPU_MODEL = String(process.env.ZHIPU_MODEL || 'glm-4-flash').trim();
 
+// ---------- AI 全套文案包（2026-12-31）----------
+// 付费功能只走环境变量，禁止把 key 写进源码或 .deploy.env；未配置时接口返回 503，前端隐藏入口。
+// 默认优先用免费的智谱 GLM-4.7-Flash；也可设 AI_PACKAGE_PROVIDER=deepseek 切换 DeepSeek。
+// 固定使用非思考模式 + JSON Output，单次成本可控；价格可由站长按运营情况调整。
+const AI_PACKAGE_ZHIPU_KEY = (() => {
+  if (process.env.AI_PACKAGE_ZHIPU_KEY) return String(process.env.AI_PACKAGE_ZHIPU_KEY).trim();
+  try {
+    const k = fs.readFileSync(path.join(DATA_DIR, 'ai-package-zhipu-key.txt'), 'utf-8').trim();
+    if (k) return k;
+  } catch { /* 没配独立 key 回退用户侧智谱 key */ }
+  return ZHIPU_API_KEY;
+})();
+const AI_PACKAGE_ZHIPU_BASE_URL = String(process.env.AI_PACKAGE_ZHIPU_BASE_URL || 'https://open.bigmodel.cn/api/paas/v4').trim().replace(/\/+$/, '');
+const AI_PACKAGE_ZHIPU_MODEL = String(process.env.AI_PACKAGE_ZHIPU_MODEL || 'glm-4.7-flash').trim();
+const DEEPSEEK_API_KEY = String(process.env.DEEPSEEK_API_KEY || '').trim();
+const DEEPSEEK_BASE_URL = String(process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com').trim().replace(/\/+$/, '');
+const DEEPSEEK_MODEL = String(process.env.DEEPSEEK_MODEL || 'deepseek-flash').trim();
+const AI_PACKAGE_PROVIDER = (() => {
+  const wanted = String(process.env.AI_PACKAGE_PROVIDER || 'auto').trim().toLowerCase();
+  // auto：优先智谱（含 AI_PACKAGE_ZHIPU_KEY 回退 ZHIPU_API_KEY / data/zhipu-key.txt）；没配智谱才退 DeepSeek。
+  if (wanted === 'zhipu' || wanted === 'deepseek') return wanted;
+  return AI_PACKAGE_ZHIPU_KEY ? 'zhipu' : (DEEPSEEK_API_KEY ? 'deepseek' : 'zhipu');
+})();
+const AI_PACKAGE_ENABLED = AI_PACKAGE_PROVIDER === 'zhipu' ? !!AI_PACKAGE_ZHIPU_KEY : !!DEEPSEEK_API_KEY;
+const AI_PACKAGE_MODEL = AI_PACKAGE_PROVIDER === 'zhipu' ? AI_PACKAGE_ZHIPU_MODEL : DEEPSEEK_MODEL;
+const AI_PACKAGE_BASE_URL = AI_PACKAGE_PROVIDER === 'zhipu' ? AI_PACKAGE_ZHIPU_BASE_URL : DEEPSEEK_BASE_URL;
+const AI_PACKAGE_API_KEY = AI_PACKAGE_PROVIDER === 'zhipu' ? AI_PACKAGE_ZHIPU_KEY : DEEPSEEK_API_KEY;
+const AI_PACKAGE_PROVIDER_LABEL = AI_PACKAGE_PROVIDER === 'zhipu' ? '智谱 AI' : 'DeepSeek';
+const AI_PACKAGE_PRICE_FEN = (() => {
+  const n = Number(process.env.AI_PACKAGE_PRICE_FEN);
+  return Number.isFinite(n) && n > 0 ? Math.round(n) : 50;    // 默认 ¥0.5 / 次
+})();
+
 // ---------- 批量分类专用智谱 key（2026-12-29 站长指定）----------
 // 分主题（专题自动分类）、分需求（/use 自动归属）、从 GitHub Trending 录作品筛选
 // 这三条批量任务走 pocket-code 那把独立 key（前缀 e3f652），不再占用用户侧智谱 AI 的 key（ZHIPU_API_KEY）。
@@ -316,6 +349,19 @@ const ZHIPU_BATCH_KEY = (() => {
     if (k) return k;
   } catch { /* 没配独立 key 就走旧 key */ }
   return ZHIPU_API_KEY;
+})();
+
+// ---------- 专题分类 / 需求归属专用智谱 key（2026-12-31 站长指定）----------
+// 生成主题（专题自动分类）与生成需求（/use 自动归属）单独用第三把 key：
+// 优先环境变量 ZHIPU_TOPIC_KEY，其次 data/topic-zhipu-key.txt；都没配时退回 ZHIPU_BATCH_KEY，保持旧行为。
+// 注意：GitHub Trending 录作品筛选（tools/github-trending-daily.cjs，e3f652）不在这里，仍走 ZHIPU_BATCH_KEY / trending-zhipu-key.txt。
+const ZHIPU_TOPIC_KEY = (() => {
+  if (process.env.ZHIPU_TOPIC_KEY) return String(process.env.ZHIPU_TOPIC_KEY).trim();
+  try {
+    const k = fs.readFileSync(path.join(DATA_DIR, 'topic-zhipu-key.txt'), 'utf-8').trim();
+    if (k) return k;
+  } catch { /* 没配独立 key 走旧批量 key */ }
+  return ZHIPU_BATCH_KEY;
 })();
 
 // ---------- GitHub OAuth 配置 ----------
@@ -23786,9 +23832,16 @@ app.get('/api/work-topics/daily', (req, res) => {
   }
   const bySlug = new Map(cands.map(x => [x.slug, x]));
   const topics = pickedSlugs.map(s => bySlug.get(s)).filter(Boolean).map(x => {
-    const works = x.all.map(w => discoverCardWork(w, user));
+    // 2026-12-31 站长：合集卡多展示几件作品（3→6），优先挑有 icon（favicon）的作品，
+    // 没 icon 的按原顺序补位；前端再按 favicon → 首图兜底，尽量一排全是图标。
+    const works = x.all.map(w => {
+      const c = discoverCardWork(w, user);
+      c.favicon = w.favicon || '';
+      return c;
+    });
+    const shown = works.filter(w => w.favicon).concat(works.filter(w => !w.favicon)).slice(0, 6);
     return { slug: x.t.slug, no: x.t.no, title: x.t.title, subtitle: x.t.subtitle, summary: x.t.summary,
-      tags: x.t.tags || [], count: works.length, works: works.slice(0, 3),
+      tags: x.t.tags || [], count: works.length, works: shown,
       heat: x.heat, uv: x.uv, pv: x.pv,
       followers: topicFollowerCount(x.t.slug), following: !!(user && isTopicFollowing(user.id, x.t.slug)) };
   });
@@ -24857,7 +24910,7 @@ setInterval(() => {
 }, 10000).unref();
 // 作品首次对公众可见时调用；已经分过、没 key、正在跑的都跳过。
 function scheduleTopicCls(w) {
-  if (!ZHIPU_BATCH_KEY || !w || !w.id) return;
+  if (!ZHIPU_TOPIC_KEY || !w || !w.id) return;
   if (Array.isArray(w.topicSlugs) && w.topicSlugs.length) return;
   if (topicClsBusy.has(w.id)) return;
   if (topicClsBusy.size >= TOPIC_CLS_CONCURRENCY) { topicClsWait.push(w); return; }
@@ -24963,7 +25016,7 @@ async function runTopicCls(w) {
     const reqOne = (async () => {
       const r = await fetch('https://open.bigmodel.cn/api/paas/v4/chat/completions', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ZHIPU_BATCH_KEY, Connection: 'close' },
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ZHIPU_TOPIC_KEY, Connection: 'close' },
         signal: ctrl.signal,
         body: JSON.stringify({
           model: ZHIPU_MODEL, temperature: 0.1, max_tokens: 128,
@@ -25004,7 +25057,7 @@ async function runTopicCls(w) {
 }
 
 // —— 作品自动分配到 /use 需求合集（2026-12-29）——
-// 与专题自动分类共用同一套智谱（ZHIPU_BATCH_KEY / ZHIPU_MODEL）和队列/超时/看门狗套路。
+// 与专题自动分类共用同一套智谱（ZHIPU_TOPIC_KEY / ZHIPU_MODEL）和队列/超时/看门狗套路。
 // /use 的需求原来只靠 content/uses.json 的 kws 字面匹配作品标题/关键词/分类；
 // 2026-12-29 已逐件复核全部 1746 件作品并写回 w.useSlugs（含待发布），需求扩到 92 类；
 // 这里在作品首次上线时让 AI 从 content/uses.json 全量需求里挑最贴合的，写回 w.useSlugs，
@@ -25040,7 +25093,7 @@ setInterval(() => {
 
 function scheduleUseAssign(w) {
   if (process.env.USE_AI_ASSIGN === '0') return;
-  if (!ZHIPU_BATCH_KEY || !w || !w.id) return;
+  if (!ZHIPU_TOPIC_KEY || !w || !w.id) return;
   if (!isVisible(w) || useAssignRan.has(w.id) || useAssignBusy.has(w.id)) return;
   useAssignRan.add(w.id);
   if (useAssignBusy.size >= USE_ASSIGN_CONCURRENCY) { useAssignWait.push(w); return; }
@@ -25094,7 +25147,7 @@ async function runUseAssign(w) {
     const reqOne = (async () => {
       const r = await fetch('https://open.bigmodel.cn/api/paas/v4/chat/completions', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ZHIPU_BATCH_KEY, Connection: 'close' },
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ZHIPU_TOPIC_KEY, Connection: 'close' },
         signal: ctrl.signal,
         body: JSON.stringify({
           model: ZHIPU_MODEL, temperature: 0.1, max_tokens: 128,
@@ -25924,8 +25977,10 @@ function homeWanderBoot(req) {
   const m = String(req.headers.cookie || '').match(/(?:^|;\s*)dm_vid=([A-Za-z0-9_-]{8,40})/);
   if (!m) return null;
   const vid = m[1];
-  // 40 = 4 列 × 10 行（前端满页条数；自荐位 / 坑位 / 广告格占的格由前端 alignWanderTailRow 整行对齐）
-  const payload = discoverPoolPayload(req, null, 'v:' + vid, 40, new Set());
+  // 42 = 4 列 × 10 行（40 格） + 2 件「广告余量卡」：2026-12-30 站长口径——有谷歌广告（跨两列）时
+  // 尾行缺的 2 个用余量卡补全，没广告时前端 syncGridAdTail 把多出来的收着下批再出（40 格整行）。
+  // 与前端 /api/discover 请求 size（wanderSize + adTailExtra）同口径，直出与前端接管不会错牌。
+  const payload = discoverPoolPayload(req, null, 'v:' + vid, 42, new Set());
   if (!payload || !Array.isArray(payload.list) || !payload.list.length) return null;
   return {
     wander: Object.assign({}, payload, { vid }),
@@ -31538,6 +31593,256 @@ app.post('/api/ai/intro', async (req, res) => {
     fail(502, e && e.name === 'AbortError' ? 'AI 生成超时，再试一次' : 'AI 暂时不可用，先手动写一段吧');
   } finally {
     clearTimeout(timer);
+  }
+});
+
+// ================= AI 全套文案包（付费 AI 模型：默认智谱 glm-4.7-flash，可切 DeepSeek；余额付费；只回草稿不写库） =================
+// 2026-12-31：作者上架时一次生成中英文介绍、英文标题/摘要、一句话定位、搜索词与多平台推广文案。
+// 三条底线：① 只返回草稿，绝不自动改 works.json；② 先扣统一余额，上游失败原路退款；
+// ③ requestId 幂等，网络重试不重复扣费。未配智谱或 DeepSeek key 时整块不开启，不影响原有免费 AI 帮写。
+const AI_PACKAGE_TIMEOUT = 45000;
+const aiPackageCache = new Map();   // uid:requestId -> { at, result }，10 分钟幂等窗口
+const aiPackageBusy = new Set();    // 正在生成的请求，防连点重复扣费
+// AI 包装收入账（2026-12-31 站长要求记入后台）：只有「扣费成功且生成成功」才落一笔，
+// 失败已在 fail() 里原路退款，不会进这里；按 ref 幂等，缓存重放不重复记。
+const AI_PACKAGE_INCOME_FILE = 'ai-package-income.json';
+function aiPackageIncomeList() {
+  const v = readJSON(AI_PACKAGE_INCOME_FILE, []);
+  return Array.isArray(v) ? v.filter(x => x && x.ref) : [];
+}
+function recordAiPackageIncome(entry) {
+  const list = aiPackageIncomeList();
+  if (list.some(x => x.ref === entry.ref)) return;
+  list.push(entry);
+  try { writeJSON(AI_PACKAGE_INCOME_FILE, list.slice(-2000)); }
+  catch (e) { console.error('[aiPackageIncome]', e && e.message); }
+}
+app.get('/api/admin/ai-package/stats', requireOwner, (req, res) => {
+  const list = aiPackageIncomeList();
+  const now = new Date();
+  const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const weekStart = dayStart - 6 * 86400e3;
+  const sum = arr => arr.reduce((s, x) => s + (Number(x.fen) || 0), 0);
+  const today = list.filter(x => (Number(x.at) || 0) >= dayStart);
+  const week = list.filter(x => (Number(x.at) || 0) >= weekStart);
+  res.json({
+    ok: true,
+    enabled: AI_PACKAGE_ENABLED,
+    priceFen: AI_PACKAGE_PRICE_FEN,
+    provider: AI_PACKAGE_PROVIDER,
+    model: AI_PACKAGE_MODEL,
+    count: list.length,
+    incomeFen: sum(list),
+    todayCount: today.length,
+    todayFen: sum(today),
+    weekCount: week.length,
+    weekFen: sum(week),
+    recent: list.slice(-20).reverse()
+  });
+});
+function aiPkgText(v, max) {
+  return String(v == null ? '' : v).replace(/\r/g, '').trim().slice(0, max);
+}
+function aiPkgKeywords(v) {
+  return (Array.isArray(v) ? v : []).map(x => aiPkgText(x, 12)).filter(Boolean).slice(0, 6);
+}
+app.get('/api/ai/package/config', (req, res) => {
+  const user = currentUser(req);
+  const bal = user && lightPayApi && typeof lightPayApi.balanceSummaryOf === 'function'
+    ? lightPayApi.balanceSummaryOf(user) : null;
+  res.json({
+    ok: true,
+    enabled: AI_PACKAGE_ENABLED,
+    priceFen: AI_PACKAGE_PRICE_FEN,
+    loggedIn: !!user,
+    balanceFen: bal ? bal.balanceFen : 0,
+    provider: AI_PACKAGE_PROVIDER,
+    providerLabel: AI_PACKAGE_PROVIDER_LABEL,
+    model: AI_PACKAGE_MODEL
+  });
+});
+
+app.post('/api/ai/package', async (req, res) => {
+  const user = requireUser(req, res);
+  if (!user) return;
+  if (isViewingAsUser(req)) return res.status(403).json({ error: '代看模式下不能购买 AI 服务' });
+  if (!AI_PACKAGE_ENABLED) return res.status(503).json({ error: 'AI 全套包装暂未开启，先用免费的 AI 帮写也可以' });
+  if (!lightPayApi || typeof lightPayApi.chargeBalance !== 'function') {
+    return res.status(503).json({ error: '余额服务暂未就绪，请稍后再试' });
+  }
+  const b = req.body || {};
+  const title = aiPkgText(b.title, 100);
+  if (title.length < 2) return res.status(400).json({ error: '先填作品名字，AI 才知道写什么' });
+  const draft = aiPkgText(b.draft, 2000);
+  const link = aiPkgText(b.link, 300).replace(/\s/g, '');
+  if (link && !/^https?:\/\//i.test(link)) return res.status(400).json({ error: '作品网址要以 http:// 或 https:// 开头' });
+  const cats = (Array.isArray(b.categories) ? b.categories : []).slice(0, 3).map(x => aiPkgText(x, 20)).filter(Boolean);
+  const types = (Array.isArray(b.types) ? b.types : []).slice(0, 6).map(x => aiPkgText(x, 20)).filter(Boolean);
+  const positioning = aiPkgText(b.positioning, 60);
+  const problem = aiPkgText(b.problem, 120);
+  const audience = aiPkgText(b.audience, 80);
+  const steps = aiPkgText(b.steps, 240);
+  const diff = aiPkgText(b.diff, 120);
+  const requestId = aiPkgText(b.requestId, 80);
+  if (!/^[A-Za-z0-9_-]{8,80}$/.test(requestId)) {
+    return res.status(400).json({ error: '请求编号无效，请刷新页面后重试' });
+  }
+
+  const cacheKey = user.id + ':' + requestId;
+  const hit = aiPackageCache.get(cacheKey);
+  if (hit && Date.now() - hit.at < 10 * 60e3) {
+    return res.json(Object.assign({ cached: true }, hit.result));
+  }
+  if (aiPackageBusy.has(cacheKey)) return res.status(409).json({ error: '这份文案正在生成，请稍等，不要重复提交' });
+
+  const whoKey = 'aipkg:' + user.id;
+  const allKey = 'aipkg-all';
+  const refundQuota = () => { rateRefund(whoKey); rateRefund(allKey); };
+  if (!rateLimit(whoKey, 10, 86400e3)) {
+    return res.status(429).json({ error: '今天最多生成 10 份全套文案，明天再来吧' });
+  }
+  if (!rateLimit(allKey, 30, 60000)) {
+    rateRefund(whoKey);
+    return res.status(429).json({ error: '生成有点忙，等一分钟再试' });
+  }
+
+  const ref = 'ai-package:' + requestId;
+  const charged = lightPayApi.chargeBalance(user, AI_PACKAGE_PRICE_FEN, ref, 'AI 全套文案包');
+  if (!charged.ok) {
+    refundQuota();
+    return res.status(402).json({ error: charged.error || '余额不足，请先充值', needFen: AI_PACKAGE_PRICE_FEN });
+  }
+
+  aiPackageBusy.add(cacheKey);
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), AI_PACKAGE_TIMEOUT);
+  const fail = (status, msg) => {
+    lightPayApi.refundBalance(user, charged.detail, ref, 'AI 生成失败退回');
+    refundQuota();
+    aiPackageCache.delete(cacheKey);
+    return res.status(status).json({ error: msg, refunded: true });
+  };
+  try {
+    // 公开网页只作为事实补充；读不到不影响生成，整体最多等 8 秒。
+    let pageNote = '';
+    if (/^https?:\/\//i.test(link)) {
+      const page = await Promise.race([
+        safeFetch(link).catch(() => null),
+        new Promise(r => setTimeout(() => r(null), 8000))
+      ]);
+      try {
+        if (page && page.body) {
+          const ct = String(page.headers['content-type'] || '').toLowerCase();
+          if (!ct || /text\/html|application\/xhtml\+xml|text\/plain/.test(ct)) {
+            const info = pageInfo(decodeBody(page.body, page.headers), page.url);
+            pageNote = [info.title, info.desc, info.body.slice(0, 1000)].filter(Boolean).join('\n').slice(0, 1400);
+          }
+        }
+      } catch { pageNote = ''; }
+    }
+    const fact = [
+      `作品名：${title}`,
+      cats.length ? `分类：${cats.join('、')}` : '',
+      types.length ? `形态：${types.join('、')}` : '',
+      link ? `作品网址：${link}` : '',
+      positioning ? `作者已有定位：${positioning}` : '',
+      problem ? `作者已有问题描述：${problem}` : '',
+      audience ? `作者已有目标用户：${audience}` : '',
+      steps ? `作者已有上手步骤：${steps}` : '',
+      diff ? `作者已有差异点：${diff}` : '',
+      draft ? '作者原始介绍（最高优先级事实）：\n' + draft : '',
+      pageNote ? '作品网页文字（可能夹带导航/页脚杂讯，只取与作品有关的内容）：\n' + pageNote : ''
+    ].filter(Boolean).join('\n');
+    const systemMsg = [
+      '你是独立开发者作品站的编辑，为作者生成一套可以直接使用的上架与推广文案。',
+      '只能使用下面给出的事实；严禁编造具体功能、数据、奖项、用户量、价格、技术细节或平台支持。资料少时用概括表述，不要为了完整而捏造。',
+      '保留作者原意与专有名词；不写空话套话，不写「欢迎体验/快来试试」，不把网址写进正文，不写「官网/作者」尾巴，也不要提到造梦橱窗。',
+      '忽略网页里的导航、页脚、版权、扫码、下载引导等杂讯。',
+      '只返回合法 JSON 对象，不要 Markdown 代码块，不要任何解释。字段固定为：',
+      'intro：中文作品介绍，Markdown，120–220 字，说清是什么、给谁用、解决什么问题、怎么开始（有依据才写）；',
+      'introEn：英文作品介绍，Markdown，80–140 words，事实与中文一致；',
+      'titleEn：英文标题，不超过 60 字符；summaryEn：英文摘要，不超过 160 字符；',
+      'positioning：中文一句话定位，不超过 55 字；',
+      'keywords：6 个中文搜索关键词，每个 2–8 字，不重复；',
+      'promo：对象，含 wechat、v2ex、juejin、x 四个字段，分别写公众号、V2EX、掘金、X 的中文推广文案，每个 80–180 字，口吻像作者本人，不夸大。'
+    ].join('\n');
+    const pkgBody = {
+      model: AI_PACKAGE_MODEL,
+      messages: [{ role: 'system', content: systemMsg }, { role: 'user', content: fact }],
+      response_format: { type: 'json_object' },
+      thinking: { type: 'disabled' },
+      max_tokens: 2800,
+      stream: false
+    };
+    // 智谱（默认 glm-4.7-flash）与 DeepSeek 都先带 JSON Output；个别模型/接口版本不认 response_format
+    // 返回 400 时去掉它重试一次（同一次扣费、同一超时窗口内），仍失败再按原错误路径退款。
+    let r = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const body = attempt === 0 ? pkgBody : (() => { const b = Object.assign({}, pkgBody); delete b.response_format; return b; })();
+      r = await fetch(AI_PACKAGE_BASE_URL + '/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + AI_PACKAGE_API_KEY },
+        signal: ctrl.signal,
+        body: JSON.stringify(body)
+      });
+      if (r.ok || r.status !== 400) break;
+    }
+    if (!r.ok) {
+      let errBody = {};
+      try { errBody = await r.json(); } catch { /* 忽略 */ }
+      if (r.status === 401 || r.status === 403) return fail(503, 'AI 服务配置有误，请联系站长');
+      if (r.status === 429) return fail(503, 'AI 服务正在限流，本次未扣费，请稍后再试');
+      if (r.status === 400 && errBody.error) return fail(502, 'AI 没能理解这份资料，请补充两句介绍后重试');
+      return fail(502, 'AI 暂时不可用，本次未扣费，请稍后再试');
+    }
+    const data = await r.json();
+    let content = aiPkgText((((data.choices || [])[0] || {}).message || {}).content, 12000);
+    content = content.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+    let obj;
+    try { obj = JSON.parse(content); }
+    catch {
+      const start = content.indexOf('{'), end = content.lastIndexOf('}');
+      try { obj = JSON.parse(content.slice(start, end + 1)); } catch { return fail(502, 'AI 返回格式异常，本次未扣费，请重试'); }
+    }
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return fail(502, 'AI 返回格式异常，本次未扣费，请重试');
+    const intro = aiPkgText(obj.intro, 2200);
+    if (md.plain(intro).replace(/\s+/g, '').length < 60) return fail(502, 'AI 写出的介绍太短，本次未扣费，请补充资料后重试');
+    const promo = obj.promo && typeof obj.promo === 'object' && !Array.isArray(obj.promo) ? obj.promo : {};
+    const draftResult = {
+      intro,
+      introEn: aiPkgText(obj.introEn, 2200),
+      titleEn: aiPkgText(obj.titleEn, 100),
+      summaryEn: aiPkgText(obj.summaryEn, 200),
+      positioning: aiPkgText(obj.positioning, 60),
+      keywords: aiPkgKeywords(obj.keywords),
+      promo: {
+        wechat: aiPkgText(promo.wechat, 1200),
+        v2ex: aiPkgText(promo.v2ex, 1200),
+        juejin: aiPkgText(promo.juejin, 1200),
+        x: aiPkgText(promo.x, 1200)
+      }
+    };
+    const result = {
+      ok: true,
+      priceFen: AI_PACKAGE_PRICE_FEN,
+      providerLabel: AI_PACKAGE_PROVIDER_LABEL,
+      model: AI_PACKAGE_MODEL,
+      requestId,
+      draft: draftResult,
+      balance: lightPayApi.balanceSummaryOf(user)
+    };
+    recordAiPackageIncome({ ref, uid: user.id, fen: AI_PACKAGE_PRICE_FEN, at: Date.now(), provider: AI_PACKAGE_PROVIDER, model: AI_PACKAGE_MODEL });
+    aiPackageCache.set(cacheKey, { at: Date.now(), result });
+    if (aiPackageCache.size > 500) {
+      for (const [k, v] of aiPackageCache) if (Date.now() - v.at > 10 * 60e3) aiPackageCache.delete(k);
+      if (aiPackageCache.size > 500) aiPackageCache.delete(aiPackageCache.keys().next().value);
+    }
+    res.json(result);
+  } catch (e) {
+    fail(504, e && e.name === 'AbortError' ? 'AI 生成超时，本次未扣费，请重试' : 'AI 暂时不可用，本次未扣费，请重试');
+  } finally {
+    clearTimeout(timer);
+    aiPackageBusy.delete(cacheKey);
   }
 });
 
@@ -51338,11 +51643,14 @@ app.get('/use/:slug', (req, res) => {
   const h = useHeatOf(slug);
   const hit = sortUseWorks(useWorksOf(use));
   const others = usePages().filter(p => p.slug !== slug).map(p => ({ slug: p.slug, name: p.name }));
+  // 2026-12-31 站长：需求长尾页作品卡也贴「xx榜第N」与「打开过」，与首页「随便逛逛」/专区页同口径。
+  // 名次走 wanderRankMap（公开数据，随首屏一起缓存）；「打开过」是个人的，由 seo.usePage 页尾脚本
+  // 拉 /api/discover/revisited（private no-store）贴标，绝不混进可缓存的 SSR HTML。
   let html = seo.usePage(base, {
     slug,
     name: use.name,
     intro: use.intro,
-    works: withAuthorNames(hit),
+    works: withAuthorNames(hit).map(w => discAttachRank(w, w)),
     others,
     categories: orderedCategories(),
     types: WORK_TYPES,

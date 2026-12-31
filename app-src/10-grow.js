@@ -2352,9 +2352,31 @@ function renderRedeem() {
   const rpWorkTitle = selWork ? escapeHtml(selWork.title) : '';
   const rpDisp = ((redeemData || {}).display) || {};
   const redeemPreviewHtml = () => {
-    // 信息流第一格（首页 / 发现页 / 极简版「随便看看」同形态：原生作品卡）
-    // 2026-12-21 极简版位 lite-first 共用这张卡骨架，只换底部标注，说清按设备形态推
-    if (cfg.key === 'list-first' || cfg.key === 'discover-first' || cfg.key === 'lite-first') {
+    // 2026-12-30 站长纠偏：极简版「随便看看」第一格真实卡片是横条小卡（左 60×60 缩略图 +
+    // 下沿主题色「自荐」小标 + 右侧标题/分类形态作者浏览），不是 PC 首页第一格的大封面卡。
+    // 照 lite.html .card.promo-first 单独画，别再跟 list-first 共用示意图。
+    if (cfg.key === 'lite-first') {
+      return `<div class="rp-phone rp-lite-phone">
+        <div class="rp-phone-screen">
+          <div class="rp-lite-head"><b>造梦橱窗</b><i></i></div>
+          <div class="rp-lite-count"><i></i><i></i></div>
+          <div class="rp-lite-card">
+            <div class="rp-lite-thumb">${selWork && selWork.thumb ? `<img src="${escapeHtml(selWork.thumb)}" alt="" />` : ''}<span>自荐</span></div>
+            <div class="rp-lite-info">
+              <div class="rp-lite-title${selWork ? ' rp-real' : ' rp-ph'}">${selWork ? rpWorkTitle : '你的作品标题'}</div>
+              <div class="rp-lite-meta"><i></i><i></i><i></i></div>
+            </div>
+          </div>
+          <div class="rp-lite-card is-ghost">
+            <div class="rp-lite-thumb"></div>
+            <div class="rp-lite-info"><div class="rp-lite-title"></div><div class="rp-lite-meta"><i></i><i></i></div></div>
+          </div>
+        </div>
+        <div class="rp-ad">你的作品卡（极简版随便看看第一格 · 按访客系统推）</div>
+      </div>`;
+    }
+    // 信息流第一格（首页 / 发现页：原生大封面作品卡）
+    if (cfg.key === 'list-first' || cfg.key === 'discover-first') {
       return `<div class="rp-card">
         <div class="rp-cover">${selWork && selWork.thumb ? `<img class="rp-cover-img" src="${escapeHtml(selWork.thumb)}" alt="" />` : ''}<span class="rp-flag">自荐</span></div>
         <div class="rp-cbody">
@@ -2362,7 +2384,7 @@ function renderRedeem() {
           <div class="rp-cmeta"><i></i><i></i></div>
           <div class="rp-cfoot"><span>我也想推荐自己的作品</span><b>看看 →</b></div>
         </div>
-        <div class="rp-ad"><span class="ico">${ic('promo')}</span> ${cfg.key === 'lite-first' ? '你的作品卡（极简版随便看看第一格 · 按访客系统推）' : '你的作品卡（第一格）'}</div>
+        <div class="rp-ad"><span class="ico">${ic('promo')}</span> 你的作品卡（第一格）</div>
       </div>`;
     }
     // 一盏（2026-12-03）：发现页网格第二排随机一格，与第一格自荐位分开画。
@@ -3841,7 +3863,7 @@ async function cancelRedeem(id, onDone) {
 // 头部的灯火徽章、下拉菜单里的余额、推荐面板的余额卡，三处显示的都是同一个数，一起刷
 function syncPointsBadge(points) {
   const chip = document.querySelector('.checkin-entry .ck-pts');
-  if (chip) chip.innerHTML = `<span class="ico">${ic('lamp')}</span>${points}`;
+  if (chip) chip.innerHTML = lampPtsHtml(points);
   const udPts = document.querySelector('#pointsBtn .ud-pts');
   if (udPts) udPts.textContent = points;
   const pc = $('pointsCard');

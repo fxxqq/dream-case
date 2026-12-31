@@ -85,14 +85,24 @@
      baidu-site-verification / 360-site-verification / sogou_site_verification /
      bytedance_site_verification / msvalidate.01）。站长拿到验证码后在此各加一行
      <meta name="..." content="..." />，与 seo.js SITE_VERIFICATIONS 保持同值。 -->
-<!-- 自建 Umami：只给真人加载，口径与全站独立页一致（2026-12-18） -->
+<!-- 自建 Umami：只给真人加载，口径与全站独立页一致（2026-12-18）
+     2026-12-30：关掉脚本的自动 pageview（autoPageview:false）。lite 是 hash 路由，自动 pageview 只会按 pathname 记成
+     /lite；分页 PV 统一由页面内 trackLitePv() 用 function 载荷按 /lite/home、/lite/discover… 补发，
+     两者并存会让每次打开多记一条 /lite 重复 PV。websiteId / hostUrl 同时写进 umamiConfig：动态插入的脚本
+     document.currentScript 可能为空，脚本读不到 data-* 属性时走 umamiConfig 兜底。 -->
 <script>
 (function () {
   try {
     if (navigator.webdriver || /bot|spider|crawl|slurp|headless|preview|lighthouse|chatgpt-user|perplexity-user|oai-searchbot|externalagent|facebookexternalhit/i.test(navigator.userAgent || '')) return;
+    window.umamiConfig = Object.assign({}, window.umamiConfig, {
+      websiteId: 'c6bedb7a-6b8c-4e0b-b2b2-1c68ca7b78c7',
+      hostUrl: 'https://v5pc.com/tongji',
+      autoPageview: false
+    });
     var s = document.createElement('script');
     s.src = 'https://v5pc.com/tongji/script.js';
     s.setAttribute('data-website-id', 'c6bedb7a-6b8c-4e0b-b2b2-1c68ca7b78c7');
+    s.setAttribute('data-auto-pageview', 'false');
     document.head.appendChild(s);
   } catch (e) {}
 })();
@@ -101,12 +111,12 @@
 <script defer src="/umami-auto.js"></script>
 <!-- 广告埋点：与 SPA/独立页同一份，只借它的请求通道（page / req / fill / imp），页面自己控制 push 时机 -->
 <script src="/ad-stats.js"></script>
-<!-- 2026-12-28 外观（跟随系统 / 浅色 / 深色）：首绘前按偏好把 data-theme 落到 <html>，深色不闪白 -->
+<!-- 2026-12-31 外观：默认浅色，可选跟随系统 / 浅色 / 深色；首绘前按偏好把 data-theme 落到 <html>，深色不闪白 -->
 <script>
 (function () {
   try {
-    var p = localStorage.getItem('zm_lite_theme') || 'auto';
-    if (p !== 'light' && p !== 'dark') p = 'auto';
+    var p = localStorage.getItem('zm_lite_theme') || 'light';
+    if (p !== 'auto' && p !== 'light' && p !== 'dark') p = 'light';
     var dark = p === 'dark' || (p === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
     document.documentElement.setAttribute('data-theme-pref', p);
@@ -174,10 +184,14 @@ a{color:var(--primary);text-decoration:none}
 /* 首页搜索+排序滚动吸顶：顶栏已去掉，直接贴顶；伪元素铺背景盖住滚过的内容（2026-12-19） */
 .searchrow{display:flex;flex-wrap:wrap;gap:8px 9px;margin-bottom:12px;position:sticky;top:calc(var(--safe-t) + var(--pan-t, 0px));z-index:29}
 .searchrow:before{content:"";position:absolute;inset:calc(-10px - var(--safe-t) - var(--pan-t, 0px)) -14px -10px;z-index:-1;background:var(--bg);box-shadow:0 6px 12px -6px rgba(40,44,90,.12)}
-.catchips{display:flex;gap:7px;width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:1px 0 2px}
+.catchips{display:flex;gap:7px;flex:1 1 180px;min-width:0;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:1px 0 2px}
 .catchips::-webkit-scrollbar{display:none}
 .catchip{flex:none;height:30px;padding:0 12px;border-radius:16px;border:1px solid var(--line);background:#fff;color:#6b7185;font-size:12.5px;font-weight:600;white-space:nowrap}
 .catchip.on{background:var(--primary);border-color:var(--primary);color:#fff}
+/* 首页搜索行轻量「小程序」入口（2026-12-31）：与分类 chips 同排右侧，点开小程序码弹层 */
+.mini-entry{flex:none;margin-left:auto;display:inline-flex;align-items:center;gap:4px;height:30px;padding:0 10px;border-radius:16px;border:1px solid var(--line);background:#fff;color:var(--primary);font-size:12.5px;font-weight:600;white-space:nowrap;box-shadow:var(--shadow);-webkit-tap-highlight-color:transparent}
+.mini-entry svg{width:14px;height:14px;flex:none}
+.mini-entry:active{background:#f1f0ff}
 .searchbox{flex:1;min-width:0;display:flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--line);border-radius:13px;padding:0 13px;height:44px;box-shadow:var(--shadow)}
 /* 显式 16px：与 12-21「所有输入 ≥16px 掐掉 iOS 聚焦自动放大」对齐，避免 vv.scale 残留干扰 tabbar 补偿（2026-12-22） */
 .searchbox input{flex:1;border:0;outline:0;background:none;min-width:0;font-size:16px}
@@ -677,6 +691,7 @@ button.pc-stat:hover b{color:var(--primary)}
 .g-set{background:#eaf6f1;color:#2fa377}
 /* 2026-12-20 站长：四宫格第一格换成私信，配色沿用私信品牌紫 */
 .g-dm{background:#eeedff;color:#5b5bd6}
+.g-mini{background:#e8f6f0;color:#1d9b6c}
 /* 我的页「分享页面」卡片（2026-12-20 站长）：显式两按钮，复制链接 / 转发给朋友，不用猜图标 */
 .pc-share{margin-top:10px;padding:14px;background:#fff;border:1px solid var(--line);border-radius:15px;box-shadow:var(--shadow)}
 .pc-share-hd{display:flex;align-items:center;gap:10px}
@@ -791,6 +806,15 @@ body.on-discover .wrap{padding:0 0 24px}
 /* 吸顶时把上方安全区也刷成导航栏底色，别在状态栏下面露一条白边（2026-12-20） */
 .feed-nav:before{content:"";position:absolute;left:0;right:0;bottom:100%;height:calc(var(--safe-t) + var(--pan-t, 0px));background:#fff}
 .feed-nav b{font-size:17px;font-weight:700;color:#191919;letter-spacing:1px}
+/* 发现页维度入口（2026-12-30，照小程序发现页 .d-dims 搬过来）：专题合集 / 按需求找 / 标签广场。
+   极简版发现流本身已有酒馆帖，不另设「造梦酒馆」入口；三个入口都进 /lite 自己的移动端页。
+   白底圆角卡片三等分，跟着页面滚动；吸顶的「发现」栏(z35) 与筛选胶囊(z34) 照旧盖在它上面。 */
+.dims{display:flex;margin:10px 12px 0;padding:11px 4px 9px;border-radius:14px;background:#fff;box-shadow:0 3px 10px rgba(31,35,48,.05)}
+.dim{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:6px;color:#565b72;-webkit-tap-highlight-color:transparent}
+.dim:active{opacity:.72}
+.dim-ico{display:flex;width:42px;height:42px;align-items:center;justify-content:center;border-radius:12px;color:#fff}
+.dim-ico svg{width:23px;height:23px}
+.dim-nm{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:1.3;font-weight:500;color:#565b72}
 .fn-set{position:absolute;right:4px;top:0;width:44px;height:48px;display:flex;align-items:center;justify-content:center;color:#5c6378;padding:0}
 .fn-set:active{opacity:.5}
 .fn-set svg{width:21px;height:21px}
@@ -1205,8 +1229,8 @@ html,body{touch-action:manipulation}
   content:"";position:absolute;left:50%;top:50%;width:44px;height:44px;transform:translate(-50%,-50%)
 }
 
-/* ===== 2026-12-28 外观：跟随系统 / 浅色 / 深色 =====
-   偏好存 localStorage（zm_lite_theme = auto | light | dark），<head> 内联脚本在首绘前就把 data-theme 写到 html 上。
+/* ===== 2026-12-31 外观：默认浅色，可选跟随系统 / 浅色 / 深色 =====
+   偏好存 localStorage（zm_lite_theme = auto | light | dark），未设置时默认 light；<head> 内联脚本在首绘前就把 data-theme 写到 html 上。
    浅色仍是 :root 原值；深色只覆盖变量 + 对硬编码颜色规则生成的 html[data-theme="dark"] 覆盖块，原浅色规则一行没动。 */
 .thm{display:inline-flex;flex:none;align-items:center;gap:2px;padding:3px;border-radius:11px;background:var(--line)}
 .thm button{height:32px;padding:0 11px;border:0;border-radius:8px;background:transparent;color:var(--muted);font-size:13px;font-weight:600;white-space:nowrap;-webkit-tap-highlight-color:transparent;cursor:pointer}
@@ -1237,6 +1261,8 @@ html[data-theme="dark"] .brand .mini{color:var(--primary-t);background:#161641}
 html[data-theme="dark"] .me-chip img{background:#232939}
 html[data-theme="dark"] .link-btn{color:var(--primary-t)}
 html[data-theme="dark"] .catchip{background:#171a22;color:#939bb1}
+html[data-theme="dark"] .mini-entry{background:#171a22;color:#a3a4ff}
+html[data-theme="dark"] .mini-entry:active{background:#232939}
 html[data-theme="dark"] .searchbox{background:#171a22}
 html[data-theme="dark"] .searchbox input::placeholder{color:#7b8399}
 html[data-theme="dark"] .searchbox svg{color:#7b8399}
@@ -1408,6 +1434,7 @@ html[data-theme="dark"] .g-fav{background:#412e16;color:#efc89d}
 html[data-theme="dark"] .g-install{background:#162541;color:#a7bdf1}
 html[data-theme="dark"] .g-set{background:#1a3d2e;color:#88ddbd}
 html[data-theme="dark"] .g-dm{background:#181641;color:#a3a4ff}
+html[data-theme="dark"] .g-mini{background:#1a3d2e;color:#88ddbd}
 html[data-theme="dark"] .pc-share{background:#171a22}
 html[data-theme="dark"] .pc-share-ico{background:#181641;color:#a3a4ff}
 html[data-theme="dark"] .pc-ver a{color:var(--primary-t)}
@@ -1444,6 +1471,8 @@ html[data-theme="dark"] body.on-discover{background:#232939}
 html[data-theme="dark"] .feed-nav{background:#171a22;border-bottom:1px solid #2e3648}
 html[data-theme="dark"] .feed-nav:before{background:#171a22}
 html[data-theme="dark"] .feed-nav b{color:#f0f2f8}
+html[data-theme="dark"] .dims{background:#171a22;border:1px solid #2e3648;box-shadow:none}
+html[data-theme="dark"] .dim,html[data-theme="dark"] .dim-nm{color:#aeb6ca}
 html[data-theme="dark"] .fn-set{color:#aeb6ca}
 html[data-theme="dark"] .feed-tabs{background:#171a22;border-bottom:1px solid #2e3648}
 html[data-theme="dark"] .feed-tabs button{color:#939bb1;background:#232939}
@@ -1604,6 +1633,86 @@ html[data-theme="dark"] .dm-hint{color:#edabab}
 html[data-theme="dark"] .dm-in{background:#161e41}
 html[data-theme="dark"] .dm-in:focus{border-color:#32327b;background:#171a22}
 html[data-theme="dark"] .dm-in:disabled{background:#232939;color:#7b8399}
+/* 2026-12-30 极简版自己的移动端维度页（专题合集 / 按需求找 / 标签广场 + 各自详情页）：
+   全走 #/ 路由留在 /lite 内，不跳主站 PC 页；与发现页同一套白底圆角口径。 */
+.dim-page{min-height:calc(100vh - var(--safe-t) - var(--safe-b) - 100px);padding-bottom:24px}
+.dim-hd{position:sticky;top:calc(var(--safe-t) + var(--pan-t, 0px));z-index:36;display:flex;align-items:center;gap:8px;height:48px;padding:0 12px;background:#fff;border-bottom:1px solid #efeff5}
+.dim-hd:before{content:"";position:absolute;left:0;right:0;bottom:100%;height:calc(var(--safe-t) + var(--pan-t, 0px));background:#fff}
+.dim-back{display:flex;align-items:center;gap:3px;height:34px;padding:0 8px 0 4px;border-radius:9px;color:#4c5268;font-size:14px;font-weight:600;flex:none}
+.dim-back:active{background:#f1f2f8}
+.dim-back svg{width:20px;height:20px}
+.dim-hd b{font-size:16px;font-weight:700;color:#191919;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dim-hd-r{margin-left:auto;flex:none}
+.dim-search{display:flex;align-items:center;gap:8px;margin:10px 12px 0;padding:0 12px;height:40px;border-radius:11px;background:#fff;box-shadow:0 2px 8px rgba(31,35,48,.04)}
+.dim-search svg{width:17px;height:17px;color:#9aa0b4;flex:none}
+.dim-search input{flex:1;min-width:0;border:0;outline:none;background:transparent;font-size:14px;color:var(--text)}
+.dim-search input::placeholder{color:#a6acc0}
+.dim-search .dim-clr{display:none;color:#9aa0b4;font-size:18px;padding:0 4px}
+.dim-search.has-q .dim-clr{display:block}
+.dim-intro{margin:10px 12px 0;padding:10px 12px;border-radius:11px;background:#fff;font-size:13px;line-height:1.6;color:#666c82}
+.dim-intro .dim-sub{font-size:12px;color:#9399ad;margin-top:3px}
+.dim-chips{display:flex;gap:7px;padding:10px 12px 2px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.dim-chips::-webkit-scrollbar{display:none}
+.dim-chip{flex:none;height:30px;padding:0 12px;border-radius:15px;background:#fff;color:#6b7188;font-size:12.5px;font-weight:500;box-shadow:0 2px 7px rgba(31,35,48,.04);white-space:nowrap}
+.dim-chip.on{background:var(--primary);color:#fff;font-weight:700;box-shadow:none}
+.dim-chip:active{opacity:.7}
+.dim-hot{display:flex;gap:7px;padding:8px 12px 2px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.dim-hot::-webkit-scrollbar{display:none}
+.dim-hot-t{flex:none;font-size:12px;color:#9399ad;line-height:28px}
+.dim-hot .dim-chip{background:#f0f0ff;color:var(--primary);font-weight:600}
+.dim-list{margin:10px 12px 0;border-radius:13px;background:#fff;box-shadow:0 3px 10px rgba(31,35,48,.05);overflow:hidden}
+.dim-row{display:flex;align-items:center;gap:10px;padding:11px 12px;border-bottom:1px solid #f0f1f6;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.dim-row:last-child{border-bottom:0}
+.dim-row:active{background:#f7f8fc}
+.dim-pic{position:relative;width:44px;height:44px;border-radius:10px;flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-size:17px;font-weight:700;overflow:hidden;background:#5b5bd6}
+.dim-pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#fff}
+.dim-info{flex:1;min-width:0}
+.dim-info b{display:block;font-size:14.5px;font-weight:650;color:#1f2330;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dim-info span{display:block;margin-top:2px;font-size:12px;color:#8b91a5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dim-arrow{flex:none;color:#c2c7d8;font-size:18px;line-height:1}
+.dim-follow{flex:none;min-width:54px;height:28px;padding:0 10px;border-radius:14px;background:#f0f0ff;color:var(--primary);font-size:12px;font-weight:600}
+.dim-follow.on{background:#f1f2f6;color:#8b91a5}
+.dim-follow:active{opacity:.65}
+.dim-wrow{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid #f0f1f6;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.dim-wrow:last-child{border-bottom:0}
+.dim-wrow:active{background:#f7f8fc}
+.dim-wpic{position:relative;width:44px;height:44px;border-radius:10px;flex:none;display:flex;align-items:center;justify-content:center;background:#eef0f8;color:#9aa0b4;font-size:16px;overflow:hidden}
+.dim-wpic img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#fff;padding:4px}
+.dim-more{margin:14px 12px 0;height:38px;width:calc(100% - 24px);border-radius:11px;background:#fff;color:var(--primary);font-size:13px;font-weight:600;box-shadow:0 2px 8px rgba(31,35,48,.04)}
+.dim-more:active{opacity:.7}
+.dim-more:disabled{color:#a6acc0}
+.dim-end{margin:14px 12px 0;text-align:center;font-size:12px;color:#a6acc0}
+.dim-state{margin:36px 12px 0;text-align:center;font-size:13.5px;color:#8b91a5}
+.dim-state button{margin-top:12px;padding:8px 18px;border-radius:10px;background:var(--primary);color:#fff;font-size:13px;font-weight:600}
+.dim-toggle{display:flex;align-items:center;gap:7px;padding:8px 12px 0;font-size:12.5px;color:#6b7188}
+.dim-toggle input{accent-color:var(--primary)}
+html[data-theme="dark"] .dim-hd,
+html[data-theme="dark"] .dim-hd:before,
+html[data-theme="dark"] .dim-search,
+html[data-theme="dark"] .dim-intro,
+html[data-theme="dark"] .dim-list,
+html[data-theme="dark"] .dim-more{background:#171a22}
+html[data-theme="dark"] .dim-hd{border-bottom-color:#252b3a}
+html[data-theme="dark"] .dim-hd b,
+html[data-theme="dark"] .dim-info b{color:#e2e6f0}
+html[data-theme="dark"] .dim-back{color:#aeb6ca}
+html[data-theme="dark"] .dim-back:active,
+html[data-theme="dark"] .dim-row:active,
+html[data-theme="dark"] .dim-wrow:active{background:#232939}
+html[data-theme="dark"] .dim-row,
+html[data-theme="dark"] .dim-wrow{border-bottom-color:#232939}
+html[data-theme="dark"] .dim-info span,
+html[data-theme="dark"] .dim-end,
+html[data-theme="dark"] .dim-state,
+html[data-theme="dark"] .dim-hot-t,
+html[data-theme="dark"] .dim-toggle{color:#939bb1}
+html[data-theme="dark"] .dim-chip{background:#171a22;color:#aeb6ca}
+html[data-theme="dark"] .dim-chip.on{background:var(--primary);color:#fff}
+html[data-theme="dark"] .dim-hot .dim-chip{background:#161a41;color:var(--primary-t)}
+html[data-theme="dark"] .dim-search input::placeholder{color:#6f778d}
+html[data-theme="dark"] .dim-wpic{background:#232939;color:#bfc4d9}
+html[data-theme="dark"] .dim-follow{background:#161a41;color:var(--primary-t)}
+html[data-theme="dark"] .dim-follow.on{background:#232939;color:#939bb1}
 </style>
 </head>
 <body>
@@ -1622,10 +1731,12 @@ html[data-theme="dark"] .dm-in:disabled{background:#232939;color:#7b8399}
 </div>
 <main class="wrap" id="app" tabindex="-1"></main>
 <nav class="tabbar" id="tabbar">
-  <button data-go="#/home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>作品</span></button>
-  <button data-go="#/discover"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5 5-2z"/></svg><span>发现</span></button>
-  <button data-go="#/rank"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h12v4a6 6 0 0 1-12 0V3zM6 5H3v2a3 3 0 0 0 3 3M18 5h3v2a3 3 0 0 1-3 3M12 13v4M8 21h8M9 17h6"/></svg><span>榜单</span></button>
-  <button data-go="#/me"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg><span>我的</span></button>
+  <!-- 底部 tab 点击事件（2026-12-30）：data-utag 交给 /umami-auto.js 统一上报，事件名 lite_tab_*；
+       极简版只有 /lite 一个入口页，靠这些事件 + trackLitePv 的分页 PV 才能看出大家常点哪个 tab。 -->
+  <button data-go="#/home" data-utag="lite_tab_作品"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>作品</span></button>
+  <button data-go="#/discover" data-utag="lite_tab_发现"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5 5-2z"/></svg><span>发现</span></button>
+  <button data-go="#/rank" data-utag="lite_tab_榜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h12v4a6 6 0 0 1-12 0V3zM6 5H3v2a3 3 0 0 0 3 3M18 5h3v2a3 3 0 0 1-3 3M12 13v4M8 21h8M9 17h6"/></svg><span>榜单</span></button>
+  <button data-go="#/me" data-utag="lite_tab_我的"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg><span>我的</span></button>
 </nav>
 <div id="modalRoot"></div>
 <div id="toast"></div>
@@ -1641,6 +1752,11 @@ html[data-theme="dark"] .dm-in:disabled{background:#232939;color:#7b8399}
   var ADS_SLOT_HOME = '4071184783';     // 自适应，极简版首页底部（2026-12-29）
   var ADS_UNIT = 'adsLiteDetail';       // 埋点位名（服务端 ADSENSE_UNITS 白名单里新增）
   var ADS_UNIT_HOME = 'adsLiteHome';
+  // 2026-12-31 站长令：首页广告从第 N 屏之后挪到第二屏固定位置（第 8 张卡后），
+  // 加载更多只往广告下方追加新卡，不再把广告一直往下推；埋点与进视口加载口径不变。
+  var HOME_AD_AFTER = 8;
+  var listRenderedCount = 0;   // 已渲染卡片数（含自荐卡），加载更多只追加差额
+  var listMoreIo = null;
   var app = document.getElementById('app');
   var meSlot = document.getElementById('meSlot');
   var tabbar = document.getElementById('tabbar');
@@ -1792,12 +1908,12 @@ html[data-theme="dark"] .dm-in:disabled{background:#232939;color:#7b8399}
     if (navigator.onLine === false) down();
   })();
 
-  // ---------- 外观：跟随系统 / 浅色 / 深色（2026-12-28）----------
-  // 偏好存 localStorage（zm_lite_theme = auto | light | dark），<head> 里的内联脚本在首绘前
+  // ---------- 外观：默认浅色，可选跟随系统 / 浅色 / 深色（2026-12-31）----------
+  // 偏好存 localStorage（zm_lite_theme = auto | light | dark），未设置时默认 light；<head> 里的内联脚本在首绘前
   // 就把 data-theme 写到 html 上（避免深色闪白）。这里管切换、跟随系统实时变化、theme-color meta。
   var THM_KEY = 'zm_lite_theme';
   function thmPref() {
-    try { var p = localStorage.getItem(THM_KEY); return (p === 'light' || p === 'dark') ? p : 'auto'; } catch (e) { return 'auto'; }
+    try { var p = localStorage.getItem(THM_KEY); return (p === 'auto' || p === 'light' || p === 'dark') ? p : 'light'; } catch (e) { return 'light'; }
   }
   function thmSystemDark() {
     try { return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); } catch (e) { return false; }
@@ -2354,6 +2470,13 @@ html[data-theme="dark"] .dm-in:disabled{background:#232939;color:#7b8399}
     if (parts[0] === 'lamps') return { view: 'list', kind: 'lamps' };
     if (parts[0] === 'rank') return { view: 'rank' };
     if (parts[0] === 'discover') return { view: 'discover' };
+    // 2026-12-30 站长令：极简版自己的移动端维度页，跟小程序一样都留在 /lite 内，不跳主站 PC 页
+    if (parts[0] === 'topics') return { view: 'topics' };
+    if (parts[0] === 'topic' && parts[1]) return { view: 'topic', id: decodeURIComponent(parts[1]) };
+    if (parts[0] === 'uses') return { view: 'uses' };
+    if (parts[0] === 'use' && parts[1]) return { view: 'use', id: decodeURIComponent(parts[1]) };
+    if (parts[0] === 'tags') return { view: 'tags' };
+    if (parts[0] === 'tag' && parts[1]) return { view: 'tag', id: decodeURIComponent(parts[1]) };
     if (parts[0] === 'me') return { view: 'me' };
     // 私信（2026-12-20 站长：极简版放开私信）：#/dm 会话列表，#/dm/<用户id> 单聊
     if (parts[0] === 'dm') {
@@ -2362,33 +2485,45 @@ html[data-theme="dark"] .dm-in:disabled{background:#232939;color:#7b8399}
     }
     return { view: 'home' };
   }
-  // Umami 极简版分页面埋点（2026-12-21 站长）：lite 是 hash 路由，umami 自动埋点只按 pathname 记 /lite 一个 URL，
-  // 发现/榜单等切页不会被记成独立页面。这里每次路由落地补一条规范路径的 pageview。
+  // Umami 极简版分页面埋点（2026-12-21 站长）：lite 是 hash 路由，自动埋点只按 pathname 记 /lite 一个 URL，
+  // 发现/榜单等切页不会被记成独立页面。这里每次路由落地补一条规范路径的 pageview（脚本自动 pageview 已在 head 关掉，由这里统一发）。
   // 带 id 的详情/单聊收敛到固定页名，否则每个作品 id 都会生成一个 URL、后台直接爆炸；
-  // umami 是 bot 闸后异步注入的，没加载好就安静跳过（自动埋点仍会兜底记 /lite）。
+  // umami 是异步加载的，没就绪就暂存最新路径轮询补发（下面），bot 被跳过时 window.umami 永不出现，到点自动放弃。
   var litePvPend = null, litePvTimer = null;
   function trackLitePv(r) {
     var paths = {
       home: '/lite/home', discover: '/lite/discover', rank: '/lite/rank',
       me: '/lite/me', data: '/lite/data', dm: '/lite/dm',
-      detail: '/lite/detail', barpost: '/lite/barpost', dmchat: '/lite/dmchat'
+      detail: '/lite/detail', barpost: '/lite/barpost', dmchat: '/lite/dmchat',
+      topics: '/lite/topics', topic: '/lite/topic', uses: '/lite/uses',
+      use: '/lite/use', tags: '/lite/tags', tag: '/lite/tag'
     };
     var path = paths[r.view];
     if (!path && r.view === 'list') path = '/lite/list' + (r.kind ? '/' + r.kind : '');   // works/likes/favs/lamps 四种固定值，细分够用
     if (!path) path = '/lite/' + r.view;
+    // 2026-12-30 修（站长：极简版只能看到 /lite 的访问，看不到其他页）：旧写法 umami.track({ url, title }) 传普通对象，
+    // tracker 会把该对象原样当 payload 发出去——缺 website / id / hostname 等字段被服务端丢掉，线上 Umami 一条 /lite/<view> 都没有。
+    // 改成传 function：tracker 给完整默认 payload（与自动 pageview 同一份），只覆盖 url / title，才是一条有效 pageview。
     var send = function (p) {
-      try { if (window.umami && typeof window.umami.track === 'function') { window.umami.track({ url: location.origin + p, title: p }); return true; } } catch (e) {}
+      try {
+        if (window.umami && typeof window.umami.track === 'function') {
+          window.umami.track(function (props) {
+            return Object.assign({}, props, { url: location.origin + p, title: p });
+          });
+          return true;
+        }
+      } catch (e) {}
       return false;
     };
     if (send(path)) return;
-    // 首屏直达时 umami 异步脚本可能还没就绪（bot 闸后动态插入）：暂存最新路径，短暂轮询补发，
-    // 只起一个定时器、发最新那条，快速切页不会堆积；bot 被跳过时 window.umami 永不出现，6 秒后自动放弃。
+    // 首屏直达时 umami 脚本可能还没就绪：暂存最新路径，短暂轮询补发，
+    // 只起一个定时器、发最新那条，快速切页不会堆积；bot 被跳过时 window.umami 永不出现，12 秒后自动放弃。
     litePvPend = path;
     if (!litePvTimer) {
       var tries = 0;
       litePvTimer = setInterval(function () {
         var ok = litePvPend ? send(litePvPend) : true;
-        if (ok || ++tries >= 20) { clearInterval(litePvTimer); litePvTimer = null; litePvPend = null; }
+        if (ok || ++tries >= 40) { clearInterval(litePvTimer); litePvTimer = null; litePvPend = null; }
       }, 300);
     }
   }
@@ -2403,7 +2538,8 @@ html[data-theme="dark"] .dm-in:disabled{background:#232939;color:#7b8399}
 
   function syncNav(view) {
     syncTabbarToViewport();
-    var map = { home: '#/home', detail: '#/home', barpost: '#/discover', discover: '#/discover', rank: '#/rank', me: '#/me', data: '#/me', list: '#/me' };
+    var map = { home: '#/home', detail: '#/home', barpost: '#/discover', discover: '#/discover', rank: '#/rank', me: '#/me', data: '#/me', list: '#/me',
+      topics: '#/discover', topic: '#/discover', uses: '#/discover', use: '#/discover', tags: '#/discover', tag: '#/discover' };
     Array.prototype.forEach.call(tabbar.querySelectorAll('button'), function (b) { b.classList.toggle('on', b.getAttribute('data-go') === map[view]); });
   }
 
@@ -2481,6 +2617,12 @@ html[data-theme="dark"] .dm-in:disabled{background:#232939;color:#7b8399}
     else if (r.view === 'me') renderMe();
     else if (r.view === 'dm') renderDmList();
     else if (r.view === 'dmchat') renderDmChat(r.ref);
+    else if (r.view === 'topics') renderTopics();
+    else if (r.view === 'topic') renderTopic(r.id);
+    else if (r.view === 'uses') renderUses();
+    else if (r.view === 'use') renderUse(r.id);
+    else if (r.view === 'tags') renderTags();
+    else if (r.view === 'tag') renderTag(r.id);
     else renderHome();
     window.scrollTo(0, 0);
   }
@@ -2559,8 +2701,10 @@ html[data-theme="dark"] .dm-in:disabled{background:#232939;color:#7b8399}
         '<div class="searchbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="q" type="search" placeholder="搜作品名 / 关键词" autocomplete="off" /></div>' +
         '<div class="sortseg"><button data-sort="wander" class="' + (state.sort === 'wander' ? 'on' : '') + '">随便看看</button><button data-sort="mobile" class="' + (state.sort === 'mobile' ? 'on' : '') + '" title="' + (deviceKind() === 'pc' ? '按你电脑的系统优先推荐（Windows 访客优先 Windows 作品，Mac 访客优先 macOS 作品）' : '按你手机的系统优先推荐（iPhone 优先 iOS 作品，安卓优先 Android 作品）') + '">' + (deviceKind() === 'pc' ? '电脑优先' : '手机优先') + '</button><button data-sort="hot" class="' + (state.sort === 'hot' ? 'on' : '') + '">热门</button><button data-sort="new" class="' + (state.sort === 'new' ? 'on' : '') + '">最新</button></div>' +
         '<div class="catchips" id="catChips"></div>' +
-      '</div><div id="listBox"><div class="list-tip">正在加载作品…</div></div>' +
-      '<div class="ad-slot ad-slot-home" id="homeAdSlot"><div class="ad-hint">广告</div><ins class="lite-ad-ins" data-ad-client="' + ADS_CLIENT + '" data-ad-slot="' + ADS_SLOT_HOME + '" data-ad-format="auto" data-full-width-responsive="true"></ins></div>';
+        '<button type="button" class="mini-entry" id="homeMiniEntry" data-utag="lite_mini_qr_home">' + icMini() + '<span>小程序</span></button>' +
+      '</div><div id="listBox"><div class="list-tip">正在加载作品…</div></div>';
+    var hm = document.getElementById('homeMiniEntry');
+    if (hm) hm.addEventListener('click', openMiniQr);
     var qi = document.getElementById('q');
     var t;
     qi.addEventListener('input', function () { clearTimeout(t); t = setTimeout(function () {
@@ -2583,7 +2727,15 @@ html[data-theme="dark"] .dm-in:disabled{background:#232939;color:#7b8399}
     // （state.promo 只在 reset 分支更新；原先传 false 导致随便看看第一格自荐位首屏永不出现，
     //  只有手动切一次排序再切回来才出）。首次 state.list 为空，true 对列表无副作用。
     fetchList(true);
-    setupAd('homeAdSlot', ADS_UNIT_HOME);
+  }
+  function homeAdHtml() {
+    return '<div class="ad-slot ad-slot-home" id="homeAdSlot"><div class="ad-hint">广告</div>' +
+      '<ins class="lite-ad-ins" data-ad-client="' + ADS_CLIENT + '" data-ad-slot="' + ADS_SLOT_HOME + '" data-ad-format="auto" data-full-width-responsive="true"></ins></div>';
+  }
+  function listFootHtml(isWander) {
+    if (isWander && !state.hasMore) return wanderFootHtml();
+    if (state.hasMore) return '<div class="list-tip" id="more">上拉加载更多</div>';
+    return '<div class="list-tip">— 到底了 —</div>';
   }
   function syncSortBtns() {
     Array.prototype.forEach.call(document.querySelectorAll('.sortseg button'), function (x) {
@@ -2661,7 +2813,7 @@ html[data-theme="dark"] .dm-in:disabled{background:#232939;color:#7b8399}
         if (d.state === 'empty' || d.state === 'drained') state.hasMore = false;
         if (res.ok && wUnseen <= 0) state.hasMore = false;
         state.listErr = !res.ok;   // 2026-12-28：网络失败和「真的没有」分开，失败时空态给重试按钮
-        drawList();
+        drawList(reset);
       });
       return;
     }
@@ -2680,7 +2832,7 @@ html[data-theme="dark"] .dm-in:disabled{background:#232939;color:#7b8399}
       state.list = reset ? items : state.list.concat(items);
       state.hasMore = items.length >= 15;
       state.listErr = !res.ok;   // 2026-12-28：失败给重试按钮，别显示成「还没有作品」
-      drawList();
+      drawList(reset);
     });
   }
   // ---------- 随便看看：计数 / 打开过标记 / 曝光（2026-12-20 复刻 PC 端）----------
@@ -2872,13 +3024,15 @@ html[data-theme="dark"] .dm-in:disabled{background:#232939;color:#7b8399}
     }, { threshold: [0, 0.5] });
     promoObs.observe(el);
   }
-  function drawList() {
+  function drawList(reset) {
     app.removeAttribute('aria-busy');
     var box = document.getElementById('listBox');
     if (!box) return;
+    if (listMoreIo) { try { listMoreIo.disconnect(); } catch (e) {} listMoreIo = null; }
     var isWander = state.sort === 'wander' && !state.q && !state.cat;
     var showOpened = isWander || state.sort === 'new' || state.sort === 'hot';
     if (!state.list.length) {
+      listRenderedCount = 0;
       // 2026-12-28：请求失败（断网/超时）和「真的没有作品」分开——失败给重试按钮，别糊弄成「还没有作品」
       if (state.listErr) {
         box.innerHTML = '<div class="empty"><div class="e-ico">📡</div><p>没加载出来，可能是网络不太稳</p>' +
@@ -2911,16 +3065,17 @@ html[data-theme="dark"] .dm-in:disabled{background:#232939;color:#7b8399}
       stopWanderWatch();
       return;
     }
-    var html = '';
+    var headHtml = '';
     if (isWander && wHasData) {
-      html += '<div class="wcount"><span id="wCountText">' + wanderCountText() + '</span>' +
+      headHtml = '<div class="wcount"><span id="wCountText">' + wanderCountText() + '</span>' +
         (wTotal > 0 ? '<button type="button" class="wreset" id="wReset">清空已看</button>' : '') + '</div>';
     }
     // 自荐卡插在列表第一格（只在随便看看里出；加载更多不改 state.promo，整轮同一张）
     var promoWid = (isWander && state.promo && state.promo.work && state.promo.work.id) ? String(state.promo.work.id) : '';
-    if (isWander && state.promo) html += promoCardHtml(state.promo);
+    var cards = [];
+    if (isWander && state.promo) cards.push(promoCardHtml(state.promo));
     // 同一件作品别在列表里再出现一次（自荐卡已经是它了）
-    html += state.list.filter(function (w) { return !(promoWid && String(w.id) === promoWid); }).map(function (w) {
+    state.list.filter(function (w) { return !(promoWid && String(w.id) === promoWid); }).forEach(function (w) {
       var im = w.thumb || w.image;
       var pic = im ? '<img class="thumb" src="' + esc(imgUrl(im, 160)) + '" alt="" loading="lazy" onerror="this.className=\'thumb ph\';this.textContent=\'✦\'" />' : '<div class="thumb ph">✦</div>';
       var opened = showOpened && (wOpened[String(w.id)] || w.revisit);
@@ -2930,15 +3085,37 @@ html[data-theme="dark"] .dm-in:disabled{background:#232939;color:#7b8399}
       var typeChip = ts.length
         ? '<span class="ctype" title="' + esc(ts.join(' / ')) + '">' + esc(ts.length >= 3 ? '多形态' : ts.join(' · ')) + '</span>'
         : '';
-      return '<div class="card" data-id="' + esc(w.id) + '"><div class="cthumb">' + pic + (opened ? '<span class="cchip">打开过</span>' : '') + '</div>' +
+      cards.push('<div class="card" data-id="' + esc(w.id) + '"><div class="cthumb">' + pic + (opened ? '<span class="cchip">打开过</span>' : '') + '</div>' +
         '<div class="cinfo"><div class="ctitle">' + esc(w.title) + '</div>' +
-        '<div class="cmeta">' + (w.category ? '<span class="c-cat" title="' + esc(w.category) + '">' + esc(w.category) + '</span>' : '') + typeChip + '<span class="c-author">' + esc(w.authorName || w.author || '创作者') + '</span><span class="c-views"><b>' + (w.views || 0) + '</b> 次浏览</span></div></div></div>';
-    }).join('');
-    if (isWander && !state.hasMore) html += wanderFootHtml();
-    else if (state.hasMore) html += '<div class="list-tip" id="more">上拉加载更多</div>';
-    else html += '<div class="list-tip">— 到底了 —</div>';
-    box.innerHTML = html;
-    Array.prototype.forEach.call(box.querySelectorAll('.card'), function (c) {
+        '<div class="cmeta">' + (w.category ? '<span class="c-cat" title="' + esc(w.category) + '">' + esc(w.category) + '</span>' : '') + typeChip + '<span class="c-author">' + esc(w.authorName || w.author || '创作者') + '</span><span class="c-views"><b>' + (w.views || 0) + '</b> 次浏览</span></div></div></div>');
+    });
+    // 2026-12-31：广告固定夹在 #listTop 与 #listRest 之间（第 8 张卡后，第二屏）；
+    // 加载更多只往 #listRest 底部追加新卡，#listTop 和广告 DOM 原封不动，不再被推下去。
+    if (!reset && box.querySelector('#listTop')) {
+      var add = cards.slice(listRenderedCount).join('');
+      var rest = document.getElementById('listRest');
+      if (rest && add) {
+        var moreEl = document.getElementById('more');
+        var footEl = rest.querySelector('.wfoot, .list-tip');
+        if (moreEl) moreEl.insertAdjacentHTML('beforebegin', add);
+        else if (footEl) footEl.insertAdjacentHTML('beforebegin', add);
+        else rest.insertAdjacentHTML('beforeend', add);
+      }
+      if (!state.hasMore) {
+        var oldMore = document.getElementById('more');
+        if (oldMore) oldMore.outerHTML = listFootHtml(isWander);
+      }
+    } else {
+      box.innerHTML =
+        '<div id="listTop">' + headHtml + cards.slice(0, HOME_AD_AFTER).join('') + '</div>' +
+        homeAdHtml() +
+        '<div id="listRest">' + cards.slice(HOME_AD_AFTER).join('') + listFootHtml(isWander) + '</div>';
+      cleanupAds();
+      setupAd('homeAdSlot', ADS_UNIT_HOME);
+    }
+    listRenderedCount = cards.length;
+    Array.prototype.forEach.call(box.querySelectorAll('.card:not([data-bound])'), function (c) {
+      c.setAttribute('data-bound', '1');
       c.addEventListener('click', function () {
         // 第一格自荐卡（2026-12-21）：先报点击（计费），外链卡跳外链、否则进作品详情（下载在详情页）
         if (c.getAttribute('data-promo')) {
@@ -2977,8 +3154,8 @@ html[data-theme="dark"] .dm-in:disabled{background:#232939;color:#7b8399}
     if (wa) wa.onclick = openWanderResetSheet;
     var more = document.getElementById('more');
     if (more) {
-      var io = new IntersectionObserver(function (es) { if (es[0].isIntersecting) { io.disconnect(); state.page++; fetchList(false); } }, { rootMargin: '200px' });
-      io.observe(more);
+      listMoreIo = new IntersectionObserver(function (es) { if (es[0].isIntersecting) { listMoreIo.disconnect(); listMoreIo = null; state.page++; fetchList(false); } }, { rootMargin: '200px' });
+      listMoreIo.observe(more);
     }
     watchWanderExpo(isWander);
     watchPromoAd();
@@ -4216,6 +4393,10 @@ html[data-theme="dark"] .dm-in:disabled{background:#232939;color:#7b8399}
     d.addEventListener('click', function () { if (d.parentNode) d.parentNode.removeChild(d); });
     document.body.appendChild(d);
   }
+  // 2026-12-31：首页搜索行 /「我的」页小程序入口共用——弹 /promo-icons/mini-qr.png 与扫码指引
+  function openMiniQr() {
+    openQrZoom('/promo-icons/mini-qr.png', '长按识别小程序码 · 或截图后用微信「扫一扫」从相册识别 · 打开造梦橱窗小程序，逛作品、看动态、攒灯火');
+  }
   function bindFeedPaths(box) {
     // 每次加载只给新挂上的卡绑定（data-bound 标记防重复绑定导致点一次跳两次）
     Array.prototype.forEach.call(box.querySelectorAll('[data-path]:not([data-bound])'), function (c) {
@@ -5082,6 +5263,22 @@ html[data-theme="dark"] .dm-in:disabled{background:#232939;color:#7b8399}
     setTimeout(function () { try { ta.focus(); } catch (e) {} }, 60);
   }
 
+  // 2026-12-30 站长令：把小程序发现页顶部的维度入口搬到极简版发现页顶部，且「跟小程序一样都设计成自己的移动端页面」。
+  // 极简版发现流里本来就有酒馆帖（和查看全文），没有独立酒馆模块，所以不照搬「造梦酒馆」。
+  // 三个入口分别进 #/topics、#/uses、#/tags（各自详情页 #/topic/:slug、#/use/:slug、#/tag/:key），全程留在 /lite 内、不跳主站 PC。
+  // data-utag 交给 /umami-auto.js 统一上报点击事件（lite_nav_*，带 surface=lite 与当前 route）。
+  function dimsRowHtml() {
+    var items = [
+      { href: '#/topics', tag: 'lite_nav_专题合集', nm: '专题合集', color: '#5b5bd6', ico: '<path d="M12 3 3 7.5 12 12l9-4.5L12 3z"/><path d="M3 12l9 4.5 9-4.5"/><path d="M3 16.5 12 21l9-4.5"/>' },
+      { href: '#/uses', tag: 'lite_nav_按需求找', nm: '按需求找', color: '#f0a020', ico: '<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>' },
+      { href: '#/tags', tag: 'lite_nav_标签广场', nm: '标签广场', color: '#2f8c70', ico: '<circle cx="7.5" cy="7.5" r="3.8"/><rect x="13.5" y="3.7" width="7.6" height="7.6" rx="1.6"/><path d="M7.5 13.6 11.6 20.7H3.4L7.5 13.6z"/>' }
+    ];
+    return '<div class="dims" aria-label="换个维度逛">' + items.map(function (it) {
+      return '<a class="dim" href="' + it.href + '" data-utag="' + it.tag + '">' +
+        '<span class="dim-ico" style="background:' + it.color + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + it.ico + '</svg></span>' +
+        '<span class="dim-nm">' + it.nm + '</span></a>';
+    }).join('') + '</div>';
+  }
   function renderDiscover() {
     if (feedState.io) { feedState.io.disconnect(); feedState.io = null; }
     if (feedBarViewObserver) { feedBarViewObserver.disconnect(); feedBarViewObserver = null; }
@@ -5095,6 +5292,7 @@ html[data-theme="dark"] .dm-in:disabled{background:#232939;color:#7b8399}
           '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>' +
         '</button>' +
       '</div>' +
+      dimsRowHtml() +
       '<div class="feed-tabs" id="feedTabs" role="tablist" aria-label="动态筛选">' + feedTabsHtml() + '</div>' +
       '<div class="feed-pull" id="feedPull" aria-hidden="true"><span class="fp-ico" id="feedPullIco">↓</span><span id="feedPullTxt">下拉刷新</span></div>' +
       '<div id="feedBox"><div class="list-tip">正在加载动态…</div></div>';
@@ -6041,6 +6239,8 @@ html[data-theme="dark"] .dm-in:disabled{background:#232939;color:#7b8399}
   function icStar() { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.9 6.8 19.6l1-5.8-4.3-4.1 5.9-.8L12 3.5z"/></svg>'; }
   function icSliders() { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>'; }
   function icPlus() { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>'; }
+  // 2026-12-31：小程序入口图标（圆角方 + 三点，口径同其它 currentColor 内联图标）
+  function icMini() { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="8.5" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="15.5" cy="8.8" r="1.3" fill="currentColor" stroke="none"/><circle cx="15.5" cy="15.2" r="1.3" fill="currentColor" stroke="none"/></svg>'; }
   // 极简版「我的」页：APP 个人中心那种卡片分区。数据只复用现有接口
   // （brief 在 loadMe 里已取到 state.me：name/avatar/slug；这里再拉 checkin + authors + me/stats）。
   // 2026-12-20 站长：东西少又乱 —— 补「提交作品」主入口 / 签到 7 天奖励 / 作品数据总览 / 四宫格，
@@ -6147,19 +6347,22 @@ html[data-theme="dark"] .dm-in:disabled{background:#232939;color:#7b8399}
         '</button>';
 
       // 常用入口（2026-12-20 站长：私信提到第一格、装到桌面挪到最后一格，去掉发现页设置——发现页顶部本来就有设置齿轮）
-      // 顺序：私信 / 我喜欢的 / 我的收藏 / 装到桌面(按设备分流)
-      // 2026-12-22 站长：已在安卓 APP / PWA 里时隐藏「装到桌面 / 下载 App」，只剩 3 格一行三列
+      // 顺序：私信 / 我喜欢的 / 我的收藏 / 装到桌面(按设备分流) / 小程序码(2026-12-31)
+      // 2026-12-22 站长：已在安卓 APP / PWA 里时隐藏「装到桌面 / 下载 App」
+      // 2026-12-31：补小程序一格，5 格时改 3 列（3+2），4 格时仍 2×2，不留半行
       var dev = deviceKind();
       var installLabel = dev === 'android' ? '下载 App' : '装到桌面';
       var installSub = dev === 'android' ? '安卓安装包' : dev === 'ios' ? '添加到主屏幕' : '手机扫码装桌面';
       var installCell = liteInstalledClient() ? '' :
         '<button type="button" class="pc-grid-i" data-act="install"><span class="pc-grid-ico g-install">' + icMobile() + '</span><b>' + installLabel + '</b><i>' + installSub + '</i></button>';
+      var miniCell =
+        '<button type="button" class="pc-grid-i" id="meMiniEntry" data-utag="lite_mini_qr_me"><span class="pc-grid-ico g-mini">' + icMini() + '</span><b>小程序</b><i>微信扫码打开</i></button>';
       var grid =
-        '<div class="pc-grid' + (installCell ? '' : ' is-3') + '">' +
+        '<div class="pc-grid' + (installCell ? ' is-3' : '') + '">' +
           '<button type="button" class="pc-grid-i" data-h="#/dm"><span class="pc-grid-ico g-dm">' + icChat() + '</span><b>私信</b><i>' + esc(dmSub) + '</i></button>' +
           '<button type="button" class="pc-grid-i" data-h="#/likes"><span class="pc-grid-ico g-like">' + icHeart() + '</span><b>我喜欢的</b><i>点过赞的作品</i></button>' +
           '<button type="button" class="pc-grid-i" data-h="#/favs"><span class="pc-grid-ico g-fav">' + icStar() + '</span><b>我的收藏</b><i>收着回头再看</i></button>' +
-          installCell +
+          installCell + miniCell +
         '</div>';
 
       // 分享页面卡片（2026-12-20）：显式两个按钮，复制链接 / 转发给朋友
@@ -6191,6 +6394,8 @@ html[data-theme="dark"] .dm-in:disabled{background:#232939;color:#7b8399}
       // 发朋友圈（2026-12-20）：站点海报（品牌 + 二维码），推荐站点的另一种发法
       var mePoster = document.getElementById('mePoster');
       if (mePoster) mePoster.addEventListener('click', function () { openPosterSheet('site'); });
+      var meMini = document.getElementById('meMiniEntry');
+      if (meMini) meMini.addEventListener('click', openMiniQr);
       // 页内所有 data-h 入口（数据带、作品数据卡、四宫格）统一跳站内视图
       Array.prototype.forEach.call(app.querySelectorAll('[data-h]'), function (b) {
         b.addEventListener('click', function () { go(b.getAttribute('data-h')); });
@@ -7212,6 +7417,362 @@ html[data-theme="dark"] .dm-in:disabled{background:#232939;color:#7b8399}
   window.addEventListener('scroll', function () {
     if (!wGateOpen && (window.scrollY || 0) - wGateY > 8) { wGateOpen = true; feedWanderVisible(); }
   }, { passive: true });
+
+  // ---------- 极简版自己的移动端维度页（2026-12-30 站长令） ----------
+  // 与小程序 pages/topics|topic|uses|use|tags|tag 同一套逛法，数据走服务端现成 JSON
+  // （/api/work-topics?lite=1、/api/work-topics/:slug、/api/uses、/api/uses/:slug、/api/tags、/api/tags/:key/works），
+  // 端上只做搜索 / 分组 / 排序 / 关注 / 本地翻页；所有跳转都在 #/ 内，不跳主站 PC 页。
+  var DIM_STEP = 40, DIM_PAGE = 20;
+  var DIM_COLORS = ['#5b5bd6', '#2f8c70', '#d9822b', '#3d7ac0'];
+  var dimState = { view: '', q: '', group: '', sort: 'hot', onlyMine: false, shown: DIM_STEP,
+    page: 1, hasMore: false, items: [], groups: [], hot: [], busy: false, followBusy: false,
+    title: '', intro: '', follow: null };
+
+  function dimColor(s) {
+    var h = 0; s = String(s || '');
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    return DIM_COLORS[h % DIM_COLORS.length];
+  }
+  function dimHeader(title, back, right) {
+    return '<div class="dim-hd"><button type="button" class="dim-back" data-dim-go="' + esc(back) + '" aria-label="返回">' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg><span>返回</span></button>' +
+      '<b>' + esc(title) + '</b>' + (right ? '<span class="dim-hd-r">' + right + '</span>' : '') + '</div>';
+  }
+  function dimSearchHtml(q, ph) {
+    return '<div class="dim-search' + (q ? ' has-q' : '') + '">' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>' +
+      '<input id="dimQ" type="search" value="' + esc(q) + '" placeholder="' + esc(ph) + '" autocomplete="off" aria-label="搜索" />' +
+      '<button type="button" class="dim-clr" data-dim-clear="1" aria-label="清空">×</button></div>';
+  }
+  function dimStateHtml(msg, retry) {
+    return '<div class="dim-state">' + esc(msg) + (retry ? '<br/><button type="button" data-dim-retry="1">重试</button>' : '') + '</div>';
+  }
+  function dimFollowBtn(kind, key, following) {
+    return '<button type="button" class="dim-follow' + (following ? ' on' : '') + '" data-dim-follow="' + esc(kind) +
+      '" data-dim-key="' + esc(key) + '" data-dim-on="' + (following ? '1' : '0') + '">' + (following ? '已关注' : '关注') + '</button>';
+  }
+  function dimWorkRow(w, back) {
+    if (!w || !w.id) return '';
+    var im = w.icon || w.image || w.thumb || '';
+    var pic = '<span>' + esc(String(w.title || '作').slice(0, 1)) + '</span>' +
+      (im ? '<img src="' + esc(imgUrl(im, 120)) + '" alt="" loading="lazy" onerror="this.remove()" />' : '');
+    var meta = (w.category || (Array.isArray(w.types) && w.types[0]) || '作品') + (w.views ? ' · ' + w.views + ' 浏览' : '');
+    return '<div class="dim-wrow" data-dim-work="' + esc(w.id) + '" data-dim-back="' + esc(back) + '">' +
+      '<span class="dim-wpic">' + pic + '</span>' +
+      '<span class="dim-info"><b>' + esc(w.title || '未命名作品') + '</b><span>' + esc(meta) + '</span></span>' +
+      '<span class="dim-arrow" aria-hidden="true">›</span></div>';
+  }
+  function dimPaintWorks(backHash) {
+    var box = document.getElementById('dimWlist');
+    if (!box) return;
+    if (!dimState.items.length) { box.innerHTML = dimStateHtml('这里还没有作品'); return; }
+    box.innerHTML = '<div class="dim-list">' + dimState.items.map(function (w) { return dimWorkRow(w, backHash); }).join('') + '</div>' +
+      (dimState.busy ? '<div class="dim-end">正在加载…</div>'
+        : (dimState.hasMore ? '<button type="button" class="dim-more" data-dim-more="1">加载更多</button>' : '<div class="dim-end">已经到底了</div>'));
+  }
+
+  // 1) 专题合集列表
+  function renderTopics() {
+    dimState.view = 'topics'; dimState.q = ''; dimState.items = []; dimState.busy = true;
+    app.innerHTML = '<div class="dim-page">' + dimHeader('专题合集', '#/discover') +
+      '<div class="dim-intro">站长按题材编的合集，从 AI 编程到效率工具，挑一个题材慢慢逛。</div>' +
+      dimSearchHtml('', '搜专题名、关键词') +
+      '<div id="dimList"><div class="dim-state">正在加载专题…</div></div></div>';
+    api('/api/work-topics?lite=1').then(function (res) {
+      dimState.busy = false;
+      dimState.items = (res.data && res.data.topics) || [];
+      if (!dimState.items.length) { document.getElementById('dimList').innerHTML = dimStateHtml('暂时没有专题，稍后再来', true); return; }
+      dimPaintTopics();
+    }).catch(function () {
+      dimState.busy = false;
+      document.getElementById('dimList').innerHTML = dimStateHtml('专题加载失败，稍后再试', true);
+    });
+  }
+  function dimPaintTopics() {
+    var box = document.getElementById('dimList');
+    if (!box) return;
+    var q = dimState.q.trim().toLowerCase();
+    var rows = dimState.items.filter(function (t) {
+      if (!q) return true;
+      return String(t.title || '').toLowerCase().indexOf(q) >= 0
+        || String(t.subtitle || '').toLowerCase().indexOf(q) >= 0
+        || (Array.isArray(t.tags) && t.tags.some(function (k) { return String(k).toLowerCase().indexOf(q) >= 0; }));
+    });
+    if (!rows.length) { box.innerHTML = dimStateHtml('没找到相关专题，换个词试试'); return; }
+    box.innerHTML = '<div class="dim-list">' + rows.map(function (t) {
+      var pic = '<span>' + esc(String(t.title || '专').slice(0, 1)) + '</span>' +
+        (t.cover ? '<img src="' + esc(imgUrl(t.cover, 120)) + '" alt="" loading="lazy" onerror="this.remove()" />' : '');
+      return '<div class="dim-row" data-dim-go="#/topic/' + encodeURIComponent(t.slug) + '">' +
+        '<span class="dim-pic" style="background:' + dimColor(t.slug) + '">' + pic + '</span>' +
+        '<span class="dim-info"><b>' + esc(t.title) + '</b><span>' + esc(t.subtitle || '') + ' · ' + (t.count || 0) + ' 件</span></span>' +
+        dimFollowBtn('topic', t.slug, t.following) + '</div>';
+    }).join('') + '</div>';
+  }
+
+  // 2) 单个专题的作品页
+  function renderTopic(slug) {
+    dimState.view = 'topic'; dimState.items = []; dimState.page = 1; dimState.hasMore = false;
+    dimState.sort = 'hot'; dimState.busy = true; dimState.title = ''; dimState.intro = ''; dimState.follow = null;
+    app.innerHTML = '<div class="dim-page">' + dimHeader('专题', '#/topics') +
+      '<div id="dimList"><div class="dim-state">正在加载专题…</div></div></div>';
+    api('/api/work-topics/hit', { method: 'POST', body: { slug: slug } }).catch(function () {});
+    dimLoadTopic(slug, 1, false);
+  }
+  function dimLoadTopic(slug, page, more) {
+    dimState.busy = true;
+    api('/api/work-topics/' + encodeURIComponent(slug) + '?page=' + page + '&pageSize=' + DIM_PAGE + '&sort=' + dimState.sort).then(function (res) {
+      dimState.busy = false;
+      var t = res.data && res.data.topic;
+      if (!t) {
+        if (!more) document.getElementById('dimList').innerHTML = dimStateHtml('这个专题不存在或已下线');
+        else toast('加载失败，稍后再试');
+        return;
+      }
+      dimState.title = t.title || slug;
+      dimState.intro = t.summary || t.subtitle || '';
+      dimState.follow = { kind: 'topic', key: slug, following: !!t.following };
+      dimState.page = t.page || page;
+      dimState.hasMore = !!t.hasMore;
+      dimState.items = more ? dimState.items.concat(t.works || []) : (t.works || []);
+      if (!more) {
+        app.innerHTML = '<div class="dim-page">' + dimHeader(dimState.title, '#/topics', dimFollowBtn('topic', slug, t.following)) +
+          '<div class="dim-intro">' + esc(dimState.intro) +
+            '<div class="dim-sub">' + (t.count || 0) + ' 件作品 · ' + (t.followers || 0) + ' 人关注</div></div>' +
+          '<div class="dim-chips">' +
+            '<button type="button" class="dim-chip' + (dimState.sort === 'hot' ? ' on' : '') + '" data-dim-sort="hot">最多浏览</button>' +
+            '<button type="button" class="dim-chip' + (dimState.sort === 'new' ? ' on' : '') + '" data-dim-sort="new">最新上架</button>' +
+          '</div><div id="dimWlist"></div></div>';
+      }
+      dimPaintWorks('#/topic/' + encodeURIComponent(slug));
+    }).catch(function () {
+      dimState.busy = false;
+      if (!more) document.getElementById('dimList').innerHTML = dimStateHtml('专题加载失败，稍后再试', true);
+      else toast('加载失败，稍后再试');
+    });
+  }
+
+  // 3) 按需求找列表
+  function renderUses() {
+    dimState.view = 'uses'; dimState.q = ''; dimState.group = ''; dimState.shown = DIM_STEP;
+    dimState.items = []; dimState.groups = []; dimState.hot = []; dimState.busy = true;
+    app.innerHTML = '<div class="dim-page">' + dimHeader('按需求找', '#/discover') +
+      '<div class="dim-intro">想做什么就找什么：记账、简历、PDF、白噪音…每类下面都是能帮上忙的作品。</div>' +
+      dimSearchHtml('', '搜需求，比如「记账」「PDF」') +
+      '<div id="dimList"><div class="dim-state">正在加载需求…</div></div></div>';
+    api('/api/uses').then(function (res) {
+      dimState.busy = false;
+      dimState.items = (res.data && res.data.items) || [];
+      dimState.groups = (res.data && res.data.groups) || [];
+      dimState.hot = (res.data && res.data.hot) || [];
+      if (!dimState.items.length) { document.getElementById('dimList').innerHTML = dimStateHtml('暂时没有需求分类，稍后再来', true); return; }
+      dimPaintUses();
+    }).catch(function () {
+      dimState.busy = false;
+      document.getElementById('dimList').innerHTML = dimStateHtml('需求加载失败，稍后再试', true);
+    });
+  }
+  function dimPaintUses() {
+    var box = document.getElementById('dimList');
+    if (!box) return;
+    var q = dimState.q.trim().toLowerCase(), gk = dimState.group;
+    var chips = '<div class="dim-chips">' + [{ key: '', name: '全部' }].concat(dimState.groups.map(function (g) { return { key: g.key, name: g.name }; }))
+      .map(function (g) {
+        return '<button type="button" class="dim-chip' + (gk === g.key ? ' on' : '') + '" data-dim-group="' + esc(g.key) + '">' + esc(g.name) + '</button>';
+      }).join('') + '</div>';
+    var hot = (!q && !gk && dimState.hot.length)
+      ? '<div class="dim-hot"><span class="dim-hot-t">最近大家在找</span>' + dimState.hot.map(function (u) {
+          return '<button type="button" class="dim-chip" data-dim-go="#/use/' + encodeURIComponent(u.slug) + '">' + esc(u.name) + '</button>';
+        }).join('') + '</div>' : '';
+    var rows = dimState.items.filter(function (u) {
+      if (gk && (!u.group || u.group.key !== gk)) return false;
+      if (!q) return true;
+      return String(u.name || '').toLowerCase().indexOf(q) >= 0 || String(u.intro || '').toLowerCase().indexOf(q) >= 0;
+    });
+    var shown = rows.slice(0, dimState.shown);
+    box.innerHTML = chips + hot + '<div class="dim-list">' + shown.map(function (u) {
+      return '<div class="dim-row" data-dim-go="#/use/' + encodeURIComponent(u.slug) + '">' +
+        '<span class="dim-pic" style="background:' + dimColor(u.slug) + '">' + esc(String(u.name || '需').slice(0, 1)) + '</span>' +
+        '<span class="dim-info"><b>' + esc(u.name) + '</b><span>' + esc(u.intro || '') + ' · ' + (u.count || 0) + ' 件</span></span>' +
+        '<span class="dim-arrow" aria-hidden="true">›</span></div>';
+    }).join('') + '</div>' +
+      (rows.length > shown.length ? '<button type="button" class="dim-more" data-dim-more="1">再看 ' + DIM_STEP + ' 个</button>'
+        : '<div class="dim-end">' + (rows.length ? '共 ' + rows.length + ' 类需求' : '没找到相关需求，换个词试试') + '</div>');
+  }
+
+  // 4) 单个需求的作品页
+  function renderUse(slug) {
+    dimState.view = 'use'; dimState.items = []; dimState.page = 1; dimState.hasMore = false; dimState.busy = true;
+    dimState.title = ''; dimState.intro = ''; dimState.follow = null;
+    app.innerHTML = '<div class="dim-page">' + dimHeader('需求', '#/uses') +
+      '<div id="dimList"><div class="dim-state">正在加载…</div></div></div>';
+    api('/api/uses/' + encodeURIComponent(slug) + '?page=1&pageSize=' + DIM_PAGE).then(function (res) {
+      dimState.busy = false;
+      var d = res.data || {};
+      if (!d.name) { document.getElementById('dimList').innerHTML = dimStateHtml('这个需求不存在或已下线'); return; }
+      dimState.title = d.name; dimState.intro = d.intro || '';
+      dimState.items = d.items || []; dimState.page = d.page || 1; dimState.hasMore = !!d.hasMore;
+      app.innerHTML = '<div class="dim-page">' + dimHeader(d.name, '#/uses') +
+        '<div class="dim-intro">' + esc(d.intro || '') +
+          '<div class="dim-sub">' + esc((d.group && d.group.name) || '按需求找') + ' · ' + (d.count || 0) + ' 件作品</div></div>' +
+        '<div id="dimWlist"></div></div>';
+      dimPaintWorks('#/use/' + encodeURIComponent(slug));
+    }).catch(function () {
+      dimState.busy = false;
+      document.getElementById('dimList').innerHTML = dimStateHtml('加载失败，稍后再试', true);
+    });
+  }
+
+  // 5) 标签广场
+  function renderTags() {
+    dimState.view = 'tags'; dimState.q = ''; dimState.onlyMine = false; dimState.shown = DIM_STEP;
+    dimState.items = []; dimState.busy = true;
+    app.innerHTML = '<div class="dim-page">' + dimHeader('标签广场', '#/discover') +
+      '<div class="dim-intro">按关键词跨形态找作品，关注喜欢的标签，以后更好找。</div>' +
+      dimSearchHtml('', '搜标签') +
+      '<div id="dimList"><div class="dim-state">正在加载标签…</div></div></div>';
+    api('/api/tags').then(function (res) {
+      dimState.busy = false;
+      dimState.items = ((res.data && res.data.items) || []).filter(function (t) { return !t.dismissed; });
+      if (!dimState.items.length) { document.getElementById('dimList').innerHTML = dimStateHtml('暂时没有标签，稍后再来', true); return; }
+      dimPaintTags();
+    }).catch(function () {
+      dimState.busy = false;
+      document.getElementById('dimList').innerHTML = dimStateHtml('标签加载失败，稍后再试', true);
+    });
+  }
+  function dimPaintTags() {
+    var box = document.getElementById('dimList');
+    if (!box) return;
+    var q = dimState.q.trim().toLowerCase();
+    var rows = dimState.items.filter(function (t) {
+      if (dimState.onlyMine && !t.following) return false;
+      if (!q) return true;
+      return String(t.name || '').toLowerCase().indexOf(q) >= 0 || String(t.key || '').toLowerCase().indexOf(q) >= 0;
+    });
+    var shown = rows.slice(0, dimState.shown);
+    box.innerHTML = '<label class="dim-toggle"><input type="checkbox" data-dim-onlymine="1"' + (dimState.onlyMine ? ' checked' : '') + ' />只看我关注的</label>' +
+      '<div class="dim-list">' + shown.map(function (t) {
+        return '<div class="dim-row" data-dim-go="#/tag/' + encodeURIComponent(t.key) + '">' +
+          '<span class="dim-pic" style="background:' + dimColor(t.key) + '">' + esc(String(t.name || '标').slice(0, 1)) + '</span>' +
+          '<span class="dim-info"><b>' + esc(t.name) + '</b><span>' + (t.count ? t.count + ' 件作品' : '还没有作品') + ' · ' + (t.followers || 0) + ' 人关注</span></span>' +
+          dimFollowBtn('tag', t.key, t.following) + '</div>';
+      }).join('') + '</div>' +
+      (rows.length > shown.length ? '<button type="button" class="dim-more" data-dim-more="1">再看 ' + DIM_STEP + ' 个</button>'
+        : '<div class="dim-end">' + (rows.length ? '共 ' + rows.length + ' 个标签' : '没找到相关标签，换个词试试') + '</div>');
+  }
+
+  // 6) 单个标签的作品页
+  function renderTag(key) {
+    dimState.view = 'tag'; dimState.items = []; dimState.page = 1; dimState.hasMore = false; dimState.busy = true;
+    dimState.title = ''; dimState.intro = ''; dimState.follow = null;
+    app.innerHTML = '<div class="dim-page">' + dimHeader('标签', '#/tags') +
+      '<div id="dimList"><div class="dim-state">正在加载…</div></div></div>';
+    api('/api/tags/' + encodeURIComponent(key) + '/works?page=1&pageSize=' + DIM_PAGE).then(function (res) {
+      dimState.busy = false;
+      var d = res.data || {};
+      dimState.title = d.name || key;
+      dimState.intro = (d.count || 0) + ' 件作品 · ' + (d.followers || 0) + ' 人关注';
+      dimState.follow = { kind: 'tag', key: key, following: !!d.following };
+      dimState.items = d.items || []; dimState.page = d.page || 1; dimState.hasMore = !!d.hasMore;
+      app.innerHTML = '<div class="dim-page">' + dimHeader(dimState.title, '#/tags', dimFollowBtn('tag', key, !!d.following)) +
+        '<div class="dim-intro">' + esc(dimState.intro) + '</div><div id="dimWlist"></div></div>';
+      dimPaintWorks('#/tag/' + encodeURIComponent(key));
+    }).catch(function () {
+      dimState.busy = false;
+      document.getElementById('dimList').innerHTML = dimStateHtml('加载失败，稍后再试', true);
+    });
+  }
+
+  // 统一事件委托（绑一次，覆盖所有维度页）；点击带 data-utag 的卡片时 /umami-auto.js 也会照常上报
+  document.addEventListener('click', function (e) {
+    var t = e.target && e.target.closest ? e.target.closest('[data-dim-follow],[data-dim-go],[data-dim-work],[data-dim-sort],[data-dim-group],[data-dim-more],[data-dim-clear],[data-dim-retry]') : null;
+    if (!t) return;
+    var d = t.dataset, v = dimState.view;
+    if (d.dimFollow) {
+      e.preventDefault(); e.stopPropagation();
+      if (dimState.followBusy) return;
+      if (!state.me.loggedIn) { openLoginSheet(); return; }
+      var on = d.dimOn !== '1', kind = d.dimFollow, key = d.dimKey;
+      dimState.followBusy = true;
+      var path = kind === 'topic' ? '/api/work-topics/' + encodeURIComponent(key) + '/follow' : '/api/tags/' + encodeURIComponent(key) + '/follow';
+      api(path, { method: on ? 'POST' : 'DELETE' }).then(function (res) {
+        dimState.followBusy = false;
+        if (!res.ok) { toast((res.data && (res.data.error || res.data.message)) || '操作失败，稍后再试'); return; }
+        d.dimOn = on ? '1' : '0';
+        t.classList.toggle('on', on);
+        t.textContent = on ? '已关注' : '关注';
+        dimState.items.forEach(function (it) { if ((kind === 'topic' ? it.slug : it.key) === key) it.following = on; });
+        if (v === 'tags' && dimState.onlyMine) dimPaintTags();
+      });
+      return;
+    }
+    if (d.dimGo) { e.preventDefault(); go(d.dimGo); return; }
+    if (d.dimWork) { e.preventDefault(); state.detailFrom = d.dimBack || '#/discover'; go('#/w/' + encodeURIComponent(d.dimWork)); return; }
+    if (d.dimSort && d.dimSort !== dimState.sort) {
+      dimState.sort = d.dimSort; dimState.items = []; dimState.page = 1; dimState.hasMore = false;
+      Array.prototype.forEach.call(document.querySelectorAll('[data-dim-sort]'), function (b) { b.classList.toggle('on', b.dataset.dimSort === dimState.sort); });
+      var cur = parseHash();
+      if (cur.view === 'topic') dimLoadTopic(cur.id, 1, false);
+      return;
+    }
+    if (d.dimGroup !== undefined && d.dimGroup !== dimState.group) {
+      dimState.group = d.dimGroup; dimState.shown = DIM_STEP; dimPaintUses();
+      return;
+    }
+    if (d.dimMore) {
+      if (dimState.busy) return;
+      if (v === 'topic' || v === 'use' || v === 'tag') {
+        dimState.busy = true;
+        var next = dimState.page + 1, cur2 = parseHash();
+        var morePath = v === 'topic'
+          ? '/api/work-topics/' + encodeURIComponent(cur2.id) + '?page=' + next + '&pageSize=' + DIM_PAGE + '&sort=' + dimState.sort
+          : (v === 'use'
+            ? '/api/uses/' + encodeURIComponent(cur2.id) + '?page=' + next + '&pageSize=' + DIM_PAGE
+            : '/api/tags/' + encodeURIComponent(cur2.id) + '/works?page=' + next + '&pageSize=' + DIM_PAGE);
+        api(morePath).then(function (res) {
+          dimState.busy = false;
+          var list = v === 'topic' ? (res.data && res.data.topic && res.data.topic.works) : (res.data && res.data.items);
+          dimState.items = dimState.items.concat(list || []);
+          dimState.page = next; dimState.hasMore = !!res.data && !!res.data.hasMore;
+          dimPaintWorks('#/' + v + '/' + encodeURIComponent(cur2.id));
+        }).catch(function () { dimState.busy = false; toast('加载失败，稍后再试'); });
+      } else {
+        dimState.shown += DIM_STEP;
+        if (v === 'uses') dimPaintUses(); else if (v === 'tags') dimPaintTags();
+      }
+      return;
+    }
+    if (d.dimClear) {
+      var inp = document.getElementById('dimQ');
+      dimState.q = '';
+      if (inp) { inp.value = ''; inp.parentNode.classList.remove('has-q'); }
+      if (v === 'topics') dimPaintTopics(); else if (v === 'uses') dimPaintUses(); else if (v === 'tags') dimPaintTags();
+      return;
+    }
+    if (d.dimRetry) {
+      var cur3 = parseHash();
+      if (cur3.view === 'topics') renderTopics();
+      else if (cur3.view === 'uses') renderUses();
+      else if (cur3.view === 'tags') renderTags();
+      else if (cur3.view === 'topic') renderTopic(cur3.id);
+      else if (cur3.view === 'use') renderUse(cur3.id);
+      else if (cur3.view === 'tag') renderTag(cur3.id);
+    }
+  });
+  document.addEventListener('input', function (e) {
+    if (!e.target || e.target.id !== 'dimQ') return;
+    dimState.q = e.target.value;
+    e.target.parentNode.classList.toggle('has-q', !!dimState.q);
+    if (dimState.view === 'topics') dimPaintTopics();
+    else if (dimState.view === 'uses') dimPaintUses();
+    else if (dimState.view === 'tags') dimPaintTags();
+  });
+  document.addEventListener('change', function (e) {
+    if (!e.target || !e.target.hasAttribute || !e.target.hasAttribute('data-dim-onlymine')) return;
+    dimState.onlyMine = !!e.target.checked;
+    dimState.shown = DIM_STEP;
+    dimPaintTags();
+  });
 
   // 启动：先消化分享归因 cookie（等 loadMe 拿到登录态后再渲染，免得丢首屏）
   setupSafeAreaFallback();

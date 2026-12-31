@@ -2777,6 +2777,221 @@ function setupUploadForm() {
     };
   }
 
+  // AI 全套文案包（2026-12-31）：付费 AI 模型（默认智谱 glm-4.7-flash，可切 DeepSeek）生成中英文介绍、定位、关键词与四版推广文案。
+  // 付费走统一余额；这里只回填草稿，绝不自动提交。原有免费 AI 帮写/润色保持不动。
+  {
+    const btn = $('aiPackageBtn');
+    const modal = $('aiPackageModal');
+    if (btn && modal) {
+    const confirmBox = $('aiPackageConfirm');
+    const loadingBox = $('aiPackageLoading');
+    const errorBox = $('aiPackageError');
+    const errorText = $('aiPackageErrorText');
+    const resultBox = $('aiPackageResult');
+    const goBtn = $('aiPackageGo');
+    const retryBtn = $('aiPackageRetry');
+    const closeBtn = $('aiPackageClose');
+    let cfg = null;
+    let phase = 'confirm';
+    let lastPayload = null;
+    let errorAction = 'retry';
+    const yuan = fen => '¥' + (Math.max(0, Number(fen) || 0) / 100).toFixed(2);
+    const setPhase = next => {
+      phase = next;
+      confirmBox.hidden = next !== 'confirm';
+      loadingBox.hidden = next !== 'loading';
+      errorBox.hidden = next !== 'error';
+      resultBox.hidden = next !== 'result';
+      if (closeBtn) closeBtn.disabled = next === 'loading';
+    };
+    const close = () => { if (phase !== 'loading') hideModal(modal); };
+    if (closeBtn) closeBtn.onclick = close;
+    if ($('aiPackageCancel')) $('aiPackageCancel').onclick = close;
+    if ($('aiPackageErrorClose')) $('aiPackageErrorClose').onclick = close;
+
+    const loadConfig = async () => {
+      const r = await fetch('/api/ai/package/config', { cache: 'no-store' });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || '读取服务状态失败');
+      return d;
+    };
+    const showConfig = c => {
+      cfg = c;
+      const price = yuan(c.priceFen);
+      if ($('aiPackagePrice')) $('aiPackagePrice').textContent = price;
+      if ($('aiPackageConfirmPrice')) $('aiPackageConfirmPrice').textContent = price;
+      if ($('aiPackageTipPrice')) $('aiPackageTipPrice').textContent = price;
+      if ($('aiPackageBalance')) $('aiPackageBalance').textContent = yuan(c.balanceFen);
+      if ($('aiPackageProvider')) $('aiPackageProvider').textContent = c.providerLabel || '当前 AI 模型';
+      if (goBtn) goBtn.textContent = c.balanceFen < c.priceFen ? '余额不足，去充值' : '确认生成';
+    };
+    loadConfig().then(c => {
+      if (c.enabled) { btn.hidden = false; showConfig(c); }
+    }).catch(() => { /* 状态接口失败时不打扰投稿，点击时再报 */ });
+
+    const buildPayload = requestId => {
+      const linkEl = form.querySelector('input[data-ltype="Web"]');
+      const siteEl = form.querySelector('[name="site"]');
+      return {
+        requestId,
+        title: workTitleVal(),
+        draft: String(form.prompt.value || ''),
+        categories: selectedCats(),
+        types: selectedTypes(),
+        link: String((linkEl && linkEl.value) || (siteEl && siteEl.value) || '').trim(),
+        positioning: String(form.positioning.value || ''),
+        problem: String(form.problem.value || ''),
+        audience: String(form.audience.value || ''),
+        steps: String(form.steps.value || ''),
+        diff: String(form.diff.value || '')
+      };
+    };
+    const showError = (msg, action) => {
+      errorAction = action || 'retry';
+      if (errorText) errorText.textContent = msg;
+      if (retryBtn) retryBtn.textContent = errorAction === 'recharge' ? '去充值' : '重试';
+      setPhase('error');
+    };
+    const generate = async payload => {
+      if (!payload) return;
+      if (cfg && cfg.balanceFen < cfg.priceFen) {
+        showError('余额不足，先去充值再生成。本次没有扣费。', 'recharge');
+        return;
+      }
+      lastPayload = payload;
+      setPhase('loading');
+      try {
+        const r = await fetch('/api/ai/package', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          showError(d.error || '生成失败，请稍后再试', r.status === 402 ? 'recharge' : 'retry');
+          return;
+        }
+        const draft = d.draft || {};
+        const put = (id, val) => { const el = $(id); if (el) el.value = val || ''; };
+        put('aiPkgIntro', draft.intro);
+        put('aiPkgTitleEn', draft.titleEn);
+        put('aiPkgSummaryEn', draft.summaryEn);
+        put('aiPkgIntroEn', draft.introEn);
+        put('aiPkgPositioning', draft.positioning);
+        put('aiPkgKeywords', (draft.keywords || []).join('、'));
+        const promo = draft.promo || {};
+        put('aiPkgWechat', promo.wechat);
+        put('aiPkgV2ex', promo.v2ex);
+        put('aiPkgJuejin', promo.juejin);
+        put('aiPkgX', promo.x);
+        if (d.balance) {
+          cfg = Object.assign({}, cfg || {}, { balanceFen: d.balance.balanceFen });
+          showConfig(cfg);
+        }
+        setPhase('result');
+      } catch {
+        showError('网络异常，本次若已扣费会自动退回；也可以点重试。', 'retry');
+      }
+    };
+
+    if (btn) btn.onclick = async () => {
+      if (!state.user) { showToast('先登录，再用余额生成全套文案', undefined, 'err'); return; }
+      try {
+        const c = await loadConfig();
+        if (!c.enabled) { showToast('AI 全套包装暂未开启，先用免费 AI 帮写也可以', undefined, 'err'); return; }
+        showConfig(c);
+        if (!workTitleVal().trim()) {
+          showToast('先填作品名字，AI 才知道写什么', undefined, 'err');
+          const n = form.querySelector('[name="wname"]');
+          if (n) n.focus();
+          return;
+        }
+        setPhase('confirm');
+        showModal(modal);
+      } catch (e) {
+        showToast(e.message || '服务暂时不可用', undefined, 'err');
+      }
+    };
+    if (goBtn) goBtn.onclick = () => {
+      if (!cfg) return;
+      if (cfg.balanceFen < cfg.priceFen) { hideModal(modal); navigate('/wallet'); return; }
+      const id = (window.crypto && typeof window.crypto.randomUUID === 'function')
+        ? window.crypto.randomUUID()
+        : ('aipkg-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10));
+      generate(buildPayload(id));
+    };
+    if (retryBtn) retryBtn.onclick = () => {
+      if (errorAction === 'recharge') { hideModal(modal); navigate('/wallet'); return; }
+      if (lastPayload) generate(lastPayload);   // 同一 requestId：失败已退款，重试不会重复收费
+    };
+
+    const copyText = async text => {
+      const s = String(text || '');
+      if (!s) { showToast('没有可复制的内容', undefined, 'err'); return; }
+      try {
+        if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(s);
+        else {
+          const ta = document.createElement('textarea');
+          ta.value = s; ta.style.position = 'fixed'; ta.style.opacity = '0';
+          document.body.appendChild(ta); ta.select();
+          document.execCommand('copy'); ta.remove();
+        }
+        showToast('已复制', undefined, 'ok');
+      } catch { showToast('复制失败，请手动选择文字复制', undefined, 'err'); }
+    };
+    modal.addEventListener('click', e => {
+      const b = e.target.closest('.aipkg-copy');
+      if (!b) return;
+      const el = $(b.dataset.copy);
+      if (el) copyText(el.value);
+    });
+    if ($('aiPkgCopyAll')) $('aiPkgCopyAll').onclick = () => {
+      const parts = [
+        '【中文介绍】\n' + ($('aiPkgIntro') || {}).value,
+        '【英文标题】\n' + ($('aiPkgTitleEn') || {}).value,
+        '【英文摘要】\n' + ($('aiPkgSummaryEn') || {}).value,
+        '【英文介绍】\n' + ($('aiPkgIntroEn') || {}).value,
+        '【一句话定位】\n' + ($('aiPkgPositioning') || {}).value,
+        '【搜索关键词】\n' + ($('aiPkgKeywords') || {}).value,
+        '【公众号】\n' + ($('aiPkgWechat') || {}).value,
+        '【V2EX】\n' + ($('aiPkgV2ex') || {}).value,
+        '【掘金】\n' + ($('aiPkgJuejin') || {}).value,
+        '【X】\n' + ($('aiPkgX') || {}).value
+      ];
+      copyText(parts.filter(x => x.split('\n').slice(1).join('').trim()).join('\n\n'));
+    };
+    if ($('aiPkgApply')) $('aiPkgApply').onclick = () => {
+      const overwrite = !!($('aiPkgOverwrite') && $('aiPkgOverwrite').checked);
+      const put = (name, val) => {
+        const el = form.querySelector(`[name="${name}"]`);
+        if (!el || !val) return false;
+        if (!overwrite && String(el.value || '').trim()) return false;
+        el.value = val;
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        return true;
+      };
+      const filled = [];
+      if (put('prompt', ($('aiPkgIntro') || {}).value)) filled.push('中文介绍');
+      if (put('titleEn', ($('aiPkgTitleEn') || {}).value)) filled.push('英文标题');
+      if (put('summaryEn', ($('aiPkgSummaryEn') || {}).value)) filled.push('英文摘要');
+      if (put('introEn', ($('aiPkgIntroEn') || {}).value)) filled.push('英文介绍');
+      if (put('positioning', ($('aiPkgPositioning') || {}).value)) filled.push('定位');
+      const kws = String(($('aiPkgKeywords') || {}).value || '').split(/[、,，\s]+/).filter(Boolean).slice(0, 6);
+      if (kws.length && (overwrite || !kwList.length)) { setKeywords(kws); kwTouched = true; filled.push('关键词'); }
+      const enToggle = $('enToggle'), enFields = $('enFields');
+      if (enToggle && enFields && (form.titleEn.value || form.summaryEn.value || form.introEn.value)) {
+        enToggle.checked = true; enFields.hidden = false;
+      }
+      const qlBody = $('qlBody'), qlToggle = $('qlToggle');
+      if (qlBody && qlToggle && (form.positioning.value || form.problem.value || form.audience.value || form.steps.value || form.diff.value)) {
+        qlBody.hidden = false; qlToggle.setAttribute('aria-expanded', 'true'); qlToggle.classList.add('is-open');
+      }
+      hideModal(modal);
+      showToast(filled.length ? `已填入：${filled.join('、')}。核对后再提交` : '已有内容没动；需要覆盖可重新勾选覆盖选项', filled.length ? undefined : 'err');
+    };
+    }
+  }
+
   // 「一眼看懂」折叠块：默认收起（不吓人），填过内容就自动展开（编辑老作品时直接看到现状）。
   // 五个框全是选填，服务端不拦；这里只管展开/收起和字数，别加校验。
   {

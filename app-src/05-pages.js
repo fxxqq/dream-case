@@ -2691,12 +2691,6 @@ function renderMePage() {
         ${Number(mk.gap) > 0 && mk.can ? `<button type="button" class="me-ck-slim-link" id="meCkMakeup">补签 ${Number(mk.gap)} 天 ›</button>` : ''}
       </span>
     </div>
-    ${!state.user.hasPhone ? `
-    <button type="button" class="me-task-bar me-keep-bar" id="mePhoneKeep">
-      <span class="me-task-ico">${ic('shield', 18)}</span>
-      <span class="me-task-txt"><b>${state.user.phoneKept ? '手机号已预留，去核验' : `验证手机号${state.user.phoneBonus ? `，通过送 ${state.user.phoneBonus} 盏` : ''}`}</b><i>${state.user.phoneKept ? '预留的号码验证一次，立刻能发布、灯火同时到账' : '发布作品、发私信、发帖前需核验一次，仅用于身份核验'}</i></span>
-      <span class="me-task-go">›</span>
-    </button>` : ''}
     <a class="me-task-bar${taskClaimable ? ' has-reward' : ''}" href="/tasks" data-nav>
       <span class="me-task-ico">${ic('gift', 18)}</span>
       <span class="me-task-txt"><b>任务中心</b><i>${taskClaimable ? `绑好账号还能领 ${taskClaimable} 盏灯火` : '账号任务都领完了，看看每天能做的小事'}</i></span>
@@ -2741,9 +2735,6 @@ function renderMePage() {
   // 关注数那颗数字：直接进「我关注的创作者」页（未登录时那一页自己会弹登录）
   const meFollowingBtn = $('meFollowing');
   if (meFollowingBtn) meFollowingBtn.onclick = () => navigate('/following');
-  // 预留手机号（2026-11-19）：没核验的人才有这一条，点了开「只收号码」的窗
-  const mePhoneKeep = $('mePhoneKeep');
-  if (mePhoneKeep) mePhoneKeep.onclick = () => openPhoneKeep();
   $('meStats').onclick = () => openStats('data');
   $('mePoints').onclick = () => openStats('points');
   $('meNotices').onclick = openNotices;

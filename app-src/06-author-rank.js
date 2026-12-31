@@ -1821,8 +1821,7 @@ const SITE_THEMES = [
   // 夜色（2026-12-14）：真·深色主题，深底浅字，护眼。区别于「熄灯」那层压暗滤镜。
   { key: 'dark', name: '夜色', note: '护眼', sw: ['#8577e8', '#1e1b2b'] },
   // 圣诞（2026-12-16）：2026-12-24 站长反馈后下线，不再提供入口与自动窗口（样式保留未删，方便日后复用）。
-  // 元旦（2026-12-16 设计）：12/30–1/3 可手动开启，12/31–1/3 自动开启（启新金）。
-  { key: 'yuandan', name: '元旦', note: '1/3 前限时', sw: ['#9b680f', '#fdfaf2'] },
+  // 元旦（2026-12-16 设计）：2026-12-31 站长反馈后下线，不再提供入口与自动窗口（样式保留未删，方便日后复用）。
   // 新春（2026-12-16 设计）：2/1–2/20 可手动开启，2/4–2/20 自动开启（朱砂红 × 鎏金）。
   { key: 'chunjie', name: '新春', note: '2/20 前限时', sw: ['#ca2a1e', '#fff9f0'] }
 ];
@@ -1832,10 +1831,9 @@ function currentSiteTheme() {
 }
 function applySiteTheme(key, quiet) {
   const now = new Date();
-  // 元旦/新春（2026-12-16）：只在各自可手动窗口内认选（本地日期，口径同 index.html head 脚本）：
-  // 元旦 12/30–1/3（跨年：md>=1230 或 md<=103）；新春 2/1–2/20。窗口外选了也不生效，回落默认紫。
+  // 新春（2026-12-16）：只在可手动窗口内认选（本地日期，口径同 index.html head 脚本）：
+  // 新春 2/1–2/20。窗口外选了也不生效，回落默认紫。
   const _fMd = (now.getMonth() + 1) * 100 + now.getDate();
-  if (key === 'yuandan' && !(_fMd >= 1230 || _fMd <= 103)) key = '';
   if (key === 'chunjie' && !(_fMd >= 201 && _fMd <= 220)) key = '';
   const k = SITE_THEMES.some(t => t.key === key) ? key : '';
   if (k) document.documentElement.setAttribute('data-theme', k);
