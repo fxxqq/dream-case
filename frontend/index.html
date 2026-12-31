@@ -1105,8 +1105,9 @@
         <div class="ad-slot" data-ad-slot="home-bottom"></div>
         <div class="load-more-actions">
           <button class="btn-ghost" id="loadMore" title="再往下翻一批作品" style="display:none">加载更多</button>
-          <!-- 2026-12-22：右侧「下拉自动加载」开关，默认关；用户主动开才滚到底自动续页 -->
-          <button type="button" class="btn-ghost auto-more-btn" id="homeAutoMoreBtn" data-label="下拉自动加载" aria-pressed="false" title="开启后滚到列表底部自动加载下一批，不用手点">下拉自动加载：关</button>
+          <!-- 2026-12-22：右侧「下拉自动加载」开关，默认不勾；用户主动勾选才滚到底自动续页。
+               2026-12-31 站长反馈：checkbox 比「：开/关」按钮更直观，改用与「记住我的选择」同款的勾选胶囊 -->
+          <label class="auto-more-check" id="homeAutoMoreBtn" title="勾选后滚到列表底部自动加载下一批，不用手点"><input type="checkbox" /><span>下拉自动加载</span></label>
         </div>
       </div>
 
@@ -2070,7 +2071,7 @@
           <div class="cat-empty" id="discPcEmpty" style="display:none">这个分类暂时没有作品</div>
           <div class="load-more-wrap" id="discPcMore" style="display:none">
             <button type="button" class="btn-ghost" id="discPcMoreBtn">加载全部作品</button>
-            <button type="button" class="btn-ghost auto-more-btn" id="discPcAutoBtn" data-label="下拉自动加载" aria-pressed="false" title="开启后滚到列表底部自动加载下一批，不用手点">下拉自动加载：关</button>
+            <label class="auto-more-check" id="discPcAutoBtn" title="勾选后滚到列表底部自动加载下一批，不用手点"><input type="checkbox" /><span>下拉自动加载</span></label>
           </div>
         </div>
       </div>
@@ -2170,7 +2171,7 @@
           <div class="cat-empty" id="discPcEmpty" style="display:none">这个分类暂时没有作品</div>
           <div class="load-more-wrap" id="discPcMore" style="display:none">
             <button type="button" class="btn-ghost" id="discPcMoreBtn">加载全部作品</button>
-            <button type="button" class="btn-ghost auto-more-btn" id="discPcAutoBtn" data-label="下拉自动加载" aria-pressed="false" title="开启后滚到列表底部自动加载下一批，不用手点">下拉自动加载：关</button>
+            <label class="auto-more-check" id="discPcAutoBtn" title="勾选后滚到列表底部自动加载下一批，不用手点"><input type="checkbox" /><span>下拉自动加载</span></label>
           </div>
         </section>
       </div>

@@ -1414,6 +1414,7 @@
     [/^\d+ 位未登录访客今天来看过：/, function (s) { return s.replace(/^(\d+) 位未登录访客今天来看过：/, '$1 guest visitors today: '); }],
     [/^天（\d{4}-\d{2}-\d{2} 起）$/, function (s) { return s.replace(/^天（(\d{4}-\d{2}-\d{2}) 起）$/, 'days (since $1)'); }],
     [/^\d+ 列$/, function (s) { return s.replace(/^(\d+) 列$/, '$1 columns'); }],
+    [/^下拉自动加载$/, function () { return 'Auto-load on scroll'; }],
     [/^下拉自动加载：(开|关)$/, function (s) { return s === '下拉自动加载：开' ? 'Auto-load on scroll: On' : 'Auto-load on scroll: Off'; }],
     [/^高光榜第\d+$/, function (s) { return s.replace(/^高光榜第(\d+)$/, 'Highlight #$1'); }],
     [/^查看《.+》完整页面$/, function (s) { return s.replace(/^查看《(.+)》完整页面$/, 'View full page for "$1"'); }],

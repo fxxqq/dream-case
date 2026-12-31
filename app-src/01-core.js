@@ -843,22 +843,26 @@ function zmSyncAutoMoreFloat() {
 function zmSetAutoMore(on) {
   const next = !!on;
   try { localStorage.setItem(AUTO_MORE_KEY, next ? '1' : '0'); } catch {}
-  document.querySelectorAll('.auto-more-btn').forEach(btn => {
-    btn.classList.toggle('is-on', next);
-    btn.setAttribute('aria-pressed', next ? 'true' : 'false');
-    btn.textContent = (btn.dataset.label || '下拉自动加载') + '：' + (next ? '开' : '关');
+  // 2026-12-31：由「下拉自动加载：开/关」按钮改为 checkbox 胶囊，与「记住我的选择」口径一致
+  document.querySelectorAll('.auto-more-check').forEach(label => {
+    const box = label.querySelector('input[type="checkbox"]');
+    if (box) box.checked = next;
+    label.classList.toggle('is-on', next);
   });
   zmSyncAutoMoreFloat();
   // 2026-12-23：打开开关时通知列表（已在底部就地续页，不用用户再滚一下才动）
   try { document.dispatchEvent(new CustomEvent('zm-auto-more-change', { detail: { on: next } })); } catch {}
 }
-function zmBindAutoMore(btn) {
-  if (!btn) return;
-  btn.onclick = () => {
-    const next = !zmAutoMoreOn();
-    zmSetAutoMore(next);
-    if (next) showToast('已开启下拉自动加载，左下角可随时关闭', 3200, 'ok');
-  };
+function zmBindAutoMore(label) {
+  if (!label) return;
+  const box = label.querySelector('input[type="checkbox"]');
+  if (box) {
+    box.addEventListener('change', () => {
+      const next = !!box.checked;
+      zmSetAutoMore(next);
+      if (next) showToast('已开启下拉自动加载，左下角可随时关闭', 3200, 'ok');
+    });
+  }
   zmSetAutoMore(zmAutoMoreOn());
 }
 function zmNearBottom(px) {

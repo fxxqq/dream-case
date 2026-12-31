@@ -808,7 +808,7 @@ html.dm-quiet .rv { opacity: 1 !important; translate: none !important; transitio
 /* Gallery：桌面默认一行 3 张大图（2026-12-19 站长，可切 4 列），窄屏 auto-fill 自动降为 3/2 列 */
 .gallery {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(212px, 1fr));
-  gap: 20px; padding-bottom: 48px;
+  gap: 20px; padding-bottom: 20px;   /* 2026-12-31 站长：列表底部到「加载更多」不再留大片空白（48→20） */
 }
 /* ---------- 桌面列数：不改字号，只按「屏幕能放下几张卡」分档 ----------
    2026-12-19 站长：首页默认 3 列大图、可切 4 列（新增 cols-3）。原 cols-5/6 是发现页 PC
@@ -4895,7 +4895,8 @@ body.on-work #detailModal .modal.detail.is-mobile .gal-arrow { top: var(--gal-ar
 .row-meta .gh-medal svg { width: 12px; height: 12px; }
 /* SEO 服务端作者页里的荣誉标签胶囊 */
 .author-stats .author-tag { margin: 0 6px 0 0; }
-.load-more-wrap { text-align: center; padding: 8px 0 48px; }
+/* 2026-12-31 站长：上下留白收窄（原 8px 0 48px，与 .gallery 底部 48px 叠加过大） */
+.load-more-wrap { text-align: center; padding: 4px 0 18px; }
 /* 2026-12-23 PC 榜单下拉加载（滚动自动续页 + 按钮兜底）的底部提示 */
 .rank-more-wrap { padding-top: 16px; }
 .rank-more-tip { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
@@ -4907,10 +4908,18 @@ body.on-work #detailModal .modal.detail.is-mobile .gal-arrow { top: var(--gal-ar
 /* 2026-12-22：「加载更多」右侧「下拉自动加载」开关。默认关（opt-in），
    保留 11-19 定的默认手动口径，避免底部 home-bottom 广告位和页脚永远滚不到；
    用户主动开后滚到底自动续页，首页与发现页共用同一开关状态。 */
-.load-more-actions, #discPcMore { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
-.auto-more-btn { padding: 10px 16px; font-size: 13px; color: var(--ink-400); border-style: dashed; }
-.auto-more-btn:hover { border-color: var(--primary); color: var(--primary); }
-.auto-more-btn.is-on { border-style: solid; border-color: var(--primary); color: var(--primary); }
+.load-more-actions, #discPcMore { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; }
+/* 2026-12-31 站长：改 checkbox 勾选胶囊，沿用「记住我的选择 / 记住筛选」同一套轻底 + 主题色勾选语言 */
+.auto-more-check {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 7px 12px; border-radius: 9px; border: 1px solid var(--tk94);
+  background: var(--tk96); color: var(--muted);
+  font-size: 12.5px; line-height: 1.4; white-space: nowrap;
+  cursor: pointer; user-select: none; transition: color .15s, border-color .15s;
+}
+.auto-more-check input { width: 13px; height: 13px; margin: 0; accent-color: var(--primary); cursor: pointer; }
+.auto-more-check:hover { border-color: var(--tk86); color: var(--primary); }
+.auto-more-check:has(input:checked) { border-color: var(--tk92); color: var(--primary); font-weight: 600; }
 
 /* 顶栏登录按钮：醒目样式 */
 .auth-box .auth-open {
@@ -6826,7 +6835,7 @@ body.scroll-locked {
 /* 首页底部常驻的 SSR 站点索引：真人与爬虫同一份 HTML。
    刻意做成一小段低对比的纯文字链接，不再输出封面卡——首屏主列表已经有一组完整作品流，
    这里再来一组大卡会让首页显得重复又冗长。链接不折叠、不隐藏，爬虫与无 JS 用户照常可读。 */
-.seo-wrap.seo-home { border-top: 1px solid var(--border); margin-top: 40px; padding: 2px 0 10px; }
+.seo-wrap.seo-home { border-top: 1px solid var(--border); margin-top: 20px; padding: 2px 0 10px; }
 .seo-wrap.seo-home.seo-index { margin-top: 24px; padding: 0 0 6px; }
 .seo-index-nav { display: flex; flex-direction: column; gap: 4px; padding: 14px 0 12px; }
 /* 投稿表单的英文版折叠块（2026-12-03 /en）：虚线框示意「选填扩展项」，勾选才展开 */
@@ -25712,7 +25721,7 @@ html[data-theme="dark"] body :is(.rank-side, #wishView .bar-rail, .cr-side, .tpw
    - accessibility.md › Mobility / buttons.md › Best practices：控件 44×44pt 热区 + 必须有按压态；
      小关闭按钮视觉不变，用 ::after 透明扩展点击区
    只覆盖语义色变量，不改任何 29 档 --tk* 主题令牌与布局尺寸。 */
-.auto-more-btn,
+.auto-more-check,
 .auth-box .checkin-entry .ck-label,
 .out-link-card .olc-sub { color: var(--muted); }
 /* 11.5px 低于舒适可读档，抬到 12px 并保持单行省略 */
